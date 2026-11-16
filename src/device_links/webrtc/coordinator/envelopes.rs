@@ -411,8 +411,20 @@ pub(super) fn handle_peer_envelope(
                 None
             }
         };
-        if resume {
-            crate::device_links::webrtc::screen::resume_parked(&wire.peer_device_id);
+        // A desk stop may have run while the picture was being shown again
+        // (it waits on the main loop): a stream nobody wants any more goes.
+        if resume && crate::device_links::webrtc::screen::resume_parked(&wire.peer_device_id) {
+            let wanted = remote_session::sessions()
+                .lock()
+                .ok()
+                .and_then(|open| {
+                    open.get(&wire.peer_device_id)
+                        .map(|session| session.shows_phone_screen(&message.remote_session_id))
+                })
+                .unwrap_or(false);
+            if !wanted {
+                crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
+            }
         }
         if teardown {
             crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
