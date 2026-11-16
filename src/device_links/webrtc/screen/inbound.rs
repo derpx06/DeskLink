@@ -79,6 +79,59 @@ pub(super) fn low_latency_order(factories: &[String]) -> Option<Vec<usize>> {
     Some(order)
 }
 
+/// The colorimetry a phone screen really has, for decoded `caps` that say
+/// otherwise; `None` when they are right already.
+///
+/// A phone screen is an sRGB picture, but decoders label it as camera video:
+/// colorimetry `bt709` (GStreamer's default above 576 lines), BT.709
+/// transfer. GTK (gtk4paintablesink sets the texture's colour state from the
+/// caps) then converted that transfer to sRGB and lifted every dark tone: the
+/// phone's grey 17 showed as 33, 198 as 204. VP8 pictures are BT.601 by the
+/// VP8 spec (libwebrtc converts the phone's frames with BT.601), but carry no
+/// colour description, so the default BT.709 matrix shifted saturated
+/// colours. H.264 keeps the matrix and range its stream signals.
+pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::Caps> {
+    use gst_video::{VideoColorMatrix, VideoColorimetry, VideoTransferFunction};
+    let said: VideoColorimetry = caps
+        .structure(0)?
+        .get::<&str>("colorimetry")
+        .unwrap_or("bt709")
+        .parse()
+        .ok()?;
+    let matrix = if vp8 {
+        VideoColorMatrix::Bt601
+    } else {
+        said.matrix()
+    };
+    let real = VideoColorimetry::new(
+        said.range(),
+        matrix,
+        VideoTransferFunction::Srgb,
+        said.primaries(),
+    );
+    if real == said {
+        return None;
+    }
+    let mut fixed = caps.to_owned();
+    fixed
+        .make_mut()
+        .structure_mut(0)?
+        .set("colorimetry", real.to_string());
+    Some(fixed)
+}
+
+/// Whether an inbound RTP pad carries VP8.
+fn carries_vp8(rtp: &gst::Pad) -> bool {
+    rtp.current_caps()
+        .and_then(|caps| {
+            caps.structure(0)?
+                .get::<&str>("encoding-name")
+                .ok()
+                .map(|name| name.eq_ignore_ascii_case("VP8"))
+        })
+        .unwrap_or(false)
+}
+
 /// Whether `decodebin` chose a VA-API decoder (whose DMABuf output the GTK
 /// sink takes without a copy), unless turned off for a regression hunt.
 fn zero_copy_wanted(decodebin: &gst::Element) -> bool {
@@ -412,7 +465,25 @@ pub(crate) fn attach_incoming_video(
         // again). A software decoder's frames go through `videoconvert`.
         // `DESKLINK_SCREEN_COPY=1` forces the converting path.
         let (convert_for_decode, sink_for_decode) = (convert.clone(), sink.clone());
+        let rtp = pad.clone();
         decode.connect_pad_added(move |bin, decoded| {
+            // Before linking: the decoder's caps are sent on the link.
+            let rtp = rtp.clone();
+            decoded.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+                let fixed = match &info.data {
+                    Some(gst::PadProbeData::Event(event)) => match event.view() {
+                        gst::EventView::Caps(caps) => {
+                            screen_colorimetry(caps.caps(), carries_vp8(&rtp))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(fixed) = fixed {
+                    info.data = Some(gst::PadProbeData::Event(gst::event::Caps::new(&fixed)));
+                }
+                gst::PadProbeReturn::Ok
+            });
             let direct = zero_copy_wanted(bin);
             let linked = if direct {
                 sink_for_decode
