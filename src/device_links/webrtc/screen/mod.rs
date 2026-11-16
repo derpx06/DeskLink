@@ -43,7 +43,7 @@ pub(crate) use encoder::pipewire_source;
 pub(crate) use inbound::Inbound;
 pub(crate) use inbound::{
     attach_incoming_video, clear_stream, forget_parked, park_pad, publish_stream, resume_parked,
-    stream_for, while_blocked, ScreenStream,
+    since_last_sink, stream_for, while_blocked, ScreenStream,
 };
 
 /// Body value of `role` for "send me the phone's screen".
