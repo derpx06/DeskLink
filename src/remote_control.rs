@@ -1008,7 +1008,8 @@ fn watch_paint(picture: &gtk::Picture, paintable: &gdk::Paintable) {
         return;
     };
     // (sink to invalidate ms, invalidated at)
-    let pending: Rc<Cell<Option<(Option<f64>, Instant)>>> = Rc::default();
+    type Invalidated = (Option<f64>, Instant);
+    let pending: Rc<Cell<Option<Invalidated>>> = Rc::default();
     {
         let pending = Rc::clone(&pending);
         paintable.connect_invalidate_contents(move |_| {

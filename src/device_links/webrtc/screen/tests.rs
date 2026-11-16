@@ -613,21 +613,31 @@ fn a_stopped_view_is_shown_again_on_the_same_pad() {
     let asked = Arc::new(AtomicU64::new(0));
     let counter = Arc::clone(&asked);
     // Seen where the request leaves the source upstream (towards the sender).
-    source.static_pad("sink").unwrap().add_probe(gst::PadProbeType::EVENT_UPSTREAM, move |_, info| {
-        if let Some(gst::PadProbeData::Event(event)) = &info.data {
-            if event.structure().is_some_and(|s| s.name() == "GstForceKeyUnit") {
-                counter.fetch_add(1, Ordering::Relaxed);
+    source.static_pad("sink").unwrap().add_probe(
+        gst::PadProbeType::EVENT_UPSTREAM,
+        move |_, info| {
+            if let Some(gst::PadProbeData::Event(event)) = &info.data {
+                if event
+                    .structure()
+                    .is_some_and(|s| s.name() == "GstForceKeyUnit")
+                {
+                    counter.fetch_add(1, Ordering::Relaxed);
+                }
             }
-        }
-        gst::PadProbeReturn::Ok
-    });
+            gst::PadProbeReturn::Ok
+        },
+    );
 
     // Live, as webrtcbin's pad is (a pad of a stopped element refuses events).
     pipeline.set_state(gst::State::Playing).unwrap();
     assert!(resume_parked("phone-again"));
     // The phone's encoder carries on from the first view: without a
     // keyframe the new decoder showed nothing for ~0.5-0.7 s (emulator).
-    assert_eq!(asked.load(Ordering::Relaxed), 1, "a keyframe is asked for at once");
+    assert_eq!(
+        asked.load(Ordering::Relaxed),
+        1,
+        "a keyframe is asked for at once"
+    );
     assert!(stream_for("phone-again").is_some());
     assert_eq!(
         pipeline.children().len(),
@@ -687,7 +697,11 @@ fn a_frame_is_timed_from_its_capture_by_the_sender_report() {
     // NTP 3_900_000_000.5 s = unix 1_691_011_200.5 s.
     let ntp = (3_900_000_000u64 << 32) | (1u64 << 31);
     let report_unix_ns = 1_691_011_200_500_000_000i128;
-    let ms = capture_to_shown_ms((ntp, 4_294_960_000), 4_294_960_000u32.wrapping_add(9_000), report_unix_ns + 130_000_000);
+    let ms = capture_to_shown_ms(
+        (ntp, 4_294_960_000),
+        4_294_960_000u32.wrapping_add(9_000),
+        report_unix_ns + 130_000_000,
+    );
     assert!((ms - 30.0).abs() < 0.01, "{ms}");
     // A frame captured before the report (RTP timestamp behind it).
     let ms = capture_to_shown_ms((ntp, 100), 100u32.wrapping_sub(900), report_unix_ns);

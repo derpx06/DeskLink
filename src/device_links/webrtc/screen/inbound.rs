@@ -550,7 +550,12 @@ pub(super) fn sender_report(sources: impl Iterator<Item = gst::Structure>) -> Op
     source
         .get::<bool>("have-sr")
         .unwrap_or(false)
-        .then(|| Some((source.get::<u64>("sr-ntptime").ok()?, source.get::<u32>("sr-rtptime").ok()?)))
+        .then(|| {
+            Some((
+                source.get::<u64>("sr-ntptime").ok()?,
+                source.get::<u32>("sr-rtptime").ok()?,
+            ))
+        })
         .flatten()
 }
 
@@ -562,7 +567,7 @@ pub(super) fn capture_to_shown_ms(report: (u64, u32), rtp: u32, shown_unix_ns: i
     const NTP_TO_UNIX_SECONDS: i128 = 2_208_988_800;
     let (ntp, report_rtp) = report;
     let report_ns = ((ntp >> 32) as i128 - NTP_TO_UNIX_SECONDS) * 1_000_000_000
-        + ((ntp & 0xffff_ffff) as i128 * 1_000_000_000 >> 32);
+        + (((ntp & 0xffff_ffff) as i128 * 1_000_000_000) >> 32);
     let ticks = rtp.wrapping_sub(report_rtp) as i32;
     let capture_ns = report_ns + i128::from(ticks) * 1_000_000_000 / 90_000;
     (shown_unix_ns - capture_ns) as f64 / 1e6
@@ -627,7 +632,8 @@ fn watch_inbound(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
         return;
     };
     // pts -> (arrival of the frame's last packet, its RTP timestamp).
-    let arrived: Arc<Mutex<HashMap<u64, (Instant, Option<u32>)>>> = Arc::default();
+    type Arrivals = HashMap<u64, (Instant, Option<u32>)>;
+    let arrived: Arc<Mutex<Arrivals>> = Arc::default();
     // (sum ms, frames, max ms) since the last line.
     let chain: Arc<Mutex<(f64, u32, f64)>> = Arc::default();
     // (RTP timestamp, wall clock ns) of each frame that reached the sink since the last line.
@@ -657,8 +663,11 @@ fn watch_inbound(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
         );
     }
     if let Some(sink_pad) = inner.sink.static_pad("sink") {
-        let (arrived, chain, shown_at) =
-            (Arc::clone(&arrived), Arc::clone(&chain), Arc::clone(&shown_at));
+        let (arrived, chain, shown_at) = (
+            Arc::clone(&arrived),
+            Arc::clone(&chain),
+            Arc::clone(&shown_at),
+        );
         let first = AtomicBool::new(true);
         sink_pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             let now = unix_ns();
@@ -779,7 +788,8 @@ fn watch_inbound(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
             let seconds = since.elapsed().as_secs_f64();
             let show = |value: Option<String>| value.unwrap_or_else(|| "?".to_string());
             // Capture on the phone to the sink here, by the phone's sender report.
-            let shown_now = std::mem::take(&mut *shown_at.lock().unwrap_or_else(|e| e.into_inner()));
+            let shown_now =
+                std::mem::take(&mut *shown_at.lock().unwrap_or_else(|e| e.into_inner()));
             let capture = read_sources()
                 .and_then(|sources| sender_report(sources.into_iter()))
                 .filter(|_| !shown_now.is_empty())
