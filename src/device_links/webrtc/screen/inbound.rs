@@ -25,6 +25,8 @@ pub(super) struct ScreenStreamInner {
     stopped: AtomicBool,
     /// Decoded frames that reached the sink.
     shown: Arc<AtomicU64>,
+    /// When the last decoded frame entered the sink (`DESKLINK_DEBUG` only).
+    last_frame: Mutex<Option<std::time::Instant>>,
 }
 
 impl ScreenStreamInner {
@@ -225,6 +227,12 @@ impl ScreenStream {
                     .field("all-headers", true)
                     .build(),
             ))
+    }
+
+    /// How long ago the last decoded frame entered the display sink
+    /// (`DESKLINK_DEBUG` only; `None` otherwise).
+    pub fn since_last_frame(&self) -> Option<std::time::Duration> {
+        self.inner.last_frame.lock().ok()?.map(|at| at.elapsed())
     }
 
     /// Decoded frames delivered to the display so far.
@@ -472,6 +480,7 @@ pub(crate) fn attach_incoming_video(
         sink,
         stopped: AtomicBool::new(false),
         shown,
+        last_frame: Mutex::new(None),
     });
     let weak_inner = Arc::downgrade(&inner);
     pad.connect_unlinked(move |_, _| {
@@ -573,16 +582,55 @@ pub(super) fn capture_to_shown_ms(report: (u64, u32), rtp: u32, shown_unix_ns: i
     (shown_unix_ns - capture_ns) as f64 / 1e6
 }
 
-/// When the last decoded phone frame entered the display sink (debug stats).
-fn last_sink() -> &'static Mutex<Option<std::time::Instant>> {
-    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-    &LAST
+/// `DESKLINK_FRAME_DIR`, the measurement harness's folder, read once: frames
+/// of the phone's screen are written there, so only a real directory of this
+/// user's that nobody else can write is taken.
+pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
+    static DIR: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::path::PathBuf::from(std::env::var_os("DESKLINK_FRAME_DIR")?);
+        if private_dir(&dir) {
+            Some(dir)
+        } else {
+            eprintln!(
+                "[DeskLink] DESKLINK_FRAME_DIR ignored: {} is not a folder of this user's that only it can write",
+                dir.display()
+            );
+            None
+        }
+    })
+    .as_deref()
 }
 
-/// How long ago the last decoded phone frame entered the display sink.
-pub(crate) fn since_last_sink() -> Option<std::time::Duration> {
-    last_sink().lock().ok()?.map(|at| at.elapsed())
+/// A directory itself (not a link to one), owned by this user, with no group
+/// or other write permission.
+pub(super) fn private_dir(dir: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(dir).is_ok_and(|meta| {
+        meta.is_dir() && meta.uid() == unsafe { libc::getuid() } && meta.mode() & 0o022 == 0
+    })
 }
+
+/// Opens `name` in `dir` for this user only (0600), never through a link at
+/// that name: appended to, or emptied first.
+pub(crate) fn open_private(
+    dir: &std::path::Path,
+    name: &str,
+    append: bool,
+) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .append(append)
+        .truncate(!append)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(dir.join(name))
+}
+
+/// The per-frame record stops growing here (about 300 000 frames).
+const FRAMES_CSV_MAX_BYTES: u64 = 8 << 20;
 
 fn unix_ns() -> i128 {
     std::time::SystemTime::now()
@@ -669,10 +717,13 @@ fn watch_inbound(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
             Arc::clone(&shown_at),
         );
         let first = AtomicBool::new(true);
+        let weak_for_sink = Arc::downgrade(inner);
         sink_pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             let now = unix_ns();
-            if let Ok(mut last) = last_sink().lock() {
-                *last = Some(Instant::now());
+            if let Some(inner) = weak_for_sink.upgrade() {
+                if let Ok(mut last) = inner.last_frame.lock() {
+                    *last = Some(Instant::now());
+                }
             }
             if first.swap(false, Ordering::Relaxed) {
                 // The harness's clock for "share start -> first frame".
@@ -799,12 +850,15 @@ fn watch_inbound(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
                         .map(|&(rtp, at)| capture_to_shown_ms(report, rtp, at))
                         .collect();
                     // The measurement harness's per-frame record (shown at, capture to sink).
-                    if let Ok(dir) = std::env::var("DESKLINK_FRAME_DIR") {
+                    if let Some(dir) = frame_dir() {
                         use std::io::Write;
-                        if let Ok(mut file) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(std::path::Path::new(&dir).join("frames.csv"))
+                        if let Ok(mut file) =
+                            open_private(dir, "frames.csv", true).and_then(|file| {
+                                match file.metadata()?.len() < FRAMES_CSV_MAX_BYTES {
+                                    true => Ok(file),
+                                    false => Err(std::io::ErrorKind::FileTooLarge.into()),
+                                }
+                            })
                         {
                             for (&(_, at), ms) in shown_now.iter().zip(&ms) {
                                 let _ = writeln!(file, "{:.3},{ms:.1}", at as f64 / 1e6);

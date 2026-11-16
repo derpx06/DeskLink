@@ -729,3 +729,33 @@ fn the_sender_report_is_read_from_the_phones_video_source() {
     );
     assert_eq!(sender_report([source(5_000, false)].into_iter()), None);
 }
+
+/// The harness folder gets frames of the phone's screen: only a real folder
+/// of this user's that nobody else can write is taken, and files are made
+/// 0600 and never written through a link.
+#[test]
+fn the_frame_folder_must_be_private_and_its_files_are() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::temp_dir().join(format!("p34-frames-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir(&base).unwrap();
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(private_dir(&base));
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(!private_dir(&base), "world-writable");
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let link = base.with_extension("link");
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&base, &link).unwrap();
+    assert!(!private_dir(&link), "a link to a folder");
+
+    let file = open_private(&base, "frames.csv", true).unwrap();
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    std::os::unix::fs::symlink(base.join("frames.csv"), base.join("frame.png.tmp")).unwrap();
+    assert!(
+        open_private(&base, "frame.png.tmp", false).is_err(),
+        "through a link"
+    );
+    let _ = std::fs::remove_file(&link);
+    std::fs::remove_dir_all(&base).unwrap();
+}
