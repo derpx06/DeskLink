@@ -172,6 +172,12 @@ pub(crate) fn resume_parked(device_id: &str) -> bool {
     });
     match attached {
         Ok(stream) => {
+            // The phone's encoder carries on from the first view and sends
+            // delta frames the new decoder cannot start from. Asked now, the
+            // picture comes with the next frame; left to the decoder it took
+            // 0.5-0.7 s on the emulator (its first request is throttled and
+            // only follows undecodable input).
+            stream.request_keyframe();
             publish_stream(device_id, stream);
             true
         }
@@ -209,10 +215,8 @@ impl ScreenStream {
             .flatten()
     }
 
-    /// Decoded frames delivered to the display so far.
     /// Asks the sender for a keyframe the way a decoder does (an upstream
     /// `GstForceKeyUnit`, which the RTP session turns into a PLI).
-    #[cfg(test)]
     pub(crate) fn request_keyframe(&self) -> bool {
         self.inner
             .source_pad
@@ -223,6 +227,7 @@ impl ScreenStream {
             ))
     }
 
+    /// Decoded frames delivered to the display so far.
     pub fn frames_shown(&self) -> u64 {
         self.inner.shown.load(Ordering::Relaxed)
     }
