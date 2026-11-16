@@ -246,6 +246,34 @@ impl DesktopWebRtcPeer {
         }
         enable_immediate_rtcp_feedback(&webrtcbin);
         retransmit_by_media_section(&webrtcbin);
+        // EXPERIMENT ONLY (never merged): DESKLINK_P34_DROP=<fraction> drops that share of inbound
+        // RTP packets over 300 bytes (video) before the RTP session, as Wi-Fi loss would.
+        if let Some(drop) = std::env::var("DESKLINK_P34_DROP").ok().and_then(|v| v.parse::<f64>().ok()) {
+            if let Some(rtpbin) = webrtcbin.downcast_ref::<gst::Bin>().and_then(|bin| bin.by_name("rtpbin")) {
+                rtpbin.connect_pad_added(move |_, pad| {
+                    if !pad.name().starts_with("recv_rtp_sink") {
+                        return;
+                    }
+                    let seed = std::sync::atomic::AtomicU64::new(0x9E3779B97F4A7C15);
+                    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                        let big = match &info.data {
+                            Some(gst::PadProbeData::Buffer(buffer)) => buffer.size() > 300,
+                            _ => false,
+                        };
+                        let mut x = seed.load(std::sync::atomic::Ordering::Relaxed);
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        seed.store(x, std::sync::atomic::Ordering::Relaxed);
+                        if big && (x % 1_000_000) as f64 / 1e6 < drop {
+                            gst::PadProbeReturn::Drop
+                        } else {
+                            gst::PadProbeReturn::Ok
+                        }
+                    });
+                });
+            }
+        }
         // Before the pipeline starts: candidate gathering begins as soon as the
         // element goes to Playing, so restricting it afterwards would be too
         // late for the first negotiation.
