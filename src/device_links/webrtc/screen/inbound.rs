@@ -783,6 +783,19 @@ fn watch_inbound(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
                         .iter()
                         .map(|&(rtp, at)| capture_to_shown_ms(report, rtp, at))
                         .collect();
+                    // The measurement harness's per-frame record (shown at, capture to sink).
+                    if let Ok(dir) = std::env::var("DESKLINK_FRAME_DIR") {
+                        use std::io::Write;
+                        if let Ok(mut file) = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(std::path::Path::new(&dir).join("frames.csv"))
+                        {
+                            for (&(_, at), ms) in shown_now.iter().zip(&ms) {
+                                let _ = writeln!(file, "{:.3},{ms:.1}", at as f64 / 1e6);
+                            }
+                        }
+                    }
                     format!(
                         "{:.1} ms avg / {:.1} max",
                         ms.iter().sum::<f64>() / ms.len() as f64,
