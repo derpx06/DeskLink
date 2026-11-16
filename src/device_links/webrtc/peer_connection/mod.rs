@@ -216,6 +216,92 @@ impl Held {
 }
 
 impl DesktopWebRtcPeer {
+    /// EXPERIMENT ONLY (never merged): for the device named by
+    /// `DESKLINK_P34_DROP_DEVICE`, impairs this peer's inbound RTP before the
+    /// RTP session as a weak Wi-Fi link would, by the file
+    /// `$DESKLINK_P34_NET` (re-read every second): `drop=<fraction>` drops
+    /// that share of video-sized packets, `kbps=<n>` drops what exceeds a
+    /// token bucket of that rate (100 ms deep), `jitter=<ms>` stalls the
+    /// receive thread a random 0..ms on 2% of packets (everything behind
+    /// waits, as in a Wi-Fi queue).
+    pub(crate) fn p34_drop_for(&self, device_id: &str) {
+        if std::env::var("DESKLINK_P34_DROP_DEVICE").as_deref() != Ok(device_id) {
+            return;
+        }
+        let Ok(path) = std::env::var("DESKLINK_P34_NET") else {
+            return;
+        };
+        let Some(rtpbin) = self
+            .webrtcbin
+            .downcast_ref::<gst::Bin>()
+            .and_then(|bin| bin.by_name("rtpbin"))
+        else {
+            return;
+        };
+        rtpbin.connect_pad_added(move |_, pad| {
+            if !pad.name().starts_with("recv_rtp_sink") {
+                return;
+            }
+            let path = path.clone();
+            // (read at, drop, kbps, jitter ms), rng, (bucket bytes, at)
+            let state = std::sync::Mutex::new((
+                std::time::Instant::now() - std::time::Duration::from_secs(5),
+                0.0f64,
+                0u64,
+                0u64,
+                0x9E3779B97F4A7C15u64,
+                0f64,
+                std::time::Instant::now(),
+            ));
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                let size = match &info.data {
+                    Some(gst::PadProbeData::Buffer(buffer)) => buffer.size(),
+                    _ => return gst::PadProbeReturn::Ok,
+                };
+                let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+                if st.0.elapsed() >= std::time::Duration::from_secs(1) {
+                    let text = std::fs::read_to_string(&path).unwrap_or_default();
+                    let get = |key: &str| {
+                        text.split_whitespace()
+                            .find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))
+                            .and_then(|v| v.parse::<f64>().ok())
+                            .unwrap_or(0.0)
+                    };
+                    st.0 = std::time::Instant::now();
+                    st.1 = get("drop");
+                    st.2 = get("kbps") as u64;
+                    st.3 = get("jitter") as u64;
+                }
+                let mut x = st.4;
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                st.4 = x;
+                let roll = (x % 1_000_000) as f64 / 1e6;
+                if st.2 > 0 {
+                    let rate = st.2 as f64 * 125.0; // bytes per second
+                    let now = std::time::Instant::now();
+                    st.5 = (st.5 + now.duration_since(st.6).as_secs_f64() * rate).min(rate * 0.1);
+                    st.6 = now;
+                    if st.5 < size as f64 {
+                        return gst::PadProbeReturn::Drop;
+                    }
+                    st.5 -= size as f64;
+                }
+                if size > 300 && roll < st.1 {
+                    return gst::PadProbeReturn::Drop;
+                }
+                if st.3 > 0 && roll > 0.98 {
+                    let ms = (x >> 20) % st.3;
+                    drop(st);
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                }
+                gst::PadProbeReturn::Ok
+            });
+        });
+        eprintln!("[DeskLink] p34: inbound impairment armed for {device_id} from {path:?}");
+    }
+
     pub fn new(
         initiator: bool,
         events: Sender<PeerEvent>,

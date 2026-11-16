@@ -30,6 +30,7 @@ pub(super) fn install_responder(
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
     let peer = DesktopWebRtcPeer::new(false, sender, &ice_config_for(&binding, &config))?;
+    peer.p34_drop_for(remote_device_id);
     let replaced = sessions
         .install_webrtc_peer(
             &binding,
