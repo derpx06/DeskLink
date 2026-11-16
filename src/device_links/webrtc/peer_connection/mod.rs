@@ -299,7 +299,7 @@ impl DesktopWebRtcPeer {
                 gst::PadProbeReturn::Ok
             });
         });
-        eprintln!("[DeskLink] p34: inbound impairment armed for {device_id} from {path:?}");
+        eprintln!("[DeskLink] p34: inbound impairment armed for {device_id}");
     }
 
     pub fn new(

@@ -470,6 +470,9 @@ pub(crate) fn attach_incoming_video(
             // Before linking: the decoder's caps are sent on the link.
             let rtp = rtp.clone();
             decoded.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+                if std::env::var_os("DESKLINK_P34_OLDCOLOUR").is_some() {
+                    return gst::PadProbeReturn::Ok;
+                }
                 let fixed = match &info.data {
                     Some(gst::PadProbeData::Event(event)) => match event.view() {
                         gst::EventView::Caps(caps) => {

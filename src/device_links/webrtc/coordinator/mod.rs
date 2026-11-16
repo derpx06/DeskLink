@@ -177,7 +177,7 @@ fn start_claimed(
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
     let peer = DesktopWebRtcPeer::new(true, sender, &ice_config_for(&binding, &config))?;
-    peer.p34_drop_for(remote_device_id);
+    peer.p34_drop_for(&remote_device_id);
     // Only if the session still has none, under the install's own lock.
     let replaced = match sessions
         .install_webrtc_peer_if_none(
