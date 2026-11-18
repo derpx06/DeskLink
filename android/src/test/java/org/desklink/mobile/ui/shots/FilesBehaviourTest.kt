@@ -90,8 +90,8 @@ class FilesBehaviourTest {
     @Test fun theBucketIsOneRowThatSaysWhereItStands() {
         val item = BucketItem("a.docx", 10, 5, null, BucketItem.State.SYNCED, null)
         show(null, listOf(rec("a.pdf")), actions(), BucketView("d1", "tree", Phase.UP_TO_DATE, listOf(item, item.copy(name = "b.docx", path = "b.docx")), emptyList(), null, 20, false, false, null))
-        compose.onNodeWithText("Up to date · 2 items · same on both").assertIsDisplayed()
+        compose.onNodeWithText("Up to date\u00A0· 2 items\u00A0· same on both").assertIsDisplayed()
         // One merged stop for the row, named with its status.
-        compose.onNodeWithContentDescription("Bucket, Up to date · 2 items · same on both").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Bucket, Up to date\u00A0· 2 items\u00A0· same on both").assertIsDisplayed()
     }
 }
