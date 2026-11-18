@@ -1283,6 +1283,10 @@ object BucketEngine {
         }
     }
 
+    /** A screenshot test's way to put views on screen without a running engine. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setViewsForTest(views: Map<String, BucketView>) { _views.value = views }
+
     /** Removes [deviceId]'s record from the saved state without loading it (the files in its folder are not touched). */
     @androidx.annotation.VisibleForTesting
     internal fun dropRecord(deviceId: String): String? {

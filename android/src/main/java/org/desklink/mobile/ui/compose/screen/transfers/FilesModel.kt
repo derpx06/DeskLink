@@ -68,3 +68,18 @@ data class BucketBreakdown(val images: Long, val documents: Long, val other: Lon
         }
     }
 }
+
+/** What the Files tab's Bucket row says first. */
+enum class BucketStatus { WAITING, SYNCING, PAUSED, UP_TO_DATE }
+
+/** Not reachable beats everything (nothing syncs); then moving, then the person's pause. */
+fun bucketStatus(view: org.desklink.mobile.plugins.folders.BucketView, connected: Boolean): BucketStatus = when {
+    !connected -> BucketStatus.WAITING
+    view.phase == org.desklink.mobile.plugins.folders.Phase.SYNCING || view.phase == org.desklink.mobile.plugins.folders.Phase.SCANNING -> BucketStatus.SYNCING
+    view.userPaused -> BucketStatus.PAUSED
+    else -> BucketStatus.UP_TO_DATE
+}
+
+/** The files (not folders) the Bucket row previews: the [n] most recently changed, newest first. */
+fun recentBucketFiles(items: List<org.desklink.mobile.plugins.folders.BucketItem>, n: Int) =
+    items.filter { !it.dir }.sortedByDescending { it.mtime }.take(n)

@@ -316,7 +316,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- UI v4: transfers -->
     <string name="transfers_speed">%1$s/s</string>
     <string name="transfers_empty_title">No files yet</string>
-    <string name="transfers_empty_body">Files you send or receive show up here.</string>
+    <string name="transfers_empty_body">Files you send or receive show up here. Share any file to DeskLink from another app, or tap Send files.</string>
     <string name="transfers_item_received">%1$s, %2$s, received from %3$s %4$s</string>
     <string name="transfers_item_sent">%1$s, %2$s, sent to %3$s %4$s</string>
     <string name="transfers_missing">File moved or deleted</string>
@@ -1144,6 +1144,22 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_bucket_other">Other %1$s</string>
     <string name="files_bucket_in_step">In step</string>
     <string name="files_bucket_off">Off</string>
+    <plurals name="files_bucket_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="files_bucket_row_in_step">Up to date · %1$s · same on both</string>
+    <string name="files_bucket_row_other">%1$s · %2$s</string>
+    <string name="files_from_meta">From %1$s · %2$s</string>
+    <string name="files_to_meta">To %1$s · %2$s</string>
+    <string name="bucket_turn_on_title">Turn on the Bucket?</string>
+    <string name="bucket_turn_on_body">One folder that stays the same on this phone and on %1$s.</string>
+    <string name="bucket_feat_drop_title">Drop a file in</string>
+    <string name="bucket_feat_drop_body">It shows up on both</string>
+    <string name="bucket_feat_sync_title">Edits sync by themselves</string>
+    <string name="bucket_feat_sync_body">Whenever both are connected</string>
+    <string name="bucket_feat_conflict_title">Changed on both?</string>
+    <string name="bucket_feat_conflict_body">You choose which copy to keep</string>
     <string name="files_sent_meta">Sent · %1$s · %2$s</string>
     <string name="files_received_meta">Received · %1$s · %2$s</string>
     <string name="files_open">Open</string>

@@ -15,6 +15,7 @@ which only ever goes up.
   computer's row says when its DeskLink is a different version.
 - A new look: Material 3 colours and shapes, a full-width navigation bar, tonal buttons and chips, with a high-contrast palette.
 - Home: a compact header with three equal buttons, eight one-tap quick actions, a Recently list, and a full-screen All actions list (search, six groups) that holds everything DeskLink does.
+- Files: the running transfer is a slim card that stays on top, the Bucket is one row with a preview of its newest items, files are flat rows grouped by day, and the Bucket screens and notices use the same flat style.
 - Connection: comes back by itself after sleep, a network change or a restart; says clearly when it cannot.
 - The Bucket: one folder kept in step with the computer, two folders deep, with progress and resume; a failed
   listing is never read as "everything was deleted"; names that differ only in capitals are not synced.

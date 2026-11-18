@@ -52,7 +52,7 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
     val views by BucketEngine.views.collectAsState()
     val view = views[deviceId]
     val on = view?.treeUri != null && view.phase != Phase.ASKING
-    val items = view?.items.orEmpty().filter { !it.dir }.take(3)
+    val items = org.desklink.mobile.ui.compose.screen.transfers.recentBucketFiles(view?.items.orEmpty(), 3)
     // Flat, like the Notes rows: on the page itself, no card.
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
         Row(
@@ -83,28 +83,37 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
                 color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp,
             )
         }
-        if (items.isNotEmpty()) {
-            val sizePx = with(LocalDensity.current) { 96.dp.roundToPx() }
-            Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items.forEach { item ->
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(14.dp)).background(t.accentContainer), contentAlignment = Alignment.Center) {
-                            val uri = item.uri
-                            val bitmap = uri?.let {
-                                val preview by rememberFilePreview(TransferRecord(it.toString() + item.mtime, deviceId, desk, item.name, item.size, false, item.mtime, it.toString(), null), sizePx)
-                                preview.bitmap
-                            }
-                            if (bitmap != null) {
-                                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            } else {
-                                Icon(painterResource(iconFor(previewKind(null, item.name))), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(26.dp))
-                            }
-                        }
-                        Text(item.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = t.textDim)
+        BucketPreviewStrip(deviceId, desk, items, 3, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
+    }
+}
+
+/**
+ * A strip of small previews (a picture once decoded, else a type glyph) with the name under each: [count] slots, so the tiles keep
+ * one size however few items there are. Not touchable on its own: the row it sits in opens the Bucket.
+ */
+@Composable
+fun BucketPreviewStrip(deviceId: String, desk: String, items: List<BucketItem>, count: Int, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
+    val t = tokens
+    val sizePx = with(LocalDensity.current) { 96.dp.roundToPx() }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.take(count).forEach { item ->
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(12.dp)).background(t.surface2), contentAlignment = Alignment.Center) {
+                    val uri = item.uri
+                    val bitmap = uri?.let {
+                        val preview by rememberFilePreview(TransferRecord(it.toString() + item.mtime, deviceId, desk, item.name, item.size, false, item.mtime, it.toString(), null), sizePx)
+                        preview.bitmap
+                    }
+                    if (bitmap != null) {
+                        Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Icon(painterResource(iconFor(previewKind(null, item.name))), contentDescription = null, tint = t.textDim, modifier = Modifier.size(26.dp))
                     }
                 }
-                repeat(3 - items.size) { Box(Modifier.weight(1f)) }
+                Text(item.name, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = t.textDim)
             }
         }
+        repeat(count - items.size) { Box(Modifier.weight(1f)) }
     }
 }

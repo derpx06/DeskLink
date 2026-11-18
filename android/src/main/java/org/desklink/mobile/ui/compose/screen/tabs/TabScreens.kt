@@ -121,11 +121,13 @@ fun FilesTab(
             stringResource(R.string.files_title),
             Modifier.padding(top = 12.dp),
             collapse = collapse.fraction,
-            subtitle = if (savedIn.isNotEmpty()) stringResource(R.string.files_saved_in, savedIn) else stringResource(R.string.files_subtitle),
+            subtitle = if (savedIn.isNotEmpty()) stringResource(R.string.files_saved_in, savedIn) else null,
         ) {
-            // Also in the Bucket card: this one stays so that sending is one tap away with the Bucket off, too.
-            DeskIconButton(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), actions.onSendFiles)
+            // One tap away with the Bucket off, too.
+            org.desklink.mobile.ui.compose.DeskTonalButton(stringResource(R.string.home_send_files), actions.onSendFiles, Modifier.padding(end = 4.dp), icon = R.drawable.sym_upload_file, height = 48.dp)
         }
+        // Sticky: the running transfer stays in view however far the list is scrolled.
+        live?.let { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(it, actions.onCancelLive) }
         if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) {
             // Notices scroll inside a share of the screen: several of them, or a large font, must not push the files off it.
             // At a large font one card is taller than 45 %: its button was cut off at the edge of the scrolling box, unseen.
@@ -133,7 +135,7 @@ fun FilesTab(
             val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
             val fraction = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f && screenHeight >= 600) 0.7f else 0.45f
             val share = (screenHeight * fraction).dp
-            Column(Modifier.heightIn(max = share).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.heightIn(max = share).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sendAgain.forEach { item -> SendAgainCard(item, onSendAgain, onDismissSendAgain) }
                 unsaved.forEach { item -> UnsavedCard(item, item.id in retrying, onRetryUnsaved, onDiscardUnsaved) }
             }
@@ -181,24 +183,24 @@ private fun UnsavedCard(
     stringResource(R.string.files_unsaved_discard), { if (!busy) onDiscard(item.id) },
 )
 
-/** The coral card of a file that needs a decision: what happened, and two buttons (48 dp). */
+/** A file that needs a decision, flat: what happened in the coral tint, then two text buttons (48 dp) at the end. */
 @Composable
 private fun NoticeCard(title: String, body: String, primary: String, onPrimary: () -> Unit, secondary: String, onSecondary: () -> Unit) {
     val t = tokens
     Column(
         Modifier
             .fillMaxWidth()
-            .background(t.coralContainer, RoundedCornerShape(22.dp))
-            .padding(16.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .background(t.coralContainer, RoundedCornerShape(12.dp))
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
     ) {
-        Text(title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = t.coralText)
-        Text(body, fontSize = 13.sp, lineHeight = 18.sp, color = t.text)
+        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = t.coralText)
+            Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = t.text)
+        }
         @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(primary, onPrimary, height = 48.dp)
-            SecondaryButton(secondary, onSecondary, height = 48.dp)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.End)) {
+            org.desklink.mobile.ui.compose.DeskTextButton(secondary, onSecondary)
+            org.desklink.mobile.ui.compose.DeskTextButton(primary, onPrimary)
         }
     }
 }

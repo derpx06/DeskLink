@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
@@ -111,6 +112,9 @@ import org.desklink.mobile.ui.compose.components.DeskProgressBar
 import org.desklink.mobile.ui.compose.components.DeskTextField
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.HeroCard
+import org.desklink.mobile.ui.compose.screen.transfers.BucketStatus
+import org.desklink.mobile.ui.compose.screen.transfers.bucketStatus
+import org.desklink.mobile.ui.compose.screen.transfers.recentBucketFiles
 import org.desklink.mobile.ui.compose.components.IconCircle
 import org.desklink.mobile.ui.compose.components.IconTile
 import org.desklink.mobile.ui.compose.components.StatusDot
@@ -140,6 +144,8 @@ class BucketUi(
     private val host: ComponentActivity,
     private val pendingUris: androidx.compose.runtime.MutableState<List<Uri>> = mutableStateOf(emptyList()),
     private val pendingText: androidx.compose.runtime.MutableState<String?> = mutableStateOf(null),
+    /** Whether the computer is reachable now (a test says it without a running app). */
+    private val isConnected: (String) -> Boolean = { id -> DeskLinkApplication.getInstance().getDevice(id)?.hasActiveWebRtcFeatureTransport == true },
 ) {
     private val resources get() = host.resources
     private val cacheDir get() = host.cacheDir
@@ -307,7 +313,7 @@ class BucketUi(
         Column(Modifier.fillMaxSize().background(t.bg).then(if (embedded) Modifier else Modifier.statusBarsPadding())) {
             if (embedded) {
                 EmbeddedBody(
-                    view, desk, deviceId, on, headerActions, below, onSendFiles,
+                    view, desk, deviceId, on, below,
                     onTurnOn = { pickFolder.launch(documentsUri()) },
                     onFix = { fresh -> fixFresh = fresh; pickFix.launch(BucketActivity.fixUri()) },
                 )
@@ -326,7 +332,8 @@ class BucketUi(
             } else ScreenHeader(onBack, title = path.substringAfterLast('/').takeIf { on && it.isNotEmpty() }, actions = headerActions)
             // Only inside a folder: at the top it would be an empty 48 dp band under the header.
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
-            if (!embedded && (!on || path.isEmpty())) LargeTitle(stringResource(R.string.bucket_title), subtitle = if (on && view!!.summary == null) status(view, desk) else if (!on) stringResource(R.string.bucket_subtitle, desk) else null)
+            // Off, the invitation is the title.
+            if (!embedded && on && path.isEmpty()) LargeTitle(stringResource(R.string.bucket_title), subtitle = if (view!!.summary == null) status(view, desk) else null)
             view?.summary?.takeIf { on }?.let { Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { SyncHeader(it, view.userPaused, desk) } }
             Box(Modifier.weight(1f)) {
                 when {
@@ -458,7 +465,7 @@ class BucketUi(
     /** "realme-desk · Last synced 2 min ago · 1.2 GB". */
     @Composable
     private fun status(view: BucketView, desk: String): String {
-        val connected = DeskLinkApplication.getInstance().getDevice(view.deviceId)?.hasActiveWebRtcFeatureTransport == true
+        val connected = isConnected(view.deviceId)
         val sync = when {
             !connected -> stringResource(R.string.bucket_waiting_for, desk)
             view.phase == Phase.SYNCING || view.phase == Phase.SCANNING -> stringResource(R.string.bucket_syncing)
@@ -492,50 +499,37 @@ class BucketUi(
     @Composable
     private fun HeroBody(desk: String, waiting: Boolean, offered: Boolean, onTurnOn: () -> Unit, onDecline: () -> Unit) {
         val t = tokens
-        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            DropZone(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 260.dp)) {
-                IconCircle(R.drawable.sym_inventory, 72.dp, 36.dp, background = t.accentContainer, tint = t.onAccentContainer)
-                Spacer(Modifier.height(18.dp))
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(
-                    stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_hero_title, desk),
-                    fontSize = 20.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                    stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_turn_on_title, desk),
+                    fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp).semantics { heading() },
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.bucket_hero_body, desk), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, textAlign = TextAlign.Center)
-            }
-            if (waiting) {
-                Text(stringResource(R.string.bucket_asking, desk), fontSize = 14.sp, color = t.textDim)
-            } else {
-                Text(stringResource(R.string.bucket_pick_hint), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
-                PrimaryButton(stringResource(R.string.bucket_turn_on), onTurnOn, icon = R.drawable.sym_inventory, modifier = Modifier.fillMaxWidth())
-                if (offered) SecondaryButton(stringResource(R.string.bucket_not_now), onDecline, height = 48.dp, modifier = Modifier.fillMaxWidth())
-            }
-            Spacer(Modifier.navigationBarsPadding())
-        }
-    }
-
-    /** A rounded dashed outline: the Bucket's drop-zone look. */
-    @Composable
-    private fun DropZone(modifier: Modifier, content: @Composable () -> Unit) {
-        val t = tokens
-        val dash = with(LocalDensity.current) { 8.dp.toPx() }
-        val stroke = with(LocalDensity.current) { 2.dp.toPx() }
-        val radius = with(LocalDensity.current) { 28.dp.toPx() }
-        Column(
-            modifier
-                .clip(RoundedCornerShape(28.dp))
-                .background(t.surface)
-                .drawBehind {
-                    drawRoundRect(
-                        color = t.hairlineStrong,
-                        cornerRadius = CornerRadius(radius),
-                        style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash))),
-                    )
+                Text(stringResource(R.string.bucket_turn_on_body, desk), fontSize = 16.sp, lineHeight = 22.sp, color = t.textDim)
+                listOf(
+                    Triple(R.drawable.sym_add, R.string.bucket_feat_drop_title, R.string.bucket_feat_drop_body),
+                    Triple(R.drawable.sym_refresh, R.string.bucket_feat_sync_title, R.string.bucket_feat_sync_body),
+                    Triple(R.drawable.sym_warning, R.string.bucket_feat_conflict_title, R.string.bucket_feat_conflict_body),
+                ).forEach { (icon, title, body) ->
+                    Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Icon(painterResource(icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                        Column {
+                            Text(stringResource(title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(body), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+                        }
+                    }
                 }
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) { content() }
+                Text(stringResource(R.string.bucket_pick_hint), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
+            }
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (waiting) {
+                    Text(stringResource(R.string.bucket_asking, desk), fontSize = 14.sp, color = t.textDim)
+                } else {
+                    PrimaryButton(stringResource(R.string.bucket_turn_on), onTurnOn, icon = R.drawable.sym_inventory, height = 48.dp, modifier = Modifier.fillMaxWidth())
+                    if (offered) DeskTextButton(stringResource(R.string.bucket_not_now), onDecline, Modifier.fillMaxWidth())
+                }
+            }
+        }
     }
 
     @Composable
@@ -546,7 +540,7 @@ class BucketUi(
         var removing by remember { mutableStateOf<BucketItem?>(null) }
         var resolving by remember { mutableStateOf<BucketItem?>(null) }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(156.dp),
+            columns = GridCells.Adaptive(if (LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE) 300.dp else 156.dp),
             contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -556,14 +550,11 @@ class BucketUi(
             val tiles = BucketLevel.tiles(view.items, path)
             if (tiles.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    DropZone(Modifier.fillMaxWidth().heightIn(min = 300.dp)) {
-                        IconCircle(R.drawable.sym_inventory, 64.dp, 32.dp, background = t.accentContainer, tint = t.onAccentContainer)
-                        Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.bucket_empty_title), fontSize = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(6.dp))
-                        Text(stringResource(R.string.bucket_empty_body, desk), fontSize = 14.sp, color = t.textDim, textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.bucket_ways_in), fontSize = 12.sp, lineHeight = 17.sp, color = t.textDim, textAlign = TextAlign.Center)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(32.dp))
+                        Text(stringResource(R.string.bucket_empty_title), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                        Text(stringResource(R.string.bucket_empty_body, desk), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, textAlign = TextAlign.Center)
+                        Text(stringResource(R.string.bucket_ways_in), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -605,27 +596,32 @@ class BucketUi(
             DeskDialog(
                 onDismissRequest = { resolving = null },
                 title = stringResource(R.string.bucket_conflict_title),
-                text = {
-                    Column {
-                        Text(stringResource(R.string.bucket_conflict_body, item.name, desk), fontSize = 14.sp)
-                        listOf(
-                            BucketEngine.Resolve.BOTH to R.string.bucket_keep_both,
-                            BucketEngine.Resolve.PHONE to R.string.bucket_keep_phone,
-                            BucketEngine.Resolve.DESK to R.string.bucket_keep_desk,
-                        ).forEach { (how, label) ->
-                            DeskTextButton(stringResource(label, desk), { resolving = null; BucketEngine.resolve(deviceId, item.path, how) }, Modifier.fillMaxWidth())
-                        }
-                    }
-                },
+                text = { ConflictBody(item.name, desk) { how -> resolving = null; BucketEngine.resolve(deviceId, item.path, how) } },
                 dismiss = DialogAction(stringResource(R.string.cancel)) { resolving = null },
             )
         }
     }
 
+    /** "Changed on both": what happened, "Keep both" as the one filled choice, the two sides as text buttons. */
+    @Composable
+    private fun ConflictBody(name: String, desk: String, onResolve: (BucketEngine.Resolve) -> Unit = {}) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.bucket_conflict_body, name, desk), fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 12.dp))
+            PrimaryButton(stringResource(R.string.bucket_keep_both, desk), { onResolve(BucketEngine.Resolve.BOTH) }, Modifier.fillMaxWidth(), height = 48.dp)
+            DeskTextButton(stringResource(R.string.bucket_keep_phone, desk), { onResolve(BucketEngine.Resolve.PHONE) }, Modifier.fillMaxWidth())
+            DeskTextButton(stringResource(R.string.bucket_keep_desk, desk), { onResolve(BucketEngine.Resolve.DESK) }, Modifier.fillMaxWidth())
+        }
+    }
+
+    /** The dialog's card on its own, for a screenshot (a real dialog is a window of its own). */
+    @Composable
+    internal fun ConflictCard(name: String, desk: String) =
+        org.desklink.mobile.ui.compose.components.DeskDialogCard(stringResource(R.string.bucket_conflict_title), null, DialogAction(stringResource(R.string.cancel)) {}) { ConflictBody(name, desk) }
+
     /** Everything that needs a word above the files: adding, the phase's warnings, a full phone or Bucket. Nothing when all is well. */
     @Composable
-    private fun Banners(view: BucketView, desk: String, deviceId: String, onFix: (Boolean) -> Unit) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    private fun Banners(view: BucketView, desk: String, deviceId: String, onFix: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             view.adding?.let { (done, total) ->
                 Banner(stringResource(R.string.bucket_adding, done + 1, total), action = stringResource(R.string.cancel), progress = (done.toFloat() / total), onAction = BucketEngine::cancelAdd)
             }
@@ -662,8 +658,8 @@ class BucketUi(
     }
 
     /**
-     * The Files tab's whole Bucket part: warnings, the Bucket card, then [below] (the transfers). The folder browser is one tap
-     * away ("Open"): it is its own screen, where adding, selecting and moving live.
+     * The Files tab's whole Bucket part: warnings, the Bucket row, then [below] (the transfers). The row opens the folder browser,
+     * its own screen, where adding, selecting, moving and the sync menu live. Items carry their own side padding (see [recentTransfers]).
      */
     @Composable
     private fun EmbeddedBody(
@@ -671,37 +667,34 @@ class BucketUi(
         desk: String,
         deviceId: String,
         on: Boolean,
-        menu: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
         below: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)?,
-        onSendFiles: () -> Unit,
         onTurnOn: () -> Unit,
         onFix: (Boolean) -> Unit,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             androidx.compose.foundation.lazy.LazyColumn(
                 Modifier.fillMaxSize().widthIn(max = 840.dp),
-                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
             ) {
                 item(key = "bucket") {
-                    if (view != null && on) BucketCard(view, desk, deviceId, menu, onSendFiles, onFix)
+                    if (view != null && on) BucketRow(view, desk, deviceId, onFix)
                     else BucketInvite(desk, waiting = view?.phase == Phase.ASKING, offered = view?.offered == true, onTurnOn, onDecline = { BucketEngine.decline(deviceId) })
                 }
-                if (view != null && on && view.notSynced.isNotEmpty()) item(key = "not-synced") { NotSynced(view, deviceId) }
+                if (view != null && on && view.notSynced.isNotEmpty()) item(key = "not-synced") { Box(Modifier.padding(horizontal = 16.dp)) { NotSynced(view, deviceId) } }
                 below?.invoke(this)
             }
         }
     }
 
-    /** Off: what the Bucket is, and one button (a single folder pick is all Android needs). */
+    /** Off: what the Bucket is, and one button (a single folder pick is all Android needs). Flat, on the page. */
     @Composable
     private fun BucketInvite(desk: String, waiting: Boolean, offered: Boolean, onTurnOn: () -> Unit, onDecline: () -> Unit) {
         val t = tokens
-        HeroCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconTile(R.drawable.sym_inventory, size = 48.dp, radius = 16.dp)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
                 Text(
-                    stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_hero_title, desk),
+                    stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_turn_on_title, desk),
                     fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).semantics { heading() },
                 )
             }
@@ -711,86 +704,83 @@ class BucketUi(
             } else {
                 // The button first, the one-time folder note after it as a caption: what to do before how it works.
                 PrimaryButton(stringResource(R.string.bucket_turn_on), onTurnOn, icon = R.drawable.sym_inventory, height = 48.dp, modifier = Modifier.fillMaxWidth())
-                if (offered) SecondaryButton(stringResource(R.string.bucket_not_now), onDecline, height = 48.dp, modifier = Modifier.fillMaxWidth())
+                if (offered) DeskTextButton(stringResource(R.string.bucket_not_now), onDecline, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.bucket_pick_hint), fontSize = 12.sp, lineHeight = 17.sp, color = t.textDim)
             }
         }
     }
 
-    /** On: the state in a word, how much is in it, a bar of what kind, "Send files" and "Open". */
+    /**
+     * On: ONE row. "Bucket", then "Up to date . 14 items . same on both" (or what it is doing), a chevron, and under it a strip of
+     * the four newest items. The whole row opens the Bucket.
+     */
     @Composable
-    private fun BucketCard(view: BucketView, desk: String, deviceId: String, menu: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit, onSendFiles: () -> Unit, onFix: (Boolean) -> Unit) {
+    private fun BucketRow(view: BucketView, desk: String, deviceId: String, onFix: (Boolean) -> Unit) {
         val t = tokens
         val context = LocalContext.current
-        val connected = DeskLinkApplication.getInstance().getDevice(view.deviceId)?.hasActiveWebRtcFeatureTransport == true
-        val (state, stateColor) = when {
-            !connected -> stringResource(R.string.bucket_waiting_for, desk) to t.amber
-            view.phase == Phase.SYNCING || view.phase == Phase.SCANNING -> stringResource(R.string.bucket_syncing) to t.accentText
-            view.userPaused -> stringResource(R.string.bucket_paused_by_you) to t.textDim
-            else -> stringResource(R.string.files_bucket_in_step) to t.mintText
+        val status = bucketStatus(view, isConnected(view.deviceId))
+        val files = view.items.count { !it.dir }
+        val count = pluralStringResource(R.plurals.files_bucket_items, files, files)
+        val line = when (status) {
+            BucketStatus.WAITING -> stringResource(R.string.files_bucket_row_other, stringResource(R.string.bucket_waiting_for, desk), count)
+            BucketStatus.SYNCING -> stringResource(R.string.files_bucket_row_other, stringResource(R.string.bucket_syncing), count)
+            BucketStatus.PAUSED -> stringResource(R.string.files_bucket_row_other, stringResource(R.string.bucket_paused_by_you), count)
+            BucketStatus.UP_TO_DATE -> stringResource(R.string.files_bucket_row_in_step, count)
         }
-        val files = view.items.filter { !it.dir }
-        val breakdown = remember(view.items) { BucketBreakdown.of(files.map { it.name to it.size }) }
-        val count = stringResource(R.string.files_bucket_count, files.size, org.desklink.mobile.helpers.Sizes.iec(view.bytes))
-        val synced = view.lastSync?.let { stringResource(R.string.bucket_up_to_date, DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()) }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Banners(view, desk, deviceId, onFix)
-            HeroCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTile(R.drawable.sym_folder, size = 48.dp, radius = 16.dp, container = t.surface, content = t.accent)
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.bucket_title), fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-                        Text("↔ $desk", fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    menu()
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    StatusDot(stateColor)
-                    Text(state, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (stateColor == t.amber) t.text else stateColor)
-                }
-                val summary = view.summary
-                if (summary != null) {
-                    SyncHeader(summary, view.userPaused, desk)
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(count, fontSize = 13.sp, lineHeight = 18.sp, color = t.text)
-                        if (synced != null) Text(synced, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
-                        if (breakdown.total > 0) {
-                            Row(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(t.surface), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                listOf(breakdown.images to 1f, breakdown.documents to 0.55f, breakdown.other to 0.3f).filter { it.first > 0 }.forEach { (bytes, alpha) ->
-                                    Box(Modifier.weight(bytes.toFloat()).height(6.dp).background(t.accent.copy(alpha = alpha)))
-                                }
-                            }
-                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                listOf(R.string.files_bucket_images to breakdown.images, R.string.files_bucket_documents to breakdown.documents, R.string.files_bucket_other to breakdown.other)
-                                    .filter { it.second > 0 }
-                                    .forEach { (label, bytes) -> Text(stringResource(label, org.desklink.mobile.helpers.Sizes.iec(bytes)), fontSize = 11.sp, lineHeight = 15.sp, color = t.textDim) }
+        val dot = when (status) {
+            BucketStatus.WAITING -> t.amber
+            BucketStatus.SYNCING -> t.accent
+            BucketStatus.PAUSED -> t.textFaint
+            BucketStatus.UP_TO_DATE -> t.mintText
+        }
+        val title = stringResource(R.string.bucket_title)
+        val summary = view.summary
+        val said = if (summary != null) summaryLine(summary, view.userPaused, desk) else line
+        Column {
+            Banners(view, desk, deviceId, onFix, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
+                .semantics(mergeDescendants = true) { contentDescription = "$title, $said" }) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
+                        if (summary != null) {
+                            SyncHeader(summary, view.userPaused, desk)
+                        } else {
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatusDot(dot, Modifier.padding(top = 6.dp))
+                                Text(line, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
                             }
                         }
                     }
+                    Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton(stringResource(R.string.home_send_files), onSendFiles, Modifier.weight(1.2f), icon = R.drawable.sym_upload, height = 48.dp)
-                    SecondaryButton(stringResource(R.string.files_bucket_open), { startActivity(BucketActivity.intent(context, deviceId)) }, Modifier.weight(1f), icon = R.drawable.sym_folder, height = 48.dp)
-                }
+                BucketPreviewStrip(deviceId, desk, recentBucketFiles(view.items, 4), 4, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
             }
         }
     }
 
+    /** A word above the files, flat: a tint (coral when it needs you), no outline; its buttons are text buttons (48 dp). */
     @Composable
     private fun Banner(text: String, action: String? = null, warn: Boolean = false, progress: Float? = null, action2: String? = null, onAction2: () -> Unit = {}, onAction: () -> Unit = {}) {
         val t = tokens
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (warn) t.coralContainer else t.surface)
-                .border(1.dp, t.hairline, RoundedCornerShape(18.dp)).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (warn) t.coralContainer else t.surface2)
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = if (action == null) 8.dp else 0.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
-                action?.let { DeskTextButton(it, onAction) }
-                action2?.let { DeskTextButton(it, onAction2) }
+            Text(text, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 4.dp).padding(end = 8.dp))
+            progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 4.dp).height(4.dp), color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp) }
+            if (action != null) {
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.End)) {
+                    action2?.let { DeskTextButton(it, onAction2) }
+                    DeskTextButton(action, onAction)
+                }
             }
-            progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp).height(4.dp), color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp) }
         }
     }
 
@@ -818,11 +808,11 @@ class BucketUi(
             ?.let { BucketProgress.line(it, { b -> org.desklink.mobile.helpers.Sizes.iec(b) }, BucketSyncNotification.words(context)) }
         val description = listOfNotNull(item.name, size, origin, state, progressLine).joinToString(", ")
         val moreLabel = stringResource(R.string.bucket_item_menu, item.name)
+        // Flat: the picture and its words sit on the page; only a selection or a conflict draws an outline, round the picture.
+        val outline = if (selected) t.accent else if (tile.state == BucketItem.State.CONFLICT) t.coral else Color.Transparent
         Column(
             Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(t.surface)
-                .border(if (selected) 2.dp else 1.dp, if (selected) t.accent else if (tile.state == BucketItem.State.CONFLICT) t.coral else t.hairline, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .combinedClickable(role = Role.Button, onLongClick = onToggle, onLongClickLabel = stringResource(R.string.bucket_select)) {
                     when {
                         selecting -> onToggle()
@@ -837,7 +827,10 @@ class BucketUi(
                     this.selected = selected
                 },
         ) {
-            Box(Modifier.padding(6.dp).fillMaxWidth().height(120.dp).clip(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 0.dp, outline, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
                 val kind = previewKind(null, item.name)
                 val uri = item.uri
                 if (item.dir) {
@@ -861,19 +854,16 @@ class BucketUi(
                     }
                 }
             }
-            Row(Modifier.padding(start = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(item.name, fontFamily = MonoFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                    Text(
-                        listOfNotNull(size, origin).joinToString(" · "),
-                        fontSize = 11.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(item.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                    Text(listOfNotNull(size, origin).joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
                     if (progressLine != null) {
-                        Text(progressLine, fontSize = 11.sp, color = t.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(progressLine, fontSize = 12.sp, lineHeight = 16.sp, color = t.accentText)
                     } else if (item.restored) {
-                        Text(stringResource(R.string.bucket_restored_note, desk), fontSize = 11.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bucket_restored_note, desk), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
                     } else if (tile.state == BucketItem.State.WAITING || tile.state == BucketItem.State.CONFLICT) {
-                        Text(state, fontSize = 11.sp, color = if (tile.state == BucketItem.State.CONFLICT) t.coralText else t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(state, fontSize = 12.sp, lineHeight = 16.sp, color = if (tile.state == BucketItem.State.CONFLICT) t.coralText else t.textDim)
                     }
                 }
                 IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
@@ -886,8 +876,8 @@ class BucketUi(
     @Composable
     private fun TypeIcon(@DrawableRes icon: Int) {
         val t = tokens
-        Box(Modifier.fillMaxSize().background(t.accentContainer), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(36.dp))
+        Box(Modifier.fillMaxSize().background(t.surface2), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(36.dp))
         }
     }
 
