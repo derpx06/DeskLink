@@ -230,9 +230,9 @@ pub(crate) const HIGH_CONTRAST: &[(&str, &str, &str)] = &[
 /// on libadwaita 1.5): every card, tile, field and chip gets a solid 1.5 px
 /// edge, and tonal fills become outlines.
 pub(crate) const HIGH_CONTRAST_RULES: &str = "\
-.dl-card, .dl-tile, .dl-chip-face, .dl-segmented, .dl-pill, .dl-btn-outline, .dl-btn-tonal, .dl-row-group {\
+.dl-card, .dl-tile, .dl-quick, .dl-band, .dl-chip-face, .dl-segmented, .dl-pill, .dl-btn-outline, .dl-btn-tonal, .dl-row-group {\
  box-shadow: 0 0 0 1.5px @dl_edge; }\n\
-.dl-tile, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
+.dl-tile, .dl-quick, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
 .dl-tile.primary { background-color: @dl_accent; }\n";
 
 /// The value of `name` in a style, high contrast included.

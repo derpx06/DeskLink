@@ -310,6 +310,39 @@ fn banners() -> gtk::Box {
     out
 }
 
+/// The redesign's skeletons: header bar, quick actions, device band.
+fn skeletons() -> gtk::Box {
+    let header = super::header_bar(
+        "Files",
+        &[
+            super::icon_button("desklink-search-symbolic", "Search").upcast(),
+            button(ButtonKind::Primary, "Send files", None).upcast(),
+        ],
+    );
+    let quick = gtk::Box::builder().spacing(8).build();
+    for (icon, label) in [
+        ("desklink-upload-file-symbolic", "Send files"),
+        ("desklink-content-paste-symbolic", "Paste"),
+        ("desklink-ring-volume-symbolic", "Find phone"),
+    ] {
+        quick.append(&super::quick_action(icon, label));
+    }
+    let band = super::device_band(
+        "desklink-device-phone-symbolic",
+        "Pixel 9",
+        super::Status::Ok,
+        "Connected",
+        "Battery 80% - same Wi-Fi",
+    );
+    band.actions
+        .append(&button(ButtonKind::Tonal, "Open Bucket", None));
+    let out = column(16);
+    out.append(&captioned("Header bar", &header));
+    out.append(&captioned("Quick actions", &quick));
+    out.append(&captioned("Device band", &band.root));
+    out
+}
+
 /// The whole sheet, in a scrolled window with the window colour behind it.
 pub(crate) fn sheet() -> gtk::ScrolledWindow {
     let page = column(32);
@@ -332,6 +365,7 @@ pub(crate) fn sheet() -> gtk::ScrolledWindow {
         lists(),
         cards(),
         banners(),
+        skeletons(),
     ] {
         page.append(&part);
     }

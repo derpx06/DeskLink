@@ -455,6 +455,125 @@ pub(crate) fn card(title: Option<&str>) -> gtk::Box {
     card
 }
 
+/// The header of a page or a dialog: a title (a level 1 heading) and, at the
+/// end, the page's actions (icon buttons, at most one filled button).
+pub(crate) fn header_bar(title: &str, actions: &[gtk::Widget]) -> gtk::Box {
+    let bar = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["dl-header"])
+        .build();
+    let heading = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dl-header-title"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    heading.update_property(&[gtk::accessible::Property::Level(1)]);
+    bar.append(&heading);
+    for action in actions {
+        action.set_valign(gtk::Align::Center);
+        bar.append(action);
+    }
+    bar
+}
+
+/// A quick action: a 22 px icon over a one-line label, on a soft fill. For a
+/// row of the few things done most often (Send files, Paste, Find phone).
+pub(crate) fn quick_action(icon_name: &str, label: &str) -> gtk::Button {
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .build();
+    content.append(
+        &gtk::Image::builder()
+            .icon_name(icon_name)
+            .halign(gtk::Align::Center)
+            .css_classes(["dl-quick-icon"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    content.append(
+        &gtk::Label::builder()
+            .label(label)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["dl-quick-label"])
+            .build(),
+    );
+    let button = gtk::Button::builder()
+        .css_classes(["dl-quick"])
+        .child(&content)
+        .build();
+    label_property(&button, label);
+    button
+}
+
+/// A device band: the device's icon, its name, a status pill and a line of
+/// detail, with room at the end for actions ([`DeviceBand::actions`]).
+#[derive(Clone, Debug)]
+pub(crate) struct DeviceBand {
+    pub(crate) root: gtk::Box,
+    pub(crate) name: gtk::Label,
+    pub(crate) pill: gtk::Box,
+    pub(crate) detail: gtk::Label,
+    pub(crate) actions: gtk::Box,
+}
+
+pub(crate) fn device_band(
+    icon_name: &str,
+    name: &str,
+    status: Status,
+    status_text: &str,
+    detail: &str,
+) -> DeviceBand {
+    let root = gtk::Box::builder()
+        .spacing(16)
+        .css_classes(["dl-band"])
+        .build();
+    root.append(&icon_square(icon_name, Tone::Accent));
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    let name = gtk::Label::builder()
+        .label(name)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dl-band-name"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    let pill = status_pill(status, status_text);
+    let detail = gtk::Label::builder()
+        .label(detail)
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dl-secondary"])
+        .visible(!detail.is_empty())
+        .build();
+    words.append(&name);
+    words.append(&pill);
+    words.append(&detail);
+    root.append(&words);
+    let actions = gtk::Box::builder()
+        .spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
+    root.append(&actions);
+    DeviceBand {
+        root,
+        name,
+        pill,
+        detail,
+        actions,
+    }
+}
+
 /// A card's head: its title and a line under it on the left, an optional
 /// widget (a button, a chip) at the end. Titles that do not fit are cut.
 pub(crate) fn card_header(title: &str, subtitle: &str, end: Option<&gtk::Widget>) -> gtk::Box {

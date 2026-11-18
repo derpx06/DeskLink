@@ -70,6 +70,11 @@ fn every_design_icon_name_is_a_bundled_file() {
         Some("desklink-notifications-symbolic")
     );
     assert_eq!(icons::design_icon("nope"), None);
+    // One design name per file name: no two names for one glyph.
+    let mut names = std::collections::HashSet::new();
+    for (design, _) in icons::DESIGN_NAMES {
+        assert!(names.insert(*design), "{design} twice");
+    }
 }
 
 #[test]
@@ -263,6 +268,7 @@ fn clickable_things_are_at_least_40_px() {
         ".dl-chip",
         ".dl-segment",
         ".dl-tile",
+        ".dl-quick",
         ".dl-row",
     ];
     let mut checked = Vec::new();
@@ -799,4 +805,43 @@ fn the_scales_are_the_designs_and_the_off_scale_lists_only_shrink() {
             "{weight} is gone"
         );
     }
+}
+
+#[test]
+fn the_header_quick_action_and_device_band_skeletons() {
+    with_kit(|| {
+        let more = icon_button("desklink-more-vert-symbolic", "More");
+        let bar = header_bar("Files", &[more.clone().upcast()]);
+        assert!(bar.has_css_class("dl-header"));
+        let title = bar.first_child().and_downcast::<gtk::Label>().unwrap();
+        assert_eq!(title.label(), "Files");
+        assert!(title.has_css_class("dl-header-title"));
+        assert_eq!(bar.last_child().as_ref(), Some(more.upcast_ref()));
+
+        let quick = quick_action("desklink-content-paste-symbolic", "Paste");
+        assert!(quick.has_css_class("dl-quick"));
+        assert_eq!(quick.accessible_role(), gtk::AccessibleRole::Button);
+
+        let band = device_band(
+            "desklink-device-phone-symbolic",
+            "Pixel 9",
+            Status::Ok,
+            "Connected",
+            "Battery 80%",
+        );
+        assert!(band.root.has_css_class("dl-band"));
+        assert_eq!(band.name.label(), "Pixel 9");
+        assert!(band.pill.has_css_class("ok"));
+        assert!(band.detail.is_visible());
+        let none = device_band(
+            "desklink-device-phone-symbolic",
+            "Pixel 9",
+            Status::Idle,
+            "Searching",
+            "",
+        );
+        assert!(!none.detail.is_visible());
+        band.actions.append(&quick);
+        assert!(quick.parent().is_some());
+    });
 }
