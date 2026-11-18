@@ -7,6 +7,7 @@ edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
 - Home's "Everything DeskLink does" is calmer: one compact row per feature (icon, name, one button), no "Ready" chip (only a step, Off or Not available shows one), and the sentence in the row's tooltip, shown inline only when a step needs explaining.
+- Under the hood, for the coming UI refresh: one colour-token set (`ui_kit/tokens.rs`), every stylesheet in the resource bundle in one load order, one empty-state builder, scale constants, and `header_bar`, `quick_action` and `device_band` kit widgets; nothing looks different yet.
 - Update check (`src/update/`, `src/window/updates/`): once a day DeskLink fetches one signed manifest to learn whether a newer version exists and shows a popup when you open it, with how to update for the way you installed it (a command to copy, or the download page). It never downloads or installs anything and its request carries no identifier (a random install number is kept on this computer only, to decide your staged-rollout bucket, and is never sent); it does nothing in a build without an update address. Settings, Advanced has Check for updates, Check automatically, the channel and Skipped with Undo. Top-bar interface 11 adds the read-only `update_available`, `update_version`, `update_required` and `ShowUpdate()`.
 
 **What it does**
