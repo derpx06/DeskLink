@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -98,7 +99,7 @@ fun BucketPreviewStrip(deviceId: String, desk: String, items: List<BucketItem>, 
     val sizePx = with(LocalDensity.current) { 96.dp.roundToPx() }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.take(count).forEach { item ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f, fill = false).widthIn(max = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(12.dp)).background(t.surface2), contentAlignment = Alignment.Center) {
                     val uri = item.uri
                     val bitmap = uri?.let {
@@ -114,6 +115,5 @@ fun BucketPreviewStrip(deviceId: String, desk: String, items: List<BucketItem>, 
                 Text(item.name, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = t.textDim)
             }
         }
-        repeat(count - items.size) { Box(Modifier.weight(1f)) }
     }
 }

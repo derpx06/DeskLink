@@ -83,3 +83,9 @@ fun bucketStatus(view: org.desklink.mobile.plugins.folders.BucketView, connected
 /** The files (not folders) the Bucket row previews: the [n] most recently changed, newest first. */
 fun recentBucketFiles(items: List<org.desklink.mobile.plugins.folders.BucketItem>, n: Int) =
     items.filter { !it.dir }.sortedByDescending { it.mtime }.take(n)
+
+/**
+ * How many lines a file name gets. A name with spaces wraps (two lines); one without (IMG_20261118_1832.jpg) stays on one line and
+ * loses its middle, so it is never broken between two letters: the start and the extension are what tell files apart.
+ */
+fun nameLines(name: String): Int = if (name.any(Char::isWhitespace)) 2 else 1

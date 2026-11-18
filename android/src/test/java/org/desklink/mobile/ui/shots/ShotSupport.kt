@@ -88,7 +88,16 @@ object MidWord {
         "large-w5-desk-waiting: \"arch-desk\" is cut short",
     )
 
-    private fun loose(word: String) = word.any { it == '/' || it == ':' } || Regex("""\w\.\w""").containsMatchIn(word)
+    /**
+     * Paths, links and addresses may break anywhere. A dotted word is no longer waved through just for the dot: a file name
+     * ("IMG_1832.jpg") or a version ("0.3.0") is a word like any other and must not be broken between two letters. Only a dotted
+     * word that is not a name with an extension (a host such as "a.b.example") stays loose.
+     */
+    /** An ellipsis in the middle of a dotted word is how a long file name is shown on purpose; a plain word cut short is not. */
+    private fun mayBeCut(word: String) = word.any { it == '/' || it == ':' } || Regex("""\w\.\w""").containsMatchIn(word)
+
+    private fun loose(word: String) = word.any { it == '/' || it == ':' || it == '@' } ||
+        (word.contains('.') && !Regex("""\.[A-Za-z0-9]{1,5}$""").containsMatchIn(word))
 
     fun breaks(compose: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>): List<String> {
         val out = mutableListOf<String>()
@@ -101,7 +110,7 @@ object MidWord {
                     val text = layout.layoutInput.text.text
                     // Ellipsized, not just taller than its box (hasVisualOverflow says that too, for a line height).
                     val ellipsized = layout.lineCount > 0 && layout.isLineEllipsized(layout.lineCount - 1)
-                    if (ellipsized && text.isNotBlank() && text.none(Char::isWhitespace) && !loose(text)) {
+                    if (ellipsized && text.isNotBlank() && text.none(Char::isWhitespace) && !mayBeCut(text)) {
                         out += "\"${text.take(60)}\" is cut short"
                     }
                     for (line in 0 until layout.lineCount - 1) {

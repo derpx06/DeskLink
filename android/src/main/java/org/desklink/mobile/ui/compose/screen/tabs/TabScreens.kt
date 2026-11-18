@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -116,7 +117,9 @@ fun FilesTab(
     var showAll by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().nestedScroll(collapse.connection)) {
+    Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    // One column on a wide screen (a tablet), left-aligned inside it: lines stay short.
+    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection)) {
         LargeTitle(
             stringResource(R.string.files_title),
             Modifier.padding(top = 12.dp),
@@ -152,6 +155,7 @@ fun FilesTab(
                 )
             })
         }
+    }
     }
 }
 

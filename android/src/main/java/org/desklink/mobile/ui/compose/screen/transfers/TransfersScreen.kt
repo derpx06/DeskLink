@@ -205,7 +205,7 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
     ) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(live.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = if (large) 2 else 1, overflow = TextOverflow.MiddleEllipsis)
+                Text(live.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis)
                 // The words are the transfer's own: percent, speed and the lane ("fast, over Wi-Fi", "over the secure link", ...), never cut.
                 Text(live.label, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
             }
@@ -276,7 +276,7 @@ private fun FileRow(record: TransferRecord, deskName: String, revision: Int, act
             }
             Column(Modifier.weight(1f)) {
                 // The middle goes: a name's start and its extension are what tell files apart.
-                Text(record.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                Text(record.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = nameLines(record.name), overflow = TextOverflow.MiddleEllipsis)
                 Text(
                     if (preview.missing) stringResource(R.string.transfers_missing)
                     else if (preview.notAllowed) stringResource(R.string.transfers_not_allowed)

@@ -539,12 +539,13 @@ class BucketUi(
         var renaming by remember { mutableStateOf<BucketItem?>(null) }
         var removing by remember { mutableStateOf<BucketItem?>(null) }
         var resolving by remember { mutableStateOf<BucketItem?>(null) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(if (LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE) 300.dp else 156.dp),
             contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) { Banners(view, desk, deviceId, onFix) }
             val tiles = BucketLevel.tiles(view.items, path)
@@ -566,6 +567,7 @@ class BucketUi(
                 )
             }
             if (view.notSynced.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { NotSynced(view, deviceId) }
+        }
         }
         menuFor?.let { item ->
             ItemMenu(item, onDismiss = { menuFor = null }, onRename = { renaming = item }, onRemove = { removing = item })
@@ -673,7 +675,7 @@ class BucketUi(
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             androidx.compose.foundation.lazy.LazyColumn(
-                Modifier.fillMaxSize().widthIn(max = 840.dp),
+                Modifier.fillMaxSize().widthIn(max = 720.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
             ) {
                 item(key = "bucket") {
@@ -856,7 +858,7 @@ class BucketUi(
             }
             Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(item.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                    Text(item.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.name), overflow = TextOverflow.MiddleEllipsis)
                     Text(listOfNotNull(size, origin).joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
                     if (progressLine != null) {
                         Text(progressLine, fontSize = 12.sp, lineHeight = 16.sp, color = t.accentText)
