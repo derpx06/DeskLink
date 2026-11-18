@@ -38,6 +38,11 @@ use crate::shell_dbus::ExtensionStatus;
 /// The page's column, px.
 const COLUMN: i32 = 720;
 
+/// Shows the rows a search finds.
+type Filter = Rc<dyn Fn(&str)>;
+/// A group's block, and each of its rows with their folded search words.
+type Block = (gtk::Box, Vec<(gtk::ListBoxRow, String)>);
+
 /// The groups, in the order they are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Group {
@@ -861,14 +866,24 @@ fn action_row(
         text.append(&note);
         spoken = format!("{spoken} {why}");
     }
+    // The row's words, then (a step) its pill and button, which go under
+    // the words when the page is narrow (`responsive`, `apply_layout`); a
+    // feature that opens has its chevron at the end of the words instead.
+    let head = gtk::Box::builder().spacing(12).hexpand(true).build();
+    head.append(&square);
+    head.append(&text);
     let content = gtk::Box::builder().spacing(12).build();
-    content.append(&square);
-    content.append(&text);
+    let end = gtk::Box::builder()
+        .spacing(10)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .build();
     if let Some((status, word)) = pill {
         let chip = ui_kit::status_pill(status, word);
         chip.set_valign(gtk::Align::Center);
-        content.append(&chip);
+        end.append(&chip);
         spoken = format!("{spoken} {word}.");
+        content.set_widget_name("responsive");
     }
     // A step: its own tonal button. A feature that opens: a chevron the row
     // presses (not a Tab stop of its own: the row is).
@@ -888,9 +903,17 @@ fn action_row(
             gtk::accessible::Property::Description(&format!("{spoken} {}", row.line)),
         ]);
         go(&button, what, daemon, device);
-        content.append(&button);
+        if pill.is_some() {
+            end.append(&button);
+        } else {
+            head.append(&button);
+        }
         button
     });
+    content.append(&head);
+    if pill.is_some() {
+        content.append(&end);
+    }
     let widget = gtk::ListBoxRow::builder()
         .activatable(button.is_some())
         .child(&content)
@@ -928,11 +951,7 @@ fn matches(text: &str, query: &str) -> bool {
 /// The page body: each group's title and its rows in one flat list, in a
 /// 720 px column. The returned filter shows only the rows `query` finds (and
 /// only the groups that still have one).
-fn page(
-    daemon: &DaemonHandle,
-    device: &DeviceView,
-    rows: &[Row],
-) -> (adw::Clamp, Rc<dyn Fn(&str)>) {
+fn page(daemon: &DaemonHandle, device: &DeviceView, rows: &[Row]) -> (adw::Clamp, Filter) {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(24)
@@ -944,7 +963,7 @@ fn page(
         .build();
     column.set_widget_name("everything");
     // (the group's block, each row and its folded words)
-    let mut blocks: Vec<(gtk::Box, Vec<(gtk::ListBoxRow, String)>)> = Vec::new();
+    let mut blocks: Vec<Block> = Vec::new();
     for group in Group::ALL {
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -1009,7 +1028,7 @@ fn page(
 
 thread_local! {
     /// The shown page's filter, for the header's entry.
-    static FILTER: RefCell<Option<Rc<dyn Fn(&str)>>> = const { RefCell::new(None) };
+    static FILTER: RefCell<Option<Filter>> = const { RefCell::new(None) };
 }
 
 /// Draws the All actions page when what it shows changed, and puts the search
@@ -1022,6 +1041,8 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             .width_chars(22)
             .max_width_chars(30)
             .build();
+        // Narrower when the page is (`apply_layout`).
+        entry.set_widget_name("actions-search");
         entry.update_property(&[gtk::accessible::Property::Label("Search actions")]);
         entry.connect_search_changed(|entry| {
             let query = entry.text();
@@ -1030,6 +1051,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             }
         });
         win.set_page_actions(&[entry.clone().upcast()]);
+        win.apply_layout();
         entry
     });
     let key = format!("{}|{}", key(&rows), device.id);

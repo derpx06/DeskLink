@@ -746,6 +746,12 @@ impl DesklinkWindow {
                         bar.set_reveal(narrow);
                     }
                 }
+                // All actions: its header search entry gives the title room.
+                "actions-search" => {
+                    if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+                        entry.set_width_chars(if compact { 4 } else { 22 });
+                    }
+                }
                 "hero-wrap" => widget.set_halign(if compact {
                     gtk::Align::Start
                 } else {
