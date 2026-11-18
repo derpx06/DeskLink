@@ -70,11 +70,13 @@ window.unfocused .skeleton { animation: none; }
 /* ── Sidebar ───────────────────────────────────────────────────────────── */
 /* The device card: a surface with the kit's edge; the switcher opens from it. */
 menubutton.device-card > button {
-  padding: 12px;
-  border-radius: 16px;
+  padding: 8px 12px;
+  border-radius: 10px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
+  transition: box-shadow 180ms ease-out, background-image 100ms linear;
 }
+.card-status.ok { color: @dl_success_text; }
 menubutton.device-card > button:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .device-name { font-size: 0.93em; font-weight: 700; }
@@ -101,7 +103,7 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
 .navigation-sidebar.rail .count-badge { min-width: 14px; min-height: 14px; font-size: 0.7em; padding: 0 2px; }
 .navigation-sidebar > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .navigation-sidebar > row:disabled { opacity: 0.38; }
-.sidebar-footer { padding-top: 8px; padding-bottom: 12px; }
+.sidebar-footer { padding-top: 8px; padding-bottom: 12px; border-top: 1px solid @dl_hairline; }
 /* A count that goes to zero: accent fill, 18 high, in the row's name too. */
 .count-badge {
   min-width: 18px;

@@ -23,7 +23,15 @@ pub struct DesklinkWindow {
     #[template_child]
     pub drop_hint: TemplateChild<gtk::Label>,
     #[template_child]
+    pub content_header: TemplateChild<gtk::Box>,
+    #[template_child]
+    pub content_back: TemplateChild<gtk::Button>,
+    #[template_child]
     pub content_search: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub sidebar_menu: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub sidebar_transfer: TemplateChild<gtk::ProgressBar>,
     #[template_child]
     pub sidebar_search: TemplateChild<gtk::Button>,
     #[template_child]
@@ -48,6 +56,10 @@ pub struct DesklinkWindow {
     pub rail_breakpoint: TemplateChild<adw::Breakpoint>,
     #[template_child]
     pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+    /// The header's title and the slot for the shown page's own actions
+    /// (`build_header`, `set_page_actions`).
+    pub header_title: RefCell<Option<gtk::Label>>,
+    pub header_actions: RefCell<Option<gtk::Box>>,
     /// The window is phone-narrow: grids go one to a line.
     pub narrow: Cell<bool>,
     /// The page area is under 760sp wide (window narrow, or the sidebar
@@ -234,12 +246,25 @@ impl ObjectImpl for DesklinkWindow {
             }
         }
 
-        // The sidebar has the search field; with the sidebar folded away
-        // the page's own header does.
+        // The sidebar is the whole window while collapsed: it carries the
+        // main menu then (the content header has it otherwise).
         self.split_view
-            .bind_property("collapsed", &*self.content_search, "visible")
+            .bind_property("collapsed", &*self.sidebar_menu, "visible")
             .sync_create()
             .build();
+        self.split_view
+            .bind_property("collapsed", &*self.content_back, "visible")
+            .sync_create()
+            .build();
+        {
+            let split = self.split_view.downgrade();
+            self.content_back.connect_clicked(move |_| {
+                if let Some(split) = split.upgrade() {
+                    split.set_show_content(false);
+                }
+            });
+        }
+        obj.build_header();
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));
         sidebar::install_window_drop(&obj);
         obj.hold_redraws_while_pressed();

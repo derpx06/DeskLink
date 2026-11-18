@@ -342,5 +342,43 @@ impl DesklinkWindow {
                 .to_string()
         });
         imp.content_page.set_title(&title);
+        if let Some(label) = imp.header_title.borrow().as_ref() {
+            label.set_label(&title);
+        }
+        // The All actions page has its own search entry in the bar.
+        imp.content_search.set_visible(page != "actions");
+    }
+
+    /// The header every page shares, 46 px: the page's title at the start
+    /// ([`ui_kit::header_bar`]) with a slot for its own actions at its end,
+    /// then Find anything, the main menu and the window buttons (`window.ui`).
+    /// Built once.
+    pub(super) fn build_header(&self) {
+        let imp = self.imp();
+        let slot = gtk::Box::builder().spacing(8).build();
+        let bar = ui_kit::header_bar("", &[slot.clone().upcast()]);
+        bar.set_hexpand(true);
+        if let Some(label) = bar.first_child().and_downcast::<gtk::Label>() {
+            imp.header_title.replace(Some(label));
+        }
+        imp.header_actions.replace(Some(slot));
+        imp.content_header
+            .insert_child_after(&bar, Some(&imp.content_back.get()));
+        self.update_title();
+    }
+
+    /// Puts `actions` (page actions, the primary one last) in the header,
+    /// in place of the last page's.
+    pub(super) fn set_page_actions(&self, actions: &[gtk::Widget]) {
+        let imp = self.imp();
+        let slot = imp.header_actions.borrow().clone();
+        if let Some(slot) = slot {
+            while let Some(child) = slot.first_child() {
+                slot.remove(&child);
+            }
+            for action in actions {
+                slot.append(action);
+            }
+        }
     }
 }

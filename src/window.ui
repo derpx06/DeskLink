@@ -110,33 +110,12 @@
                               <object class="AdwToolbarView">
                                 <child type="top">
                                   <object class="AdwHeaderBar" id="sidebar_header">
-                                    <child type="start">
-                                      <object class="GtkButton">
-                                        <!-- Hidden in the rail (`Sidebar::set_rail`): the phone card's menu pairs too. -->
-                                        <property name="name">rail-hide</property>
-                                        <property name="icon-name">desklink-add-symbolic</property>
-                                        <property name="tooltip-text" translatable="yes">Pair another phone (Ctrl+N)</property>
-                                        <property name="action-name">win.pair-new</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Pair another phone</property>
-                                        </accessibility>
-                                      </object>
-                                    </child>
-                                    <child type="start">
-                                      <object class="GtkButton">
-                                        <!-- Hidden in the rail: the search field below it stays. -->
-                                        <property name="name">rail-hide</property>
-                                        <property name="icon-name">desklink-search-symbolic</property>
-                                        <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
-                                        <property name="action-name">win.palette</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Find anything</property>
-                                        </accessibility>
-                                      </object>
-                                    </child>
+                                    <!-- The app name only. The main menu is the content header's;
+                                         while the sidebar is the whole window (collapsed) it has
+                                         its own, so About and Shortcuts stay reachable. -->
                                     <child type="end">
-                                      <object class="GtkMenuButton">
-                                        <property name="primary">True</property>
+                                      <object class="GtkMenuButton" id="sidebar_menu">
+                                        <property name="visible">False</property>
                                         <property name="icon-name">open-menu-symbolic</property>
                                         <property name="tooltip-text" translatable="yes">Main menu</property>
                                         <property name="menu-model">primary_menu</property>
@@ -155,10 +134,24 @@
                                         <property name="margin-top">4</property>
                                         <property name="margin-start">10</property>
                                         <property name="margin-end">10</property>
-                                        <property name="margin-bottom">14</property>
+                                        <property name="margin-bottom">0</property>
                                         <property name="always-show-arrow">False</property>
                                         <style>
                                           <class name="device-card"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <!-- A 2 px line under the card while a file moves to or from the
+                                         phone (`Sidebar::update_transfer`). -->
+                                    <child>
+                                      <object class="GtkProgressBar" id="sidebar_transfer">
+                                        <property name="visible">False</property>
+                                        <property name="margin-start">22</property>
+                                        <property name="margin-end">22</property>
+                                        <property name="margin-bottom">12</property>
+                                        <property name="accessible-role">presentation</property>
+                                        <style>
+                                          <class name="dl-line"/>
                                         </style>
                                       </object>
                                     </child>
@@ -167,67 +160,69 @@
                                         <property name="vexpand">True</property>
                                         <property name="hscrollbar-policy">never</property>
                                         <property name="child">
-                                          <object class="GtkListBox" id="nav_list">
-                                            <property name="selection-mode">single</property>
-                                            <property name="activate-on-single-click">True</property>
+                                          <object class="GtkBox">
+                                            <property name="orientation">vertical</property>
+                                            <child>
+                                              <object class="GtkListBox" id="nav_list">
+                                                <property name="selection-mode">single</property>
+                                                <property name="activate-on-single-click">True</property>
+                                                <accessibility>
+                                                  <property name="label" translatable="yes">Pages</property>
+                                                </accessibility>
+                                                <style>
+                                                  <class name="navigation-sidebar"/>
+                                                </style>
+                                              </object>
+                                            </child>
+                                        <!-- "Find anything", as a search field everyone sees, just above Settings. -->
+                                        <child>
+                                          <object class="GtkButton" id="sidebar_search">
+                                            <property name="action-name">win.palette</property>
+                                            <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
+                                            <property name="margin-start">12</property>
+                                            <property name="margin-end">12</property>
+                                            <property name="margin-top">8</property>
+                                            <property name="margin-bottom">8</property>
                                             <accessibility>
-                                              <property name="label" translatable="yes">Pages</property>
+                                              <property name="label" translatable="yes">Find anything (Ctrl+K)</property>
                                             </accessibility>
                                             <style>
-                                              <class name="navigation-sidebar"/>
+                                              <class name="dl-search-field"/>
                                             </style>
+                                            <property name="child">
+                                              <object class="GtkBox">
+                                                <property name="spacing">8</property>
+                                                <child>
+                                                  <object class="GtkImage">
+                                                    <property name="icon-name">desklink-search-symbolic</property>
+                                                    <property name="accessible-role">presentation</property>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkLabel">
+                                                    <property name="label" translatable="yes">Find anything</property>
+                                                    <property name="xalign">0</property>
+                                                    <property name="hexpand">True</property>
+                                                    <property name="accessible-role">presentation</property>
+                                                    <style>
+                                                      <class name="dl-search-placeholder"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkShortcutLabel">
+                                                    <property name="accelerator">&lt;control&gt;k</property>
+                                                    <property name="valign">center</property>
+                                                    <property name="accessible-role">presentation</property>
+                                                    <style>
+                                                      <class name="dl-palette-keys"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
                                           </object>
-                                        </property>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkSeparator"/>
-                                    </child>
-                                    <!-- "Find anything", as a search field everyone sees, just above Settings. -->
-                                    <child>
-                                      <object class="GtkButton" id="sidebar_search">
-                                        <property name="action-name">win.palette</property>
-                                        <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
-                                        <property name="margin-start">10</property>
-                                        <property name="margin-end">10</property>
-                                        <property name="margin-top">10</property>
-                                        <property name="margin-bottom">2</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Find anything (Ctrl+K)</property>
-                                        </accessibility>
-                                        <style>
-                                          <class name="dl-search-field"/>
-                                        </style>
-                                        <property name="child">
-                                          <object class="GtkBox">
-                                            <property name="spacing">8</property>
-                                            <child>
-                                              <object class="GtkImage">
-                                                <property name="icon-name">desklink-search-symbolic</property>
-                                                <property name="accessible-role">presentation</property>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkLabel">
-                                                <property name="label" translatable="yes">Search</property>
-                                                <property name="xalign">0</property>
-                                                <property name="hexpand">True</property>
-                                                <property name="accessible-role">presentation</property>
-                                                <style>
-                                                  <class name="dl-search-placeholder"/>
-                                                </style>
-                                              </object>
-                                            </child>
-                                            <child>
-                                              <object class="GtkShortcutLabel">
-                                                <property name="accelerator">&lt;control&gt;k</property>
-                                                <property name="valign">center</property>
-                                                <property name="accessible-role">presentation</property>
-                                                <style>
-                                                  <class name="dl-palette-keys"/>
-                                                </style>
-                                              </object>
-                                            </child>
+                                        </child>
                                           </object>
                                         </property>
                                       </object>
@@ -258,18 +253,64 @@
                             <property name="child">
                               <object class="AdwToolbarView">
                                 <child type="top">
-                                  <object class="AdwHeaderBar" id="content_header">
-                                    <child type="end">
-                                      <object class="GtkButton" id="content_search">
-                                        <property name="icon-name">desklink-search-symbolic</property>
-                                        <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
-                                        <property name="action-name">win.palette</property>
-                                        <property name="visible">False</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Find anything</property>
-                                        </accessibility>
+                                  <!-- The 46 px header of every page (`DesklinkWindow::build_header`):
+                                       a back button while the sidebar is folded away, the title and
+                                       the page's own actions (inserted after it), then Find anything,
+                                       the main menu and the window buttons. -->
+                                  <object class="GtkWindowHandle">
+                                    <property name="child">
+                                      <object class="GtkBox" id="content_header">
+                                        <property name="spacing">4</property>
+                                        <style>
+                                          <class name="dl-page-header"/>
+                                        </style>
+                                        <child>
+                                          <object class="GtkButton" id="content_back">
+                                            <property name="icon-name">desklink-arrow-back-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Back to the pages</property>
+                                            <property name="visible">False</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Back to the pages</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="content_search">
+                                            <property name="icon-name">desklink-search-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
+                                            <property name="action-name">win.palette</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Find anything</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkMenuButton" id="content_menu">
+                                            <property name="primary">True</property>
+                                            <property name="icon-name">open-menu-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Main menu</property>
+                                            <property name="menu-model">primary_menu</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Main menu</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkWindowControls">
+                                            <property name="side">end</property>
+                                          </object>
+                                        </child>
                                       </object>
-                                    </child>
+                                    </property>
                                   </object>
                                 </child>
                                 <child type="top">

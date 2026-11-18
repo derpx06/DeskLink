@@ -10,7 +10,7 @@ use gtk::glib;
 use super::ui_kit::{button, icon_square, status_dot, status_pill, ButtonKind, Tone};
 use super::{device_type_icon, DesklinkWindow, MAIN_PAGES, PAGES};
 use crate::device_links::device::DeviceView;
-use crate::link_glyph::{presence_dot, Presentation};
+use crate::link_glyph::{link_bars, presence_dot, Presentation};
 
 /// Where the last selected device is kept: `~/.config/desklink/last-device`,
 /// beside the `appearance` file. Its own file, so the pairing records are
@@ -60,6 +60,45 @@ pub(super) struct Sidebar {
     /// Whether the header showed its title before the rail hid it (a crowded
     /// window-button layout hides it on its own).
     title_before: std::cell::Cell<Option<bool>>,
+    /// The card's three link-quality bars, lit in place with the round trip.
+    bars: RefCell<Option<gtk::Box>>,
+}
+
+/// Three bars, 6, 9 and 12 px high (`.dl-bars`), the first `level` lit.
+fn bars_glyph() -> gtk::Box {
+    let bars = gtk::Box::builder()
+        .spacing(2)
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-bars"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    for _ in 0..3 {
+        bars.append(&gtk::Box::builder().valign(gtk::Align::End).build());
+    }
+    bars
+}
+
+/// Lights the first `level` bars; dim while the link is not up.
+fn set_bars(bars: &gtk::Box, device: &DeviceView) {
+    let level = link_bars(device);
+    let mut child = bars.first_child();
+    let mut at = 0;
+    while let Some(bar) = child {
+        if at < level {
+            bar.add_css_class("on");
+        } else {
+            bar.remove_css_class("on");
+        }
+        at += 1;
+        child = bar.next_sibling();
+    }
+    let words = Presentation::of(device);
+    bars.set_tooltip_text(Some(&words.short));
+    if words.status == super::ui_kit::Status::Ok {
+        bars.remove_css_class("idle");
+    } else {
+        bars.add_css_class("idle");
+    }
 }
 
 /// What the device card is drawn from: not the round trip.
@@ -122,6 +161,10 @@ impl Sidebar {
         let imp = win.imp();
         let mut rows = Vec::new();
         for (index, (name, title, icon)) in PAGES.iter().enumerate() {
+            // All actions has no row: Home, the menu and Find anything open it.
+            if *name == "actions" {
+                continue;
+            }
             let content = gtk::Box::builder().spacing(12).build();
             content.append(
                 &gtk::Image::builder()
@@ -248,6 +291,7 @@ impl Sidebar {
             card_label: RefCell::default(),
             rail_tips: RefCell::default(),
             title_before: std::cell::Cell::new(None),
+            bars: RefCell::default(),
         }
     }
 
@@ -375,13 +419,14 @@ impl Sidebar {
         // Files moving to or from this phone now, for the Files row's count.
         // A row with no device id (a debug build's fake transfer) counts for
         // every phone, as on Home's Files card.
-        let moving = win.daemon().map_or(0, |daemon| {
+        let rows: Vec<_> = win.daemon().map_or_else(Vec::new, |daemon| {
             super::transfers::rows(&daemon)
-                .iter()
+                .into_iter()
                 .filter(|row| super::transfers::row_belongs(row, &device.id))
-                .count()
+                .collect()
         });
-        self.update_rows(device, moving);
+        self.update_transfer(win, rows.first());
+        self.update_rows(device, rows.len());
         // The redrawn card and rows keep the rail's look.
         self.set_rail(win, win.imp().rail.get());
         self.update_switcher(devices, device);
@@ -399,6 +444,9 @@ impl Sidebar {
                 device.name,
                 words.spoken()
             ))]);
+        if let Some(bars) = self.bars.borrow().as_ref() {
+            set_bars(bars, device);
+        }
         for (id, row, label) in self.switcher_details.borrow().iter() {
             let Some(known) = devices.iter().find(|known| &known.id == id) else {
                 continue;
@@ -424,7 +472,16 @@ impl Sidebar {
             return;
         }
         self.card_key.replace(key);
-        let content = gtk::Box::builder().spacing(12).build();
+        let content = gtk::Box::builder().spacing(10).build();
+        content.append(
+            &gtk::Image::builder()
+                .icon_name(device_type_icon(&device.device_type))
+                .pixel_size(20)
+                .valign(gtk::Align::Center)
+                .css_classes(["text-dim"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
@@ -437,30 +494,46 @@ impl Sidebar {
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         status.append(&status_dot(words.status));
-        status.append(
-            &gtk::Label::builder()
-                .label(words.card)
-                .css_classes(["dl-label"])
-                // The card keeps its width whatever the state says.
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build(),
-        );
+        let word = gtk::Label::builder()
+            .label(words.card)
+            .css_classes(["dl-label", "card-status"])
+            // The card keeps its width whatever the state says.
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        if words.status == super::ui_kit::Status::Ok {
+            word.add_css_class("ok");
+        }
+        status.append(&word);
         lines.append(&status);
         content.append(&lines);
-        content.append(
-            &gtk::Image::builder()
-                .icon_name("desklink-expand-more-symbolic")
-                .pixel_size(20)
-                .css_classes(["text-dim"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
+        // Link quality, and the round trip in its tooltip (set in place).
+        let bars = bars_glyph();
+        set_bars(&bars, device);
+        content.append(&bars);
+        self.bars.replace(Some(bars));
         let card = &win.imp().device_card;
         card.set_child(Some(&content));
         let label = format!("{}, {}. Switch phone", device.name, words.spoken());
         card.set_tooltip_text(Some("Switch phone"));
         card.update_property(&[gtk::accessible::Property::Label(&label)]);
         self.card_label.replace(label.clone());
+    }
+
+    /// The 2 px line under the card: shown while a file moves to or from the
+    /// phone, filled to its progress (it pulses while that is unknown).
+    fn update_transfer(
+        &self,
+        win: &DesklinkWindow,
+        row: Option<&crate::device_links::webrtc::transfer_board::TransferRow>,
+    ) {
+        let line = &win.imp().sidebar_transfer;
+        line.set_visible(row.is_some());
+        if let Some(row) = row {
+            match super::transfers::fraction(row) {
+                Some(fraction) => line.set_fraction(fraction),
+                None => line.pulse(),
+            }
+        }
     }
 
     /// The counts at the end of the page rows.
@@ -612,6 +685,25 @@ pub(super) fn install_window_drop(win: &DesklinkWindow) {
             .find(|known| known.id == id && known.trusted && known.feature_transport_ready)?;
         Some((window, daemon, device))
     };
+    // The phone's card takes a drop too: an accent ring while files are over
+    // it, and they go to that phone (it is the selected one).
+    let card_weak = win.downgrade();
+    super::accept_dropped_files_hover(
+        &imp.device_card.get(),
+        move || target(&card_weak).map(|(_, daemon, device)| (daemon, device.id)),
+        {
+            let card = imp.device_card.get().downgrade();
+            move |over| {
+                if let Some(card) = card.upgrade() {
+                    if over {
+                        card.add_css_class("drop-target");
+                    } else {
+                        card.remove_css_class("drop-target");
+                    }
+                }
+            }
+        },
+    );
     let weak = win.downgrade();
     let hover_weak = win.downgrade();
     super::accept_dropped_files_hover(

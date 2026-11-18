@@ -429,11 +429,13 @@ fn the_sidebar_lists_the_six_pages_then_settings() {
             "Notifications",
             "Terminals",
             "Contacts",
-            "Settings"
+            "Settings",
+            // No sidebar row: Home's "See all", the menu and Find anything open it.
+            "All actions"
         ]
     );
     let names: Vec<_> = PAGES.iter().map(|(name, _, _)| *name).collect();
-    assert_eq!(&names[MAIN_PAGES..], ["settings"]);
+    assert_eq!(&names[MAIN_PAGES..], ["settings", "actions"]);
     assert_eq!(MAIN_PAGES, 6);
 }
 
@@ -552,11 +554,13 @@ fn the_shortcuts_dialog_lists_the_keys_the_application_binds() {
                 .is_some_and(|own| own.contains("win.palette"))
         })
         .collect();
-    assert_eq!(buttons.len(), 4, "{buttons:?}");
+    // The welcome page, the sidebar's own row and the content header (the
+    // sidebar header carries only the app name since the redesign).
+    assert_eq!(buttons.len(), 3, "{buttons:?}");
     for button in &buttons {
         assert!(button.contains("Find anything (Ctrl+K)"), "{button}");
     }
-    // The field sits at the bottom of the sidebar, just above Settings.
+    // The row sits under the page list, above the Settings footer.
     let at = |id: &str| ui.find(&format!("id=\"{id}\"")).unwrap_or_default();
     assert!(at("nav_list") < at("sidebar_search") && at("sidebar_search") < at("footer_list"));
     // The field shows the key it is opened by, and is read as the same name.

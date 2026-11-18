@@ -57,6 +57,25 @@ impl LinkState {
     }
 }
 
+/// How many of the card's three link-quality bars are lit (0 to 3): none
+/// offline, one while setting up or checking, then by the round trip (3 up
+/// to 40 ms or unmeasured, 2 up to 120 ms, else 1); a relay shows two at
+/// most.
+pub(crate) fn link_bars(device: &DeviceView) -> u8 {
+    let state = LinkState::of(device);
+    let by_rtt = match device.rtt_ms {
+        Some(ms) if ms > 120 => 1,
+        Some(ms) if ms > 40 => 2,
+        _ => 3,
+    };
+    match state {
+        LinkState::Offline => 0,
+        LinkState::Connecting | LinkState::Checking => 1,
+        LinkState::Direct => by_rtt,
+        LinkState::Relay => by_rtt.min(2),
+    }
+}
+
 /// What a device's state is called, in the words every surface shares (phone,
 /// desk, top bar; `UI-REDESIGN.md` 3.0): a pill word, a longer detail line,
 /// and a short detail for narrow places.
@@ -362,5 +381,28 @@ mod tests {
         assert_eq!(words.spoken(), "Connected over Wi-Fi · 9 ms");
         // (On a plain thread, which is LTR, `the_connector_shows_how_the_phone_is_reached`
         // pins "over Wi-Fi · 9 ms" exactly.)
+    }
+
+    /// The card's three bars: none offline, one while setting up, then the
+    /// round trip decides; a relay lights two at most.
+    #[test]
+    fn the_link_bars_follow_the_state_and_the_round_trip() {
+        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
+        let mut phone = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        phone.status = DeviceStatus::Unreachable;
+        assert_eq!(link_bars(&phone), 0);
+        phone.status = DeviceStatus::Paired;
+        assert_eq!(link_bars(&phone), 1, "setting up");
+        phone.feature_transport_ready = true;
+        assert_eq!(link_bars(&phone), 3, "not measured yet");
+        for (ms, bars) in [(9, 3), (40, 3), (41, 2), (120, 2), (121, 1)] {
+            phone.rtt_ms = Some(ms);
+            assert_eq!(link_bars(&phone), bars, "{ms} ms");
+        }
+        phone.rtt_ms = Some(9);
+        phone.connection_path = Some("turn".into());
+        assert_eq!(link_bars(&phone), 2, "a relay");
+        phone.quiet = true;
+        assert_eq!(link_bars(&phone), 1, "being checked");
     }
 }

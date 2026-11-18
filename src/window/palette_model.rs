@@ -747,7 +747,7 @@ fn desk_action(action: Action) -> Item {
 
 /// The pages, as `window::PAGES` has them, with the Ctrl+digit that opens
 /// each (`PAGE_ACCELS`) and words that find it.
-pub(crate) const PAGE_SYNONYMS: [(&str, &str); 7] = [
+pub(crate) const PAGE_SYNONYMS: [(&str, &str); 8] = [
     ("home", "overview start main dashboard phone"),
     (
         "files",
@@ -758,6 +758,10 @@ pub(crate) const PAGE_SYNONYMS: [(&str, &str); 7] = [
     ("terminals", "shell sessions console command line"),
     ("contacts", "address book people calls dial numbers"),
     ("settings", "preferences options setup configure"),
+    (
+        "actions",
+        "all every feature list what can it do everything see all",
+    ),
 ];
 
 /// Words that find each row of Home's "Everything DeskLink does", by id,
@@ -1004,7 +1008,8 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
         );
         items.push(match index {
             0..=5 => item.accel(PAGE_ACCELS_TEXT[index]),
-            _ => item.accel("<control>comma"),
+            6 => item.accel("<control>comma"),
+            _ => item,
         });
     }
     // The two tabs of Notes that people look for by name.

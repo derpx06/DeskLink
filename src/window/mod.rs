@@ -182,6 +182,9 @@ const PAGES: &[(&str, &str, &str)] = &[
     ("terminals", "Terminals", "desklink-terminal-symbolic"),
     ("contacts", "Contacts", "desklink-person-symbolic"),
     ("settings", "Settings", "desklink-settings-symbolic"),
+    // Not in the sidebar: reached from Home's "See all", the header menu and
+    // Find anything (`everything_page`).
+    ("actions", "All actions", "desklink-bolt-symbolic"),
 ];
 
 /// Ctrl+1 to Ctrl+6 open the main pages in sidebar order (`win.show-page`);
@@ -202,7 +205,7 @@ pub(crate) const PAGE_ACCELS: [(&str, &str); 6] = [
 pub(crate) const PALETTE_ACCEL: &str = "<control>k";
 
 /// How many of [`PAGES`] are in the sidebar's main list; Settings is the
-/// footer.
+/// footer, and the pages after it have no sidebar row.
 const MAIN_PAGES: usize = 6;
 
 /// The page a name opens, and the tab of Notes & Clipboard it means, if any:
