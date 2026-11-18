@@ -121,7 +121,6 @@ pub(super) struct Page {
 
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        clipboard::ensure_css();
         let count = wrapped("", &["dl-secondary"]);
         let clear = ui_kit::button(ButtonKind::Tonal, "Clear all", None);
         clear.set_tooltip_text(Some(

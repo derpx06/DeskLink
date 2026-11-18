@@ -1,177 +1,38 @@
-//! The brand styles: the palette and tokens (light, dark, high contrast), the
-//! accent CSS, bundled fonts and the saved appearance.
+//! The brand styles: loads the tokens (`ui_kit::tokens`, light, dark, high
+//! contrast), the stylesheets, the accent CSS, bundled fonts and the saved appearance.
 //!
 //! Sibling edges: none.
 
 use super::*;
 
-/// The palette, light and dark: (name, light, dark), from the DeskLink design
-/// (`dl` / `dd`). libadwaita's own colours come first, then DeskLink's tokens
-/// used by `style.css`. The neutrals (window, header bar, sidebar, cards,
-/// popovers, dialogs) are the UI kit's `dl_bg`, `dl_sidebar` and `dl_surface`
-/// (`UI-REDESIGN.md` 2.1), so a window not redesigned yet sits on the same
-/// greys as one that is.
-pub(super) const PALETTE: &[(&str, &str, &str)] = &[
-    ("window_bg_color", "#f7f7f4", "#131315"),
-    ("window_fg_color", "#18181b", "#f2f2f3"),
-    ("view_bg_color", "#ffffff", "#1b1b1e"),
-    ("view_fg_color", "#18181b", "#f2f2f3"),
-    ("card_bg_color", "#ffffff", "#1b1b1e"),
-    ("card_fg_color", "#18181b", "#f2f2f3"),
-    ("headerbar_bg_color", "#f7f7f4", "#131315"),
-    ("headerbar_fg_color", "#18181b", "#f2f2f3"),
-    ("headerbar_backdrop_color", "#f7f7f4", "#131315"),
-    ("sidebar_bg_color", "#efefeb", "#17171a"),
-    ("sidebar_fg_color", "#18181b", "#f2f2f3"),
-    ("sidebar_backdrop_color", "#efefeb", "#17171a"),
-    // An inner split view's list (Notes): between the sidebar and the window,
-    // in the same warm greys, not libadwaita's cool default.
-    ("secondary_sidebar_bg_color", "#f3f3f0", "#151518"),
-    ("secondary_sidebar_fg_color", "#18181b", "#f2f2f3"),
-    ("secondary_sidebar_backdrop_color", "#f3f3f0", "#151518"),
-    ("popover_bg_color", "#ffffff", "#1b1b1e"),
-    ("popover_fg_color", "#18181b", "#f2f2f3"),
-    ("dialog_bg_color", "#ffffff", "#1b1b1e"),
-    ("dialog_fg_color", "#18181b", "#f2f2f3"),
-    ("accent_bg_color", "#3b63e6", "#7c95ff"),
-    ("accent_fg_color", "#ffffff", "#0d0e10"),
-    ("accent_color", "#2f55d4", "#98abff"),
-    ("success_bg_color", "#0f9b72", "#3fd1a2"),
-    ("success_fg_color", "#ffffff", "#0d0e10"),
-    ("success_color", "#0b7a5a", "#3fd1a2"),
-    ("warning_bg_color", "#c98a00", "#ffc24d"),
-    ("warning_fg_color", "#ffffff", "#0d0e10"),
-    ("warning_color", "#9a6a00", "#ffc24d"),
-    ("error_bg_color", "#c93030", "#ff6b6b"),
-    ("error_fg_color", "#ffffff", "#0d0e10"),
-    ("error_color", "#c93030", "#ff6b6b"),
-    ("destructive_bg_color", "#c93030", "#ff6b6b"),
-    ("destructive_fg_color", "#ffffff", "#0d0e10"),
-    ("destructive_color", "#c93030", "#ff6b6b"),
-];
-
-/// DeskLink's own tokens: (name, light, dark). The design's names are in the
-/// comments. `text_faint` is darker than the design's `t3` (#9a9aa2 /
-/// #71717a), which read at under 3:1: every text colour here meets 4.5:1 on
-/// the surfaces it is used on (see the contrast test).
-pub(super) const TOKENS: &[(&str, &str, &str)] = &[
-    // k: the soft fill of buttons, chips and icon squares.
-    ("surface_2", "rgba(0,0,0,0.055)", "rgba(255,255,255,0.08)"),
-    // l, b: hairlines and dashed edges.
-    ("hairline", "rgba(0,0,0,0.07)", "rgba(255,255,255,0.07)"),
-    (
-        "hairline_strong",
-        "rgba(0,0,0,0.14)",
-        "rgba(255,255,255,0.16)",
-    ),
-    // t2, t3.
-    ("text_dim", "#6b6b73", "#a1a1aa"),
-    ("text_faint", "#6c6c74", "#8c8c95"),
-    // m, o, ot, ob, obr: connected, and the other device in use.
-    ("mint", "#0f9b72", "#3fd1a2"),
-    ("coral", "#e5533d", "#ff7c66"),
-    ("coral_text", "#b03a25", "#ff9a88"),
-    ("coral_bg", "#fcefec", "#33221f"),
-    (
-        "coral_border",
-        "rgba(229,83,61,0.25)",
-        "rgba(255,124,102,0.3)",
-    ),
-    ("amber", "#9a6a00", "#ffc24d"),
-    // av, avt: notification avatars.
-    ("avatar_bg", "#e8ecf9", "#28305a"),
-    ("avatar_fg", "#2f55d4", "#dfe5ff"),
-    // rd, rdb: End session, Unpair.
-    ("danger", "#c93030", "#ff6b6b"),
-    (
-        "danger_bg",
-        "rgba(211,58,58,0.09)",
-        "rgba(255,107,107,0.12)",
-    ),
-    // sh: a card's edge and its soft shadow.
-    ("card_edge", "rgba(0,0,0,0.06)", "rgba(255,255,255,0.06)"),
-    ("card_shadow_near", "rgba(0,0,0,0.04)", "transparent"),
-    // The terminal stays dark in both styles: it is the hero object.
-    ("terminal_bg", "#0e0f11", "#0e0f11"),
-    ("terminal_fg", "#d9dbe0", "#d9dbe0"),
-    ("terminal_lines", "#8b9099", "#8b9099"),
-    ("terminal_dim", "#7c818b", "#7c818b"),
-    ("terminal_prompt", "#86d3a8", "#86d3a8"),
-    ("terminal_coral", "#ff9a88", "#ff9a88"),
-];
+/// The stylesheets in the order they are loaded; all are in the gresource.
+/// They share one priority (`APPLICATION`), so a later one wins an equal
+/// rule: `style.css` (the windows; libadwaita loads it itself from the
+/// resource base path), then `ui-kit.css` (the shared widgets), `files-ui.css`
+/// (the Files area) and `wave-c.css` (the pages of redesign wave C). Colours
+/// come from the token provider (`palette_css`, `APPLICATION + 1`, so it
+/// replaces `style.css`'s fallbacks) and the accent from the provider above
+/// the user's own (`accent_css`, `USER + 1`).
+pub(crate) const STYLESHEETS: &[&str] = &["style.css", "ui-kit.css", "files-ui.css", "wave-c.css"];
 
 /// A token's colour in the current style, for widgets that draw themselves
 /// (the link glyph, the battery ring). Unknown names are opaque grey.
 pub(crate) fn token_color(name: &str) -> gtk::gdk::RGBA {
     let dark = adw::StyleManager::default().is_dark();
-    PALETTE
-        .iter()
-        .chain(TOKENS)
-        .find(|(token, _, _)| *token == name)
-        .map(|(_, light, dark_value)| if dark { *dark_value } else { *light })
-        .or_else(|| crate::window::ui_kit::tokens::value(name, dark, false))
+    crate::window::ui_kit::tokens::resolve(name, dark, false)
         .and_then(|value| gtk::gdk::RGBA::parse(value).ok())
         .unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
 }
 
-/// The CSS for one style. libadwaita 1.5 reads named colours; 1.6+ reads CSS
-/// variables (`--window-bg-color`), so those are set too when present. In
-/// high contrast libadwaita's own colours are kept and only our tokens are
-/// set, with stronger edges.
+/// The CSS for one style: the one token set (`ui_kit::tokens`), light, dark
+/// or high contrast.
 pub(super) fn palette_css(dark: bool, modern: bool, contrast: bool) -> String {
-    let pick =
-        |light: &'static str, dark_value: &'static str| if dark { dark_value } else { light };
-    let mut css = String::new();
-    let mut root = String::new();
-    if !contrast {
-        for (name, light, dark_value) in PALETTE.iter().filter(|(name, _, _)| !is_accent(name)) {
-            let value = pick(light, dark_value);
-            css.push_str(&format!("@define-color {name} {value};\n"));
-            root.push_str(&format!("--{}: {value}; ", name.replace('_', "-")));
-        }
-    }
-    for (name, light, dark_value) in TOKENS {
-        let value = match *name {
-            "hairline" | "hairline_strong" | "card_edge" if contrast => "alpha(currentColor, 0.6)",
-            "text_dim" | "text_faint" if contrast => "alpha(currentColor, 0.85)",
-            "card_shadow_near" if contrast => "transparent",
-            _ => pick(light, dark_value),
-        };
-        css.push_str(&format!("@define-color {name} {value};\n"));
-    }
-    if modern && !root.is_empty() {
-        css.push_str(&format!(":root {{ {root}}}\n"));
-    }
-    // The UI kit's `dl_*` tokens (docs/UI-REDESIGN.md 2.1).
-    css.push_str(&crate::window::ui_kit::tokens::css(dark, modern, contrast));
-    css
+    crate::window::ui_kit::tokens::css(dark, modern, contrast)
 }
 
-/// libadwaita's accent colours, which DeskLink keeps as its own blue.
-fn is_accent(name: &str) -> bool {
-    name.starts_with("accent_")
-}
-
-/// The accent part of the palette. It is loaded above the user's own
-/// `gtk.css` as well as the system accent: a user stylesheet that sets
-/// `--accent-bg-color` (as accent-colour tweaks do) otherwise turned
-/// DeskLink's buttons, switches and links that colour while the rest of
-/// the palette stayed DeskLink's. High contrast keeps libadwaita's.
+/// The accent part of the palette (see `tokens::accent_css`).
 pub(super) fn accent_css(dark: bool, modern: bool, contrast: bool) -> String {
-    if contrast {
-        return String::new();
-    }
-    let mut css = String::new();
-    let mut root = String::new();
-    for (name, light, dark_value) in PALETTE.iter().filter(|(name, _, _)| is_accent(name)) {
-        let value = if dark { dark_value } else { light };
-        css.push_str(&format!("@define-color {name} {value};\n"));
-        root.push_str(&format!("--{}: {value}; ", name.replace('_', "-")));
-    }
-    if modern {
-        css.push_str(&format!(":root {{ {root}}}\n"));
-    }
-    css
+    crate::window::ui_kit::tokens::accent_css(dark, modern, contrast)
 }
 
 /// Whether the running GTK parses CSS custom properties (`:root { --x: }`,
@@ -195,23 +56,16 @@ pub(super) fn install_brand_styles() {
         &palette,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
     );
-    // The UI kit's classes, after `style.css`; their colours are the
-    // palette's `dl_*` names.
-    let kit = gtk::CssProvider::new();
-    kit.load_from_resource("/derx06/desklink/com/ui-kit.css");
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &kit,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
-    // The Files area's look, after the kit's.
-    let files = gtk::CssProvider::new();
-    files.load_from_resource("/derx06/desklink/com/files-ui.css");
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &files,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
+    // The rest of the stylesheets, in `STYLESHEETS` order.
+    for name in STYLESHEETS.iter().skip(1) {
+        let sheet = gtk::CssProvider::new();
+        sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &sheet,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
     let accent = gtk::CssProvider::new();
     gtk::style_context_add_provider_for_display(
         &display,

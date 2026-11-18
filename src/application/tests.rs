@@ -56,16 +56,8 @@ fn parse(colour: &str) -> ([f64; 3], f64) {
 }
 
 fn colour(name: &str, dark: bool) -> &'static str {
-    let (_, light, dark_value) = PALETTE
-        .iter()
-        .chain(TOKENS)
-        .find(|(token, _, _)| *token == name)
-        .unwrap_or_else(|| panic!("no token {name}"));
-    if dark {
-        dark_value
-    } else {
-        light
-    }
+    crate::window::ui_kit::tokens::resolve(name, dark, false)
+        .unwrap_or_else(|| panic!("no token {name}"))
 }
 
 /// `name` painted over `under` (an opaque colour).

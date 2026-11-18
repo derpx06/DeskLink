@@ -1,33 +1,10 @@
 /* Loaded automatically by AdwApplication from the resource base path.
  *
  * The palette — light and dark tokens for libadwaita's named colours and our
- * own (surface_2, hairline, text_dim, mint, coral, terminal_bg, …), from the
- * DeskLink design — is loaded by application/styles.rs, which swaps it as the style
- * changes (libadwaita 1.5 has no colour-scheme media queries). The fallbacks
- * below only keep the rules valid before it loads. */
-@define-color surface_2 alpha(currentColor, 0.055);
-@define-color hairline alpha(currentColor, 0.07);
-@define-color hairline_strong alpha(currentColor, 0.14);
-@define-color text_dim alpha(currentColor, 0.7);
-@define-color text_faint alpha(currentColor, 0.6);
-@define-color mint #0f9b72;
-@define-color coral #e5533d;
-@define-color coral_text #c2412b;
-@define-color coral_bg #fcefec;
-@define-color coral_border alpha(#e5533d, 0.25);
-@define-color amber #9a6a00;
-@define-color avatar_bg #e8ecf9;
-@define-color avatar_fg #2f55d4;
-@define-color danger #c93030;
-@define-color danger_bg alpha(#d33a3a, 0.09);
-@define-color card_edge alpha(currentColor, 0.06);
-@define-color card_shadow_near transparent;
-@define-color terminal_bg #0e0f11;
-@define-color terminal_fg #d9dbe0;
-@define-color terminal_lines #8b9099;
-@define-color terminal_dim #7c818b;
-@define-color terminal_prompt #86d3a8;
-@define-color terminal_coral #ff9a88;
+ * own (surface_2, hairline, text_dim, mint, coral, terminal_bg, …) — is the one
+ * token set in window/ui_kit/tokens.rs, loaded by application/styles.rs, which
+ * swaps it as the style changes (libadwaita 1.5 has no colour-scheme media
+ * queries). This sheet defines no colours of its own. */
 
 /* ── Type ──────────────────────────────────────────────────────────────── */
 /* Technical text: hostnames, paths, codes, sizes, terminal output. */
@@ -609,7 +586,6 @@ button.file-card:hover .file-preview { background-color: alpha(currentColor, 0.0
 /* ── Calls ─────────────────────────────────────────────────────────────── */
 /* The phone's call: a card on its overview, the same card as a bar over the
  * other pages. Answer is a darker mint, so white text keeps 4.5:1. */
-@define-color call_green #0b7a59;
 .call-card {
   padding: 12px 16px;
   border-radius: 16px;
@@ -621,7 +597,7 @@ button.file-card:hover .file-preview { background-color: alpha(currentColor, 0.0
   background-color: @dl_success_container;
   box-shadow: none;
 }
-.call-icon.dl-icon-square { border-radius: 999px; background-color: @call_green; color: white; }
+.call-icon.dl-icon-square { border-radius: 999px; background-color: @dl_success_text; color: white; }
 .call-card.compact .call-icon.dl-icon-square { min-width: 32px; min-height: 32px; }
 /* Ringing: a ripple. GTK drops it when the user turned animations off. */
 .call-icon.pulse { animation: ring-pulse 1.4s ease-out infinite; }
@@ -630,8 +606,8 @@ button.file-card:hover .file-preview { background-color: alpha(currentColor, 0.0
   70% { box-shadow: 0 0 0 10px alpha(@mint, 0); }
   100% { box-shadow: 0 0 0 0 alpha(@mint, 0); }
 }
-.dl-btn.call-answer, .dl-icon-btn.call-answer { background-color: @call_green; color: white; }
-.dl-btn.call-answer:hover { background-color: shade(@call_green, 1.1); }
+.dl-btn.call-answer, .dl-icon-btn.call-answer { background-color: @dl_success_text; color: white; }
+.dl-btn.call-answer:hover { background-color: shade(@dl_success_text, 1.1); }
 .dl-icon-btn.call-danger { background-color: @dl_error_container; color: @dl_on_error_container; }
 
 /* A PDF page in the viewer: paper on the stage. */

@@ -3,16 +3,10 @@
  * and the connection history. Loaded after ui-kit.css, so it restyles the
  * older classes these pages still use (`.file-card`, `.bucket-*`, ...)
  * without touching style.css, which other pages share. Colours are `@dl_*`
- * tokens; the viewer's stage is the one exception (dark in both themes, as
- * the terminal is), and is named once below. Sizes are `em` of the window
+ * tokens; the viewer's stage (`dl_stage*`, dark in both themes, as the
+ * terminal is) is defined in ui_kit/tokens.rs with the rest. Sizes are `em` of the window
  * font or the kit's scales (shape 8/12/16/999, spacing 4/8/12/16/24).
  */
-
-@define-color dl_stage #111214;
-@define-color dl_on_stage #f2f2f3;
-@define-color dl_on_stage_dim #b4b4bd;
-@define-color dl_stage_raised #1d1e22;
-@define-color dl_stage_ring #a9b8ff;
 
 /* ── Transfer rows (moving now, failed) ────────────────────────────────── */
 .files-row {

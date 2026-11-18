@@ -12,7 +12,7 @@ use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use super::ui_kit::{self, ButtonKind, Tone};
-use super::{clipboard, DesklinkWindow};
+use super::DesklinkWindow;
 use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
@@ -132,7 +132,6 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         return;
     }
     LIVE.with(|live| live.borrow_mut().clear());
-    clipboard::ensure_css();
     let scroll = imp
         .bodies
         .borrow()

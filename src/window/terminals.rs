@@ -18,8 +18,7 @@ use adw::subclass::prelude::*;
 
 use super::ui_kit::{self, ButtonKind, Tone};
 use super::{
-    clipboard, confirm, ellipsized, icon_button, named_widgets, text, toast_from, wrapped,
-    DesklinkWindow,
+    confirm, ellipsized, icon_button, named_widgets, text, toast_from, wrapped, DesklinkWindow,
 };
 use crate::device_links::device::DeviceView;
 use crate::device_links::pty::registry::SessionInfo;
@@ -86,7 +85,6 @@ impl Page {
             .build();
         search.update_property(&[gtk::accessible::Property::Label("Search terminals")]);
         super::find::register(&search);
-        clipboard::ensure_css();
         let count = text("", &["dl-secondary"]);
         let detach = ui_kit::button(ButtonKind::Danger, "Detach", None);
         detach.set_visible(false);

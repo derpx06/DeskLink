@@ -49,6 +49,8 @@ use styles::*;
 // The crate-facing surface (everything else stays inside).
 #[cfg(test)]
 pub(crate) use styles::modern_css;
+#[cfg(test)]
+pub(crate) use styles::STYLESHEETS;
 pub(crate) use styles::{appearance_scheme, load_appearance, save_appearance, token_color};
 
 /// The key bindings (detailed action, accelerator), besides the page keys of

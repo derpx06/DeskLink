@@ -369,7 +369,6 @@ pub(in crate::window) fn modified_words(modified: i64) -> String {
 
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        clipboard::ensure_css();
         let search = gtk::SearchEntry::builder()
             .placeholder_text("Search notes")
             .hexpand(true)

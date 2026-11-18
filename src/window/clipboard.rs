@@ -5,34 +5,13 @@
 //! (`notes_clipboard`).
 //!
 //! Also the few widgets the pages of redesign wave C share: the stylesheet
-//! (`wave-c.css`), the empty state and the tab chips.
+//! (`wave-c.css`, loaded with the others, see `application::STYLESHEETS`), the empty state and the tab chips.
 
 use adw::prelude::*;
 
 use super::overview::preview_line;
 use super::toast_from;
 use super::ui_kit::{self, Tone};
-
-/// Loads `wave-c.css` once (above the kit, `ui-kit.css`). Every page of the
-/// wave calls this when it is built.
-pub(super) fn ensure_css() {
-    thread_local! {
-        static LOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    let Some(display) = gtk::gdk::Display::default() else {
-        return;
-    };
-    if LOADED.with(|loaded| loaded.replace(true)) {
-        return;
-    }
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("../wave-c.css"));
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
-    );
-}
 
 /// An empty state (`UI-REDESIGN.md` 2.8.15): a 72 px circle with a glyph, a
 /// title, up to three lines; the caller appends at most one filled button.

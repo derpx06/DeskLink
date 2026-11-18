@@ -288,14 +288,76 @@ fn every_token_the_stylesheet_names_exists() {
     }
 }
 
+fn rust_sources(dir: &std::path::Path, each: &mut dyn FnMut(&std::path::Path, &str)) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rust_sources(&path, each);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            each(&path, &std::fs::read_to_string(&path).unwrap());
+        }
+    }
+}
+
+/// A stylesheet's text from the compiled resources, as GTK loads it.
+fn stylesheet(name: &str) -> String {
+    let resources = crate::load_resources().expect("the bundled resources");
+    let data = resources
+        .lookup_data(
+            &format!("/derx06/desklink/com/{name}"),
+            gio::ResourceLookupFlags::NONE,
+        )
+        .unwrap_or_else(|_| panic!("{name} is not in the gresource"));
+    String::from_utf8(data.to_vec()).unwrap()
+}
+
+/// The load order is one documented list, the gresource holds every sheet in
+/// that order, and nothing loads a stylesheet on its own.
+#[test]
+fn the_stylesheets_load_in_one_documented_order_from_the_gresource() {
+    let in_xml: Vec<&str> = GRESOURCE_XML
+        .lines()
+        .filter_map(|line| {
+            let name = line
+                .trim()
+                .strip_prefix("<file>")?
+                .strip_suffix("</file>")?;
+            name.ends_with(".css").then_some(name)
+        })
+        .collect();
+    assert_eq!(in_xml, crate::application::STYLESHEETS);
+    // style.css first: libadwaita loads it itself, the rest follow it.
+    assert_eq!(crate::application::STYLESHEETS[0], "style.css");
+    for name in crate::application::STYLESHEETS {
+        assert!(!stylesheet(name).is_empty(), "{name}");
+    }
+    let mut stray = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            if !crate::source_scan::is_test_file(path)
+                && crate::source_scan::production(text).lines().any(|line| {
+                    line.contains("include_str!")
+                        && crate::application::STYLESHEETS
+                            .iter()
+                            .any(|name| line.contains(&format!("{name}\")")))
+                })
+            {
+                stray.push(path.display().to_string());
+            }
+        },
+    );
+    assert!(
+        stray.is_empty(),
+        "stylesheets loaded outside the gresource: {stray:?}"
+    );
+}
+
 #[test]
 fn every_app_stylesheet_parses_without_errors() {
     crate::test_display::run(|| {
-        for (name, css) in [
-            ("style.css", include_str!("../../style.css")),
-            ("files-ui.css", include_str!("../../files-ui.css")),
-            ("wave-c.css", include_str!("../../wave-c.css")),
-        ] {
+        for name in crate::application::STYLESHEETS {
+            let css = stylesheet(name);
             let provider = gtk::CssProvider::new();
             let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
             let sink = errors.clone();
@@ -307,6 +369,45 @@ fn every_app_stylesheet_parses_without_errors() {
             assert!(errors.borrow().is_empty(), "{name}: {:?}", errors.borrow());
         }
     });
+}
+
+/// Every `@name` a stylesheet reads is a token, an alias of one or a
+/// libadwaita name (which libadwaita itself defines).
+#[test]
+fn every_colour_name_any_stylesheet_reads_resolves() {
+    const LIBADWAITA: &[&str] = &[
+        "borders",
+        "theme_fg_color",
+        "theme_bg_color",
+        "theme_selected_bg_color",
+        "theme_selected_fg_color",
+        "insensitive_fg_color",
+        "unfocused_borders",
+    ];
+    for name in crate::application::STYLESHEETS {
+        let css = stylesheet(name);
+        let plain = without_comments(&css);
+        assert!(
+            !plain.contains("@define-color"),
+            "{name} defines a colour: tokens.rs is the one place"
+        );
+        let mut rest = plain.as_str();
+        while let Some(at) = rest.find('@') {
+            rest = &rest[at + 1..];
+            let word: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if word.is_empty() || matches!(word.as_str(), "define" | "keyframes" | "media") {
+                continue;
+            }
+            assert!(
+                tokens::resolve(&word, false, false).is_some()
+                    || LIBADWAITA.contains(&word.as_str()),
+                "{name} reads @{word}, which no token or alias defines"
+            );
+        }
+    }
 }
 
 #[test]

@@ -6,6 +6,7 @@
     <file>style.css</file>
     <file>ui-kit.css</file>
     <file>files-ui.css</file>
+    <file>wave-c.css</file>
     <file>fonts/JetBrainsMono.ttf</file>
     <file>fonts/JetBrainsMono-OFL.txt</file>
     <!-- The app's own icon, found even when it is not installed (a binary run

@@ -236,7 +236,6 @@ impl Page {
             .placeholder_text("Search contacts")
             .hexpand(true)
             .build();
-        clipboard::ensure_css();
         search.update_property(&[gtk::accessible::Property::Label("Search contacts")]);
         super::find::register(&search);
         let refresh = ui_kit::icon_button("desklink-refresh-symbolic", "Refresh from the phone");

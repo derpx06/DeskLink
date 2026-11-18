@@ -84,7 +84,6 @@ impl Page {
         self.notes.flush();
     }
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        clipboard::ensure_css();
         let notes = notes::Page::new(win);
         let snippets = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
