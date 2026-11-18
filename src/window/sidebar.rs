@@ -954,7 +954,7 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             let list = |paths: &[&std::path::Path]| {
                 let files: Vec<gtk::gio::File> =
-                    paths.iter().map(|p| gtk::gio::File::for_path(p)).collect();
+                    paths.iter().map(gtk::gio::File::for_path).collect();
                 glib::value::BoxedValue(gtk::gdk::FileList::from_array(&files).to_value())
             };
             let enter = |target: &gtk::DropTarget| {
