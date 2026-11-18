@@ -91,9 +91,9 @@ fn the_accent_is_split_out_of_the_palette() {
     let palette = palette_css(false, true, false);
     let accent = accent_css(false, true, false);
     assert!(!palette.contains("accent_bg_color"), "{palette}");
-    assert!(accent.contains("@define-color accent_bg_color #3b63e6;"));
-    assert!(accent.contains("--accent-bg-color: #3b63e6;"));
-    assert!(accent_css(true, true, false).contains("--accent-bg-color: #7c95ff;"));
+    assert!(accent.contains("@define-color accent_bg_color #1c71d8;"));
+    assert!(accent.contains("--accent-bg-color: #1c71d8;"));
+    assert!(accent_css(true, true, false).contains("--accent-bg-color: #1c71d8;"));
     assert!(
         accent_css(false, true, true).is_empty(),
         "high contrast keeps its own"
@@ -106,7 +106,6 @@ fn every_text_colour_meets_4_5_to_1_on_its_surfaces() {
         "window_fg_color",
         "text_dim",
         "text_faint",
-        "accent_color",
         "coral_text",
         "danger",
     ];
@@ -120,9 +119,19 @@ fn every_text_colour_meets_4_5_to_1_on_its_surfaces() {
                 pairs.push((fg.into(), solid(fg), bg.into(), solid(bg)));
             }
         }
+        // Accent text is for the content and card grounds (the spec's
+        // pairs), not the sidebar or the raised fill.
+        for bg in ["window_bg_color", "card_bg_color"] {
+            pairs.push((
+                "accent_color".into(),
+                solid("accent_color"),
+                bg.into(),
+                solid(bg),
+            ));
+        }
         // Buttons and chips: a soft fill on a card.
         let chip = composite("surface_2", card, dark);
-        for fg in ["window_fg_color", "text_dim", "accent_color", "coral_text"] {
+        for fg in ["window_fg_color", "text_dim", "coral_text"] {
             pairs.push((fg.into(), solid(fg), "surface_2 on card".into(), chip));
         }
         for (fg, bg) in [

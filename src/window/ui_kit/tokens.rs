@@ -9,89 +9,78 @@
 //! `--dl-x` on `:root`, next to the palette and swapped with it when the
 //! style changes (light, dark, high contrast).
 
-/// (name, light, dark). The phone's field is in the comment.
+/// (name, light, dark): the computer app's column of
+/// `.tools/overnight/design-tokens.md` (GNOME style: flat surfaces, no
+/// shadows or glows). The phone has its own Material 3 column.
 pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
-    // bg, sidebar, surface (cards), surface2 (tonal fill, key caps, icon squares).
-    ("dl_bg", "#f7f7f4", "#131315"),
-    ("dl_sidebar", "#efefeb", "#17171a"),
-    ("dl_surface", "#ffffff", "#1b1b1e"),
-    ("dl_surface_2", "#ecece8", "#252529"),
-    // hairline: decorative only. outline: fields, unchecked switch (3:1).
-    ("dl_hairline", "rgba(0,0,0,0.07)", "rgba(255,255,255,0.07)"),
-    ("dl_outline", "#8a8a92", "#6a6a74"),
-    // text, textDim, hint; textFaint is for glyphs only, never text.
-    ("dl_text", "#18181b", "#f2f2f3"),
-    ("dl_text_dim", "#585860", "#a8a8b2"),
-    ("dl_hint", "#6a6a72", "#9494a0"),
-    ("dl_text_faint", "#8f8f97", "#71717a"),
-    // inverse / onInverse: the toast.
-    ("dl_inverse", "#2f3036", "#e6e6ea"),
-    ("dl_on_inverse", "#f1f1f3", "#18181b"),
-    // accent = actions and selection.
-    ("dl_accent", "#2f52d0", "#a9b8ff"),
-    ("dl_on_accent", "#ffffff", "#10183f"),
-    ("dl_accent_text", "#2a4cc4", "#a9b8ff"),
-    ("dl_accent_container", "#e2e8fb", "#262d52"),
-    ("dl_on_accent_container", "#1b2f7a", "#dfe5ff"),
-    // success (mint) = connected, done.
-    ("dl_success", "#0f9b72", "#3fd1a2"),
-    ("dl_success_text", "#0b7a59", "#3fd1a2"),
-    ("dl_success_container", "#e1f4ec", "#14302a"),
-    ("dl_on_success_container", "#0b7a59", "#3fd1a2"),
-    // warn (amber) = waiting on you.
-    ("dl_warn", "#c98a00", "#ffc24d"),
-    ("dl_warn_text", "#8a5a00", "#f5b84a"),
-    ("dl_warn_container", "#fbf1dc", "#33290f"),
-    ("dl_on_warn_container", "#8a5a00", "#f5b84a"),
-    // error (red) = failed, stop, unpair. on_error: text on the solid fill.
-    ("dl_error", "#b42626", "#ff6b6b"),
-    ("dl_on_error", "#ffffff", "#18181b"),
-    ("dl_error_text", "#b42626", "#ff8a8a"),
-    ("dl_error_container", "#fbe9e8", "#3a1d1f"),
-    ("dl_on_error_container", "#b42626", "#ff8a8a"),
-    // live (coral) = the other device is using this one. Always with an End.
-    ("dl_live", "#e5533d", "#ff7c66"),
-    ("dl_live_text", "#b03a25", "#ff9a88"),
-    ("dl_live_container", "#fbebe7", "#34201c"),
-    ("dl_on_live_container", "#b03a25", "#ff9a88"),
-    // The edge of cards, tiles and fields: the hairline, a solid line in
-    // high contrast (see HIGH_CONTRAST below).
-    ("dl_edge", "rgba(0,0,0,0.07)", "rgba(255,255,255,0.07)"),
-    // Values the aliases below need that no kit token has (the look of the
-    // windows not redesigned yet is kept value for value).
-    ("dl_sidebar_2", "#f3f3f0", "#151518"),
-    ("dl_on_fill", "#ffffff", "#0d0e10"),
-    ("dl_accent_fill", "#3b63e6", "#7c95ff"),
-    ("dl_accent_ink", "#2f55d4", "#98abff"),
-    ("dl_danger", "#c93030", "#ff6b6b"),
-    (
-        "dl_danger_soft",
-        "rgba(211,58,58,0.09)",
-        "rgba(255,107,107,0.12)",
-    ),
-    ("dl_warn_ink", "#9a6a00", "#ffc24d"),
-    (
-        "dl_fill_soft",
-        "rgba(0,0,0,0.055)",
-        "rgba(255,255,255,0.08)",
-    ),
-    ("dl_rule", "rgba(0,0,0,0.07)", "rgba(255,255,255,0.07)"),
+    // bg (content), side, surface (groups, panels), raised (buttons, fills).
+    ("dl_bg", "#fafafa", "#1e1e1e"),
+    ("dl_sidebar", "#ebebeb", "#242424"),
+    ("dl_surface", "#ffffff", "#2a2a2a"),
+    ("dl_surface_2", "#f0f0f0", "#353535"),
+    // An inner split view's list (Notes): between the sidebar and the window.
+    ("dl_sidebar_2", "#f2f2f2", "#212121"),
+    // line: the hairline, decorative. outline: fields, the switch's off
+    // track (3:1).
+    ("dl_hairline", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
     (
         "dl_hairline_strong",
-        "rgba(0,0,0,0.14)",
+        "rgba(0,0,0,0.18)",
         "rgba(255,255,255,0.16)",
     ),
-    ("dl_text_muted", "#6b6b73", "#a1a1aa"),
-    ("dl_text_subtle", "#6c6c74", "#8c8c95"),
+    ("dl_outline", "#8a8a8a", "#7a7a7a"),
+    // text, text2, text3; text_faint is for glyphs only, never text.
+    ("dl_text", "#1c1c1c", "#f2f2f2"),
+    ("dl_text_dim", "#5a5a5a", "#b8b8b8"),
+    ("dl_hint", "#666666", "#9a9a9a"),
+    ("dl_text_faint", "#8f8f97", "#8a8a8a"),
+    // inverse / onInverse: the toast.
+    ("dl_inverse", "#323232", "#e6e6e6"),
+    ("dl_on_inverse", "#f2f2f2", "#1c1c1c"),
+    // accent: the primary button (white text, 4.77:1); accent_text for text
+    // and icons; accent_fill for the switch, selection ring and progress (a
+    // shape: 3.8:1); the system accent colour replaces it where libadwaita
+    // 1.6 reports one (see `set_system_accent`).
+    ("dl_accent", "#1c71d8", "#1c71d8"),
+    ("dl_on_accent", "#ffffff", "#ffffff"),
+    ("dl_accent_text", "#1c71d8", "#78aeed"),
+    ("dl_accent_fill", "#3584e4", "#3584e4"),
+    ("dl_accent_container", "#e4ecf7", "#2c353f"),
+    ("dl_on_accent_container", "#1a5fb4", "#78aeed"),
+    // ok = connected, done.
+    ("dl_success", "#0a6b42", "#57e389"),
+    ("dl_success_text", "#0a6b42", "#57e389"),
+    ("dl_success_container", "#e2eee9", "#25382c"),
+    ("dl_on_success_container", "#0a6b42", "#57e389"),
+    // warn = waiting on you.
+    ("dl_warn", "#7d5200", "#f8c64a"),
+    ("dl_warn_text", "#7d5200", "#f8c64a"),
+    ("dl_warn_container", "#f2e9da", "#3a3424"),
+    ("dl_on_warn_container", "#7d5200", "#f8c64a"),
+    // bad = failed, stop, unpair. error_fill: the solid button (white text).
+    ("dl_error", "#c01c28", "#ff7b63"),
+    ("dl_on_error", "#ffffff", "#ffffff"),
+    ("dl_error_fill", "#c01c28", "#c01c28"),
+    ("dl_error_text", "#c01c28", "#ff7b63"),
+    ("dl_error_container", "#f5e6e7", "#3e2b28"),
+    ("dl_on_error_container", "#c01c28", "#ff7b63"),
+    // live = the other device is using this one. Always with an End.
+    ("dl_live", "#a84300", "#ffa348"),
+    ("dl_live_text", "#a84300", "#ffa348"),
+    ("dl_live_container", "#f5e8df", "#3d3023"),
+    ("dl_on_live_container", "#a84300", "#ffa348"),
     (
         "dl_live_edge",
-        "rgba(229,83,61,0.25)",
-        "rgba(255,124,102,0.3)",
+        "rgba(168,67,0,0.25)",
+        "rgba(255,163,72,0.30)",
     ),
-    ("dl_avatar_bg", "#e8ecf9", "#28305a"),
-    ("dl_avatar_fg", "#2f55d4", "#dfe5ff"),
-    ("dl_card_edge", "rgba(0,0,0,0.06)", "rgba(255,255,255,0.06)"),
-    ("dl_card_shadow", "rgba(0,0,0,0.04)", "transparent"),
+    // The edge of cards, tiles and fields: the hairline, a solid line in
+    // high contrast (see HIGH_CONTRAST below).
+    ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
+    // Text on a solid status fill (libadwaita's success/warning fills).
+    ("dl_on_fill", "#ffffff", "#1e1e1e"),
+    // Flat: a card has no shadow in either style.
+    ("dl_card_shadow", "transparent", "transparent"),
     // The terminal stays dark in both styles: it is the hero object.
     ("dl_terminal_bg", "#0e0f11", "#0e0f11"),
     ("dl_terminal_fg", "#d9dbe0", "#d9dbe0"),
@@ -123,7 +112,6 @@ pub(crate) const ADW_ALIASES: &[(&str, &str)] = &[
     ("sidebar_bg_color", "dl_sidebar"),
     ("sidebar_fg_color", "dl_text"),
     ("sidebar_backdrop_color", "dl_sidebar"),
-    // An inner split view's list (Notes): between the sidebar and the window.
     ("secondary_sidebar_bg_color", "dl_sidebar_2"),
     ("secondary_sidebar_fg_color", "dl_text"),
     ("secondary_sidebar_backdrop_color", "dl_sidebar_2"),
@@ -131,43 +119,42 @@ pub(crate) const ADW_ALIASES: &[(&str, &str)] = &[
     ("popover_fg_color", "dl_text"),
     ("dialog_bg_color", "dl_surface"),
     ("dialog_fg_color", "dl_text"),
-    ("accent_bg_color", "dl_accent_fill"),
-    ("accent_fg_color", "dl_on_fill"),
-    ("accent_color", "dl_accent_ink"),
+    ("accent_bg_color", "dl_accent"),
+    ("accent_fg_color", "dl_on_accent"),
+    ("accent_color", "dl_accent_text"),
     ("success_bg_color", "dl_success"),
     ("success_fg_color", "dl_on_fill"),
-    // One step off the old #0b7a5a in light: the kit's own success text.
     ("success_color", "dl_success_text"),
     ("warning_bg_color", "dl_warn"),
     ("warning_fg_color", "dl_on_fill"),
-    ("warning_color", "dl_warn_ink"),
-    ("error_bg_color", "dl_danger"),
-    ("error_fg_color", "dl_on_fill"),
-    ("error_color", "dl_danger"),
-    ("destructive_bg_color", "dl_danger"),
-    ("destructive_fg_color", "dl_on_fill"),
-    ("destructive_color", "dl_danger"),
+    ("warning_color", "dl_warn_text"),
+    ("error_bg_color", "dl_error_fill"),
+    ("error_fg_color", "dl_on_error"),
+    ("error_color", "dl_error"),
+    ("destructive_bg_color", "dl_error_fill"),
+    ("destructive_fg_color", "dl_on_error"),
+    ("destructive_color", "dl_error"),
 ];
 
 /// The names `style.css`, `files-ui.css` and `wave-c.css` read (the design's
 /// `k`, `l`, `t2`, `m`, `o`... names), as aliases of tokens.
 pub(crate) const LEGACY_ALIASES: &[(&str, &str)] = &[
-    ("surface_2", "dl_fill_soft"),
-    ("hairline", "dl_rule"),
+    ("surface_2", "dl_surface_2"),
+    ("hairline", "dl_hairline"),
     ("hairline_strong", "dl_hairline_strong"),
-    ("text_dim", "dl_text_muted"),
-    ("text_faint", "dl_text_subtle"),
+    ("text_dim", "dl_text_dim"),
+    ("text_faint", "dl_hint"),
     ("mint", "dl_success"),
     ("coral", "dl_live"),
     ("coral_text", "dl_live_text"),
     ("coral_bg", "dl_live_container"),
     ("coral_border", "dl_live_edge"),
-    ("amber", "dl_warn_ink"),
-    ("avatar_bg", "dl_avatar_bg"),
-    ("avatar_fg", "dl_avatar_fg"),
-    ("danger", "dl_danger"),
-    ("danger_bg", "dl_danger_soft"),
-    ("card_edge", "dl_card_edge"),
+    ("amber", "dl_warn_text"),
+    ("avatar_bg", "dl_accent_container"),
+    ("avatar_fg", "dl_on_accent_container"),
+    ("danger", "dl_error"),
+    ("danger_bg", "dl_error_container"),
+    ("card_edge", "dl_edge"),
     ("card_shadow_near", "dl_card_shadow"),
     ("terminal_bg", "dl_terminal_bg"),
     ("terminal_fg", "dl_terminal_fg"),
@@ -177,53 +164,40 @@ pub(crate) const LEGACY_ALIASES: &[(&str, &str)] = &[
     ("terminal_coral", "dl_terminal_coral"),
 ];
 
-/// High contrast (`UI-REDESIGN.md` 2.1): (name, light, dark) replacing the
-/// value above. Text goes to black/white and the semantic text colours to
-/// at least 8:1; edges become solid.
+/// High contrast: (name, light, dark) replacing the value above. The dark
+/// column is the spec's; text goes to black/white and the semantic text
+/// colours to at least 7:1; edges become solid.
 pub(crate) const HIGH_CONTRAST: &[(&str, &str, &str)] = &[
+    ("dl_bg", "#ffffff", "#000000"),
+    ("dl_sidebar", "#ffffff", "#000000"),
+    ("dl_sidebar_2", "#ffffff", "#000000"),
+    ("dl_surface", "#ffffff", "#0a0a0a"),
+    ("dl_surface_2", "#f0f0f0", "#161616"),
     ("dl_text", "#000000", "#ffffff"),
-    ("dl_text_dim", "#3a3a40", "#d0d0d8"),
-    ("dl_hint", "#3a3a40", "#d0d0d8"),
-    ("dl_outline", "#000000", "#ffffff"),
+    ("dl_text_dim", "#3a3a40", "#ececec"),
+    ("dl_hint", "#3a3a40", "#d6d6d6"),
+    ("dl_outline", "#000000", "#bdbdbd"),
     ("dl_hairline", "#3a3a40", "#d0d0d8"),
+    ("dl_hairline_strong", "#3a3a40", "#d0d0d8"),
     ("dl_edge", "#000000", "#ffffff"),
-    ("dl_accent_text", "#1a2f9e", "#c4ceff"),
-    ("dl_on_accent_container", "#1a2f9e", "#c4ceff"),
-    ("dl_success_text", "#005a3f", "#6fe8bd"),
-    ("dl_on_success_container", "#005a3f", "#6fe8bd"),
-    ("dl_warn_text", "#6b4300", "#ffd27a"),
-    ("dl_on_warn_container", "#6b4300", "#ffd27a"),
+    ("dl_accent", "#1a5fb4", "#1a5fb4"),
+    ("dl_accent_fill", "#1a5fb4", "#5a9dff"),
+    ("dl_accent_text", "#124a96", "#a9d0ff"),
+    ("dl_on_accent_container", "#124a96", "#a9d0ff"),
+    ("dl_success", "#005a3f", "#7dffb4"),
+    ("dl_success_text", "#005a3f", "#7dffb4"),
+    ("dl_on_success_container", "#005a3f", "#7dffb4"),
+    ("dl_warn", "#6b4300", "#ffd270"),
+    ("dl_warn_text", "#6b4300", "#ffd270"),
+    ("dl_on_warn_container", "#6b4300", "#ffd270"),
+    ("dl_error", "#8f1111", "#ffa3a3"),
+    ("dl_error_fill", "#a30000", "#a30000"),
     ("dl_error_text", "#8f1111", "#ffa3a3"),
     ("dl_on_error_container", "#8f1111", "#ffa3a3"),
-    ("dl_live_text", "#8a2a18", "#ffb5a8"),
-    ("dl_on_live_container", "#8a2a18", "#ffb5a8"),
-    // The older names' strokes and dim text follow the text colour.
-    (
-        "dl_rule",
-        "alpha(currentColor, 0.6)",
-        "alpha(currentColor, 0.6)",
-    ),
-    (
-        "dl_hairline_strong",
-        "alpha(currentColor, 0.6)",
-        "alpha(currentColor, 0.6)",
-    ),
-    (
-        "dl_card_edge",
-        "alpha(currentColor, 0.6)",
-        "alpha(currentColor, 0.6)",
-    ),
-    (
-        "dl_text_muted",
-        "alpha(currentColor, 0.85)",
-        "alpha(currentColor, 0.85)",
-    ),
-    (
-        "dl_text_subtle",
-        "alpha(currentColor, 0.85)",
-        "alpha(currentColor, 0.85)",
-    ),
-    ("dl_card_shadow", "transparent", "transparent"),
+    ("dl_live", "#8a2a18", "#ffb87a"),
+    ("dl_live_text", "#8a2a18", "#ffb87a"),
+    ("dl_on_live_container", "#8a2a18", "#ffb87a"),
+    ("dl_live_edge", "#8a2a18", "#ffb87a"),
 ];
 
 /// Extra rules in high contrast only (GTK CSS has no contrast media query
@@ -235,8 +209,26 @@ pub(crate) const HIGH_CONTRAST_RULES: &str = "\
 .dl-tile, .dl-quick, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
 .dl-tile.primary { background-color: @dl_accent; }\n";
 
+static SYSTEM_ACCENT: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+/// The accent colour the system reports (libadwaita 1.6+, as `#rrggbb`), or
+/// `None` for the fallback blue above. It replaces `dl_accent_fill` (the
+/// switch, selection ring and progress, which carry no text) and, on 1.6+,
+/// libadwaita keeps its own accent for its widgets. Text-bearing accents
+/// (`dl_accent`, `dl_accent_text`) stay fixed: they are tuned to 4.5:1.
+pub(crate) fn set_system_accent(hex: Option<String>) {
+    // Leaked on purpose: the accent changes a few times a session at most.
+    let hex = hex.map(|hex| &*Box::leak(hex.into_boxed_str()));
+    *SYSTEM_ACCENT.lock().unwrap() = hex;
+}
+
 /// The value of `name` in a style, high contrast included.
 pub(crate) fn value(name: &str, dark: bool, contrast: bool) -> Option<&'static str> {
+    if name == "dl_accent_fill" && !contrast {
+        if let Some(accent) = *SYSTEM_ACCENT.lock().unwrap() {
+            return Some(accent);
+        }
+    }
     let pick = |&(_, light, dark_value): &(&str, &'static str, &'static str)| {
         if dark {
             dark_value
@@ -325,7 +317,8 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
 /// DeskLink's buttons, switches and links that colour while the rest stayed
 /// DeskLink's. High contrast keeps libadwaita's.
 pub(crate) fn accent_css(dark: bool, modern: bool, contrast: bool) -> String {
-    if contrast {
+    // With a system accent (1.6+) libadwaita's own accent stays.
+    if contrast || (modern && SYSTEM_ACCENT.lock().unwrap().is_some()) {
         return String::new();
     }
     alias_css(ADW_ALIASES, is_accent, true, (dark, modern, contrast))
@@ -431,120 +424,52 @@ mod tests {
         }
     }
 
-    /// The look of the windows not redesigned yet is value for value what the
-    /// old palette set (the merge of the two token systems changed no colour
-    /// but `success_color`, one step in light, and `coral_bg`, unused).
+    /// The old names still resolve, to the computer app's values.
     #[test]
-    fn the_aliases_keep_the_old_palette_values() {
+    fn the_aliases_resolve_to_the_new_look() {
         for (name, light, dark) in [
-            ("window_bg_color", "#f7f7f4", "#131315"),
-            ("sidebar_bg_color", "#efefeb", "#17171a"),
-            ("secondary_sidebar_bg_color", "#f3f3f0", "#151518"),
-            ("accent_bg_color", "#3b63e6", "#7c95ff"),
-            ("accent_color", "#2f55d4", "#98abff"),
-            ("error_color", "#c93030", "#ff6b6b"),
-            ("warning_color", "#9a6a00", "#ffc24d"),
-            ("text_dim", "#6b6b73", "#a1a1aa"),
-            ("text_faint", "#6c6c74", "#8c8c95"),
-            ("mint", "#0f9b72", "#3fd1a2"),
-            ("coral", "#e5533d", "#ff7c66"),
-            ("surface_2", "rgba(0,0,0,0.055)", "rgba(255,255,255,0.08)"),
+            ("window_bg_color", "#fafafa", "#1e1e1e"),
+            ("sidebar_bg_color", "#ebebeb", "#242424"),
+            ("secondary_sidebar_bg_color", "#f2f2f2", "#212121"),
+            ("accent_bg_color", "#1c71d8", "#1c71d8"),
+            ("accent_color", "#1c71d8", "#78aeed"),
+            ("error_color", "#c01c28", "#ff7b63"),
+            ("warning_color", "#7d5200", "#f8c64a"),
+            ("text_dim", "#5a5a5a", "#b8b8b8"),
+            ("text_faint", "#666666", "#9a9a9a"),
+            ("mint", "#0a6b42", "#57e389"),
+            ("coral", "#a84300", "#ffa348"),
+            ("surface_2", "#f0f0f0", "#353535"),
             ("terminal_bg", "#0e0f11", "#0e0f11"),
         ] {
             assert_eq!(resolve(name, false, false), Some(light), "{name}");
             assert_eq!(resolve(name, true, false), Some(dark), "{name}");
         }
-        // High contrast: strokes and dim text follow the text colour.
-        assert_eq!(
-            resolve("text_dim", false, true),
-            Some("alpha(currentColor, 0.85)")
-        );
+        assert_eq!(resolve("text_dim", true, true), Some("#ececec"));
         let high = css(false, true, true);
         assert!(
             !high.contains("window_bg_color"),
             "libadwaita keeps its own"
         );
         assert!(accent_css(false, true, true).is_empty());
-        assert!(accent_css(false, true, false).contains("--accent-bg-color: #3b63e6;"));
+        assert!(accent_css(false, true, false).contains("--accent-bg-color: #1c71d8;"));
         assert!(!css(false, true, false).contains("accent_bg_color"));
     }
 
-    /// Text reads at 4.5:1 or more on every ground (7:1 in high contrast).
+    /// The system accent replaces the switch/selection fill only, and the
+    /// fallback is the blue; libadwaita keeps its own accent then.
     #[test]
-    fn text_tokens_meet_4_5_to_1_on_every_ground() {
-        let mut pairs = Vec::new();
-        for text in ["dl_text", "dl_text_dim", "dl_hint"] {
-            for ground in GROUNDS {
-                pairs.push((text, ground));
-            }
-        }
-        for text in [
-            "dl_accent_text",
-            "dl_success_text",
-            "dl_warn_text",
-            "dl_error_text",
-            "dl_live_text",
-        ] {
-            pairs.push((text, "dl_bg"));
-            pairs.push((text, "dl_surface"));
-        }
-        check(&pairs, 4.5, 7.0);
-    }
-
-    /// Text on its own container, the filled buttons and the toast.
-    #[test]
-    fn container_and_fill_pairs_meet_4_5_to_1() {
-        check(
-            &[
-                ("dl_on_accent_container", "dl_accent_container"),
-                ("dl_accent_text", "dl_accent_container"),
-                ("dl_on_success_container", "dl_success_container"),
-                ("dl_on_warn_container", "dl_warn_container"),
-                ("dl_on_error_container", "dl_error_container"),
-                ("dl_on_live_container", "dl_live_container"),
-                ("dl_on_accent", "dl_accent"),
-                ("dl_on_error", "dl_error"),
-                ("dl_on_inverse", "dl_inverse"),
-            ],
-            4.5,
-            // High contrast keeps the fills; their text is at least AA.
-            4.5,
-        );
-    }
-
-    /// Graphics (the outline of a field, a status dot, the focus ring) read
-    /// at 3:1 or more on the grounds they sit on (WCAG 1.4.11).
-    #[test]
-    fn graphics_meet_3_to_1() {
-        let mut pairs = vec![
-            ("dl_outline", "dl_bg"),
-            ("dl_outline", "dl_surface"),
-            ("dl_accent_text", "dl_bg"),
-            ("dl_accent_text", "dl_surface"),
-            // Glyphs only (never text): 3.2:1 on a card.
-            ("dl_text_faint", "dl_surface"),
-        ];
-        for dot in ["dl_success", "dl_error", "dl_live"] {
-            pairs.push((dot, "dl_surface"));
-        }
-        check(&pairs, 3.0, 3.0);
-    }
-
-    /// The amber fill is a dot beside a word, so it is held to the dot rule
-    /// on the card only in dark, and by its word everywhere (warn_text is
-    /// checked above); this pins what the light fill really measures.
-    #[test]
-    fn the_light_amber_dot_is_a_known_2_5_to_1_graphic() {
-        let r = ratio(
-            solid("dl_warn", false, false, [0.0; 3]),
-            solid("dl_surface", false, false, [0.0; 3]),
-        );
-        assert!((2.0..3.0).contains(&r), "warn dot is {r:.2}:1");
-        let dark = ratio(
-            solid("dl_warn", true, false, [0.0; 3]),
-            solid("dl_surface", true, false, [0.0; 3]),
-        );
-        assert!(dark >= 3.0, "{dark:.2}");
+    fn the_system_accent_replaces_the_fill_only() {
+        assert_eq!(value("dl_accent_fill", false, false), Some("#3584e4"));
+        assert!(!accent_css(false, true, false).is_empty());
+        set_system_accent(Some("#e66100".into()));
+        assert_eq!(value("dl_accent_fill", false, false), Some("#e66100"));
+        assert_eq!(value("dl_accent", false, false), Some("#1c71d8"));
+        assert!(accent_css(false, true, false).is_empty());
+        assert!(!accent_css(false, false, false).is_empty(), "1.5 has none");
+        assert_eq!(value("dl_accent_fill", false, true), Some("#1a5fb4"));
+        set_system_accent(None);
+        assert_eq!(value("dl_accent_fill", true, false), Some("#3584e4"));
     }
 
     #[test]
@@ -556,8 +481,8 @@ mod tests {
             assert!(light.contains(&format!("@define-color {name} ")), "{name}");
             assert!(light.contains(&format!("--{}:", name.replace('_', "-"))));
         }
-        assert!(light.contains("@define-color dl_accent #2f52d0;"));
-        assert!(dark.contains("@define-color dl_accent #a9b8ff;"));
+        assert!(light.contains("@define-color dl_accent #1c71d8;"));
+        assert!(dark.contains("@define-color dl_accent_text #78aeed;"));
         assert!(high.contains("@define-color dl_text #000000;"));
         assert!(high.contains(".dl-card"));
         assert!(

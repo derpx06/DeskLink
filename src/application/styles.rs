@@ -42,6 +42,20 @@ pub(crate) fn modern_css() -> bool {
     adw::minor_version() >= 6
 }
 
+/// The system accent colour as `#rrggbb`, where libadwaita 1.6+ reports one
+/// (read as a property: the build floor is 1.5). `None` is the fallback blue.
+fn system_accent(manager: &adw::StyleManager) -> Option<String> {
+    manager.find_property("accent-color-rgba")?;
+    let rgba = manager.property::<gtk::gdk::RGBA>("accent-color-rgba");
+    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Some(format!(
+        "#{:02x}{:02x}{:02x}",
+        channel(rgba.red()),
+        channel(rgba.green()),
+        channel(rgba.blue())
+    ))
+}
+
 /// Loads the palette for the current style and keeps it in step: light,
 /// dark or high contrast, as the system or the Appearance setting changes.
 pub(super) fn install_brand_styles() {
@@ -74,6 +88,7 @@ pub(super) fn install_brand_styles() {
     );
     let update = move |manager: &adw::StyleManager| {
         let (dark, contrast) = (manager.is_dark(), manager.is_high_contrast());
+        crate::window::ui_kit::tokens::set_system_accent(system_accent(manager));
         palette.load_from_string(&palette_css(dark, modern, contrast));
         accent.load_from_string(&accent_css(dark, modern, contrast));
     };
@@ -85,7 +100,13 @@ pub(super) fn install_brand_styles() {
         let update = update.clone();
         move |manager| update(manager)
     });
-    manager.connect_high_contrast_notify(move |manager| update(manager));
+    manager.connect_high_contrast_notify({
+        let update = update.clone();
+        move |manager| update(manager)
+    });
+    if manager.find_property("accent-color-rgba").is_some() {
+        manager.connect_notify_local(Some("accent-color-rgba"), move |manager, _| update(manager));
+    }
     // Xfce, MATE and Cinnamon go dark through the GTK theme alone.
     crate::theme_hint::follow(|| {
         if load_appearance() == "system" {
