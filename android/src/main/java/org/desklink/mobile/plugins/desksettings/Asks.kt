@@ -114,7 +114,7 @@ object Asks {
     fun isOn(context: Context, device: Device, feature: Feature): Boolean = runCatching {
         when (feature) {
             Feature.GLIDE -> org.desklink.mobile.plugins.inputdevicesreceiver.Glide.allowed(context, device.deviceId) &&
-                org.desklink.mobile.plugins.mousereceiver.MouseReceiverService.instance != null
+                org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context)
             Feature.CONTACTS -> pluginOn(device, org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java) && granted(context, feature.permissions())
             Feature.NOTIFICATIONS -> pluginOn(device, org.desklink.mobile.plugins.notifications.NotificationsPlugin::class.java) && listenerAccess(context)
             Feature.CALLS -> pluginOn(device, org.desklink.mobile.plugins.telephony.TelephonyPlugin::class.java) && granted(context, feature.permissions())

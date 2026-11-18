@@ -138,7 +138,7 @@ object HomeModel {
             deskCan = device.getPlugin(org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin::class.java) != null &&
                 device.featureActive(org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.PACKET_TYPE_SHARE_INPUT_DEVICES),
             on = glide.allowed(context, id),
-            service = org.desklink.mobile.plugins.mousereceiver.MouseReceiverService.instance != null,
+            service = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
             asking = glide.asking(id),
             refusedLocked = glide.refusedLocked(id),
         )

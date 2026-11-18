@@ -38,7 +38,7 @@ class ReleaseHygieneTest {
         assertTrue("changelog $code.txt names the version", changelog.startsWith("DeskLink " + name.substringBeforeLast('.')))
         assertTrue("Play 'What's new' is 500 characters at most (${changelog.length})", changelog.length <= 500)
         assertTrue("Play short description is 80 characters at most", project("fastlane/metadata/android/en-US/short_description.txt").readText().trim().length <= 80)
-        val top = project("CHANGELOG.md").readLines().first { it.startsWith("## ") }
+        val top = project("CHANGELOG.md").readLines().first { it.startsWith("## ") && !it.startsWith("## Unreleased") }
         assertTrue("CHANGELOG.md top heading is $name: $top", top.startsWith("## $name"))
     }
 

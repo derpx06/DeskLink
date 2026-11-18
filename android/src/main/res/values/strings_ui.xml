@@ -253,6 +253,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="accessibility_setup_title">Turn on DeskLink in Accessibility</string>
     <string name="accessibility_setup_step">A computer controls this phone, types on it and locks it through DeskLink\'s accessibility service.\n\nOpen Accessibility settings → Installed apps (or Downloaded apps) → DeskLink, and turn it on.</string>
     <string name="accessibility_setup_restart">Accessibility settings have DeskLink on, but Android has not started it. Open them, turn DeskLink off and on again.</string>
+    <string name="settings_a11y_keep_off">Keep accessibility off when not in use</string>
+    <string name="settings_a11y_keep_off_summary">DeskLink switches its accessibility service on only while the computer controls this phone, and off again after a minute of no use</string>
+    <string name="settings_a11y_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. Switch DeskLink off in Settings > Accessibility when you are not controlling this phone.</string>
+    <string name="accessibility_setup_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. When you are done, switch DeskLink off again in Accessibility settings.</string>
     <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info → ⋮ (top right) → Allow restricted settings, confirm, then turn DeskLink on in Accessibility settings.</string>
     <string name="accessibility_setup_open">Accessibility settings</string>
     <string name="accessibility_setup_app_info">App info</string>

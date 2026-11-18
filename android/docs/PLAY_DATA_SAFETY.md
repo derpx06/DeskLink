@@ -87,6 +87,15 @@ declaration form:
 > It is not an accessibility tool for users with disabilities, so
 > `isAccessibilityTool` is false.
 
+Footprint: payment and banking apps may refuse to run while any non-system accessibility service is
+enabled, so on a sideloaded install the owner can grant `WRITE_SECURE_SETTINGS` once over adb
+(`adb shell pm grant org.desklink.mobile android.permission.WRITE_SECURE_SETTINGS`). DeskLink then lists its
+service in the system's enabled list only while a control session, Glide, typing or locking uses it, and removes
+it after a minute of no use (setting "Keep accessibility off when not in use", default on, after the in-app
+consent). Nothing is hidden: while it is on, every app sees it like any enabled service. The permission is
+declared in the manifest only so the grant is possible; the system never grants it at install, Play installs
+never have it, and without it nothing changes.
+
 Video: show enabling the service, sharing the phone screen to the computer, and
 controlling the phone from the computer.
 
@@ -121,6 +130,9 @@ Access Framework. `MANAGE_EXTERNAL_STORAGE` is not in the manifest.
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: Play allows it for apps whose core
   function needs a persistent connection to a companion device; be ready to justify
   it with the `connectedDevice` text above.
+- `WRITE_SECURE_SETTINGS`: never granted at install (signature level). Used only when the owner grants it over adb,
+  to switch DeskLink's own accessibility service on and off (the Accessibility section above). It edits only
+  DeskLink's own entry in the enabled-services list.
 - `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`: up to Android 10 only (`maxSdkVersion` 29).
 - Not in release builds: `READ_LOGS` and `SYSTEM_ALERT_WINDOW` (the "automatic clipboard sync" workaround is
   declared only by hand-installed debug builds), Bluetooth permissions (the Bluetooth link was removed).

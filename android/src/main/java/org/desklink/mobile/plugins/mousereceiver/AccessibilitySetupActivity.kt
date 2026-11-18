@@ -62,6 +62,7 @@ class AccessibilitySetupActivity : AppCompatActivity() {
         val steps = buildString {
             append(getString(if (enabled(this@AccessibilitySetupActivity)) R.string.accessibility_setup_restart else R.string.accessibility_setup_step))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) append("\n\n").append(getString(R.string.accessibility_setup_restricted))
+            append("\n\n").append(getString(R.string.accessibility_setup_payment_note))
         }
         dialog = AlertDialog.Builder(this)
             .setTitle(R.string.accessibility_setup_title)

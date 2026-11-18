@@ -117,6 +117,8 @@ class DeskLinkApplication : Application() {
         super.onCreate()
         _instance = this
         CrashReporter.install(this)
+        // A service the gate left on when the process died is switched off once idle.
+        runCatching { org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.onAppStart(this) }
         // The crash-loop times are read here, off the main thread, so the service's safe-mode check answers from memory.
         org.desklink.mobile.helpers.CrashLoop.preload(this)
         org.desklink.mobile.helpers.AppLog.init(this)

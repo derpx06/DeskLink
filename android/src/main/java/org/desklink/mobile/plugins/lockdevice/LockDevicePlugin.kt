@@ -32,7 +32,7 @@ class LockDevicePlugin : Plugin() {
     override val minSdk: Int
         get() = Build.VERSION_CODES.P
 
-    override fun checkRequiredPermissions(): Boolean = MouseReceiverService.instance != null
+    override fun checkRequiredPermissions(): Boolean = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context)
 
     override fun loadPluginWhenRequiredPermissionsMissing(): Boolean = true
 
@@ -74,7 +74,9 @@ class LockDevicePlugin : Plugin() {
 
         return when (requestedLockState) {
             true -> {
+                org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context)
                 val locked = MouseReceiverService.powerButton()
+                org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.sessionEnded(context)
                 sendLockResult(locked)
                 true
             }

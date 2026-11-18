@@ -16,6 +16,7 @@ import org.desklink.mobile.R
 import org.desklink.mobile.helpers.RateLimiter
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
+import org.desklink.mobile.plugins.mousereceiver.AccessibilityGate
 import org.desklink.mobile.plugins.mousereceiver.MouseReceiverService
 import org.desklink.mobile.plugins.screen.SessionLiveNotification
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
@@ -63,7 +64,7 @@ class InputDevicesReceiverPlugin : Plugin() {
     }
 
     /** Whether a glide could start now: the person's switch for this desk and the accessibility service that moves the pointer. */
-    fun glideAllowed() = Glide.allowed(context, device.deviceId) && MouseReceiverService.instance != null
+    fun glideAllowed() = Glide.allowed(context, device.deviceId) && AccessibilityGate.available(context)
 
     /**
      * `desklink.shareinputdevices {allowed}`: a report of state, never a command, so the desk arms its edge only when a glide
@@ -75,7 +76,7 @@ class InputDevicesReceiverPlugin : Plugin() {
         val locked = ready && locked()
         // Switched on here but the accessibility service is off or not bound (ColorOS does that after an update or a
         // force-stop): the desk is told why, so it does not offer "Allow" for a switch that is already on.
-        val noService = Glide.allowed(context, device.deviceId) && MouseReceiverService.instance == null
+        val noService = Glide.allowed(context, device.deviceId) && !AccessibilityGate.available(context)
         // Allowed now, however it came about: the desk's ask is answered, its prompt goes.
         if (ready && !locked) cancelAsk(context, device.deviceId)
         device.sendPacket(
@@ -95,7 +96,7 @@ class InputDevicesReceiverPlugin : Plugin() {
     fun reportDeclined() {
         if (glideAllowed() && !locked()) return reportAllowed()
         // The service is off while the switch is on: that is not a "no", the desk keeps showing the step.
-        if (Glide.allowed(context, device.deviceId) && MouseReceiverService.instance == null) return reportAllowed()
+        if (Glide.allowed(context, device.deviceId) && !AccessibilityGate.available(context)) return reportAllowed()
         device.sendPacket(statePacket(false, entered = false, reason = REASON_DECLINED))
     }
 
@@ -133,6 +134,7 @@ class InputDevicesReceiverPlugin : Plugin() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching { MouseReceiverService.instance?.stopSwipe() }
         Glide.end()
         MouseReceiverService.instance?.hide(0)
+        AccessibilityGate.sessionEnded(context)
         SessionLiveNotification.refresh(context, device.deviceId)
     }
 
@@ -158,7 +160,10 @@ class InputDevicesReceiverPlugin : Plugin() {
         val deltay = np.getDouble("deltay", 0.0)
         val length = np.getDouble("edgeLength", 0.0).takeIf { it > 0 && it <= Glide.MAX_DESK_PX }
         // Not allowed, no accessibility service, a dark screen (nobody to see the pointer), or a nonsense edge: hand it straight back (G5).
-        if (!Glide.validEdge(edge) || !Glide.allowed(context, device.deviceId) || MouseReceiverService.instance == null || !screenIsOn() || locked()) {
+        // The service is switched on here when the gate keeps it off between uses (a short wait: the desk gives 1 s).
+        val serviceUp = Glide.validEdge(edge) && Glide.allowed(context, device.deviceId) && screenIsOn() && !locked() &&
+            AccessibilityGate.acquire(context, GLIDE_BIND_WAIT_MS) != null
+        if (!serviceUp) {
             Log.i(TAG, "Glide refused (allowed=${Glide.allowed(context, device.deviceId)}, service=${MouseReceiverService.instance != null}, locked=${locked()})")
             if (locked()) Glide.markRefusedLocked(device.deviceId)
             sendRelease(0, deltay.coerceIn(-Glide.MAX_DESK_PX, Glide.MAX_DESK_PX).toInt())
@@ -223,6 +228,9 @@ class InputDevicesReceiverPlugin : Plugin() {
     companion object {
         private const val TAG = "DeskLink/Glide"
         private const val LOCK_CHECK_MS = 500L
+
+        /** The desk takes silence for a refusal after 1 s: switching the service on may use most of it. */
+        private const val GLIDE_BIND_WAIT_MS = 800L
 
         /** `reason` of an `allowed: false` report: the phone is locked (glide_bodies.json). */
         const val REASON_LOCKED = "locked"

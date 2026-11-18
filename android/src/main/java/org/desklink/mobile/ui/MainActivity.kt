@@ -1063,7 +1063,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             is org.desklink.mobile.ui.compose.screen.home.FeatureStep.Glide -> {
                 glide.setAllowed(this, device.deviceId, true)
                 receiver()?.reportAllowed()
-                if (org.desklink.mobile.plugins.mousereceiver.MouseReceiverService.instance == null) org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.open(this)
+                if (!org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(this)) org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.open(this)
                 else showMessage(getString(R.string.everything_turned_on, getString(R.string.settings_glide_title), device.name))
             }
             org.desklink.mobile.ui.compose.screen.home.FeatureStep.GlideAgain -> {
@@ -1467,7 +1467,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 micConsent = org.desklink.mobile.plugins.audio.PhoneAudio.consented(this, it.deviceId),
                 contactsOn = it.isPluginEnabled(Plugin.getPluginKey(org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java)),
                 contactsReadable = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
-                accessibilityOn = org.desklink.mobile.plugins.mousereceiver.MouseReceiverService.instance != null,
+                accessibilityOn = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(this),
                 deskNotificationsOn = it.isPluginEnabled(Plugin.getPluginKey(org.desklink.mobile.plugins.receivenotifications.ReceiveNotificationsPlugin::class.java)),
                 activityOn = it.isPluginEnabled(Plugin.getPluginKey(org.desklink.mobile.plugins.activity.ActivityPlugin::class.java)),
                 ready = it.hasActiveWebRtcFeatureTransport,

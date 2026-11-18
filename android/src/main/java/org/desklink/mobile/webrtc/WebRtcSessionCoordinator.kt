@@ -2053,7 +2053,7 @@ class WebRtcSessionCoordinator(
                             reason = "The phone's screen is not being shared",
                         ),
                     )
-                } else if (MouseReceiverService.instance == null) {
+                } else if (org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context) == null) {
                     // No prompt here: the desk asks for control on every share (and again, backing off), so a phone
                     // without the service posted "<desk> wants to control this phone" for merely viewing it (16:31).
                     // The desk's window says why and offers Ask on phone, whose Allow opens the setup; only a stop
@@ -2741,7 +2741,10 @@ class WebRtcSessionCoordinator(
         direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && capturing
 
     /** A drag the desk was holding is let go (the session ended, paused or dropped). */
-    private fun releaseHeldInput() = runCatching { MouseReceiverService.releaseHeld() }
+    private fun releaseHeldInput() = runCatching {
+        MouseReceiverService.releaseHeld()
+        org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.sessionEnded(context)
+    }
 
     private fun closeLocked(reloadPlugins: Boolean = true) {
         unwatchDisplay()

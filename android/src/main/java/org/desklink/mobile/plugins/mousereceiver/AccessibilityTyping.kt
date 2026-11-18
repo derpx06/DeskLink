@@ -274,7 +274,7 @@ object AccessibilityTyping {
 
     /** Applies a mousepad key packet to the focused field: null when it was typed, else why not (one of [REFUSALS]). */
     fun handle(np: NetworkPacket): String? {
-        val service = MouseReceiverService.instance ?: return refusalBefore(serviceRunning = false, locked = false)
+        val service = AccessibilityGate.acquire(org.desklink.mobile.DeskLinkApplication.getInstance()) ?: return refusalBefore(serviceRunning = false, locked = false)
         refusalBefore(serviceRunning = true, locked = org.desklink.mobile.helpers.LockedActions.isLocked(service))?.let { return it }
         val special = np.getInt("specialKey", 0)
         val key = np.getString("key", "").takeIf { it.isNotEmpty() }

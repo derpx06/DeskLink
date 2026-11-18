@@ -767,6 +767,22 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
             AllowRow(stringResource(R.string.settings_perm_accessibility), stringResource(R.string.settings_perm_accessibility_summary, desk.name)) { AccessibilitySetupActivity.open(context) }
         }
     }
+    // Only where DeskLink may switch the service itself (WRITE_SECURE_SETTINGS granted over adb): payment apps that refuse
+    // to run while an accessibility service is listed then see none between uses. Elsewhere one line says how to switch it off.
+    val gateKey = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.KEY_KEEP_OFF
+    if (org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.canSelfToggle(context)) {
+        RowGroup {
+            GroupRow(
+                stringResource(R.string.settings_a11y_keep_off),
+                icon = R.drawable.sym_mouse,
+                subtitle = stringResource(R.string.settings_a11y_keep_off_summary),
+                checked = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.keepOff(context),
+                onClick = { prefs.edit { putBoolean(gateKey, !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.keepOff(context)) }; changed() },
+            )
+        }
+    } else if (desk.accessibilityOn) {
+        Text(stringResource(R.string.settings_a11y_payment_note), fontSize = 13.sp, lineHeight = 18.sp, color = tokens.textDim, modifier = Modifier.padding(horizontal = 4.dp))
+    }
     SectionLabel(stringResource(R.string.sg_control_desk_screen, desk.name))
     RowGroup {
         // Control of the computer's screen from this phone needs the computer's approval (its portal): asked from here.

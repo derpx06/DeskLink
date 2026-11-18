@@ -68,14 +68,14 @@ class AskConsentActivity : ComponentActivity() {
         when {
             feature == Asks.Feature.GLIDE -> {
                 org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.answered(this, desk, allow = true)
-                if (org.desklink.mobile.plugins.mousereceiver.MouseReceiverService.instance == null) {
+                if (!org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(this)) {
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.open(this)
                 }
                 done()
             }
             feature == Asks.Feature.CONTROL -> {
                 // Only the accessibility setup (disclosure, then Android's page): nothing is turned on from here.
-                if (!org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.running()) {
+                if (!org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(this)) {
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.open(this)
                 }
                 done()

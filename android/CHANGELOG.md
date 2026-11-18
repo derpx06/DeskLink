@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Accessibility on demand (sideloaded installs with `WRITE_SECURE_SETTINGS` granted once over adb): DeskLink's accessibility
+  service is switched on only while the computer controls the phone, gliding, typing or locking it, and off again after a
+  minute of no use, so payment and banking apps that refuse to run beside an enabled accessibility service work in between.
+  Settings > Control has "Keep accessibility off when not in use" (on by default). Without the permission nothing changes;
+  the setup steps now say that such apps may refuse to run while it is on.
+
 ## 0.3.0 (beta)
 
 The first public release. It works and is still being shaped; please report problems. LAN only: the

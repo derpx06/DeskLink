@@ -29,7 +29,7 @@ class MouseReceiverPlugin : Plugin() {
     override fun onDestroy() = MouseReceiverService.releaseHeld()
 
     override fun checkRequiredPermissions(): Boolean {
-        return MouseReceiverService.instance != null
+        return AccessibilityGate.available(context)
     }
 
     override fun loadPluginWhenRequiredPermissionsMissing(): Boolean = true

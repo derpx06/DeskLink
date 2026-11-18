@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.plugins.mousereceiver
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.preference.PreferenceManager
+
+/**
+ * Keeps DeskLink's accessibility service out of Android's enabled list while nothing needs it. Some payment and banking
+ * apps refuse to run while any non-system accessibility service is on, so this is the honest footprint cut: the service
+ * is listed only while a control session, Glide, typing or locking uses it, and switched off again after [IDLE_MS] idle
+ * (at once when a session ends). It is visible to every app exactly like a service the person switched on by hand; nothing
+ * is hidden or spoofed.
+ *
+ * Needs `WRITE_SECURE_SETTINGS`, which a sideloaded install can be given once over adb
+ * (`adb shell pm grant org.desklink.mobile android.permission.WRITE_SECURE_SETTINGS`). Without it (or without the person's
+ * consent, or with the setting off) nothing here acts and everything works as it always did.
+ */
+object AccessibilityGate {
+    const val KEY_KEEP_OFF = "accessibility_keep_off"
+    const val IDLE_MS = 60_000L
+    private const val SWEEP_MS = 10_000L
+    private const val SESSION_END_MS = 1_000L
+    private const val BIND_POLL_MS = 50L
+    private const val TAG = "AccessibilityGate"
+
+    // ---- pure logic (unit tested) ----
+
+    /** [list] (the ':' separated setting) with [flat] added once, the others kept in order. */
+    fun withService(list: String?, flat: String): String =
+        (entries(list) + flat).distinct().joinToString(":")
+
+    /** [list] without [flat] only (compared as component names, so a short form of ours goes too). */
+    fun withoutService(list: String?, flat: String): String {
+        val ours = ComponentName.unflattenFromString(flat)
+        return entries(list).filter { it != flat && ComponentName.unflattenFromString(it) != ours }.joinToString(":")
+    }
+
+    /** `ACCESSIBILITY_ENABLED`: 1 while any service remains listed. */
+    fun enabledFlag(list: String): Int = if (list.isEmpty()) 0 else 1
+
+    fun contains(list: String?, flat: String): Boolean {
+        val ours = ComponentName.unflattenFromString(flat)
+        return entries(list).any { it == flat || ComponentName.unflattenFromString(it) == ours }
+    }
+
+    private fun entries(list: String?) = list.orEmpty().split(':').filter { it.isNotBlank() }
+
+    /** The gate acts only with the permission, the person's consent and the setting on. */
+    fun managed(canSelfToggle: Boolean, disclosureAccepted: Boolean, keepOff: Boolean) = canSelfToggle && disclosureAccepted && keepOff
+
+    /** Idle clock: off only when nothing is busy and [IDLE_MS] have passed since the last use. */
+    class Idle(private val clock: () -> Long, private val idleMs: Long = IDLE_MS) {
+        @Volatile private var lastUse = clock()
+        fun touch() { lastUse = clock() }
+        fun shouldTurnOff(busy: Boolean): Boolean {
+            if (busy) { touch(); return false }
+            return clock() - lastUse >= idleMs
+        }
+    }
+
+    /** Writes the setting. [beforeOff] runs before any removal so our own switch-off is never read as Android's. */
+    class Toggler(
+        private val flat: String,
+        private val read: () -> String?,
+        private val write: (list: String, enabled: Int) -> Unit,
+        private val beforeOff: () -> Unit,
+    ) {
+        /** False when the system refused (no permission after all). */
+        fun on(): Boolean = guarded {
+            val list = read()
+            if (!contains(list, flat)) withService(list, flat).let { write(it, 1) }
+        }
+
+        fun off(): Boolean = guarded {
+            val list = read()
+            if (contains(list, flat)) {
+                beforeOff()
+                withoutService(list, flat).let { write(it, enabledFlag(it)) }
+            }
+        }
+
+        private fun guarded(block: () -> Unit) = try { block(); true } catch (e: SecurityException) { Log.w(TAG, "write refused: ${e.message}"); false }
+    }
+
+    // ---- Android side ----
+
+    private val idle = Idle(SystemClock::elapsedRealtime)
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    @Volatile private var sweeping = false
+
+    /** Test hook: what counts as a session in use (control granted, Glide). */
+    @Volatile internal var busyProbe: () -> Boolean = ::busyNow
+
+    internal fun resetForTest() { sweeping = false; busyProbe = ::busyNow }
+
+    private fun busyNow(): Boolean {
+        if (org.desklink.mobile.plugins.inputdevicesreceiver.Glide.activeDesk != null) return true
+        return runCatching {
+            org.desklink.mobile.DeskLinkApplication.getInstance().devices.keys.any {
+                org.desklink.mobile.DeskLinkApplication.getInstance().webRtcCoordinator(it)?.remoteSessionSnapshot()?.hasControlLease == true
+            }
+        }.getOrDefault(false)
+    }
+
+    fun canSelfToggle(context: Context) =
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    fun keepOff(context: Context) = PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY_KEEP_OFF, true)
+
+    fun managed(context: Context) =
+        managed(canSelfToggle(context), AccessibilitySetupActivity.disclosureAccepted(context), keepOff(context))
+
+    /** Usable now or switched on by the gate when needed: what the screens call "accessibility is on". */
+    fun available(context: Context) = MouseReceiverService.instance != null || managed(context)
+
+    private fun toggler(context: Context): Toggler {
+        val app = context.applicationContext
+        val resolver = app.contentResolver
+        return Toggler(
+            flat = ComponentName(app, MouseReceiverService::class.java).flattenToString(),
+            read = { Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) },
+            write = { list, enabled ->
+                Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, list)
+                Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, enabled)
+            },
+            beforeOff = { AccessibilitySetupActivity.markSwitchedOff(app) },
+        )
+    }
+
+    /**
+     * The service, switched on first when the gate manages it and waiting up to [waitMs] for it to bind (never on the main
+     * thread, which the binding itself needs). Null as before when it is not running and cannot be switched on.
+     */
+    @JvmOverloads
+    fun acquire(context: Context, waitMs: Long = 2_000): MouseReceiverService? {
+        MouseReceiverService.instance?.let { idle.touch(); return it }
+        if (!managed(context)) return null
+        idle.touch()
+        if (!toggler(context).on()) return null
+        scheduleSweep(context)
+        if (Looper.myLooper() == Looper.getMainLooper()) return MouseReceiverService.instance
+        val deadline = SystemClock.elapsedRealtime() + waitMs
+        while (MouseReceiverService.instance == null && SystemClock.elapsedRealtime() < deadline) Thread.sleep(BIND_POLL_MS)
+        return MouseReceiverService.instance
+    }
+
+    /** A control session or Glide ended: off a moment later unless another is in use (a late packet is not cut off). */
+    fun sessionEnded(context: Context) {
+        if (!managed(context)) return
+        val app = context.applicationContext
+        main.postDelayed({ turnOffIfIdle(app, ignoreClock = true) }, SESSION_END_MS)
+    }
+
+    /** At app start: a service left on by a process that died is looked after too. */
+    fun onAppStart(context: Context) {
+        if (managed(context) && AccessibilitySetupActivity.enabled(context)) scheduleSweep(context)
+    }
+
+    private fun turnOffIfIdle(context: Context, ignoreClock: Boolean = false): Boolean {
+        if (!managed(context)) return true
+        val busy = busyProbe()
+        if (busy) { idle.touch(); return false }
+        if (!ignoreClock && !idle.shouldTurnOff(false)) return false
+        toggler(context).off()
+        return true
+    }
+
+    private fun scheduleSweep(context: Context) {
+        if (sweeping) return
+        sweeping = true
+        val app = context.applicationContext
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                val done = !AccessibilitySetupActivity.enabled(app) || turnOffIfIdle(app)
+                if (done) sweeping = false else main.postDelayed(this, SWEEP_MS)
+            }
+        }, SWEEP_MS)
+    }
+}
