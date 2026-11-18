@@ -767,22 +767,7 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
             AllowRow(stringResource(R.string.settings_perm_accessibility), stringResource(R.string.settings_perm_accessibility_summary, desk.name)) { AccessibilitySetupActivity.open(context) }
         }
     }
-    // Only where DeskLink may switch the service itself (WRITE_SECURE_SETTINGS granted over adb): payment apps that refuse
-    // to run while an accessibility service is listed then see none between uses. Elsewhere one line says how to switch it off.
-    val gateKey = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.KEY_KEEP_OFF
-    if (org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.canSelfToggle(context)) {
-        RowGroup {
-            GroupRow(
-                stringResource(R.string.settings_a11y_keep_off),
-                icon = R.drawable.sym_mouse,
-                subtitle = stringResource(R.string.settings_a11y_keep_off_summary),
-                checked = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.keepOff(context),
-                onClick = { prefs.edit { putBoolean(gateKey, !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.keepOff(context)) }; changed() },
-            )
-        }
-    } else if (desk.accessibilityOn) {
-        Text(stringResource(R.string.settings_a11y_payment_note), fontSize = 13.sp, lineHeight = 18.sp, color = tokens.textDim, modifier = Modifier.padding(horizontal = 4.dp))
-    }
+    AccessibilityFootprint(desk.accessibilityOn, prefs, changed)
     SectionLabel(stringResource(R.string.sg_control_desk_screen, desk.name))
     RowGroup {
         // Control of the computer's screen from this phone needs the computer's approval (its portal): asked from here.
@@ -811,6 +796,34 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
             choosingSpeed = false
             prefs.edit { putString(speedKey, speedValues[index]) }
             changed()
+        }
+    }
+}
+
+/**
+ * Payment and banking apps may refuse to run while an accessibility service is listed. Where DeskLink may switch the service
+ * itself (WRITE_SECURE_SETTINGS granted over adb) the person can turn "keep it off when not in use" off; elsewhere one row says
+ * how to switch it off. Phone-only and permission-gated, so it is not one of the contract's rows (SettingsParityTest).
+ */
+@Composable
+private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.content.SharedPreferences, changed: () -> Unit) {
+    val context = LocalContext.current
+    val gate = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate
+    if (gate.canSelfToggle(context)) {
+        RowGroup {
+            GroupRow(
+                stringResource(R.string.settings_a11y_keep_off),
+                icon = R.drawable.sym_mouse,
+                subtitle = stringResource(R.string.settings_a11y_keep_off_summary),
+                checked = gate.keepOff(context),
+                onClick = { prefs.edit { putBoolean(gate.KEY_KEEP_OFF, !gate.keepOff(context)) }; changed() },
+            )
+        }
+    } else if (accessibilityOn) {
+        RowGroup {
+            AllowRow(stringResource(R.string.settings_a11y_payment_title), stringResource(R.string.settings_a11y_payment_note)) {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            }
         }
     }
 }

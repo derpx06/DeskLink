@@ -24,6 +24,7 @@ object BlockedActions {
         "accessibility_setup_step" to "the dialog's button opens Accessibility settings",
         "accessibility_stopped_text" to "the notification opens the accessibility setup",
         "settings_glide_accessibility" to "the Allow row under it opens the accessibility setup",
+        "settings_a11y_payment_note" to "the Allow row beside it opens Accessibility settings",
         "widget_cd_open_app" to "is the action: opens DeskLink",
         "bucket_turn_on" to "is the action",
         "everything_step_turn_on" to "the Everything row's Turn on button (turns the switch on, then asks for its permission)",
