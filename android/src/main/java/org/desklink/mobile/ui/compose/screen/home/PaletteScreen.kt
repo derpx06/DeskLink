@@ -42,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
@@ -234,18 +233,17 @@ private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
-            .alpha(if (item.blocked == null) 1f else 0.55f)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(painterResource(item.icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+        Icon(painterResource(item.icon), contentDescription = null, tint = if (item.blocked == null) t.textDim else t.textFaint, modifier = Modifier.size(24.dp))
         org.desklink.mobile.ui.compose.components.TextAndTrailing(
             Modifier.weight(1f),
             text = {
                 Column {
-                    Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                    Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, color = if (item.blocked == null) t.text else t.textDim)
                     // What a dimmed action needs is said whole, under its name.
                     if (below && item.hint.isNotEmpty()) Text(item.hint, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
                 }

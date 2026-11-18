@@ -42,8 +42,14 @@ class AllActionsTest {
 
     @Test
     fun everyFeatureIsListedExactlyOnce() {
-        val listed = AllActions.entries.mapNotNull { it.feature?.id }
-        assertEquals(Everything.features.map { it.id }, listed)
+        // A literal list, so a feature dropped from Everything (and so from this screen) fails here instead of passing by agreement.
+        val expected = listOf(
+            "send-files", "send-link", "clipboard", "bucket", "desk-screen", "extend", "share-screen", Everything.GLIDE, "sound",
+            "terminals", "notes", "lock", "unlock", "ring", "ping", Everything.MEDIA, "pair",
+            Everything.NOTIFICATIONS, Everything.DESK_NOTIFICATIONS, Everything.CALLS, Everything.CONTACTS, "tiles", "guide",
+        )
+        assertEquals(expected.sorted(), AllActions.entries.mapNotNull { it.feature?.id }.sorted())
+        assertEquals(expected.sorted(), Everything.features.map { it.id }.sorted())
     }
 
     @Test

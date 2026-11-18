@@ -58,7 +58,7 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
             }
         }
         if (notes.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(start = 56.dp).height(1.dp).background(t.hairline))
+            Box(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp).height(1.dp).background(t.hairline))
             Text(
                 stringResource(R.string.notes_home_empty),
                 fontSize = 13.sp, color = t.textDim,
@@ -67,7 +67,7 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
         }
         notes.forEach { note ->
             // Inset rules, like the other cards' rows: a rule that runs into the card's edge reads as a second border.
-            Box(Modifier.fillMaxWidth().padding(start = 56.dp).height(1.dp).background(t.hairline))
+            Box(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp).height(1.dp).background(t.hairline))
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onOpenNote(note.id) }.padding(start = 56.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

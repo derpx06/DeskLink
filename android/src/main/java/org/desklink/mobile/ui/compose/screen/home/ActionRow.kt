@@ -101,7 +101,7 @@ internal fun ActionRow(
                 },
             )
         }
-        if (divider) Box(Modifier.fillMaxWidth().padding(start = 32.dp + iconBox).height(1.dp).background(t.hairline))
+        if (divider) Box(Modifier.fillMaxWidth().padding(start = 32.dp + iconBox, end = 16.dp).height(1.dp).background(t.hairline))
     }
 }
 

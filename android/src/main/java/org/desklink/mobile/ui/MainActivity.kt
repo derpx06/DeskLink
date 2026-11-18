@@ -823,8 +823,18 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun AllActionsRoute(device: Device, paired: List<Device>, searchFirst: Boolean) {
         @Suppress("UNUSED_VARIABLE") val refresh = tick
         val inputs = rememberHomeInputs(device, paired)
-        val actions = androidx.compose.runtime.remember(device) { homeActions(device) { showMessage(getString(R.string.home_share_screen_body, device.name)) } }
+        // The same sharing-info dialog Home opens for this row.
+        var sharingInfo by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val actions = androidx.compose.runtime.remember(device) { homeActions(device) { sharingInfo = true } }
         org.desklink.mobile.ui.compose.screen.home.AllActionsScreen(inputs.state, actions, onBack = ::pop, searchFirst = searchFirst)
+        if (sharingInfo) {
+            DeskDialog(
+                onDismissRequest = { sharingInfo = false },
+                title = stringResource(R.string.home_share_screen_title, device.name),
+                text = { Text(stringResource(R.string.home_share_screen_body, device.name)) },
+                confirm = DialogAction(stringResource(R.string.ok)) { sharingInfo = false },
+            )
+        }
     }
 
     @Composable

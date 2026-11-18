@@ -521,7 +521,7 @@ private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: 
                 }
             }
             clipboardLine?.let {
-                Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
+                Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
             }
         }
     }
@@ -744,7 +744,7 @@ private fun RecentFileRow(record: TransferRecord, now: Long, divider: Boolean, o
                 Text(meta, style = DeskLinkType.rowSummary.merge(DeskLinkType.tabular), color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (divider) Box(Modifier.fillMaxWidth().padding(start = 72.dp).height(1.dp).background(t.hairline))
+        if (divider) Box(Modifier.fillMaxWidth().padding(start = 72.dp, end = 16.dp).height(1.dp).background(t.hairline))
     }
 }
 

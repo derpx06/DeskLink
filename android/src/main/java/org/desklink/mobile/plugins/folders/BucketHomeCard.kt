@@ -71,7 +71,7 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
                         items.isEmpty() -> stringResource(R.string.bucket_home_empty, desk)
                         else -> org.desklink.mobile.helpers.Sizes.iec(view!!.bytes)
                     },
-                    fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, maxLines = 2,
+                    fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
                 )
             }
             Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))

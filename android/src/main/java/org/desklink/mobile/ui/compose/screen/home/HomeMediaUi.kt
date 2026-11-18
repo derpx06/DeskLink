@@ -219,11 +219,12 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
             .background(t.surface)
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
     ) {
-      Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+      // Above the large-text step the controls go under the titles, so a title keeps its width.
+      val stacked = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+      val tapArea: @Composable (Modifier) -> Unit = { m ->
         Row(
             // No clip here: it cut the artwork's shadow. The card's own rounded clip bounds the ripple.
-            Modifier
-                .weight(1f)
+            m
                 .heightIn(min = 48.dp)
                 .pointerInput(media.canNext, media.canPrevious) {
                     detectHorizontalDragGestures(
@@ -266,9 +267,24 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
             // tall script clips): the card keeps its height across tracks because both are one line.
             Column(Modifier.weight(1f)) {
                 Titles(media, reduced, titleSize = 15, subtitleSize = 13, alignCenter = false)
+                // A thin line of how far in it is: the full player has the seek bar.
+                if (media.lengthMs > 0) {
+                    val fraction = (media.positionMs.toFloat() / media.lengthMs).coerceIn(0f, 1f)
+                    androidx.compose.material3.LinearProgressIndicator({ fraction }, Modifier.fillMaxWidth().padding(top = 4.dp).height(2.dp), color = t.textDim, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp)
+                }
             }
         }
-        CompactControls(media, actions, reduced)
+      }
+      if (stacked) {
+          Column(Modifier.fillMaxWidth()) {
+              tapArea(Modifier.fillMaxWidth())
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { CompactControls(media, actions, reduced) }
+          }
+      } else {
+          Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+              tapArea(Modifier.weight(1f))
+              CompactControls(media, actions, reduced)
+          }
       }
     }
 }
