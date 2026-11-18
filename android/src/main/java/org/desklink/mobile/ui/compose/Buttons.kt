@@ -46,8 +46,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The design's three stadium buttons. [Primary] = the one action of a screen, [Tonal] = a quiet one, [Outlined] = the other choice beside it, [Danger] = the confirm of something that cannot be undone (coral container). */
+/** The design's three stadium buttons. [Primary] = the one action of a screen, [Tonal] = a quiet one, [Outlined] = the other choice beside it, [Danger] = the confirm of something that cannot be undone (the error red with white text). */
 enum class DeskButtonStyle { Primary, Tonal, Outlined, Danger }
+// M3 mapping: Primary = filled, Tonal = filled tonal, Outlined = outlined, (DeskTextButton = text), Danger = a filled button in the error red.
 
 /** The design presses every tappable down to 97 % for 120 ms. */
 @Composable
@@ -80,7 +81,7 @@ fun StadiumButton(
         !enabled -> (if (style == DeskButtonStyle.Outlined) Color.Transparent else t.text.copy(alpha = 0.12f)) to t.text.copy(alpha = 0.38f)
         style == DeskButtonStyle.Primary -> t.accent to t.onAccent
         style == DeskButtonStyle.Tonal -> t.accentContainer to t.onAccentContainer
-        style == DeskButtonStyle.Danger -> t.coralContainer to t.coralText
+        style == DeskButtonStyle.Danger -> t.redFill to t.onRedFill
         else -> Color.Transparent to t.accentText
     }
     val shape = DeskLinkShape.stadium
@@ -121,6 +122,11 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, height: Dp = 56.dp, enabled: Boolean = true, tonal: Boolean = false) =
     StadiumButton(text, onClick, modifier, if (tonal) DeskButtonStyle.Tonal else DeskButtonStyle.Outlined, height, icon, enabled)
+
+/** Filled tonal (M3): a quiet action beside or instead of the primary one. */
+@Composable
+fun DeskTonalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, height: Dp = 56.dp, enabled: Boolean = true) =
+    StadiumButton(text, onClick, modifier, DeskButtonStyle.Tonal, height, icon, enabled)
 
 /** No box: accent text, 48 dp tall ("Skip", "All actions", "Cancel"). */
 @Composable

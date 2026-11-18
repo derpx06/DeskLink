@@ -58,6 +58,7 @@ import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskButtonStyle
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkSpacing
+import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.StadiumButton
 import org.desklink.mobile.ui.compose.tokens
@@ -165,13 +166,13 @@ fun LargeTitle(title: String, modifier: Modifier = Modifier, subtitle: String? =
     }
 }
 
-/** "Open on arch-desk", "Quick actions": 14/500 dim, a heading for TalkBack. */
+/** "Open on arch-desk", "Quick actions": 14/500 in the accent colour, 16 dp inset, a heading for TalkBack. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     // Measured like a row: a trailing item ("2 need your OK") that would squeeze the label to "Permis|sions" goes under it, at the end.
     TextAndTrailing(
-        modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp),
-        text = { Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textDim, modifier = Modifier.semantics { heading() }) },
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
+        text = { Text(text, style = DeskLinkType.section, color = tokens.accentText, modifier = Modifier.semantics { heading() }) },
         trailing = trailing,
     )
 }
@@ -200,6 +201,8 @@ fun GroupRow(
     onClick: (() -> Unit)? = null,
     /** A trailing chevron: the row opens something. */
     chevron: Boolean = false,
+    /** No card colour behind the row: it sits straight on the page (Pixel-style lists). */
+    plain: Boolean = false,
     /** A dimmed row still answers a tap: with why it is off and how to turn it on. */
     onDisabledClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
@@ -217,7 +220,7 @@ fun GroupRow(
     Row(
         modifier
             .fillMaxWidth()
-            .background(t.surface)
+            .then(if (plain) Modifier else Modifier.background(t.surface))
             .then(action)
             .alpha(if (enabled) 1f else 0.55f)
             .heightIn(min = 56.dp)
@@ -230,11 +233,11 @@ fun GroupRow(
             Modifier.weight(1f),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, fontSize = 16.sp, lineHeight = 21.sp, color = titleColor)
+                    Text(title, style = DeskLinkType.rowTitle, color = titleColor)
                     subtitle?.let {
                         Text(
                             it,
-                            style = if (monoSubtitle) TextStyle(fontFamily = MonoFamily, fontSize = 13.sp) else TextStyle(fontSize = 13.sp, lineHeight = 17.sp),
+                            style = if (monoSubtitle) TextStyle(fontFamily = MonoFamily, fontSize = 13.sp) else DeskLinkType.rowSummary,
                             // Never cut: what a setting says is what it does (and a command to copy must be whole).
                             color = t.textDim,
                         )

@@ -204,20 +204,20 @@ fun batteryText(percent: Int?, charging: Boolean): String? =
 
 // ---- structure ------------------------------------------------------------------------------------
 
-/** A group's title ("Quick actions", "Things to check"): 16/600 with an optional text action at the end. A heading for TalkBack. */
+/** A group's title ("Quick actions", "Things to check"): 14/500 in the accent colour, 16 dp inset, with an optional text action at the end. A heading for TalkBack. */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit = {}) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = 6.dp, top = 12.dp, bottom = 4.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
             .heightIn(min = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
-            style = DeskLinkType.cardTitle,
-            color = tokens.text,
+            style = DeskLinkType.section,
+            color = tokens.accentText,
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() },
@@ -240,7 +240,7 @@ fun LabelChip(text: String, modifier: Modifier = Modifier, onDark: Boolean = tru
     )
 }
 
-/** Empty and error states: an icon in a raised squircle, a 17/600 title, a dim line, one action. */
+/** Empty and error states: an icon on a tonal circle, a 17/600 title, a dim line, one action. */
 @Composable
 fun EmptyState(
     @DrawableRes icon: Int,
@@ -257,7 +257,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        GlyphSquircle(icon, size = 56.dp)
+        IconTile(icon, size = 72.dp, radius = 36.dp)
         Spacer(Modifier.height(20.dp))
         Text(title, style = DeskLinkType.stateTitle, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))

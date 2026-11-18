@@ -65,7 +65,7 @@ fun DeskDialog(
 @Composable
 internal fun DeskDialogCard(title: String?, confirm: DialogAction?, dismiss: DialogAction?, text: (@Composable () -> Unit)?) {
     val t = tokens
-    Surface(shape = DeskLinkShape.group, color = t.surface2, contentColor = t.text, tonalElevation = 0.dp, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 560.dp)) {
+    Surface(shape = DeskLinkShape.hero, color = t.surface2, contentColor = t.text, tonalElevation = 0.dp, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 560.dp)) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             title?.let { Text(it, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
             text?.let {

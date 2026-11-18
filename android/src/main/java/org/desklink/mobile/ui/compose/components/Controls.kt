@@ -76,8 +76,7 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
 
 /**
  * Three-way switch between views of one screen (Notes / Snippets / Clipboard): a 56 dp track on the faint fill (48 dp
- * segments, 4 dp padding), the selected segment on the card colour in light and on the accent container with an accent
- * edge in dark (the card is only 1.1:1 against the dark track). The label scales with the system font up to 1.3 and
+ * segments, 4 dp padding), the selected segment on the tonal container with an accent edge in both themes. The label scales with the system font up to 1.3 and
  * stays on one line, shrinking to fit its segment (down to 11 sp) rather than cutting a word ("Clipbo…").
  */
 @Composable
@@ -93,9 +92,9 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
             options.forEachIndexed { i, label ->
                 val on = i == selected
                 // The selected segment's fill, edge and word fade over 160 ms instead of snapping.
-                val fill by animateColorAsState(if (on) (if (t.isDark) t.accentContainer else t.surface) else Color.Transparent, tween(ms), label = "segment-fill")
-                val edge by animateColorAsState(if (on) (if (t.isDark) t.accentText else t.hairlineStrong) else Color.Transparent, tween(ms), label = "segment-edge")
-                val ink by animateColorAsState(if (on) (if (t.isDark) t.onAccentContainer else t.text) else t.textDim, tween(ms), label = "segment-ink")
+                val fill by animateColorAsState(if (on) t.accentContainer else Color.Transparent, tween(ms), label = "segment-fill")
+                val edge by animateColorAsState(if (on) t.accentText else Color.Transparent, tween(ms), label = "segment-edge")
+                val ink by animateColorAsState(if (on) t.onAccentContainer else t.textDim, tween(ms), label = "segment-ink")
                 Box(
                     Modifier
                         .weight(1f)
@@ -119,11 +118,11 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
     }
 }
 
-/** A filter ("All", "Images"): 36 dp, selected on the accent container, otherwise outlined. Exactly one of a row is selected. */
+/** A filter ("All", "Images"): 32 dp (M3), outlined, a check and the tonal container once selected. Exactly one of a row is selected. */
 @Composable
 fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(8.dp)
     val haptics = rememberDeskHaptics()
     val ms = if (rememberReducedMotion()) 0 else 160
     val fill by animateColorAsState(if (selected) t.accentContainer else Color.Transparent, tween(ms), label = "chip-fill")
@@ -133,15 +132,19 @@ fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifi
         modifier.selectable(selected = selected, role = Role.RadioButton, onClick = { if (!selected) haptics.perform(Haptic.TICK); onClick() }).minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
+        Row(
             Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = 32.dp)
                 .clip(shape)
                 .background(fill)
                 .border(1.dp, edge, shape)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
+                .padding(start = if (selected) 8.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selected) {
+                Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
             Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (selected) t.onAccentContainer else t.textDim, maxLines = 1)
         }
     }
@@ -182,7 +185,7 @@ fun IconTile(
 }
 
 /**
- * Home's quick action: a 52 dp tonal square with a 24 dp glyph and a 12 sp label below, four to a row.
+ * Home's quick action: a monochrome 24 dp glyph (in the dim text colour, in a 40 dp box) and a 12 sp label below, four to a row.
  * The label wraps (2-3 lines at a large font, which stops growing at 1.3 so a word is never split) and is never cut.
  * Disabled: the glyph at 38 % on the faint fill, the label in the dim text colour (never the whole tile faded).
  * [onDisabledClick] keeps a disabled tile tappable so it can say why.
@@ -211,11 +214,9 @@ fun QuickActionTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IconTile(
-            icon, size = 52.dp, radius = 18.dp,
-            container = if (enabled) t.accentContainer else t.fill,
-            content = if (enabled) t.onAccentContainer else t.text.copy(alpha = 0.38f),
-        )
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = if (enabled) t.textDim else t.text.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
+        }
         CappedFontScale(1.3f) {
             Text(label, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, color = if (enabled) t.text else t.textDim)
         }
