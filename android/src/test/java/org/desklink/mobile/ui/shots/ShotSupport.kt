@@ -97,7 +97,9 @@ object MidWord {
     private fun mayBeCut(word: String) = word.any { it == '/' || it == ':' } || Regex("""\w\.\w""").containsMatchIn(word)
 
     private fun loose(word: String) = word.any { it == '/' || it == ':' || it == '@' } ||
-        (word.contains('.') && !Regex("""\.[A-Za-z0-9]{1,5}$""").containsMatchIn(word))
+        (word.contains('.') && !Regex("""\.[A-Za-z0-9]{1,5}$""").containsMatchIn(word)) ||
+        // A package or class name (org.desklink.mobile.debug) is an identifier, not a word.
+        Regex("""^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){2,}$""").matches(word)
 
     fun breaks(compose: androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>): List<String> {
         val out = mutableListOf<String>()

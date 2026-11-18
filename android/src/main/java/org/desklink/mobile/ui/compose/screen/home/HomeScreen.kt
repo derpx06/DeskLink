@@ -665,7 +665,7 @@ private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
         ) {
             Icon(painterResource(if (transfer.upload) R.drawable.sym_upload else R.drawable.sym_download), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = it) }
+                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(transfer.name), overflow = TextOverflow.MiddleEllipsis, modifier = it) }
                 val label: @Composable () -> Unit = { Text(transfer.label, fontSize = 12.sp, color = t.textDim, style = DeskLinkType.tabular) }
                 if (big) {
                     name(Modifier)

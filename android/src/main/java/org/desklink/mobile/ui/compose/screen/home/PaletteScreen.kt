@@ -243,7 +243,7 @@ private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
             Modifier.weight(1f),
             text = {
                 Column {
-                    Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, color = if (item.blocked == null) t.text else t.textDim)
+                    Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.title), overflow = TextOverflow.MiddleEllipsis, color = if (item.blocked == null) t.text else t.textDim)
                     // What a dimmed action needs is said whole, under its name.
                     if (below && item.hint.isNotEmpty()) Text(item.hint, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
                 }
