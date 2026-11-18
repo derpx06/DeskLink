@@ -385,14 +385,14 @@ impl Viewer {
                         while let Some(child) = area.first_child() {
                             area.remove(&child);
                         }
-                        let (page, _, _) = super::transfers::empty_state(
+                        let page = super::ui_kit::banner::empty_state(
                             "desklink-broken-image-symbolic",
                             "Can't open this image",
                             "It may be damaged, or in a format this computer can't show. Try Open with….",
                         );
-                        page.set_hexpand(true);
-                        page.set_valign(gtk::Align::Center);
-                        area.append(&page);
+                        page.root.set_hexpand(true);
+                        page.root.set_valign(gtk::Align::Center);
+                        area.append(&page.root);
                     }
                 }
                 _ => {}

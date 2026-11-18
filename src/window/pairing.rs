@@ -266,6 +266,7 @@ impl DesklinkWindow {
             "Looking for phones…",
             "Open DeskLink on your phone, on the same Wi-Fi as this computer.",
         );
+        let looking = looking.root;
         list.set_placeholder(Some(&looking));
         let nearby = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

@@ -434,6 +434,37 @@ pub(crate) fn card(title: Option<&str>) -> gtk::Box {
     card
 }
 
+/// A card's head: its title and a line under it on the left, an optional
+/// widget (a button, a chip) at the end. Titles that do not fit are cut.
+pub(crate) fn card_header(title: &str, subtitle: &str, end: Option<&gtk::Widget>) -> gtk::Box {
+    let head = gtk::Box::builder().spacing(12).build();
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    let line = |text: &str, class: &str| {
+        let label = gtk::Label::builder()
+            .label(text)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes([class])
+            .build();
+        label.set_tooltip_text(Some(text));
+        label
+    };
+    let heading = line(title, "dl-card-title");
+    heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    words.append(&heading);
+    words.append(&line(subtitle, "dl-secondary"));
+    head.append(&words);
+    if let Some(end) = end {
+        head.append(end);
+    }
+    head
+}
+
 /// A section header: 13/600 dim, a level 2 heading for screen readers.
 pub(crate) fn section_header(text: &str) -> gtk::Label {
     let header = gtk::Label::builder()

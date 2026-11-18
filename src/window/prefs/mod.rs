@@ -827,14 +827,11 @@ fn material(icon: &str) -> (&str, Tone) {
     }
 }
 
-/// A row's 40 px icon square (the old `row-icon` badge, in the kit's look).
-fn icon_square(icon: &str, _size: i32, _class: &str) -> gtk::CenterBox {
-    let (name, tone) = material(icon);
-    ui_kit::icon_square(name, tone)
-}
-
+/// A row's prefix: the kit's 40 px icon square for a stock icon name (see
+/// [`material`] for the mapping).
 pub(in crate::window) fn with_icon(row: &impl IsA<adw::ActionRow>, icon: &str) {
-    row.add_prefix(&icon_square(icon, 30, "row-icon"));
+    let (name, tone) = material(icon);
+    row.add_prefix(&ui_kit::icon_square(name, tone));
 }
 
 #[cfg(test)]

@@ -80,14 +80,14 @@ pub(crate) fn history_content(
         .filter(|entry| only.is_none_or(|id| entry.device_id == id))
         .collect();
     if entries.is_empty() {
-        let (empty, _, _) = super::transfers::empty_state(
+        let empty = super::ui_kit::banner::empty_state(
             "desklink-history-symbolic",
             "No activity yet",
             "Connections from your phones are listed here for 30 days.",
         );
-        empty.set_vexpand(true);
-        empty.set_valign(gtk::Align::Center);
-        return empty.upcast();
+        empty.root.set_vexpand(true);
+        empty.root.set_valign(gtk::Align::Center);
+        return empty.root.upcast();
     }
     let now = glib::DateTime::now_local().ok();
     let page = gtk::Box::builder()

@@ -1,21 +1,12 @@
 /* Wave C of the desk redesign (docs/UI-REDESIGN.md 3.13 to 3.17): the little
  * that Notes & clipboard, Notifications, Contacts, Terminals and Settings need
- * beyond ui-kit.css. Colours are the kit's `@dl_*` tokens only. Loaded by
- * window/clipboard.rs `ensure_css`, above the kit. */
+ * beyond ui-kit.css. Colours are the kit's `@dl_*` tokens only. Loaded after
+ * the kit (application::STYLESHEETS). */
 
 /* ── Page chrome ───────────────────────────────────────────────────────── */
 .dl-page-head { padding: 12px 16px 8px 16px; }
 .dl-page-sub { font-size: 0.87em; color: @dl_text_dim; }
-.dl-empty-circle {
-  min-width: 72px;
-  min-height: 72px;
-  border-radius: 999px;
-  background-color: @dl_surface_2;
-  color: @dl_text_dim;
-}
-.dl-empty-circle image { -gtk-icon-size: 28px; }
-.dl-empty-title { font-size: 1.13em; font-weight: 600; }
-.dl-empty-body { font-size: 0.93em; color: @dl_text_dim; }
+/* The empty state (.dl-empty*) is the kit's, in ui-kit.css. */
 
 /* A toggle icon button (pin) that is on. */
 .dl-icon-btn:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }

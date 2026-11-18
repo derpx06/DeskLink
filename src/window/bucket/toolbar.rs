@@ -570,7 +570,7 @@ pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
         .height_request(240)
         .css_classes(["drop-zone", "bucket-drop"])
         .build();
-    let (inner, _, _) = crate::window::transfers::empty_state(
+    let inner = crate::window::ui_kit::banner::empty_state(
         "desklink-inventory-symbolic",
         "Nothing here yet",
         &format!(
@@ -578,6 +578,7 @@ pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
             device.name
         ),
     );
+    let inner = inner.root;
     inner.set_vexpand(true);
     inner.set_valign(gtk::Align::Center);
     let ways = text(

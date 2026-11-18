@@ -454,7 +454,7 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
     );
     let stack = gtk::Stack::builder().vexpand(true).build();
     stack.add_named(&scroll, Some("list"));
-    stack.add_named(&empty, Some("empty"));
+    stack.add_named(&empty.root, Some("empty"));
 
     let count = gtk::Label::builder()
         .xalign(0.0)

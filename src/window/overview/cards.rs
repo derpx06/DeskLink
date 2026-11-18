@@ -117,21 +117,7 @@ pub(super) fn feature_card(
     if stale {
         card.add_css_class("stale");
     }
-    let head = gtk::Box::builder().spacing(12).build();
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    let heading = ellipsized(title, &["dl-card-title"]);
-    heading.set_accessible_role(gtk::AccessibleRole::Heading);
-    words.append(&heading);
-    words.append(&ellipsized(subtitle, &["dl-secondary"]));
-    head.append(&words);
-    if let Some(end) = end {
-        head.append(end);
-    }
+    let head = crate::window::ui_kit::card_header(title, subtitle, end);
     card.append(&head);
     card.append(body);
     card

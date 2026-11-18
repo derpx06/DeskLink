@@ -299,14 +299,14 @@ fn banners() -> gtk::Box {
         "No files yet",
         "Files you send or receive show up here.",
     );
-    empty.append(&button(
+    empty.root.append(&button(
         ButtonKind::Primary,
         "Send files",
         Some("desklink-upload-file-symbolic"),
     ));
     let out = column(16);
     out.append(&captioned("Banners", &all));
-    out.append(&captioned("Empty state", &empty));
+    out.append(&captioned("Empty state", &empty.root));
     out
 }
 

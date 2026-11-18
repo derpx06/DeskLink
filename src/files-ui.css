@@ -20,17 +20,6 @@
 .files-row.failed .files-name,
 .files-row.failed .dl-secondary { color: @dl_on_error_container; }
 
-/* ── Empty state: a 28 glyph in a 72 circle, title, words ──────────────── */
-.files-empty { padding: 0 16px; }
-.files-empty-art {
-  min-width: 72px;
-  min-height: 72px;
-  border-radius: 999px;
-  background-color: @dl_surface_2;
-  color: @dl_text_dim;
-}
-.files-empty-title { font-size: 1.13em; font-weight: 600; }
-
 /* ── File cards: preview on top, then name, size and time, direction ───── */
 .file-card {
   padding: 0;
@@ -223,8 +212,9 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
 }
 .viewer-shell .dl-btn-outline { color: @dl_stage_ring; box-shadow: inset 0 0 0 1.5px alpha(@dl_on_stage, 0.4); }
 .viewer-shell .dl-btn-primary { background-color: @dl_stage_ring; color: @dl_stage; }
-.viewer-area .files-empty-art { background-color: @dl_stage_raised; color: @dl_on_stage_dim; }
-.viewer-area .files-empty-title { color: @dl_on_stage; }
+.viewer-area .dl-empty-circle { background-color: @dl_stage_raised; color: @dl_on_stage_dim; }
+.viewer-area .dl-empty-body { color: @dl_on_stage_dim; }
+.viewer-area .dl-empty-title { color: @dl_on_stage; }
 
 /* ── Connection history (dialog, and the same list inside Settings) ────── */
 .history-row-time { color: @dl_hint; font-size: 0.8em; }

@@ -604,11 +604,7 @@ pub(super) fn appearance_row() -> adw::ActionRow {
         .title("Style")
         .subtitle("Light, dark, or the same as your system")
         .build();
-    row.add_prefix(&icon_square(
-        "preferences-desktop-appearance-symbolic",
-        30,
-        "row-icon",
-    ));
+    with_icon(&row, "preferences-desktop-appearance-symbolic");
     let menu = gtk::DropDown::from_strings(&["System", "Light", "Dark"]);
     menu.set_valign(gtk::Align::Center);
     menu.set_selected(
@@ -644,7 +640,7 @@ pub(super) fn relay_status_row(relay_enabled: bool) -> Option<adw::ActionRow> {
         .use_markup(false)
         .activatable(false)
         .build();
-    row.add_prefix(&icon_square("desklink-globe-symbolic", 30, "row-icon"));
+    with_icon(&row, "desklink-globe-symbolic");
     let update = |row: &adw::ActionRow| {
         use crate::device_links::relay_link::client::{status, RelayStatus};
         let settings = crate::device_links::config::app_settings();
@@ -695,7 +691,7 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
         .title("Ask before terminal and screen access")
         .subtitle(password_subtitle(set))
         .build();
-    row.add_prefix(&icon_square("auth-fingerprint-symbolic", 30, "row-icon"));
+    with_icon(&row, "auth-fingerprint-symbolic");
     let change = gtk::Button::builder()
         .label("Change…")
         .valign(gtk::Align::Center)

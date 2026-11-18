@@ -589,8 +589,11 @@ fn a_banner_has_a_kind_a_role_and_words_for_screen_readers() {
         assert!(ended.get());
 
         let empty = empty_state("desklink-folder-symbolic", "No files yet", "Send some.");
-        assert!(empty.has_css_class("dl-empty"));
-        assert_eq!(empty.observe_children().n_items(), 3);
+        assert!(empty.root.has_css_class("dl-empty"));
+        // The circle and the (clamped) words; a caller adds at most one button.
+        assert_eq!(empty.root.observe_children().n_items(), 2);
+        assert_eq!(empty.title.label(), "No files yet");
+        assert_eq!(empty.body.label(), "Send some.");
     });
 }
 
@@ -734,4 +737,27 @@ fn no_page_names_the_machinery() {
         .map(|(file, text)| format!("{file}: {text:?}"))
         .collect();
     assert!(off.is_empty(), "{off:#?}");
+}
+
+/// The empty state is built in one place: pages use the kit's, they do not
+/// redraw the 72 px circle.
+#[test]
+fn the_empty_state_has_one_builder() {
+    let mut empties = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            let production = crate::source_scan::production(text);
+            if !crate::source_scan::is_test_file(path)
+                && (production.contains("\"dl-empty-circle\"")
+                    || production.contains("files-empty"))
+            {
+                empties.push(path.display().to_string());
+            }
+        },
+    );
+    assert!(
+        empties.len() == 1 && empties[0].ends_with("ui_kit/banner.rs"),
+        "{empties:?}"
+    );
 }

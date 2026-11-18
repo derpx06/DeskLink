@@ -44,46 +44,12 @@ impl EmptyState {
 }
 
 pub(super) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
-    let root = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .margin_top(32)
-        .margin_bottom(32)
-        .margin_start(16)
-        .margin_end(16)
-        .build();
-    let circle = gtk::CenterBox::builder()
-        .halign(gtk::Align::Center)
-        .css_classes(["dl-empty-circle"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .center_widget(
-            &gtk::Image::builder()
-                .icon_name(icon)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        )
-        .build();
-    root.append(&circle);
-    let title = gtk::Label::builder()
-        .label(title)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .max_width_chars(32)
-        .css_classes(["dl-empty-title"])
-        .accessible_role(gtk::AccessibleRole::Heading)
-        .build();
-    title.update_property(&[gtk::accessible::Property::Level(2)]);
-    let body = gtk::Label::builder()
-        .label(body)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .max_width_chars(40)
-        .css_classes(["dl-empty-body"])
-        .build();
-    root.append(&title);
-    root.append(&body);
+    let kit = ui_kit::banner::empty_state(icon, title, body);
+    let (root, title, body) = (kit.root, kit.title, kit.body);
+    root.set_margin_top(32);
+    root.set_margin_bottom(32);
+    root.set_margin_start(16);
+    root.set_margin_end(16);
     let action = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, "Ask on phone", None);
     action.set_halign(gtk::Align::Center);
     action.set_visible(false);

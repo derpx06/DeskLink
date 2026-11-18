@@ -281,7 +281,7 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
             (false, false) => NOT_APPROVED,
         })
         .build();
-    row.add_prefix(&icon_square("input-mouse-symbolic", 30, "row-icon"));
+    with_icon(&row, "input-mouse-symbolic");
     let approve = gtk::Button::builder()
         .label(match (approving, approved) {
             (true, _) => "Choose the screen…",
@@ -402,11 +402,7 @@ fn need_row(group: &adw::PreferencesGroup, need: crate::window::requirements::Ne
             .title(esc(&need.title))
             .subtitle(esc(&need.detail))
             .build();
-        row.add_prefix(&icon_square(
-            "desklink-device-phone-symbolic",
-            30,
-            "row-icon",
-        ));
+        with_icon(&row, "desklink-device-phone-symbolic");
         if let Some(label) = need.fix.label() {
             let ask = gtk::Button::builder()
                 .label(label)
@@ -603,7 +599,7 @@ pub(super) fn add_glide_rows(
             .title("Waiting for your OK on this computer")
             .subtitle("Approve “Capture Input” in the window that just opened.")
             .build();
-        row.add_prefix(&icon_square("dialog-information-symbolic", 30, "row-icon"));
+        with_icon(&row, "dialog-information-symbolic");
         group.add(&row);
     } else if let Some(problem) = status.problem.as_deref() {
         let row = adw::ActionRow::builder()
@@ -614,7 +610,7 @@ pub(super) fn add_glide_rows(
             })
             .subtitle(esc(problem))
             .build();
-        row.add_prefix(&icon_square("dialog-warning-symbolic", 30, "row-icon"));
+        with_icon(&row, "dialog-warning-symbolic");
         if status.can_ask_again {
             let ask = gtk::Button::builder()
                 .label("Turn on again")

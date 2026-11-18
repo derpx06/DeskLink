@@ -168,10 +168,20 @@ pub(crate) fn live_banner(
     banner
 }
 
+/// The empty state's parts: `root` is what a page shows; `title` and `body`
+/// are for a caller that changes the words.
+#[derive(Clone, Debug)]
+pub(crate) struct EmptyState {
+    pub(crate) root: gtk::Box,
+    pub(crate) title: gtk::Label,
+    pub(crate) body: gtk::Label,
+}
+
 /// The empty state: a 28 glyph in a 72 circle, a title, up to three lines of
-/// what the place is for. Append at most one filled button to it.
-pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> gtk::Box {
-    let state = gtk::Box::builder()
+/// what the place is for, at most 320 wide. Append at most one filled button
+/// to `root`.
+pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
+    let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .halign(gtk::Align::Center)
@@ -181,6 +191,7 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> gtk::Box {
     let circle = gtk::CenterBox::builder()
         .halign(gtk::Align::Center)
         .css_classes(["dl-empty-circle"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
         .center_widget(
             &gtk::Image::builder()
                 .icon_name(icon)
@@ -189,24 +200,33 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> gtk::Box {
                 .build(),
         )
         .build();
-    state.append(&circle);
-    state.append(
-        &gtk::Label::builder()
-            .label(title)
-            .wrap(true)
-            .justify(gtk::Justification::Center)
-            .css_classes(["dl-empty-title"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build(),
-    );
-    state.append(
-        &gtk::Label::builder()
-            .label(body)
-            .wrap(true)
-            .max_width_chars(36)
-            .justify(gtk::Justification::Center)
-            .css_classes(["dl-empty-body"])
-            .build(),
-    );
-    state
+    root.append(&circle);
+    let title = gtk::Label::builder()
+        .label(title)
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .css_classes(["dl-empty-title"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    title.update_property(&[gtk::accessible::Property::Level(2)]);
+    let body = gtk::Label::builder()
+        .label(body)
+        .wrap(true)
+        .max_width_chars(36)
+        .justify(gtk::Justification::Center)
+        .css_classes(["dl-empty-body"])
+        .build();
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .build();
+    words.append(&title);
+    words.append(&body);
+    let clamp = adw::Clamp::builder()
+        .maximum_size(320)
+        .tightening_threshold(320)
+        .child(&words)
+        .build();
+    root.append(&clamp);
+    EmptyState { root, title, body }
 }

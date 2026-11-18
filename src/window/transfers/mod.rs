@@ -241,61 +241,6 @@ pub(super) fn add_card(grid: &gtk::FlowBox, card: &impl IsA<gtk::Widget>) {
     }
 }
 
-/// An empty state of the kit's shape: a 28 glyph in a 72 circle, a title,
-/// up to three lines of words, centred, at most 320 wide.
-pub(super) fn empty_state(
-    icon: &str,
-    title: &str,
-    body: &str,
-) -> (gtk::Box, gtk::Label, gtk::Label) {
-    let column = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .halign(gtk::Align::Center)
-        .css_classes(["files-empty"])
-        .build();
-    let circle = gtk::CenterBox::builder()
-        .halign(gtk::Align::Center)
-        .css_classes(["files-empty-art"])
-        .center_widget(
-            &gtk::Image::builder()
-                .icon_name(icon)
-                .pixel_size(28)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        )
-        .build();
-    column.append(&circle);
-    let title = gtk::Label::builder()
-        .label(title)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .css_classes(["files-empty-title"])
-        .accessible_role(gtk::AccessibleRole::Heading)
-        .build();
-    let body = gtk::Label::builder()
-        .label(body)
-        .wrap(true)
-        .max_width_chars(36)
-        .justify(gtk::Justification::Center)
-        .css_classes(["dl-secondary"])
-        .build();
-    // At most 320 wide, whatever the words.
-    let clamp = adw::Clamp::builder()
-        .maximum_size(320)
-        .tightening_threshold(320)
-        .build();
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .build();
-    words.append(&title);
-    words.append(&body);
-    clamp.set_child(Some(&words));
-    column.append(&clamp);
-    (column, title, body)
-}
-
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
         crate::thumbnails::set_delivery(deliver);
@@ -360,8 +305,8 @@ impl Page {
             .spacing(16)
             .build();
         history.update_property(&[gtk::accessible::Property::Label("Recent transfers")]);
-        let (empty, empty_title, empty_body) =
-            empty_state("desklink-folder-symbolic", "No files yet", "");
+        let kit_empty = ui_kit::banner::empty_state("desklink-folder-symbolic", "No files yet", "");
+        let (empty, empty_title, empty_body) = (kit_empty.root, kit_empty.title, kit_empty.body);
         empty.set_margin_top(24);
         empty.set_margin_bottom(24);
 

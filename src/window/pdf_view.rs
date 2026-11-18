@@ -339,12 +339,13 @@ impl PdfView {
                 self.lay_out();
             }
             Reply::Failed(error) => {
-                let (page, _, body) = super::transfers::empty_state(
+                let empty = super::ui_kit::banner::empty_state(
                     "desklink-picture-as-pdf-symbolic",
                     "Can't preview this PDF here",
                     &error,
                 );
-                body.set_selectable(true);
+                empty.body.set_selectable(true);
+                let page = empty.root;
                 page.set_hexpand(true);
                 page.set_valign(gtk::Align::Center);
                 let open = super::ui_kit::button(
