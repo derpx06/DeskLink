@@ -31,7 +31,9 @@ pub struct DesklinkWindow {
     #[template_child]
     pub sidebar_menu: TemplateChild<gtk::MenuButton>,
     #[template_child]
-    pub sidebar_transfer: TemplateChild<gtk::ProgressBar>,
+    pub content_menu: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub sidebar_transfer: TemplateChild<gtk::DrawingArea>,
     #[template_child]
     pub sidebar_search: TemplateChild<gtk::Button>,
     #[template_child]
@@ -264,6 +266,16 @@ impl ObjectImpl for DesklinkWindow {
                 }
             });
         }
+        // F10 opens the menu that is on screen: the sidebar's while it is the
+        // whole window, the page header's otherwise.
+        {
+            let (content, sidebar) = (self.content_menu.get(), self.sidebar_menu.get());
+            self.split_view.connect_collapsed_notify(move |split| {
+                let collapsed = split.is_collapsed();
+                content.set_primary(!collapsed);
+                sidebar.set_primary(collapsed);
+            });
+        }
         obj.build_header();
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));
         sidebar::install_window_drop(&obj);
@@ -336,6 +348,29 @@ impl ObjectImpl for DesklinkWindow {
                     let root = page.root.clone();
                     self.contacts.replace(Some(page));
                     root
+                }
+                "actions" => {
+                    // A search bar above the list (the header's toggle and
+                    // Ctrl+F open it; `everything::update` puts the entry in).
+                    let body = gtk::Box::builder()
+                        .orientation(gtk::Orientation::Vertical)
+                        .build();
+                    let scroll = gtk::ScrolledWindow::builder()
+                        .hscrollbar_policy(gtk::PolicyType::Never)
+                        .vexpand(true)
+                        .child(&body)
+                        .build();
+                    let bar = gtk::SearchBar::new();
+                    bar.set_widget_name("actions-searchbar");
+                    let root = gtk::Box::builder()
+                        .orientation(gtk::Orientation::Vertical)
+                        .build();
+                    root.append(&bar);
+                    root.append(&scroll);
+                    self.bodies
+                        .borrow_mut()
+                        .insert(name.to_string(), (scroll, body));
+                    root.upcast()
                 }
                 _ => {
                     let body = gtk::Box::builder()

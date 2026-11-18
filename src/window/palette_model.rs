@@ -40,7 +40,7 @@ const BODY_CHARS: usize = 400;
 pub(crate) enum Group {
     Actions,
     Pages,
-    /// The rows of Home's "Everything DeskLink does".
+    /// The rows of the All actions page ("Everything DeskLink does").
     Features,
     Phones,
     Terminals,
@@ -158,7 +158,7 @@ pub(crate) enum Target {
     },
     /// An action that cannot run now: choosing it says why, with the fix.
     Blocked(super::requirements::Need),
-    /// A row of Home's "Everything DeskLink does" (its id): Home is shown
+    /// A row of the All actions page ("Everything DeskLink does") (its id): the page is shown
     /// with that row's button focused, for a row whose button is a menu or a
     /// fix rather than a place to go.
     Feature(&'static str),
@@ -764,7 +764,7 @@ pub(crate) const PAGE_SYNONYMS: [(&str, &str); 8] = [
     ),
 ];
 
-/// Words that find each row of Home's "Everything DeskLink does", by id,
+/// Words that find each row of the All actions page ("Everything DeskLink does"), by id,
 /// besides its title and line (a test walks every row).
 pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
     ("send", "share upload transfer files"),
@@ -823,7 +823,7 @@ pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
     ),
 ];
 
-/// One row of Home's "Everything DeskLink does", as the palette lists it.
+/// One row of the All actions page ("Everything DeskLink does"), as the palette lists it.
 #[derive(Clone, Debug)]
 pub(crate) struct FeatureEntry {
     pub(crate) id: &'static str,
@@ -834,7 +834,7 @@ pub(crate) struct FeatureEntry {
 }
 
 /// The palette's rows for Home's feature rows: a row whose button goes
-/// somewhere goes there; any other shows the row on Home.
+/// somewhere goes there; any other shows the row on the All actions page.
 pub(super) fn feature_entries(rows: &[super::everything::Row]) -> Vec<FeatureEntry> {
     use super::everything::Go;
     use super::guide::Do;
@@ -941,7 +941,7 @@ pub(crate) struct Sources {
     pub(crate) settings: Vec<SettingsPage>,
     /// `window::PAGES` titles and icons, by name.
     pub(crate) pages: Vec<(&'static str, &'static str, &'static str)>,
-    /// Home's "Everything DeskLink does", for the selected phone.
+    /// the All actions page ("Everything DeskLink does"), for the selected phone.
     pub(crate) features: Vec<FeatureEntry>,
 }
 

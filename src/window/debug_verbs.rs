@@ -22,7 +22,7 @@ use super::*;
 ///   `fake-clear` removes them.
 /// - `ui-kit [W H]`: the UI kit's component sheet in its own window.
 /// - `page NAME`, `select N` (the Nth fake device), `open-terminal N`,
-///   `open-switcher`, `window-size W H`, `color-scheme dark|light|default`,
+///   `open-switcher`, `no-needs on|off`, `window-size W H`, `color-scheme dark|light|default`,
 ///   `open-pair`, `open-codes`, `nav content|sidebar`, `text-scale F`,
 ///   `fake-transfer NAME DONE/TOTAL` (a leading `-` on DONE makes it
 ///   incoming; TOTAL 0 is still preparing).
@@ -166,6 +166,13 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             onboarding::DEBUG_EXTENSION.with(|slot| slot.replace(fake));
         }
         "open-switcher" => win.imp().device_card.popup(),
+        // "no-needs on|off": a computer with nothing missing (Home with no
+        // "Finish setting up" line).
+        "no-needs" => {
+            requirements::DEBUG_NO_NEEDS.with(|flag| flag.set(id == "on"));
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
         // "fake-shell-device KIND NAME": a made-up device for the GNOME
         // integration (extension, media, search), not this window.
         "fake-shell-device" => {

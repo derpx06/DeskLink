@@ -1160,6 +1160,37 @@ fn ctrl_f_searches_the_page_on_screen() {
     });
 }
 
+/// All actions keeps its search in a bar under the header, closed until asked:
+/// Ctrl+F opens it and focuses the entry (not the global search), what is
+/// typed filters the list, and Escape clears it and closes the bar.
+/// (Needs a display.)
+#[test]
+fn ctrl_f_on_all_actions_focuses_its_search_and_escape_clears_the_filter() {
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        no_palette_open(&window);
+        assert!(window.show_page("actions"));
+        spin();
+        wait_until(|| window.page_search_entry().is_some());
+        ctrl_f(&window);
+        wait_until(|| focused_search(&window).is_some());
+        assert!(
+            !super::super::palette::is_open(),
+            "the page's search, not the palette"
+        );
+        let entry = focused_search(&window).expect("the actions search is focused");
+        assert_eq!(entry.placeholder_text().as_deref(), Some("Search actions"));
+        entry.set_text("glide");
+        wait_until(|| shown(&window, "send").is_none());
+        assert!(shown(&window, "glide").is_some() && shown(&window, "send").is_none());
+        entry.emit_by_name::<()>("stop-search", &[]);
+        assert_eq!(entry.text(), "", "Escape clears it");
+        wait_until(|| shown(&window, "send").is_some());
+        assert!(shown(&window, "send").is_some(), "every action is back");
+        window.close();
+    });
+}
+
 /// On a page without a search box Ctrl+F opens the global search, so the key
 /// is never dead; Ctrl+K opens it everywhere. (Needs a display.)
 #[test]

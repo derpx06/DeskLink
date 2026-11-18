@@ -117,7 +117,11 @@ pub(super) fn files_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box
             }
         }
     }
-    card.prepend(&section_header("Files"));
+    let head = gtk::Box::builder()
+        .css_classes(["home-region-head"])
+        .build();
+    head.append(&section_header("Files"));
+    card.prepend(&head);
     if let Some(progress) = transfer_progress(daemon, device) {
         card.append(&progress);
     }
@@ -144,7 +148,10 @@ pub(super) fn feature_card(
     if stale {
         region.add_css_class("stale");
     }
-    let head = gtk::Box::builder().spacing(8).build();
+    let head = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["home-region-head"])
+        .build();
     let heading = crate::window::ui_kit::section_header(title);
     heading.set_wrap(false);
     heading.set_valign(gtk::Align::Center);
@@ -157,6 +164,15 @@ pub(super) fn feature_card(
     head.append(&spacer);
     if let Some(end) = end {
         head.append(end);
+        // The last link's own padding is not part of the edge: its words end
+        // where the content does.
+        match end
+            .downcast_ref::<gtk::Box>()
+            .and_then(|group| group.last_child())
+        {
+            Some(last) => last.add_css_class("dl-end-link"),
+            None => end.add_css_class("dl-end-link"),
+        }
     }
     region.append(&head);
     region.append(body);
@@ -219,7 +235,7 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
         body.append(&open);
     }
     let new = button(
-        ButtonKind::Tonal,
+        ButtonKind::Text,
         "New terminal",
         Some("desklink-add-symbolic"),
     );

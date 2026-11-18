@@ -62,6 +62,8 @@ pub(super) struct Sidebar {
     title_before: std::cell::Cell<Option<bool>>,
     /// The card's three link-quality bars, lit in place with the round trip.
     bars: RefCell<Option<gtk::Box>>,
+    /// How far the transfer line under the card is filled (0 to 1).
+    transfer: std::rc::Rc<std::cell::Cell<f64>>,
 }
 
 /// Three bars, 6, 9 and 12 px high (`.dl-bars`), the first `level` lit.
@@ -279,6 +281,28 @@ impl Sidebar {
             });
         }
         imp.device_card.set_popover(Some(&popover));
+        // The 2 px line under the card: the accent, filled to the fraction.
+        let transfer = std::rc::Rc::new(std::cell::Cell::new(0.0f64));
+        {
+            let transfer = transfer.clone();
+            imp.sidebar_transfer
+                .set_draw_func(move |_, cr, width, height| {
+                    let accent = crate::application::token_color("dl_accent");
+                    cr.set_source_rgba(
+                        f64::from(accent.red()),
+                        f64::from(accent.green()),
+                        f64::from(accent.blue()),
+                        f64::from(accent.alpha()),
+                    );
+                    cr.rectangle(
+                        0.0,
+                        0.0,
+                        f64::from(width) * transfer.get(),
+                        f64::from(height),
+                    );
+                    let _ = cr.fill();
+                });
+        }
 
         Self {
             rows,
@@ -292,6 +316,7 @@ impl Sidebar {
             rail_tips: RefCell::default(),
             title_before: std::cell::Cell::new(None),
             bars: RefCell::default(),
+            transfer,
         }
     }
 
@@ -374,6 +399,12 @@ impl Sidebar {
         ] {
             for label in labels_in(button) {
                 label.set_visible(!rail);
+            }
+        }
+        // The key caps of the search row go with its words.
+        for keys in super::named_widgets(imp.sidebar_search.upcast_ref(), "") {
+            if keys.has_css_class("dl-palette-keys") {
+                keys.set_visible(!rail);
             }
         }
         let tip = if rail {
@@ -519,7 +550,7 @@ impl Sidebar {
         self.card_label.replace(label.clone());
     }
 
-    /// The 2 px line under the card: shown while a file moves to or from the
+    /// The 2 px line under the card: lit while a file moves to or from the
     /// phone, filled to its progress (it pulses while that is unknown).
     fn update_transfer(
         &self,
@@ -527,12 +558,12 @@ impl Sidebar {
         row: Option<&crate::device_links::webrtc::transfer_board::TransferRow>,
     ) {
         let line = &win.imp().sidebar_transfer;
-        line.set_visible(row.is_some());
+        line.set_opacity(if row.is_some() { 1.0 } else { 0.0 });
         if let Some(row) = row {
-            match super::transfers::fraction(row) {
-                Some(fraction) => line.set_fraction(fraction),
-                None => line.pulse(),
-            }
+            // Unknown progress (a file still being prepared) shows a sliver.
+            self.transfer
+                .set(super::transfers::fraction(row).unwrap_or(0.05));
+            line.queue_draw();
         }
     }
 
@@ -832,5 +863,145 @@ mod tests {
             row_label(&device, &Presentation::of(&device), true),
             "Pixel 9, Connected over Wi-Fi · 41 ms, selected"
         );
+    }
+
+    /// A window with `state`'s fake phone selected, drawn, and the commands
+    /// it sends.
+    fn window_with(
+        state: &str,
+    ) -> (
+        DesklinkWindow,
+        std::sync::mpsc::Receiver<crate::device_links::daemon::DaemonCommand>,
+        String,
+    ) {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gtk::gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let window = DesklinkWindow::new(&app);
+        let (daemon, commands) = crate::device_links::daemon::DaemonHandle::detached();
+        window.set_daemon(daemon);
+        let phone = super::super::debug_fake_device(state, "Pixel 9");
+        let id = phone.id.clone();
+        window.imp().fake_devices.borrow_mut().push(phone);
+        window.select_device(&id);
+        window.present();
+        for _ in 0..40 {
+            while glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        window.refresh_devices();
+        (window, commands, id)
+    }
+
+    /// The transfer line under the card: always allocated (the page list
+    /// never moves), lit and filled while a file moves, dark again after.
+    #[test]
+    fn the_transfer_line_is_lit_while_a_file_moves() {
+        use crate::device_links::webrtc::transfer_board::TransferRow;
+        crate::test_display::run(|| {
+            let (window, _commands, id) = window_with("paired");
+            let line = window.imp().sidebar_transfer.get();
+            assert!(line.is_visible(), "allocated either way");
+            assert_eq!(line.opacity(), 0.0, "dark with nothing moving");
+            let row = TransferRow {
+                id: "t1".into(),
+                device_id: id,
+                name: "a.pdf".into(),
+                incoming: false,
+                done: 50,
+                total: 100,
+                preparing: false,
+                paused: false,
+            };
+            let sidebar = window.imp().sidebar.borrow();
+            let sidebar = sidebar.as_ref().expect("the sidebar");
+            sidebar.update_transfer(&window, Some(&row));
+            assert_eq!(line.opacity(), 1.0);
+            assert!((sidebar.transfer.get() - 0.5).abs() < 1e-9);
+            sidebar.update_transfer(&window, None);
+            assert_eq!(line.opacity(), 0.0);
+            window.close();
+        });
+    }
+
+    /// Dragging files over the phone's card rings it (only while a phone can
+    /// take them), and dropping sends them to the selected phone: one
+    /// `SendFile` per file, none for a folder, nothing for a phone that is
+    /// away.
+    #[test]
+    fn files_dropped_on_the_card_go_to_that_phone_and_the_ring_follows_the_drag() {
+        use crate::device_links::daemon::DaemonCommand;
+        use gtk::gio::prelude::*;
+        crate::test_display::run(|| {
+            let drop_target = |window: &DesklinkWindow| {
+                window
+                    .imp()
+                    .device_card
+                    .observe_controllers()
+                    .into_iter()
+                    .filter_map(|c| c.ok())
+                    .find_map(|c| c.downcast::<gtk::DropTarget>().ok())
+                    .expect("the card takes drops")
+            };
+            let dir =
+                std::env::temp_dir().join(format!("desklink-card-drop-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let file = dir.join("a.txt");
+            std::fs::write(&file, "x").unwrap();
+            let folder = dir.join("sub");
+            std::fs::create_dir_all(&folder).unwrap();
+            let list = |paths: &[&std::path::Path]| {
+                let files: Vec<gtk::gio::File> =
+                    paths.iter().map(|p| gtk::gio::File::for_path(p)).collect();
+                glib::value::BoxedValue(gtk::gdk::FileList::from_array(&files).to_value())
+            };
+            let enter = |target: &gtk::DropTarget| {
+                target.emit_by_name::<gtk::gdk::DragAction>("enter", &[&1.0f64, &1.0f64])
+            };
+
+            let (window, commands, id) = window_with("paired");
+            let target = drop_target(&window);
+            let card = window.imp().device_card.get();
+            enter(&target);
+            assert!(card.has_css_class("drop-target"), "the ring while over it");
+            target.emit_by_name::<()>("leave", &[]);
+            assert!(!card.has_css_class("drop-target"), "gone when it leaves");
+            let value = list(&[&file, &folder]);
+            assert!(target.emit_by_name::<bool>("drop", &[&value, &1.0f64, &1.0f64]));
+            let sent: Vec<_> = commands
+                .try_iter()
+                .filter(|c| matches!(c, DaemonCommand::SendFile(..)))
+                .collect();
+            assert_eq!(sent.len(), 1, "the file, not the folder: {sent:?}");
+            assert!(
+                matches!(&sent[0], DaemonCommand::SendFile(to, path) if *to == id && *path == file),
+                "{sent:?}"
+            );
+            window.close();
+
+            let (window, commands, _) = window_with("unreachable");
+            let target = drop_target(&window);
+            enter(&target);
+            assert!(
+                !window.imp().device_card.has_css_class("drop-target"),
+                "no ring for a phone that cannot take files"
+            );
+            let value = list(&[&file]);
+            // Said (a toast) and handled: it does not fall through to the
+            // window's own drop target, which would say it twice.
+            assert!(target.emit_by_name::<bool>("drop", &[&value, &1.0f64, &1.0f64]));
+            assert_eq!(
+                commands
+                    .try_iter()
+                    .filter(|c| matches!(c, DaemonCommand::SendFile(..)))
+                    .count(),
+                0,
+                "nothing sent"
+            );
+            window.close();
+            let _ = std::fs::remove_dir_all(&dir);
+        });
     }
 }

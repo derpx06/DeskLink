@@ -243,6 +243,7 @@ fn quick_actions(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     head.append(&title);
     let all = button(ButtonKind::Text, "See all", None);
     all.set_widget_name("home-see-all");
+    all.add_css_class("dl-end-link");
     all.set_tooltip_text(Some("Every action DeskLink has for this phone"));
     all.set_action_name(Some("win.show-page"));
     all.set_action_target_value(Some(&"actions".to_variant()));
@@ -260,6 +261,7 @@ fn column() -> gtk::Box {
         .spacing(16)
         .hexpand(true)
         .valign(gtk::Align::Start)
+        .css_classes(["home-column"])
         .build()
 }
 

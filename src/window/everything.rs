@@ -881,6 +881,8 @@ fn action_row(
     if let Some((status, word)) = pill {
         let chip = ui_kit::status_pill(status, word);
         chip.set_valign(gtk::Align::Center);
+        chip.set_width_request(96);
+        chip.set_halign(gtk::Align::Center);
         end.append(&chip);
         spoken = format!("{spoken} {word}.");
         content.set_widget_name("responsive");
@@ -889,7 +891,10 @@ fn action_row(
     // presses (not a Tab stop of its own: the row is).
     let button = row.button.as_ref().map(|(words, what)| {
         let button = if pill.is_some() {
-            ui_kit::button(ButtonKind::Tonal, words, None)
+            let step = ui_kit::button(ButtonKind::Tonal, words, None);
+            // One width for every step's button.
+            step.set_width_request(150);
+            step
         } else {
             let chevron = ui_kit::icon_button("desklink-chevron-right-symbolic", words);
             chevron.set_focusable(false);
@@ -1031,29 +1036,68 @@ thread_local! {
     static FILTER: RefCell<Option<Filter>> = const { RefCell::new(None) };
 }
 
-/// Draws the All actions page when what it shows changed, and puts the search
-/// entry in the header (the entry lives while the page is the one shown).
+/// The header's search toggle and the entry in the bar under it, made once:
+/// the toggle (a page action) opens the bar, Ctrl+F opens it too (`find`),
+/// Escape closes it and clears the filter.
+fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
+    let bar = win.actions_bar()?;
+    let entry = match bar.child().and_downcast::<gtk::SearchEntry>() {
+        Some(entry) => entry,
+        None => {
+            let entry = gtk::SearchEntry::builder()
+                .placeholder_text("Search actions")
+                .hexpand(true)
+                .width_chars(30)
+                .build();
+            entry.update_property(&[gtk::accessible::Property::Label("Search actions")]);
+            // Ctrl+F finds it by name; Escape clears it.
+            super::find::register(&entry);
+            entry.connect_search_changed(|entry| {
+                let query = entry.text();
+                if let Some(filter) = FILTER.with(|filter| filter.borrow().clone()) {
+                    filter(&query);
+                }
+            });
+            bar.set_child(Some(&entry));
+            bar.connect_entry(&entry);
+            // Closed: nothing stays filtered.
+            bar.connect_search_mode_enabled_notify({
+                let entry = entry.downgrade();
+                move |bar| {
+                    if let (false, Some(entry)) = (bar.is_search_mode(), entry.upgrade()) {
+                        entry.set_text("");
+                    }
+                }
+            });
+            entry
+        }
+    };
+    // The toggle is the page's action in the header (it leaves with the page).
+    if win.header_has_actions() {
+        return Some(entry);
+    }
+    let toggle = gtk::ToggleButton::builder()
+        .icon_name("desklink-search-symbolic")
+        .tooltip_text("Search actions (Ctrl+F)")
+        .css_classes(["flat"])
+        .build();
+    toggle.update_property(&[gtk::accessible::Property::Label("Search actions")]);
+    toggle
+        .bind_property("active", &bar, "search-mode-enabled")
+        .bidirectional()
+        .sync_create()
+        .build();
+    win.set_page_actions(&[toggle.upcast()]);
+    Some(entry)
+}
+
+/// Draws the All actions page when what it shows changed, and puts the
+/// search toggle in the header.
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
     let rows = rows(&Facts::now(requirements::Facts::now(Some(device)), device));
-    let entry = win.page_search_entry().unwrap_or_else(|| {
-        let entry = gtk::SearchEntry::builder()
-            .placeholder_text("Search actions")
-            .width_chars(22)
-            .max_width_chars(30)
-            .build();
-        // Narrower when the page is (`apply_layout`).
-        entry.set_widget_name("actions-search");
-        entry.update_property(&[gtk::accessible::Property::Label("Search actions")]);
-        entry.connect_search_changed(|entry| {
-            let query = entry.text();
-            if let Some(filter) = FILTER.with(|filter| filter.borrow().clone()) {
-                filter(&query);
-            }
-        });
-        win.set_page_actions(&[entry.clone().upcast()]);
-        win.apply_layout();
-        entry
-    });
+    let Some(entry) = ensure_search(win) else {
+        return;
+    };
     let key = format!("{}|{}", key(&rows), device.id);
     if !win.page_changed("actions", key) {
         return;
@@ -1612,7 +1656,7 @@ mod tests {
             assert!(window.show_page("actions"));
             window.refresh_devices();
             pump();
-            let entry = window.page_search_entry().expect("the entry in the header");
+            let entry = window.page_search_entry().expect("the entry in the bar");
             let visible = |name: &str| {
                 super::super::named_widgets(window.upcast_ref(), name)
                     .into_iter()
@@ -1636,7 +1680,10 @@ mod tests {
             assert!(visible("glide") && visible("send"), "all back");
             window.show_page("home");
             pump();
-            assert!(window.page_search_entry().is_none(), "the entry left");
+            assert!(
+                !window.header_has_actions(),
+                "the toggle left with the page"
+            );
             window.close();
         });
     }

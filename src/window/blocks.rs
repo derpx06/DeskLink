@@ -225,9 +225,11 @@ pub(super) fn accept_dropped_files_hover(
         };
         let Some((daemon, id)) = resolve() else {
             say("Files can be sent once the phone is connected.");
-            return false;
+            // Said: handled. (false would pass the drop to a target around
+            // this one, which says it again.)
+            return true;
         };
-        let (mut sent, mut folders, mut remote) = (0, 0, 0);
+        let (mut folders, mut remote) = (0, 0);
         for file in files.files() {
             match file.path() {
                 // A local stat only; a remote location has no path at all.
@@ -236,7 +238,6 @@ pub(super) fn accept_dropped_files_hover(
                 }
                 Some(path) => {
                     daemon.send(DaemonCommand::SendFile(id.clone(), path));
-                    sent += 1;
                 }
                 None => remote += 1,
             }
@@ -246,7 +247,7 @@ pub(super) fn accept_dropped_files_hover(
         } else if remote > 0 {
             say("Only files stored on this computer can be sent.");
         }
-        sent > 0
+        true
     });
     target.add_controller(drop);
 }

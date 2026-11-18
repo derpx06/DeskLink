@@ -211,7 +211,7 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
             &["dl-secondary"],
         ));
     }
-    let new = button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
+    let new = button(ButtonKind::Text, "New note", Some("desklink-add-symbolic"));
     new.set_valign(gtk::Align::Center);
     let window = win.downgrade();
     new.connect_clicked(move |_| {

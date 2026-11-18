@@ -221,7 +221,7 @@ impl DesklinkWindow {
         self.add_controller(legacy);
     }
 
-    /// Shows Home with the "Everything DeskLink does" row `id` on screen and
+    /// Shows the All actions page with the feature row `id` on screen and
     /// its button focused (from "Find anything"), once the All actions page is drawn.
     pub(super) fn show_feature_row(&self, id: &str) {
         if !self.show_page("actions") {
@@ -347,11 +347,17 @@ impl DesklinkWindow {
         if let Some(label) = imp.header_title.borrow().as_ref() {
             label.set_label(&title);
         }
-        // The All actions page has its own search entry in the bar (put
-        // there when it draws); leaving it takes the entry away.
+        // The All actions page has its own search (a toggle in the header
+        // for the bar under it, put there when it draws); leaving it takes
+        // the toggle away and closes the bar, which clears the filter.
         imp.content_search.set_visible(page != "actions");
-        if page != "actions" && self.page_search_entry().is_some() {
-            self.set_page_actions(&[]);
+        if page != "actions" {
+            if let Some(bar) = self.actions_bar() {
+                bar.set_search_mode(false);
+            }
+            if self.header_has_actions() {
+                self.set_page_actions(&[]);
+            }
         }
     }
 
@@ -373,10 +379,26 @@ impl DesklinkWindow {
         self.update_title();
     }
 
-    /// The search entry the shown page put in the header, if it did.
+    /// The search bar of the All actions page.
+    pub(super) fn actions_bar(&self) -> Option<gtk::SearchBar> {
+        named_widgets(self.imp().page_stack.upcast_ref(), "actions-searchbar")
+            .into_iter()
+            .find_map(|widget| widget.downcast::<gtk::SearchBar>().ok())
+    }
+
+    /// Whether the shown page put anything in the header's action slot.
+    pub(super) fn header_has_actions(&self) -> bool {
+        self.imp()
+            .header_actions
+            .borrow()
+            .as_ref()
+            .is_some_and(|slot| slot.first_child().is_some())
+    }
+
+    /// The All actions page's search entry (in its bar, shown or not).
+    #[cfg(test)]
     pub(super) fn page_search_entry(&self) -> Option<gtk::SearchEntry> {
-        let slot = self.imp().header_actions.borrow().clone()?;
-        slot.first_child().and_downcast()
+        self.actions_bar()?.child().and_downcast()
     }
 
     /// Puts `actions` (page actions, the primary one last) in the header,

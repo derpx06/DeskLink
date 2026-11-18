@@ -267,9 +267,20 @@ fn plugins_title(ids: &[&str]) -> &'static str {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// `no-needs on` (debug verb): nothing is missing, whatever this host lacks.
+    pub(super) static DEBUG_NO_NEEDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Everything still missing, this computer's first, then the phone's, in a
 /// fixed order. Empty when all is set up.
 pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
+    // Debug builds, for screenshots: `no-needs on` shows a set-up computer.
+    #[cfg(debug_assertions)]
+    if DEBUG_NO_NEEDS.with(|flag| flag.get()) {
+        return Vec::new();
+    }
     let mut needs = Vec::new();
     let copy = |check: &Check| facts.install(check).map_or(Fix::None, Fix::Copy);
 
@@ -989,9 +1000,14 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
     list
 }
 
+/// Steps up to which the list is open at first (a first run sees "Allow all
+/// on this computer" and every step, not only the first).
+const OPEN_UP_TO: usize = 3;
+
 thread_local! {
-    /// The Home card folded away (for this run).
-    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// What the person chose for the list (for this run); until then it is
+    /// open for up to [`OPEN_UP_TO`] steps and folded for more.
+    static FOLDED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// Home's "Finish setting up" card: every need, a fix on each, "Allow all on
@@ -1056,7 +1072,18 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     );
     identity.append(&words);
     head.append(&identity);
-    let folded = FOLDED.with(|cell| cell.get());
+    let folded = FOLDED
+        .with(|cell| cell.get())
+        .unwrap_or(needs.len() > OPEN_UP_TO);
+    // The list under the line holds the other steps (the first is the line;
+    // a phone's ask keeps its Allow / Not now row) and "Allow all".
+    let rest = if matches!(first.fix, Fix::AllowAsk(..)) {
+        needs
+    } else {
+        &needs[1..]
+    };
+    let allow_all_on = needs.iter().any(|need| need.allow.is_some());
+    let has_more = !rest.is_empty() || allow_all_on;
     let fold = super::ui_kit::button(
         super::ui_kit::ButtonKind::Text,
         if folded {
@@ -1067,7 +1094,9 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         None,
     );
     fold.set_valign(gtk::Align::Center);
-    actions.append(&fold);
+    if has_more {
+        actions.append(&fold);
+    }
     if let Some(label) = first.fix.label() {
         let fix = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, label, None);
         fix.set_valign(gtk::Align::Center);
@@ -1083,8 +1112,10 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         .spacing(12)
         .visible(!folded)
         .build();
-    body.append(&rows(needs));
-    if needs.iter().any(|need| need.allow.is_some()) {
+    if !rest.is_empty() {
+        body.append(&rows(rest));
+    }
+    if allow_all_on {
         let all = super::ui_kit::button(
             super::ui_kit::ButtonKind::Primary,
             "Allow all on this computer",
@@ -1095,11 +1126,13 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         all.connect_clicked(move |button| allow_all(button, &daemon, &needs));
         body.append(&all);
     }
-    card.append(&body);
+    if has_more {
+        card.append(&body);
+    }
     fold.connect_clicked(move |fold| {
         let folded = body.is_visible();
         body.set_visible(!folded);
-        FOLDED.with(|cell| cell.set(folded));
+        FOLDED.with(|cell| cell.set(Some(folded)));
         fold.set_label(if folded {
             "See all steps"
         } else {
@@ -1687,6 +1720,53 @@ mod tests {
             let needs = missing(&facts);
             let card = card(&daemon, &needs).expect("one step left");
             assert_eq!(card.widget_name(), "finish-setup");
+        });
+    }
+
+    /// A first run sees its steps: up to three the list is open under the
+    /// line (with "Allow all on this computer"), more are folded behind
+    /// "See all steps" until the person opens them, and a lone step with
+    /// nothing to allow is only the line. The first step is the line, not
+    /// repeated in the list.
+    #[test]
+    fn the_steps_are_open_up_to_three_and_folded_beyond() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = DaemonHandle::detached();
+            let need = |id: &'static str, allow: bool| Need {
+                id,
+                on_phone: false,
+                title: format!("Step {id}"),
+                detail: String::new(),
+                fix: Fix::StartAtLogin,
+                allow: allow.then_some(Allow::StartAtLogin),
+            };
+            let drawn = |count: usize, allow: bool| {
+                FOLDED.with(|cell| cell.set(None));
+                let ids = ["a", "b", "c", "d", "e"];
+                let needs: Vec<Need> = ids[..count].iter().map(|id| need(id, allow)).collect();
+                card(&daemon, &needs).expect("a card")
+            };
+            let list_shown = |card: &gtk::Box| card.last_child().is_some_and(|b| b.is_visible());
+            let one = drawn(1, false);
+            assert_eq!(one.observe_children().n_items(), 1, "only the line");
+            let three = drawn(3, true);
+            assert_eq!(three.observe_children().n_items(), 2);
+            assert!(list_shown(&three), "three steps: open");
+            let five = drawn(5, true);
+            assert!(!list_shown(&five), "five steps: folded");
+            // Folded, "Allow all" is still one click from the line.
+            let body = five.last_child().expect("the list");
+            assert!(find(body.upcast_ref(), &|w| w
+                .downcast_ref::<gtk::Button>()
+                .is_some_and(
+                    |b| b.label().as_deref() == Some("Allow all on this computer")
+                ))
+            .is_some());
+            // The line's own step is not listed again.
+            assert!(
+                find(body.upcast_ref(), &|w| w.widget_name() == "a").is_none(),
+                "the first step is the line"
+            );
         });
     }
 

@@ -49,6 +49,12 @@ pub(super) fn search_this_page(window: &DesklinkWindow) {
         return;
     }
     let imp = window.imp();
+    // All actions keeps its search in a bar that is closed until asked.
+    if imp.page.borrow().as_str() == "actions" {
+        if let Some(bar) = window.actions_bar() {
+            bar.set_search_mode(true);
+        }
+    }
     let focus = gtk::prelude::GtkWindowExt::focus(window);
     let page_search = visible_page_search(window);
     // In the page's own box already: select what is there.

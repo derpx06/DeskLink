@@ -209,6 +209,11 @@ button.suggested-action { font-weight: 600; }
 .narrow .page-margins { margin-left: 12px; margin-right: 12px; }
 .narrow .overview-page { margin: 0 12px; }
 /* Home: one container per region, rows divided by hairlines. */
+.home-region-head { min-height: 40px; }
+.dl-end-link { margin-right: -12px; }
+.dl-end-link:dir(rtl) { margin-right: 0; margin-left: -12px; }
+.home-column > .home-region + .home-region { border-top: 1px solid @dl_hairline; padding-top: 12px; }
+
 .home-region.stale { opacity: 0.6; }
 .dl-flat-list > .dl-flat-row { padding: 10px 0; }
 .dl-flat-list > .dl-flat-row + .dl-flat-row { border-top: 1px solid @dl_hairline; }
@@ -224,6 +229,9 @@ button.suggested-action { font-weight: 600; }
 .dl-actions-list > row:hover { background-color: alpha(@dl_text, 0.05); }
 .dl-actions-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 image.dl-action-icon { color: @dl_text_dim; }
+/* The glyph of a chevron ends where a step's button does. */
+.dl-actions-list button.dl-icon-btn { margin-right: -20px; }
+.dl-actions-list button.dl-icon-btn:dir(rtl) { margin-right: 0; margin-left: -20px; }
 /* One line when a step is needed: the first step, how many are left, its button. */
 .dl-needline {
   padding: 12px 16px;
