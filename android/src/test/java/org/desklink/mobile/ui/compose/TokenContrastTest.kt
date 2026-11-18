@@ -23,7 +23,7 @@ class TokenContrastTest {
         return maxOf(a, b) / minOf(a, b)
     }
 
-    private val themes = listOf("light" to LightTokens, "dark" to DarkTokens)
+    private val themes = listOf("light" to LightTokens, "dark" to DarkTokens, "high-contrast light" to HighContrastLightTokens, "high-contrast dark" to HighContrastDarkTokens)
 
     private fun check(min: Double, pairs: (DeskLinkColors) -> List<Triple<String, Color, Color>>) {
         for ((theme, t) in themes) for ((what, fg, bg) in pairs(t)) {
@@ -42,6 +42,10 @@ class TokenContrastTest {
             Triple("textDim on surface", t.textDim, t.surface),
             Triple("textDim on surface2", t.textDim, t.surface2),
             Triple("text on accentContainer", t.text, t.accentContainer),
+            Triple("text on navBar", t.text, t.navBar),
+            Triple("textDim on navBar", t.textDim, t.navBar),
+            Triple("onAccentContainer on primaryContainer pair", t.onPrimaryContainer, t.primaryContainer),
+            Triple("onRedFill on redFill", t.onRedFill, t.redFill),
             // PrimaryButton, TonalButton, SecondaryButton, DeskTextButton.
             Triple("onAccent on accent", t.onAccent, t.accent),
             Triple("onAccentContainer on accentContainer", t.onAccentContainer, t.accentContainer),

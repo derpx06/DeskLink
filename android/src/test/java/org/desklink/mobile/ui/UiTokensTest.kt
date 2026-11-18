@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.luminance
 import org.desklink.mobile.MockSharedPreference
 import org.desklink.mobile.ui.compose.DarkTokens
 import org.desklink.mobile.ui.compose.DeskLinkColors
+import org.desklink.mobile.ui.compose.HighContrastDarkTokens
+import org.desklink.mobile.ui.compose.HighContrastLightTokens
 import org.desklink.mobile.ui.compose.LightTokens
 import org.desklink.mobile.ui.compose.components.LinkGlyphState
 import org.desklink.mobile.ui.compose.components.linkGlyphState
@@ -30,7 +32,7 @@ class UiTokensTest {
 
     /** Every pairing the screens draw text in: (what, text, background). */
     private fun textPairs(t: DeskLinkColors): List<Triple<String, Color, Color>> {
-        val backgrounds = listOf("bg" to t.bg, "surface" to t.surface, "surface2" to t.surface2)
+        val backgrounds = listOf("bg" to t.bg, "surface" to t.surface, "surface2" to t.surface2, "navBar" to t.navBar)
         return backgrounds.flatMap { (name, bg) ->
             listOf(
                 Triple("text on $name", t.text, bg),
@@ -47,6 +49,9 @@ class UiTokensTest {
             Triple("red on surface", t.red, t.surface),
             Triple("amber on surface", t.amber, t.surface),
             Triple("onAccent on accent", t.onAccent, t.accent),
+            Triple("onPrimaryContainer on primaryContainer", t.onPrimaryContainer, t.primaryContainer),
+            Triple("onRedFill on redFill", t.onRedFill, t.redFill),
+            Triple("onAccentContainer on the nav indicator", t.onAccentContainer, t.accentContainer),
             Triple("onAccentContainer on accentContainer", t.onAccentContainer, t.accentContainer),
             Triple("text on accentContainer", t.text, t.accentContainer),
             Triple("coralText on coralContainer", t.coralText, t.coralContainer),
@@ -60,14 +65,29 @@ class UiTokensTest {
         )
     }
 
+    private val themes = listOf("light" to LightTokens, "dark" to DarkTokens, "high-contrast light" to HighContrastLightTokens, "high-contrast dark" to HighContrastDarkTokens)
+
     @Test
     fun everyTextPairMeetsAa() {
-        for ((theme, t) in listOf("light" to LightTokens, "dark" to DarkTokens)) {
+        for ((theme, t) in themes) {
             for ((what, fg, bg) in textPairs(t)) {
                 val ratio = contrast(fg, bg)
                 assertTrue("$theme $what is ${"%.2f".format(ratio)}:1", ratio >= 4.5)
             }
         }
+    }
+
+    @Test
+    fun nonTextShapesMeetThree() {
+        for ((theme, t) in themes) for ((what, fg, bg) in listOf(
+            Triple("off switch on surface", t.switchOff, t.surface),
+            Triple("off switch on bg", t.switchOff, t.bg),
+            Triple("outline on bg", t.hairlineStrong, t.bg),
+            Triple("accent on surface", t.accent, t.surface),
+            Triple("mint dot on surface", t.mint, t.surface),
+            Triple("coral dot on surface", t.coral, t.surface),
+            Triple("textFaint on bg", t.textFaint, t.bg),
+        )) assertTrue("$theme $what is ${"%.2f".format(contrast(fg, bg))}:1", contrast(fg, bg) >= 3.0)
     }
 
     @Test
@@ -77,7 +97,7 @@ class UiTokensTest {
         assertTrue(contrast(Color(0xFF2A0D06), Color(0xFFFF7C66)) >= 4.5)
         // The desk screen's End (coral text on the coral container) and a destructive dialog button, in both themes.
         assertTrue(contrast(Color(0xFFFF9A88), Color(0xFF34201C)) >= 4.5)
-        for (t in listOf(LightTokens, DarkTokens)) assertTrue("danger button ${t.isDark}", contrast(t.coralText, t.coralContainer) >= 4.5)
+        for (t in org.desklink.mobile.ui.compose.AllTokens) assertTrue("danger button ${t.isDark}", contrast(t.coralText, t.coralContainer) >= 4.5)
         // Key caps and chips on the glass: light text on the cap.
         assertTrue(contrast(Color(0xFFF2F2F3), Color(0xEB1E1E21).compositeOver(Color.Black)) >= 4.5)
         assertTrue(contrast(Color(0xFF14204F), Color(0xFFA9B8FF)) >= 4.5)

@@ -51,6 +51,8 @@ data class DeskLinkColors(
     val surface: Color,
     /** `s`: sheets, key caps and other raised secondary surfaces. */
     val surface2: Color,
+    /** The navigation bar's own surface (M3 "surface container"). */
+    val navBar: Color,
     /** `l`: card edges and dividers. */
     val hairline: Color,
     /** `b`: outlines of buttons and sheet handles. */
@@ -64,9 +66,12 @@ data class DeskLinkColors(
     val accent: Color,
     val accentText: Color,
     val onAccent: Color,
-    /** `ac`, `aco`: tonal accent fills and their text. */
+    /** `ac`, `aco`: the tonal container (navigation indicator, chips, tonal buttons) and its text. */
     val accentContainer: Color,
     val onAccentContainer: Color,
+    /** The stronger container ("Send files") and its text. */
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
     /** `m`: connected and success, and nothing else. */
     val mint: Color,
     /** Mint dark enough to be text (the light `m` is 3.5:1 on a card). */
@@ -77,15 +82,18 @@ data class DeskLinkColors(
     val coralContainer: Color,
     /** `k`: the faint fill behind icons. */
     val fill: Color,
-    /** `sw`: a switch track when off. */
+    /** `sw`: a switch track when off (3:1 or better against the card). */
     val switchOff: Color,
-    /** The off switch's outline: the design's track is 1.5:1 on a card, under the 3:1 of WCAG 1.4.11, so it is ringed. */
+    /** The off switch's outline: the same colour as the track. */
     val switchOutline: Color,
     /** `inv`, `invt`: snackbars and other inverted surfaces. */
     val inverse: Color,
     val onInverse: Color,
-    /** `rd`: stop, error, unpair. */
+    /** `rd`: stop, error, unpair, as text or an icon. */
     val red: Color,
+    /** A destructive button's fill (Unpair) and the white on it. */
+    val redFill: Color,
+    val onRedFill: Color,
     /** Waiting on you: a permission to grant, a pairing to answer. */
     val amber: Color,
     val terminalBg: Color,
@@ -94,65 +102,103 @@ data class DeskLinkColors(
 
 val LightTokens = DeskLinkColors(
     isDark = false,
-    bg = Color(0xFFF7F7F4),
-    surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFECECE8),
-    hairline = Color(0x12000000),
-    hairlineStrong = Color(0xFFD4D4CF),
-    text = Color(0xFF18181B),
-    textDim = Color(0xFF5F5F67),
-    textFaint = Color(0xFF80808A),
-    accent = Color(0xFF3256D6),
-    accentText = Color(0xFF2A4CC4),
+    bg = Color(0xFFF9F9FF),
+    surface = Color(0xFFF3F3FA),
+    surface2 = Color(0xFFE7E8EE),
+    navBar = Color(0xFFECEEF4),
+    hairline = Color(0x1A000000),
+    hairlineStrong = Color(0xFF74777F),
+    text = Color(0xFF191C20),
+    textDim = Color(0xFF44474E),
+    textFaint = Color(0xFF5A5D65),
+    accent = Color(0xFF415F91),
+    accentText = Color(0xFF415F91),
     onAccent = Color(0xFFFFFFFF),
-    accentContainer = Color(0xFFE2E8FB),
-    onAccentContainer = Color(0xFF1B2F7A),
-    mint = Color(0xFF0F9B72),
-    mintText = Color(0xFF0B7A59),
-    coral = Color(0xFFE5533D),
-    coralText = Color(0xFFB9402B),
-    coralContainer = Color(0xFFFBEBE7),
+    accentContainer = Color(0xFFDBE2F9),
+    onAccentContainer = Color(0xFF131C2C),
+    primaryContainer = Color(0xFFD6E3FF),
+    onPrimaryContainer = Color(0xFF001B3E),
+    mint = Color(0xFF006C44),
+    mintText = Color(0xFF006C44),
+    coral = Color(0xFFA84300),
+    coralText = Color(0xFFA84300),
+    coralContainer = Color(0xFFFBE9DC),
     fill = Color(0x0D000000),
-    switchOff = Color(0x2E000000),
-    switchOutline = Color(0xFF7A7A82),
-    inverse = Color(0xFF2F3036),
-    onInverse = Color(0xFFF1F1F3),
-    red = Color(0xFFC93030),
-    amber = Color(0xFF9A6412),
+    switchOff = Color(0xFF74777F),
+    switchOutline = Color(0xFF74777F),
+    inverse = Color(0xFF2E3036),
+    onInverse = Color(0xFFF0F0F7),
+    red = Color(0xFFBA1A1A),
+    redFill = Color(0xFFB3261E),
+    onRedFill = Color(0xFFFFFFFF),
+    amber = Color(0xFF7A5900),
     terminalBg = Color(0xFF0E0F11),
     terminalFg = Color(0xFFD9DBE0),
 )
 
 val DarkTokens = DeskLinkColors(
     isDark = true,
-    bg = Color(0xFF111113),
-    surface = Color(0xFF1A1A1D),
-    surface2 = Color(0xFF1E1E21),
-    hairline = Color(0x12FFFFFF),
-    hairlineStrong = Color(0xFF38383D),
-    text = Color(0xFFF2F2F3),
-    textDim = Color(0xFFA1A1AA),
-    textFaint = Color(0xFF71717A),
-    accent = Color(0xFFA9B8FF),
-    accentText = Color(0xFFA9B8FF),
-    onAccent = Color(0xFF14204F),
-    accentContainer = Color(0xFF262D52),
-    onAccentContainer = Color(0xFFDFE5FF),
-    mint = Color(0xFF3FD1A2),
-    mintText = Color(0xFF3FD1A2),
-    coral = Color(0xFFFF7C66),
-    coralText = Color(0xFFFF9A88),
-    coralContainer = Color(0xFF34201C),
+    bg = Color(0xFF111318),
+    surface = Color(0xFF1A1C21),
+    surface2 = Color(0xFF282A2F),
+    navBar = Color(0xFF1D2024),
+    hairline = Color(0x17FFFFFF),
+    hairlineStrong = Color(0xFF74777F),
+    text = Color(0xFFE2E2E9),
+    textDim = Color(0xFFC4C6D0),
+    textFaint = Color(0xFFA3A6B1),
+    accent = Color(0xFFAAC7FF),
+    accentText = Color(0xFFAAC7FF),
+    onAccent = Color(0xFF0A305F),
+    accentContainer = Color(0xFF3E4759),
+    onAccentContainer = Color(0xFFDAE2F9),
+    primaryContainer = Color(0xFF284777),
+    onPrimaryContainer = Color(0xFFD6E3FF),
+    mint = Color(0xFF6FDC9A),
+    mintText = Color(0xFF6FDC9A),
+    coral = Color(0xFFFFA348),
+    coralText = Color(0xFFFFB87A),
+    coralContainer = Color(0xFF3A2A1C),
     fill = Color(0x0FFFFFFF),
-    switchOff = Color(0x33FFFFFF),
-    switchOutline = Color(0xFF8C8C94),
-    inverse = Color(0xFFE6E6EA),
-    onInverse = Color(0xFF18181B),
-    red = Color(0xFFFF6B6B),
-    amber = Color(0xFFF5B84A),
+    switchOff = Color(0xFF74777F),
+    switchOutline = Color(0xFF74777F),
+    inverse = Color(0xFFE2E2E9),
+    onInverse = Color(0xFF2F3036),
+    red = Color(0xFFFFB4AB),
+    redFill = Color(0xFFB3261E),
+    onRedFill = Color(0xFFFFFFFF),
+    amber = Color(0xFFF2C15A),
     terminalBg = Color(0xFF0E0F11),
     terminalFg = Color(0xFFD9DBE0),
 )
+
+/** The high-contrast looks: pure black / white page, near-full-strength text, strong edges (the computer's HC table, phone shapes). */
+val HighContrastDarkTokens = DarkTokens.copy(
+    bg = Color(0xFF000000), surface = Color(0xFF0A0A0A), surface2 = Color(0xFF161616), navBar = Color(0xFF000000),
+    hairline = Color(0x8CFFFFFF), hairlineStrong = Color(0xFFBDBDBD),
+    text = Color(0xFFFFFFFF), textDim = Color(0xFFECECEC), textFaint = Color(0xFFD6D6D6),
+    accent = Color(0xFFA9D0FF), accentText = Color(0xFFA9D0FF), onAccent = Color(0xFF00203F),
+    accentContainer = Color(0xFF252E38), onAccentContainer = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF1A3A66), onPrimaryContainer = Color(0xFFFFFFFF),
+    mint = Color(0xFF7DFFB4), mintText = Color(0xFF7DFFB4), coral = Color(0xFFFFB87A), coralText = Color(0xFFFFB87A), coralContainer = Color(0xFF2E1D10),
+    switchOff = Color(0xFFBDBDBD), switchOutline = Color(0xFFBDBDBD),
+    red = Color(0xFFFFA3A3), redFill = Color(0xFFA30000), amber = Color(0xFFFFD270),
+)
+
+val HighContrastLightTokens = LightTokens.copy(
+    bg = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF0F0F0), navBar = Color(0xFFFFFFFF),
+    hairline = Color(0x8C000000), hairlineStrong = Color(0xFF4A4A4A),
+    text = Color(0xFF000000), textDim = Color(0xFF1A1A1A), textFaint = Color(0xFF333333),
+    accent = Color(0xFF0B3C85), accentText = Color(0xFF0B3C85), onAccent = Color(0xFFFFFFFF),
+    accentContainer = Color(0xFFD6E3FF), onAccentContainer = Color(0xFF001233),
+    primaryContainer = Color(0xFFD6E3FF), onPrimaryContainer = Color(0xFF001233),
+    mint = Color(0xFF00432A), mintText = Color(0xFF00432A), coral = Color(0xFF7A2F00), coralText = Color(0xFF7A2F00), coralContainer = Color(0xFFFBE9DC),
+    switchOff = Color(0xFF4A4A4A), switchOutline = Color(0xFF4A4A4A),
+    red = Color(0xFF8C0009), redFill = Color(0xFF8C0009), amber = Color(0xFF4D3300),
+)
+
+/** Every palette, so the contrast tests walk them all. */
+val AllTokens = listOf(LightTokens, DarkTokens, HighContrastLightTokens, HighContrastDarkTokens)
 
 val LocalDeskLinkColors = staticCompositionLocalOf { LightTokens }
 
@@ -163,16 +209,16 @@ val tokens: DeskLinkColors
 private fun schemeOf(t: DeskLinkColors): ColorScheme {
     val base = if (t.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = t.accent, onPrimary = t.onAccent, primaryContainer = t.accentContainer, onPrimaryContainer = t.onAccentContainer,
+        primary = t.accent, onPrimary = t.onAccent, primaryContainer = t.primaryContainer, onPrimaryContainer = t.onPrimaryContainer,
         secondary = t.textDim, onSecondary = t.bg, secondaryContainer = t.accentContainer, onSecondaryContainer = t.onAccentContainer,
         tertiary = t.mint, onTertiary = t.bg, tertiaryContainer = t.mint.copy(alpha = 0.16f).compositeOver(t.surface), onTertiaryContainer = t.mintText,
-        error = t.red, onError = t.surface, errorContainer = t.red.copy(alpha = 0.12f).compositeOver(t.surface), onErrorContainer = t.red,
+        error = t.red, onError = t.bg, errorContainer = t.red.copy(alpha = 0.12f).compositeOver(t.surface), onErrorContainer = t.red,
         background = t.bg, onBackground = t.text, surface = t.bg, onSurface = t.text,
         surfaceVariant = t.surface2, onSurfaceVariant = t.textDim, outline = t.hairlineStrong, outlineVariant = t.hairline.compositeOver(t.bg),
         inverseSurface = t.inverse, inverseOnSurface = t.onInverse, inversePrimary = (if (t.isDark) LightTokens else DarkTokens).accent,
         surfaceTint = Color.Transparent, scrim = Color.Black,
         surfaceBright = t.surface, surfaceDim = t.bg, surfaceContainerLowest = t.surface,
-        surfaceContainerLow = t.surface, surfaceContainer = t.surface, surfaceContainerHigh = t.surface2,
+        surfaceContainerLow = t.surface, surfaceContainer = t.navBar, surfaceContainerHigh = t.surface2,
         surfaceContainerHighest = t.surface2,
     )
 }
@@ -194,8 +240,12 @@ object DeskLinkType {
     /** The greeting on Home and the splash: 26/32. */
     val splash = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
 
-    /** Section titles: 13/600 in the dim text color, sentence case. */
-    val section = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+    /** Section headers: 14/500 in the accent colour, sentence case, 16 dp inset. */
+    val section = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+
+    /** A row's title (16/500) and its summary line (14/400): the Pixel settings pair. */
+    val rowTitle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+    val rowSummary = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
 
     /** A card's or a group's title ("Quick actions"): 16/600. */
     val cardTitle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp)
@@ -203,12 +253,18 @@ object DeskLinkType {
     /** Empty and error states: 17/600. */
     val stateTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
 
+    /** Digits of equal width, for times, sizes, percentages and counters that change in place. */
+    val tabular = TextStyle(fontFeatureSettings = "tnum")
+
     /** Technical text: "Local network · 12 ms · 82%", "120×40". */
     val mono = TextStyle(fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum")
 
     /** Terminal previews: 11sp mono. */
     val monoSmall = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 15.sp)
 }
+
+/** [style] with tabular numerals (a ticking time or size must not jiggle). */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 /** The 4-point spacing scale and the few fixed layout numbers every screen shares. */
 object DeskLinkSpacing {
@@ -239,17 +295,17 @@ object DeskLinkShape {
     /** Icon squares, fields, snackbars. */
     val small: Shape = RoundedCornerShape(12.dp)
 
-    /** Action tiles on a hero card. */
-    val tile: Shape = RoundedCornerShape(18.dp)
+    /** Action tiles on a hero card (M3: 16 for containers and tiles, 12 for fields, 28 for sheets and the search bar). */
+    val tile: Shape = RoundedCornerShape(16.dp)
 
     /** Action tiles on the page, cards of a grid. */
-    val card: Shape = RoundedCornerShape(20.dp)
+    val card: Shape = RoundedCornerShape(16.dp)
 
     /** Banners and live strips. */
-    val banner: Shape = RoundedCornerShape(22.dp)
+    val banner: Shape = RoundedCornerShape(16.dp)
 
     /** Row groups and big cards. */
-    val group: Shape = RoundedCornerShape(24.dp)
+    val group: Shape = RoundedCornerShape(16.dp)
 
     /** The hero card. */
     val hero: Shape = RoundedCornerShape(28.dp)
@@ -261,8 +317,8 @@ object DeskLinkShape {
 private val DeskLinkShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 
@@ -276,10 +332,10 @@ private val DeskLinkTypography = Typography().run {
         headlineMedium = DeskLinkType.splash,
         headlineSmall = headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
         titleLarge = titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-        titleMedium = titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-        titleSmall = titleSmall.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
-        bodyMedium = bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        titleMedium = titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+        titleSmall = titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+        bodyLarge = bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
+        bodyMedium = bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
         bodySmall = bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
         labelLarge = labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
         labelMedium = labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
