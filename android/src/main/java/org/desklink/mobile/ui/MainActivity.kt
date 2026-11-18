@@ -631,8 +631,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             )
             route == PERMISSIONS -> PermissionsChecklistRoute(device?.name ?: getString(R.string.settings_your_computer), onSeeWhatYouCanDo = { resetTo(HOME); push(GUIDE) }) { resetTo(HOME) }
             route == GUIDE -> GuideRoute(device, paired)
-            // The Home slice fills this; until then it is the header alone.
-            route == ACTIONS -> org.desklink.mobile.ui.compose.screen.home.AllActionsScreen(onBack = ::pop)
+            route == ACTIONS || route == ACTIONS_SEARCH -> if (device != null) AllActionsRoute(device, paired, searchFirst = route == ACTIONS_SEARCH) else LaunchedEffect(route) { pop() }
             route == SETUP -> PermissionsSetupRoute {
                 FirstRun.markSetupDone(defaultPrefs)
                 setupDone = true
@@ -799,27 +798,44 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             ?.onClick?.invoke(this) ?: showMessage(getString(R.string.home_feature_off))
     }
 
+    /** What Home and "All actions" both read: the state of the selected computer, and the "Finish setting up" rows behind it. */
+    private class HomeInputs(val state: org.desklink.mobile.ui.compose.screen.home.HomeState, val setupRows: List<org.desklink.mobile.ui.compose.screen.settings.PermissionRow>, val asker: org.desklink.mobile.ui.compose.screen.settings.PermissionAsker)
+
     @Composable
-    private fun HomeTab(device: Device, paired: List<Device>) {
+    private fun rememberHomeInputs(device: Device, paired: List<Device>): HomeInputs {
         val stats = rememberConnectionStats(device.deviceId)
-        // The history only changes when its revision does: not re-read and re-sorted every second.
         val history = TransferHistory.revision
         val records = androidx.compose.runtime.remember(history, device.deviceId) { TransferHistory.store(this).forDevice(device.deviceId) }
-        // The computer's notifications in the shade: a system query, so every five seconds, not every second.
         val mirrored = androidx.compose.runtime.remember(slowRound, device.deviceId) { HomeModel.deskNotificationCount(this, device) }
-        var sharingInfo by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        // One actions object per computer: a new one every second would make Home recompose even when nothing changed.
-        val actions = androidx.compose.runtime.remember(device, computersRequest) { homeActions(device) { sharingInfo = true } }
-        // "Finish setting up": every permission a feature can use that is still missing, until none is.
         val resumed = rememberResumeTick()
         val asker = rememberPermissionAsker()
         val setupRows = androidx.compose.runtime.remember(resumed, asker.asked, device.name) { permissionRows(this, device.name, asker.ask, PermissionNeeds.remaining(this)) }
-        // "Everything DeskLink does" runs these same rows' Allow for its one step, and says which are missing.
         featureRows = setupRows
         val missing = androidx.compose.runtime.remember(setupRows) { setupRows.filter { !it.granted && !it.unknown }.map { it.id }.toSet() }
         val state = HomeModel.build(this, device, paired, records).let { s ->
             (if (s.ready && stats != null) s.copy(path = stats.path.shown(), rttMs = stats.roundTripTimeMs?.toInt()) else s).copy(deskNotifications = mirrored)
         }.let { s -> s.copy(phone = s.phone.copy(missing = missing)) }
+        return HomeInputs(state, setupRows, asker)
+    }
+
+    /** "All actions": the same state and actions as Home, so a row says and does what Home's would. */
+    @Composable
+    private fun AllActionsRoute(device: Device, paired: List<Device>, searchFirst: Boolean) {
+        @Suppress("UNUSED_VARIABLE") val refresh = tick
+        val inputs = rememberHomeInputs(device, paired)
+        val actions = androidx.compose.runtime.remember(device) { homeActions(device) { showMessage(getString(R.string.home_share_screen_body, device.name)) } }
+        org.desklink.mobile.ui.compose.screen.home.AllActionsScreen(inputs.state, actions, onBack = ::pop, searchFirst = searchFirst)
+    }
+
+    @Composable
+    private fun HomeTab(device: Device, paired: List<Device>) {
+        @Suppress("UNUSED_VARIABLE") val refresh = tick
+        var sharingInfo by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val actions = androidx.compose.runtime.remember(device, computersRequest) { homeActions(device) { sharingInfo = true } }
+        val inputs = rememberHomeInputs(device, paired)
+        val state = inputs.state
+        val setupRows = inputs.setupRows
+        val asker = inputs.asker
         val allowAll = rememberAllowAll(finishSetupRows(setupRows), asker)
         var setupExpanded by androidx.compose.runtime.remember { mutableStateOf(!defaultPrefs.getBoolean(FirstRun.KEY_HOME_SETUP_COLLAPSED, false)) }
         val finishSetup: (@Composable () -> Unit)? = if (!hasChecklistWork(setupRows)) null else {
@@ -1033,6 +1049,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onComputersShown = { computersRequest = 0 },
             onGuide = { push(GUIDE) },
             onAllActions = { push(ACTIONS) },
+            onSearch = { push(ACTIONS_SEARCH) },
             onFeatureStep = { featureId, step -> featureStep(device, featureId, step) },
             onAddTiles = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) offerTiles() else showMessage(getString(R.string.guide_tiles_how)) },
         )
@@ -1768,6 +1785,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         private const val SETUP = "setup"
         private const val GUIDE = "guide"
         private const val ACTIONS = "actions"
+        /** "All actions" opened from Home's search button: the keyboard is already up. */
+        private const val ACTIONS_SEARCH = "actions-search"
         private const val VIEWER_PREFIX = "viewer/"
         private const val PAIR_PREFIX = "pair/"
         private fun pairRoute(id: String) = PAIR_PREFIX + id

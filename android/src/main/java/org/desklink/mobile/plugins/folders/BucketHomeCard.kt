@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.previewKind
-import org.desklink.mobile.ui.compose.components.IconCircle
 import org.desklink.mobile.ui.compose.screen.transfers.iconFor
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
 import org.desklink.mobile.ui.compose.tokens
@@ -54,16 +53,16 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
     val view = views[deviceId]
     val on = view?.treeUri != null && view.phase != Phase.ASKING
     val items = view?.items.orEmpty().filter { !it.dir }.take(3)
-    val shape = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).clickable(role = Role.Button, onClick = onOpen)) {
+    // Flat, like the Notes rows: on the page itself, no card.
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            IconCircle(R.drawable.sym_inventory, 36.dp, 20.dp)
+            Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.bucket_title), fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.bucket_title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
                 val summary = view?.summary
                 Text(
                     when {
@@ -72,7 +71,7 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
                         items.isEmpty() -> stringResource(R.string.bucket_home_empty, desk)
                         else -> org.desklink.mobile.helpers.Sizes.iec(view!!.bytes)
                     },
-                    fontSize = 12.sp, color = t.textDim, maxLines = 2,
+                    fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, maxLines = 2,
                 )
             }
             Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
@@ -80,13 +79,13 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
         view?.summary?.let { summary ->
             androidx.compose.material3.LinearProgressIndicator(
                 { summary.fraction },
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).height(3.dp),
+                Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp).height(3.dp),
                 color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp,
             )
         }
         if (items.isNotEmpty()) {
             val sizePx = with(LocalDensity.current) { 96.dp.roundToPx() }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items.forEach { item ->
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(14.dp)).background(t.accentContainer), contentAlignment = Alignment.Center) {

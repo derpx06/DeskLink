@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
-import org.desklink.mobile.ui.compose.components.IconCircle
 import org.desklink.mobile.ui.compose.tokens
 
 /** Home's Notes card: pinned and latest notes (`limit` rows), one tap to any, and New note. Local-first: always shown. */
@@ -45,32 +44,32 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
     val context = LocalContext.current
     val revision by NotesStore.revision.collectAsState()
     val notes = remember(revision) { NotesStore.notes(context).take(limit) }
-    val shape = org.desklink.mobile.ui.compose.DeskLinkShape.group
-    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)) {
+    // Flat: rows on the page itself, a hairline between (the redesign has no card inside Home).
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onOpenList).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            IconCircle(R.drawable.sym_edit_note, 36.dp, 20.dp)
-            Text(stringResource(R.string.notes_title), fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).semantics { heading() })
+            Icon(painterResource(R.drawable.sym_edit_note), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+            Text(stringResource(R.string.notes_title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).semantics { heading() })
             IconButton(onClick = onNew, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.sym_add), contentDescription = stringResource(R.string.notes_new), tint = t.accentText)
             }
         }
         if (notes.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(t.hairline))
+            Box(Modifier.fillMaxWidth().padding(start = 56.dp).height(1.dp).background(t.hairline))
             Text(
                 stringResource(R.string.notes_home_empty),
                 fontSize = 13.sp, color = t.textDim,
-                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onNew).padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onNew).padding(start = 56.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             )
         }
         notes.forEach { note ->
             // Inset rules, like the other cards' rows: a rule that runs into the card's edge reads as a second border.
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(t.hairline))
+            Box(Modifier.fillMaxWidth().padding(start = 56.dp).height(1.dp).background(t.hairline))
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onOpenNote(note.id) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onOpenNote(note.id) }.padding(start = 56.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

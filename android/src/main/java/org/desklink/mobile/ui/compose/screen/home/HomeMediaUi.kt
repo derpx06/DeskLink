@@ -90,6 +90,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import org.desklink.mobile.ui.compose.DeskLinkShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -213,10 +214,10 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.verticalGradient(listOf(palette.cardTop, t.surface)))
-            .border(1.dp, t.hairline, RoundedCornerShape(24.dp))
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+            // Flat: one tonal fill, no gradient or edge (the full player keeps the cover's colours).
+            .clip(DeskLinkShape.card)
+            .background(t.surface)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
     ) {
         Row(
             // No clip here: it cut the artwork's shadow. The card's own rounded clip bounds the ripple.
@@ -257,7 +258,6 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
             Box(
                 Modifier
                     .size(CARD_ART)
-                    .shadow(6.dp, RoundedCornerShape(16.dp), clip = false, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
                     .onGloballyPositioned { artBounds.value = it.boundsInRoot() },
             ) { Artwork(media, 16.dp, reduced) }
             // One line each, sized by the text itself (never a fixed height that a large font or a
@@ -275,7 +275,7 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
     }
 }
 
-private val CARD_ART = 64.dp
+private val CARD_ART = 56.dp
 private val CARD_GAP = 14.dp
 private val THUMB_INSET = 12.dp
 

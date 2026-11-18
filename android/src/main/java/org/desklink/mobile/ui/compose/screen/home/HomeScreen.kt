@@ -103,19 +103,21 @@ import org.desklink.mobile.ui.compose.screen.transfers.extensionBadge
 import org.desklink.mobile.ui.compose.screen.transfers.iconFor
 import org.desklink.mobile.ui.compose.screen.transfers.kindColors
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
+import org.desklink.mobile.ui.compose.TextScale
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.webrtc.WebRtcConnectionPath
 
 /** From this width the screen has two columns: what you can do on the left, what is going on on the right. */
 private val TWO_COLUMNS = 560.dp
 
+/** The page's side inset: rows and section headers carry it themselves, cards and buttons take it from here. */
+private val Inset = Modifier.padding(horizontal = 16.dp)
+
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable () -> Unit)? = null) {
     val t = tokens
     var sheet by rememberSaveable { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
-    // Not saved: coming back to Home (rotation, the pager recreating the page) must not pop the keyboard.
-    var palette by remember { mutableStateOf(false) }
     val notReady = notReadyMessage(state)
     val deskHaptics = org.desklink.mobile.ui.compose.components.rememberDeskHaptics()
     val gate = { action: () -> Unit ->
@@ -135,25 +137,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val resources = androidx.compose.ui.platform.LocalResources.current
     // A row of "Everything DeskLink does": open it, run its step (then open its page), look again, or say why not.
-    val onFeatureRow: (Feature, FeatureStatus) -> Unit = { f, status ->
-        fun open() {
-            if (f.open == Everything.OPEN_PLAYER) {
-                if (state.media != null) playerOpen = true else actions.onMessage(resources.getString(R.string.everything_media_nothing, state.name))
-            } else openAction(f.open, actions) { linkDialog = true }
-        }
-        when (Everything.action(status)) {
-            RowAction.OPEN -> open()
-            RowAction.STEP -> {
-                val step = (status as FeatureStatus.Step).step
-                actions.onFeatureStep(f.id, step)
-                if (Everything.opensAfter(f, step)) open()
-            }
-            RowAction.RETRY -> actions.onRetry()
-            RowAction.EXPLAIN -> (status as FeatureStatus.Off).let { off ->
-                off.why?.let { actions.onMessage(resources.getString(it, state.name)) } ?: actions.onBlocked(f.action ?: f.id, resources.getString(f.name, state.name), off.blocker)
-            }
-        }
-    }
+    val host = FeatureHost(openPlayer = { playerOpen = true }, openLink = { linkDialog = true })
+    val onFeatureRow: (Feature, FeatureStatus) -> Unit = { f, status -> runFeature(f, status, state, actions, resources, host) }
     // Where the card's artwork is, for the player to grow from.
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val quiet = linkGlyphState(state.connection, state.path) == LinkGlyphState.OFFLINE
@@ -163,24 +148,26 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
             // "Finish setting up" comes after what you open the app for (the computer, what is going on, the quick actions),
             // still near the top. It lists notifications with the rest, so the one-line nudge is for when it is not there.
             val setup: @Composable () -> Unit = {
-                if (finishSetup != null) finishSetup() else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
+                if (finishSetup != null) Box(Inset) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
             }
+            val header: @Composable () -> Unit = { HomeHeader(state, onSwitch = { sheet = true }, onSearch = actions.onSearch) }
             val doing: @Composable () -> Unit = {
+                header()
                 if (quiet) {
-                    OfflineHero(state, actions) { sheet = true }
+                    OfflineBody(state, actions)
                     ThingsToCheck(state)
                     if (!two) setup()
                     StillWorksOffline(state, actions)
                 } else {
-                    Hero(state, gate, actions) { sheet = true }
-                    QuickActions(state, gate, actions, notReady, onAll = { palette = true }, onSendLink = { linkDialog = true })
+                    ActionTiles(state, gate, actions)
+                    QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true })
                 }
             }
             val going: @Composable () -> Unit = {
                 // Two columns: first on the right. One column places it itself (after the offline checks, or the quick actions).
                 if (two) setup()
                 HappeningNow(state, actions, cardArt) { playerOpen = true }
-                RecentFiles(state, actions)
+                Recently(state, actions)
                 org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
                 MirroredLine(state)
                 // Local-first: the Bucket shows whether or not the computer is there.
@@ -205,14 +192,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                 modifier = Modifier.fillMaxSize(),
             ) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Greeting(onSearch = { palette = true })
                 if (two) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { doing() }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { going() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { doing() }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { going() }
                     }
                 } else {
                     // What is going on comes right after the hero when something is: it is what you opened the app to check or stop.
@@ -220,11 +206,12 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                         doing()
                         going()
                     } else {
-                        Hero(state, gate, actions) { sheet = true }
+                        header()
+                        ActionTiles(state, gate, actions)
                         HappeningNow(state, actions, cardArt) { playerOpen = true }
-                        QuickActions(state, gate, actions, notReady, onAll = { palette = true }, onSendLink = { linkDialog = true })
+                        QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true })
                         setup()
-                        RecentFiles(state, actions)
+                        Recently(state, actions)
                         org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
                         MirroredLine(state)
                         org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
@@ -236,9 +223,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
             }
         }
         NowPlayingOverlay(state.media, actions, cardArt, playerOpen && state.media != null) { playerOpen = false }
-        if (palette) PaletteScreen(state, actions, onClose = { palette = false }, onSendLink = { palette = false; linkDialog = true }) { f ->
-            onFeatureRow(f, Everything.status(f, state))
-        }
     }
 
     if (sheet) ComputersSheet(state, onDismiss = { sheet = false }, actions)
@@ -259,21 +243,6 @@ private fun notReadyMessage(state: HomeState) = stringResource(
 )
 
 @Composable
-private fun connectionLabel(connection: DeviceConnection, path: WebRtcConnectionPath?): String = stringResource(
-    when (linkGlyphState(connection, path)) {
-        LinkGlyphState.OFFLINE -> R.string.connection_offline
-        LinkGlyphState.CONNECTING -> R.string.connection_connecting
-        // TURN is a relay server; the DeskLink relay only when the link really goes through it.
-        LinkGlyphState.RELAY -> if (path == WebRtcConnectionPath.TURN) R.string.home_connected_turn else R.string.home_connected_internet
-        LinkGlyphState.DIRECT -> when {
-            connection == DeviceConnection.LOCAL || path == WebRtcConnectionPath.LAN -> R.string.home_connected_wifi
-            path == WebRtcConnectionPath.DIRECT || connection == DeviceConnection.AWAY -> R.string.home_connected_internet
-            else -> R.string.connection_connected
-        }
-    },
-)
-
-@Composable
 fun connectionShort(connection: DeviceConnection, path: WebRtcConnectionPath? = null): String = stringResource(connectionShortRes(connection, path))
 
 /** "Relay" only when the link really goes through a relay (TURN); any other way over the internet is "Internet". */
@@ -286,158 +255,124 @@ fun connectionShortRes(connection: DeviceConnection, path: WebRtcConnectionPath?
     DeviceConnection.UNAVAILABLE -> R.string.connection_unavailable
 }
 
-// ---- greeting -----------------------------------------------------------------------------------------
+// ---- header -------------------------------------------------------------------------------------------
 
-/** "Wednesday, 5 November" / "Good evening" and the search button. The minute clock is the only thing here that moves. */
+/**
+ * The 88 dp header: a 40 dp computer glyph, the computer's name (20 sp, tap to switch) and one status line: how it is
+ * reached and the round trip, in tabular numerals, each unit ("9 ms", "Wi-Fi") kept whole. The search button is at the end.
+ * Connecting shows a placeholder where the round trip will be; "update needed" says so under the line.
+ */
 @Composable
-private fun Greeting(onSearch: () -> Unit) {
+private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> Unit) {
     val t = tokens
-    val context = LocalContext.current
-    val now by minuteClock()
-    val date = android.text.format.DateUtils.formatDateTime(
-        context, now, android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_SHOW_DATE,
-    )
-    val hour = java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.HOUR_OF_DAY)
-    val greeting = stringResource(
-        when {
-            hour < 12 -> R.string.home_greeting_morning
-            hour < 18 -> R.string.home_greeting_afternoon
-            else -> R.string.home_greeting_evening
-        },
-    )
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(date, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
-            Text(greeting, style = DeskLinkType.splash, maxLines = 2, modifier = Modifier.semantics { heading() })
-        }
-        val label = stringResource(R.string.home_search)
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onSearch), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(44.dp).background(t.surface, CircleShape).border(1.dp, t.hairline, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.sym_search), contentDescription = label, tint = t.text, modifier = Modifier.size(22.dp))
+    val glyph = linkGlyphState(state.connection, state.path)
+    val connecting = glyph == LinkGlyphState.CONNECTING
+    val offline = glyph == LinkGlyphState.OFFLINE
+    val units = buildList {
+        addAll(connectionShort(state.connection, state.path).split(" · "))
+        if (glyph == LinkGlyphState.DIRECT || glyph == LinkGlyphState.RELAY) state.rttMs?.let { add(stringResource(R.string.home_meta_rtt, it)) }
+        if (glyph == LinkGlyphState.RELAY) add(stringResource(R.string.home_meta_encrypted))
+    }
+    val detail = when {
+        state.updateNeeded && !offline -> stringResource(R.string.home_update_deskLink, state.name)
+        connecting -> stringResource(if (state.relayAvailable) R.string.home_trying_paths else R.string.home_looking_on_wifi, state.name)
+        else -> null
+    }
+    val dot = when {
+        offline -> t.textFaint
+        connecting -> t.accent
+        state.updateNeeded -> t.amber
+        else -> t.mint
+    }
+    // What the header shows is what TalkBack says: the switch sentence, then the status words, the round trip and the update note.
+    val spoken = (listOf(stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))) + units.drop(1) + listOfNotNull(detail)).joinToString(". ")
+    val big = LocalDensity.current.fontScale > TextScale.LARGE
+    val searchLabel = stringResource(R.string.home_search)
+    Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(DeskLinkShape.small)
+                .semantics(mergeDescendants = true) { contentDescription = spoken }
+                .clickable(role = Role.Button, onClick = onSwitch)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(40.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The computer's name is what this header says: two lines before anything is cut; no mono, it is a name.
+                    Text(
+                        state.name,
+                        fontSize = if (big) 18.sp else 20.sp,
+                        lineHeight = if (big) 24.sp else 26.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                }
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // On the first line's middle (20 sp line, 8 dp dot) when the line wraps at a large font.
+                    StatusDot(dot, Modifier.padding(top = with(LocalDensity.current) { 10.sp.toDp() } - 4.dp), size = 8.dp)
+                    // A break only between units: "9 ms" and "Wi-Fi" never split, and a wrapped line ends in its "·", never starts with one.
+                    Text(
+                        units.mapIndexed { i, u -> u.replace(' ', '\u00A0') + if (i < units.lastIndex) "\u00A0·" else "" }.joinToString(" "),
+                        style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp).merge(DeskLinkType.tabular),
+                        color = t.textDim,
+                    )
+                }
+                if (connecting) {
+                    // A placeholder where the round trip will be, instead of a gap that jumps when it arrives.
+                    Box(Modifier.padding(top = 4.dp).size(width = 96.dp, height = 10.dp).clip(RoundedCornerShape(5.dp)).shimmer())
+                }
+                detail?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim) }
             }
         }
-    }
-}
-
-// ---- hero ---------------------------------------------------------------------------------------------
-
-/** The status as a small chip on the hero: a dot and the word in plain colour. */
-@Composable
-private fun StatusChip(text: String, dot: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, background: androidx.compose.ui.graphics.Color) {
-    Row(
-        Modifier.heightIn(min = 26.dp).background(background, DeskLinkShape.stadium).padding(start = 8.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        StatusDot(dot, size = 7.dp)
-        Text(text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = ink)
-    }
-}
-
-/** The computer's name with the switcher chevron: one tap target for the whole block, one sentence for TalkBack. */
-@Composable
-private fun NameBlock(state: HomeState, onSwitch: () -> Unit, spoken: List<String?>, modifier: Modifier = Modifier, header: @Composable () -> Unit, footer: @Composable () -> Unit) {
-    val t = tokens
-    // What the card shows is what TalkBack says: the switch sentence, then the status words, the round trip and the update note.
-    val switchDescription = (listOf(stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))) + spoken.filterNotNull()).joinToString(". ")
-    val big = LocalDensity.current.fontScale > 1.4f
-    Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .semantics(mergeDescendants = true) { contentDescription = switchDescription }
-            .clickable(role = Role.Button, onClick = onSwitch)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-    ) {
-        header()
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            // The computer's name is what this card says: two lines before anything is cut; at the largest font between words.
-            Text(
-                state.name,
-                fontFamily = MonoFamily,
-                fontSize = if (big) 18.sp else 24.sp,
-                lineHeight = if (big) 24.sp else 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = searchLabel, onClick = onSearch), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.sym_search), contentDescription = searchLabel, tint = t.text, modifier = Modifier.size(24.dp))
         }
-        footer()
     }
 }
 
 /**
- * The hero: how the computer is reached in plain words, its name (tap to switch), the round trip, and the three things
- * you came to do. Connecting and "update needed" use the same card with their sentence under the name.
+ * The three things you came to do, equal tonal buttons in one row (one under another once the words would not fit). Dimmed, never
+ * hidden, when the computer cannot take it: the hint says what is missing and a tap says how to get it.
  */
 @Composable
-private fun Hero(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, onSwitch: () -> Unit) {
-    val t = tokens
-    val glyph = linkGlyphState(state.connection, state.path)
-    val connecting = glyph == LinkGlyphState.CONNECTING
+private fun ActionTiles(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions) {
     val why = HomeDerive.whyNot(state)
     val off = why?.let { reasonText(it) }
-    val notReady = notReadyMessage(state)
-    val status = if (connecting) stringResource(R.string.connection_connecting) else connectionLabel(state.connection, state.path)
-    val meta = when {
-        glyph == LinkGlyphState.RELAY -> state.rttMs?.let { stringResource(R.string.home_meta_relay, it) } ?: stringResource(R.string.home_meta_encrypted)
-        glyph == LinkGlyphState.DIRECT -> state.rttMs?.let { stringResource(R.string.home_meta_rtt, it) }
-        else -> null
-    }
-    val detail = when {
-        state.updateNeeded -> stringResource(R.string.home_update_deskLink, state.name)
-        connecting -> stringResource(if (state.relayAvailable) R.string.home_trying_paths else R.string.home_looking_on_wifi, state.name)
-        else -> null
-    }
-    HeroCard(Modifier.animateContentSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            NameBlock(
-                state, onSwitch, listOf(status, meta, detail), Modifier.weight(1f),
-                header = {
-                    val ink = if (connecting) t.accentText else t.mintText
-                    StatusChip(status, if (connecting) t.accent else t.mint, ink, t.surface)
-                },
-                footer = {
-                    if (connecting) {
-                        // A placeholder where the round trip will be, instead of a gap that jumps when it arrives.
-                        Box(Modifier.padding(top = 6.dp).size(width = 96.dp, height = 10.dp).clip(RoundedCornerShape(5.dp)).shimmer())
-                    }
-                    meta?.let { Text(it, style = DeskLinkType.mono, color = t.textDim, modifier = Modifier.padding(top = 2.dp)) }
-                    detail?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = t.textDim, modifier = Modifier.padding(top = 4.dp)) }
-                },
-            )
-        }
-        // Three across; one column once the words would not fit. Terminals works with the computer away: it opens the tab, which keeps its own sessions.
-        val terminalsHint = if (state.live.terminals > 0) pluralStringResource(R.plurals.home_live_terminals, state.live.terminals, state.live.terminals) else null
-        // Dimmed, never hidden: the hint says what is missing and a tap says how to get it.
-        @Composable
-        fun tile(action: String, icon: Int, title: String, run: () -> Unit, primary: Boolean, m: Modifier, compact: Boolean) {
-            val blocked = HomeDerive.blocker(state, action)
-            ActionTile(
-                icon, title, { gate(run) }, m, primary = primary, enabled = blocked == null, compact = compact,
-                hint = off ?: blocked?.let { stringResource(HomeDerive.needs(it), state.name) },
-                onDisabledClick = { blocked?.let { actions.onBlocked(action, title, it) } },
-            )
-        }
-        val labels = listOf(stringResource(R.string.home_desk_screen), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
-        val tiles: List<@Composable (Modifier, Boolean) -> Unit> = listOf(
-            { m, c -> tile(PaletteModel.Action.DESK_SCREEN, R.drawable.sym_desktop_windows, labels[0], actions.onDeskScreen, true, m, c) },
-            { m, c -> tile(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], actions.onSendFiles, false, m, c) },
-            { m, c -> ActionTile(R.drawable.sym_terminal, labels[2], actions.onTerminals, m, hint = terminalsHint, compact = c) },
+    // Terminals works with the computer away: it opens the tab, which keeps its own sessions.
+    val terminalsHint = if (state.live.terminals > 0) pluralStringResource(R.plurals.home_live_terminals, state.live.terminals, state.live.terminals) else null
+    @Composable
+    fun tile(action: String, icon: Int, title: String, run: () -> Unit, primary: Boolean, m: Modifier, compact: Boolean) {
+        val blocked = HomeDerive.blocker(state, action)
+        ActionTile(
+            icon, title, { gate(run) }, m, primary = primary, enabled = blocked == null, compact = compact,
+            hint = off ?: blocked?.let { stringResource(HomeDerive.needs(it), state.name) },
+            onDisabledClick = { blocked?.let { actions.onBlocked(action, title, it) } },
         )
-        // From the width the tiles really get (a two-pane fold gives them less than the screen): three across while each
-        // keeps its longest word whole (the label is capped at 1.3, as ActionTile draws it), else one under another,
-        // in the compact icon-at-start form (UI-REDESIGN 2.8.7).
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            // The names, and the one-word hints under them ("Connecting…").
-            val word = longestWordDp(labels + listOfNotNull(off, terminalsHint), TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium), maxFontScale = 1.3f)
-            if (tilesAcross(maxWidth.value, 3, gap = 8f, fixed = ACTION_TILE_PADDING, word = word) < 3) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { tiles.forEach { it(Modifier.fillMaxWidth(), true) } }
-            } else {
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tiles.forEach { it(Modifier.weight(1f).fillMaxHeight(), false) }
-                }
+    }
+    val labels = listOf(stringResource(R.string.home_desk_screen), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
+    val tiles: List<@Composable (Modifier, Boolean) -> Unit> = listOf(
+        { m, c -> tile(PaletteModel.Action.DESK_SCREEN, R.drawable.sym_desktop_windows, labels[0], actions.onDeskScreen, false, m, c) },
+        { m, c -> tile(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], actions.onSendFiles, true, m, c) },
+        { m, c -> ActionTile(R.drawable.sym_terminal, labels[2], actions.onTerminals, m, hint = terminalsHint, compact = c) },
+    )
+    // From the width the tiles really get (a two-pane fold gives them less than the screen): three across while each
+    // keeps its longest word whole (the label is capped at 1.3, as ActionTile draws it), else one under another,
+    // in the compact icon-at-start form (UI-REDESIGN 2.8.7).
+    androidx.compose.foundation.layout.BoxWithConstraints(Inset) {
+        // The names, and the one-word hints under them ("Connecting…").
+        val word = longestWordDp(labels + listOfNotNull(off, terminalsHint), TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium), maxFontScale = 1.3f)
+        if (tilesAcross(maxWidth.value, 3, gap = 8f, fixed = ACTION_TILE_PADDING, word = word) < 3) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { tiles.forEach { it(Modifier.fillMaxWidth(), true) } }
+        } else {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.forEach { it(Modifier.weight(1f).fillMaxHeight(), false) }
             }
         }
     }
@@ -445,9 +380,6 @@ private fun Hero(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActi
 
 /** An ActionTile's padding, both sides (dp): what of its width is not for words. */
 private const val ACTION_TILE_PADDING = 24f
-
-/** An offline tile's padding, glyph circle and the gap after it (dp). */
-private const val OFFLINE_TILE_FIXED = 12f * 2 + 40f + 10f
 
 /**
  * How many of [count] tiles fit side by side in [width] dp, [gap] apart, when each spends [fixed] dp on padding and
@@ -485,24 +417,13 @@ private fun reasonText(why: NotReady): String = stringResource(
 
 // ---- offline ------------------------------------------------------------------------------------------
 
-/** The computer cannot be reached: what state it is in, the one button, and a faded picture of it. */
+/** The computer cannot be reached: what to expect, and the one button. The header above says which state it is in. */
 @Composable
-private fun OfflineHero(state: HomeState, actions: HomeActions, onSwitch: () -> Unit) {
+private fun OfflineBody(state: HomeState, actions: HomeActions) {
     val t = tokens
-    val shape = DeskLinkShape.hero
-    val word = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) R.string.connection_unavailable else R.string.connection_offline)
     val body = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) R.string.home_unavailable_unreachable else R.string.home_offline_body, state.name)
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).animateContentSize().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            NameBlock(
-                state, onSwitch, listOf(word, body), Modifier.weight(1f),
-                header = { StatusChip(word, t.textFaint, t.textDim, t.fill) },
-                footer = { Text(body, fontSize = 13.sp, lineHeight = 19.sp, color = t.textDim, modifier = Modifier.padding(top = 4.dp)) },
-            )
-        }
+    Column(Inset.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
         PrimaryButton(stringResource(R.string.device_try_again), actions.onRetry, Modifier.fillMaxWidth(), icon = R.drawable.sym_refresh, height = 48.dp)
     }
 }
@@ -519,36 +440,32 @@ private fun ThingsToCheck(state: HomeState) {
         // Information only, never a way to turn the relay on: that is BuildConfig.RELAY_ENABLED alone.
         if (org.desklink.mobile.BuildConfig.RELAY_ENABLED && state.relayAvailable) add(Check(stringResource(R.string.home_check_away), stringResource(R.string.home_check_away_relay_on)))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column {
         SectionHeader(stringResource(R.string.home_things_to_check))
-        RowGroup {
-            checks.forEachIndexed { i, check -> NumberedRow(i + 1, check) }
-        }
+        checks.forEachIndexed { i, check -> NumberedRow(i + 1, check) }
     }
 }
 
 @Composable
 private fun NumberedRow(number: Int, check: Check) {
     val t = tokens
-    val big = LocalDensity.current.fontScale > 1.4f
+    val big = LocalDensity.current.fontScale > TextScale.LARGE
     Row(
-        Modifier.fillMaxWidth().background(t.surface).semantics(mergeDescendants = true) {}.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(28.dp).background(t.fill, CircleShape), contentAlignment = Alignment.Center) {
-            Text(number.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.size(28.dp).background(t.surface2, CircleShape), contentAlignment = Alignment.Center) {
+            Text(number.toString(), fontSize = 13.sp, fontWeight = FontWeight.Medium, style = DeskLinkType.tabular)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(check.title, fontSize = 15.sp, lineHeight = 20.sp)
-            Text(check.body, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
+            Text(check.title, style = DeskLinkType.rowTitle)
+            Text(check.body, style = DeskLinkType.rowSummary, color = t.textDim)
             if (check.action != null && big) DeskTextButton(check.action, check.onAction, Modifier.padding(top = 4.dp))
         }
         if (check.action != null && !big) DeskTextButton(check.action, check.onAction)
     }
 }
-
-private class Tile(@DrawableRes val icon: Int, val label: String, val sub: String?, val enabled: Boolean, val onClick: () -> Unit)
 
 /** What does not need the computer stays tappable; what does says so. */
 @Composable
@@ -556,65 +473,28 @@ private fun StillWorksOffline(state: HomeState, actions: HomeActions) {
     val cant = stringResource(R.string.home_offline_cant_reach)
     val works = stringResource(R.string.home_offline_works)
     val unreachable = stringResource(R.string.home_unavailable_offline, state.name)
-    val tiles = listOf(
-        Tile(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), cant, false) { actions.onUnavailable(unreachable) },
-        Tile(R.drawable.sym_desktop_windows, stringResource(R.string.home_desk_screen), cant, false) { actions.onUnavailable(unreachable) },
-        Tile(R.drawable.sym_terminal, stringResource(R.string.tab_terminals), works, true) { actions.onTerminals() },
-        Tile(R.drawable.sym_edit_note, stringResource(R.string.tab_notes), works, true) { actions.onNotes() },
-        Tile(R.drawable.sym_folder, stringResource(R.string.bucket_title), works, true) { actions.onBucket() },
+    class Entry(val icon: Int, val label: String, val sub: String, val enabled: Boolean, val onClick: () -> Unit)
+    val rows = listOf(
+        Entry(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), cant, false) { actions.onUnavailable(unreachable) },
+        Entry(R.drawable.sym_desktop_windows, stringResource(R.string.home_desk_screen), cant, false) { actions.onUnavailable(unreachable) },
+        Entry(R.drawable.sym_terminal, stringResource(R.string.tab_terminals), works, true) { actions.onTerminals() },
+        Entry(R.drawable.sym_edit_note, stringResource(R.string.tab_notes), works, true) { actions.onNotes() },
+        Entry(R.drawable.sym_folder, stringResource(R.string.bucket_title), works, true) { actions.onBucket() },
     )
-    val word = longestWordDp(tiles.map { it.label }, TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium))
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column {
         SectionHeader(stringResource(R.string.home_still_works))
-        // Two across while each tile keeps "Terminals" whole in the width it really gets, else one.
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            val columns = if (tilesAcross(maxWidth.value, 2, gap = 8f, fixed = OFFLINE_TILE_FIXED, word = word) >= 2) 2 else 1
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // A lone last tile takes the whole row instead of leaving a hole beside it.
-                        row.forEach { tile -> OfflineTile(tile, Modifier.weight(columns.toFloat() / row.size).fillMaxHeight(), unreachable) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OfflineTile(tile: Tile, modifier: Modifier, unreachable: String) {
-    val t = tokens
-    val shape = DeskLinkShape.card
-    Row(
-        modifier
-            .heightIn(min = 72.dp)
-            .clip(shape)
-            .background(t.surface)
-            .border(1.dp, t.hairline, shape)
-            .clickable(role = Role.Button, onClick = tile.onClick)
-            .semantics(mergeDescendants = true) { if (!tile.enabled) stateDescription = unreachable }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Off is shown by colour and by the words under the name, never by fading the text below 4.5:1.
-        IconCircle(
-            tile.icon, 40.dp, 22.dp,
-            background = if (tile.enabled) t.accentContainer else t.fill,
-            tint = if (tile.enabled) t.onAccentContainer else t.text.copy(alpha = 0.38f),
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(tile.label, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = if (tile.enabled) t.text else t.textDim)
-            tile.sub?.let { Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        // Off is shown by the words under the name and the dim glyph, never by fading the text below 4.5:1.
+        rows.forEachIndexed { i, r ->
+            ActionRow(r.icon, r.label, r.sub, spoken = if (r.enabled) "${r.label}. ${r.sub}" else "${r.label}. ${r.sub}. $unreachable", label = r.label, onClick = r.onClick, dimmed = !r.enabled, divider = i < rows.lastIndex)
         }
     }
 }
 
 // ---- quick actions ------------------------------------------------------------------------------------
 
-/** The rarer actions, four to a row on one card (two at the largest font); "All actions" opens the palette. */
+/** Eight one-tap actions, four to a row (two at the largest font); "All actions" is the last one and "See all" opens it too. */
 @Composable
-private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, notReady: String, onAll: () -> Unit, onSendLink: () -> Unit) {
+private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, onAll: () -> Unit, onSendLink: () -> Unit) {
     val t = tokens
     val o = state.offers
     // Every action is listed, whatever the computer has: one it cannot take is dimmed, and a tap says why and how to turn it on.
@@ -624,39 +504,30 @@ private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: 
     val items = listOf(
         Q(PaletteModel.Action.SEND_CLIPBOARD, R.drawable.sym_content_paste, stringResource(R.string.home_tile_clipboard)) { gate(actions.onSendClipboard) },
         Q(PaletteModel.Action.SEND_LINK, R.drawable.sym_link, stringResource(R.string.home_send_link)) { gate(onSendLink) },
+        // Notes and the Bucket live on this phone: never blocked by the link.
+        Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes)) { actions.onNotes() },
+        Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title)) { actions.onBucket() },
+        Q(PaletteModel.Action.SHARE_SCREEN, R.drawable.sym_mobile_screen_share, stringResource(if (sharing) R.string.home_stop_sharing else R.string.home_share_screen)) { if (sharing) actions.onShareScreen() else gate(actions.onShareScreen) },
         Q(PaletteModel.Action.RING, R.drawable.sym_vibration, stringResource(R.string.home_ring_desk)) { gate(actions.onRing) },
         Q(PaletteModel.Action.LOCK, R.drawable.sym_lock, stringResource(R.string.home_lock_desk)) { gate(actions.onLock) },
-        Q(PaletteModel.Action.SHARE_SCREEN, R.drawable.sym_mobile_screen_share, stringResource(if (sharing) R.string.home_stop_sharing else R.string.home_share_screen)) { if (sharing) actions.onShareScreen() else gate(actions.onShareScreen) },
-        Q(PaletteModel.Action.PING, R.drawable.sym_waving_hand, stringResource(R.string.home_ping_desk)) { gate(actions.onPing) },
-        Q(PaletteModel.Action.UNLOCK, R.drawable.sym_lock_open, stringResource(R.string.home_tile_unlock)) { actions.onUnlockDesk() },
+        Q("action:all", R.drawable.sym_more_horiz, stringResource(R.string.home_all_actions)) { onAll() },
     )
-    val clipboardLine = when {
-        !usable || !o.clipboard -> null
-        !state.clipboardOn -> stringResource(R.string.home_tile_clipboard_off)
-        else -> state.clipboardPreview?.let { stringResource(R.string.home_tile_clipboard_preview, it) }
-    }
-    // Two across from 1.2x text: at 1.3x four across put "Ring computer" and "Lock computer" edge to edge.
-    val columns = if (LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.CROWDED) 2 else 4
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeader(stringResource(R.string.home_quick_actions)) { DeskTextButton(stringResource(R.string.home_all_actions), onAll) }
-        val shape = DeskLinkShape.group
-        Column(
-            Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    // Only what the grid cannot show itself: clipboard sharing being off (the copied text is in "Recently").
+    val clipboardLine = if (usable && o.clipboard && !state.clipboardOn) stringResource(R.string.home_tile_clipboard_off) else null
+    // Two across from 1.15x text: at 1.3x four across put "Ring computer" and "Lock computer" edge to edge.
+    val columns = if (LocalDensity.current.fontScale > TextScale.CROWDED) 2 else 4
+    Column {
+        SectionHeader(stringResource(R.string.home_quick_actions)) { DeskTextButton(stringResource(R.string.home_see_all), onAll) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
-                    // A short last row is centred, so the grid does not end in a hole on one side.
-                    val gap = (columns - row.size) / 2f
-                    if (gap > 0f) Spacer(Modifier.weight(gap))
                     row.forEach { q ->
                         QuickActionTile(q.icon, q.label, q.run, Modifier.weight(1f), enabled = q.blocked == null, onDisabledClick = { q.blocked?.let { actions.onBlocked(q.id, q.label, it) } })
                     }
-                    if (gap > 0f) Spacer(Modifier.weight(gap))
                 }
             }
             clipboardLine?.let {
-                Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+                Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
             }
         }
     }
@@ -667,11 +538,11 @@ private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: 
 private fun NotificationsNudge(onTurnOn: () -> Unit) {
     val t = tokens
     Row(
-        Modifier.fillMaxWidth().background(t.surface, DeskLinkShape.banner).border(1.dp, t.amber.copy(alpha = 0.5f), DeskLinkShape.banner).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        Inset.fillMaxWidth().background(t.surface, DeskLinkShape.banner).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(painterResource(R.drawable.sym_notifications), contentDescription = null, tint = t.amber, modifier = Modifier.size(22.dp))
+        Icon(painterResource(R.drawable.sym_notifications), contentDescription = null, tint = t.amber, modifier = Modifier.size(24.dp))
         // "Turn on" goes under the words when beside them "Notifications" would break.
         org.desklink.mobile.ui.compose.components.TextAndTrailing(
             Modifier.weight(1f),
@@ -687,7 +558,7 @@ private fun NotificationsNudge(onTurnOn: () -> Unit) {
 @Composable
 private fun HappeningNow(state: HomeState, actions: HomeActions, cardArt: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>, onOpenPlayer: () -> Unit) {
     // animateContentSize: a session starting or a transfer ending moves what is below it smoothly.
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Inset.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.live.any) LiveStrip(state.live, actions.onEndLive)
         if (state.terminalAttention) {
             LiveBanner(
@@ -719,15 +590,19 @@ private fun LiveStrip(live: LiveSessions, onEnd: () -> Unit) {
     )
 }
 
-// ---- recent -------------------------------------------------------------------------------------------
+// ---- recently -----------------------------------------------------------------------------------------
 
-/** The last few files sent or received: three thumbnails across (a list at the largest font), each one tap from open. */
+/**
+ * "Recently": one flat list of what just happened between the two, from what Home already knows: the last files sent or
+ * received, the newest terminal, and what is on this phone's clipboard while it is shared. Empty, it says what fills it.
+ */
 @Composable
-private fun RecentFiles(state: HomeState, actions: HomeActions) {
+private fun Recently(state: HomeState, actions: HomeActions) {
     val t = tokens
-    val big = LocalDensity.current.fontScale > 1.4f
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionHeader(stringResource(R.string.home_recent_files)) {
+    val terminal = state.terminalNewest?.takeIf { state.terminalCount > 0 }
+    val clipboard = state.clipboardPreview?.takeIf { state.clipboardOn }
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(stringResource(R.string.home_recently)) {
             if (HomeDerive.moreFiles(state)) DeskTextButton(stringResource(R.string.home_see_all), actions.onOpenFiles)
             // Nothing yet: the one thing that fills it, while the computer can take it.
             else if (!HomeDerive.showRecentFiles(state) && HomeDerive.blocker(state, PaletteModel.Action.SEND_FILES) == null) {
@@ -736,74 +611,39 @@ private fun RecentFiles(state: HomeState, actions: HomeActions) {
         }
         // One clock for the whole list, once a minute: the rest of Home does not recompose for "2 min ago".
         val now by minuteClock()
-        when {
-            !HomeDerive.showRecentFiles(state) -> {
-                val shape = DeskLinkShape.group
-                Text(
-                    stringResource(R.string.home_recent_files_empty, state.name),
-                    fontSize = 13.sp, lineHeight = 19.sp, color = t.textDim,
-                    modifier = Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).padding(horizontal = 16.dp, vertical = 16.dp),
+        if (!HomeDerive.showRecentFiles(state) && terminal == null && clipboard == null) {
+            Text(
+                stringResource(R.string.home_recent_files_empty, state.name),
+                fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        Column(Modifier.animateContentSize()) {
+            val tail = listOfNotNull(terminal, clipboard).size
+            state.recent.forEachIndexed { i, record -> RecentFileRow(record, now, divider = i < state.recent.lastIndex || tail > 0) { actions.onOpenRecent(record) } }
+            terminal?.let { name ->
+                val line = state.terminalLines.lastOrNull { it.isNotBlank() }
+                ActionRow(
+                    R.drawable.sym_terminal, name, line ?: pluralStringResource(R.plurals.home_live_terminals, state.terminalCount, state.terminalCount),
+                    spoken = listOfNotNull(name, line).joinToString(". "), label = stringResource(R.string.home_open), onClick = actions.onTerminals,
+                    divider = clipboard != null, iconBox = 40.dp,
                 )
             }
-            big -> {
-                val shape = DeskLinkShape.group
-                Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).animateContentSize()) {
-                    state.recent.forEachIndexed { index, record ->
-                        if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
-                        RecentFileRow(record, now) { actions.onOpenRecent(record) }
+            clipboard?.let { text ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.sym_content_paste), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.home_recent_clipboard), style = DeskLinkType.rowTitle)
+                        Text(text, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            else -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.recent.forEach { record -> RecentThumb(record, now, Modifier.weight(1f).fillMaxHeight()) { actions.onOpenRecent(record) } }
-                repeat(HomeDerive.RECENT_FILES - state.recent.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecentThumb(record: TransferRecord, now: Long, modifier: Modifier, onOpen: () -> Unit) {
-    val t = tokens
-    val sizePx = with(LocalDensity.current) { 104.dp.roundToPx() }
-    val preview by rememberFilePreview(record, sizePx)
-    val kind = previewKind(record.mime, record.name)
-    val whenText = android.text.format.DateUtils.getRelativeTimeSpanString(record.time, now, android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-    val direction = stringResource(if (record.sent) R.string.home_transfer_sent else R.string.home_transfer_received)
-    val meta = listOf(whenText, org.desklink.mobile.helpers.Sizes.iec(record.size)).joinToString(" · ")
-    val openLabel = stringResource(R.string.home_open_file)
-    val shape = DeskLinkShape.card
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(
-        modifier
-            .pressScale(source)
-            .clip(shape)
-            .background(t.surface)
-            .border(1.dp, t.hairline, shape)
-            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
-            .semantics(mergeDescendants = true) { contentDescription = "$direction, ${record.name}, $meta" },
-    ) {
-        val (container, ink) = kindColors(kind)
-        Box(Modifier.fillMaxWidth().height(72.dp).background(container), contentAlignment = Alignment.Center) {
-            val bitmap = preview.bitmap
-            if (bitmap != null) {
-                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                val badge = extensionBadge(record.name)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(iconFor(kind)), contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
-                    if (badge.isNotEmpty()) Text(badge, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = MonoFamily, color = ink)
-                }
-            }
-            Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(20.dp).background(t.surface, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(if (record.sent) R.drawable.sym_upload else R.drawable.sym_download), contentDescription = null, tint = t.textDim, modifier = Modifier.size(12.dp))
-            }
-        }
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
-            Text(record.name, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            // Two short lines, always: the age, then the size ("471 KiB" never splits across them).
-            Text(whenText, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(org.desklink.mobile.helpers.Sizes.iec(record.size), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 1)
         }
     }
 }
@@ -811,10 +651,10 @@ private fun RecentThumb(record: TransferRecord, now: Long, modifier: Modifier, o
 @Composable
 private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
     val t = tokens
-    val shape = RoundedCornerShape(20.dp)
+    val shape = DeskLinkShape.card
     val canCancel = HomeDerive.canCancel(transfer)
     // At a large system font the Cancel button goes under the file, and the percentage under its name.
-    val big = LocalDensity.current.fontScale > 1.4f
+    val big = LocalDensity.current.fontScale > TextScale.LARGE
     val cancel: @Composable () -> Unit = {
         TextButton(onClick = actions.onCancelTransfer, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.cancel), color = t.accentText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -827,12 +667,12 @@ private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
                 .semantics(mergeDescendants = true) {}
                 .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = if (canCancel && !big) 0.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            IconCircle(if (transfer.upload) R.drawable.sym_upload else R.drawable.sym_download, 36.dp, 20.dp)
+            Icon(painterResource(if (transfer.upload) R.drawable.sym_upload else R.drawable.sym_download), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, fontFamily = MonoFamily, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = it) }
-                val label: @Composable () -> Unit = { Text(transfer.label, fontSize = 12.sp, color = t.textDim) }
+                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = it) }
+                val label: @Composable () -> Unit = { Text(transfer.label, fontSize = 12.sp, color = t.textDim, style = DeskLinkType.tabular) }
                 if (big) {
                     name(Modifier)
                     label()
@@ -853,12 +693,12 @@ private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
         }
     }
     if (big) {
-        Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)) {
+        Column(Modifier.fillMaxWidth().clip(shape).background(t.surface)) {
             file(Modifier.fillMaxWidth())
             if (canCancel) Box(Modifier.fillMaxWidth().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { cancel() }
         }
     } else {
-        Row(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(shape).background(t.surface), verticalAlignment = Alignment.CenterVertically) {
             file(Modifier.weight(1f))
             if (canCancel) cancel()
         }
@@ -879,42 +719,38 @@ private fun minuteClock(): androidx.compose.runtime.State<Long> {
 }
 
 @Composable
-private fun RecentFileRow(record: TransferRecord, now: Long, onOpen: () -> Unit) {
+private fun RecentFileRow(record: TransferRecord, now: Long, divider: Boolean, onOpen: () -> Unit) {
     val t = tokens
-    val context = LocalContext.current
-    val sizePx = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
     val preview by rememberFilePreview(record, sizePx)
     val kind = previewKind(record.mime, record.name)
     val whenText = android.text.format.DateUtils.getRelativeTimeSpanString(record.time, now, android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString()
     val direction = stringResource(if (record.sent) R.string.home_transfer_sent else R.string.home_transfer_received)
     val meta = listOf(direction, whenText, org.desklink.mobile.helpers.Sizes.iec(record.size)).joinToString(" · ")
     val openLabel = stringResource(R.string.home_open_file)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
-            .semantics(mergeDescendants = true) {}
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        val (container, ink) = kindColors(kind)
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(container), contentAlignment = Alignment.Center) {
-            val bitmap = preview.bitmap
-            if (bitmap != null) {
-                Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                Icon(painterResource(iconFor(kind)), contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // A picture when there is one; else the kind's glyph, monochrome like every other row.
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                val bitmap = preview.bitmap
+                if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Icon(painterResource(iconFor(kind)), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(record.name, style = DeskLinkType.rowTitle, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Text(meta, style = DeskLinkType.rowSummary.merge(DeskLinkType.tabular), color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(record.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(meta, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-            Text(openLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = t.accentText)
-        }
+        if (divider) Box(Modifier.fillMaxWidth().padding(start = 72.dp).height(1.dp).background(t.hairline))
     }
 }
 
@@ -923,22 +759,19 @@ private fun RecentFileRow(record: TransferRecord, now: Long, onOpen: () -> Unit)
 private fun MirroredLine(state: HomeState) {
     if (!HomeDerive.showMirrored(state)) return
     val t = tokens
-    val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .border(1.dp, t.hairline, shape)
             .heightIn(min = 48.dp)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(painterResource(R.drawable.sym_notifications), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.sym_notifications), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         Text(
             pluralStringResource(R.plurals.home_mirrored, state.deskNotifications, state.deskNotifications, state.name),
-            fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim,
+            fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
         )
     }
 }
@@ -1009,7 +842,7 @@ internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: 
 
 /** A link to open on the computer: shared as `share.request` with `url`, like Android's share sheet. */
 @Composable
-private fun SendLinkDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
+internal fun SendLinkDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     val url = normalizedUrl(text)
     DeskDialog(

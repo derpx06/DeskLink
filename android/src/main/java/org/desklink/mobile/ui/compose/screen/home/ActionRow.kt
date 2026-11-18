@@ -1,0 +1,167 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.ui.compose.screen.home
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.components.TextAndTrailing
+import org.desklink.mobile.ui.compose.tokens
+
+/** The small word at the end of a row: a step is pending, or the feature is off on this phone. Nothing means "just open it". */
+internal enum class RowPill { NONE, ONE_STEP, OFF }
+
+/** What a feature row's pill says: "Off" for a switch that is simply off here, "One step" for any other step, nothing otherwise. */
+internal fun pillFor(status: FeatureStatus): RowPill = when (status) {
+    is FeatureStatus.Step -> when (val step = status.step) {
+        FeatureStep.TurnOn -> RowPill.OFF
+        is FeatureStep.Glide -> if (step.asking) RowPill.ONE_STEP else RowPill.OFF
+        else -> RowPill.ONE_STEP
+    }
+    else -> RowPill.NONE
+}
+
+/**
+ * A flat list row (Pixel style): a monochrome 24 dp glyph, the title, one dim line, and a chevron or a [pill] at the end; the
+ * whole row is the target. TalkBack hears [spoken] (name, state, line) and the click label [label].
+ */
+@Composable
+internal fun ActionRow(
+    @DrawableRes icon: Int,
+    title: String,
+    line: String,
+    spoken: String,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    pill: RowPill = RowPill.NONE,
+    dimmed: Boolean = false,
+    divider: Boolean = true,
+    /** The width the glyph is centred in: 40 where the list also has pictures (Recently), else 24. */
+    iconBox: Dp = 24.dp,
+) {
+    val t = tokens
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                // One stop for TalkBack: "Glide. One step needed. arch-desk is asking to use Glide", then "double-tap to Allow".
+                .clearAndSetSemantics {
+                    contentDescription = spoken
+                    role = Role.Button
+                    onClick(label) { onClick(); true }
+                }
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(Modifier.width(iconBox), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), contentDescription = null, tint = if (dimmed) t.textFaint else t.textDim, modifier = Modifier.size(24.dp))
+            }
+            TextAndTrailing(
+                Modifier.weight(1f),
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = DeskLinkType.rowTitle, color = if (dimmed) t.textDim else t.text)
+                        Text(line, style = DeskLinkType.rowSummary, color = t.textDim)
+                    }
+                },
+                trailing = {
+                    if (pill != RowPill.NONE) Pill(pill) else Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                },
+            )
+        }
+        if (divider) Box(Modifier.fillMaxWidth().padding(start = 32.dp + iconBox).height(1.dp).background(t.hairline))
+    }
+}
+
+@Composable
+private fun Pill(pill: RowPill) {
+    val t = tokens
+    val (background, ink) = if (pill == RowPill.ONE_STEP) t.accentContainer to t.onAccentContainer else t.surface2 to t.textDim
+    Box(Modifier.heightIn(min = 28.dp).clip(DeskLinkShape.stadium).background(background).padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(stringResource(if (pill == RowPill.ONE_STEP) R.string.all_pill_one_step else R.string.all_pill_off), fontSize = 12.sp, lineHeight = 16.sp, color = ink)
+    }
+}
+
+/** A feature as a flat row: its name, state in one line, and a pill only where a step is pending. */
+@Composable
+internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, onRow: (Feature, FeatureStatus) -> Unit) {
+    val status = Everything.status(f, state)
+    val name = stringResource(f.name, state.name)
+    val line = stringResource(Everything.line(f, status), state.name)
+    val label = stringResource(if (f.id == "share-screen" && status == FeatureStatus.Ready && state.live.phoneScreen) R.string.home_stop_sharing else Everything.label(f, status))
+    val word = stringResource(Everything.statusWord(status))
+    ActionRow(
+        f.icon, name, line, spoken = "$name. $word. $line", label = label, onClick = { onRow(f, status) },
+        pill = pillFor(status), dimmed = status is FeatureStatus.Off, divider = divider,
+    )
+}
+
+/** Where a feature's row goes from a screen that is not Home: [leave] first when what opens is another screen. */
+internal class FeatureHost(
+    val openPlayer: () -> Unit,
+    val openLink: () -> Unit,
+    /** Called before something opens a tab or a Settings page, so the screen the row is on goes away first. */
+    val leave: () -> Unit = {},
+)
+
+/**
+ * What a tap on a feature row does, on Home and on "All actions": open it, run its one step (then open its page), look
+ * again, or say why not. [resources] words the messages.
+ */
+internal fun runFeature(f: Feature, status: FeatureStatus, state: HomeState, actions: HomeActions, resources: android.content.res.Resources, host: FeatureHost) {
+    fun open() {
+        when {
+            f.open == Everything.OPEN_PLAYER ->
+                if (state.media != null) host.openPlayer() else actions.onMessage(resources.getString(R.string.everything_media_nothing, state.name))
+            f.open == PaletteModel.Action.SEND_LINK -> host.openLink()
+            else -> {
+                if (Everything.navigates(f.open)) host.leave()
+                openAction(f.open, actions) { host.openLink() }
+            }
+        }
+    }
+    when (Everything.action(status)) {
+        RowAction.OPEN -> open()
+        RowAction.STEP -> {
+            val step = (status as FeatureStatus.Step).step
+            actions.onFeatureStep(f.id, step)
+            if (Everything.opensAfter(f, step)) open()
+        }
+        RowAction.RETRY -> actions.onRetry()
+        RowAction.EXPLAIN -> (status as FeatureStatus.Off).let { off ->
+            off.why?.let { actions.onMessage(resources.getString(it, state.name)) } ?: actions.onBlocked(f.action ?: f.id, resources.getString(f.name, state.name), off.blocker)
+        }
+    }
+}

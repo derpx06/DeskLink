@@ -224,9 +224,9 @@ fun QuickActionTile(
 }
 
 /**
- * The big tile of the hero card (three across): a 22 dp glyph at the top, the label at the bottom, 84 dp tall at least;
- * [compact] (one under another) puts the glyph at the start of a 56 dp row (UI-REDESIGN 2.8.7).
- * [primary] fills it with the accent; one per screen. A disabled tile says why in [hint], which stays at full strength
+ * One of the three equal tonal buttons under Home's header (M3 filled tonal, radius 16): a 24 dp glyph over the label, centred,
+ * 76 dp tall at least; [compact] (one under another) puts the glyph at the start of a 56 dp row (UI-REDESIGN 2.8.7).
+ * [primary] uses the stronger container; one per row. A disabled tile says why in [hint], which stays at full strength
  * (only the glyph and the label go dim); [onDisabledClick] keeps it tappable so it can say it aloud too.
  */
 @Composable
@@ -245,47 +245,42 @@ fun ActionTile(
     val shape = DeskLinkShape.card
     val source = remember { MutableInteractionSource() }
     val haptics = rememberDeskHaptics()
-    val filled = primary && enabled
+    val strong = primary && enabled
     val fg = when {
-        filled -> t.onAccent
+        strong -> t.onPrimaryContainer
         enabled -> t.text
         else -> t.textDim
     }
     val box = modifier
             .pressScale(source)
-            .heightIn(min = if (compact) 56.dp else 84.dp)
+            .heightIn(min = if (compact) 56.dp else 76.dp)
             .clip(shape)
-            .background(if (filled) t.accent else t.surface)
-            .then(if (filled) Modifier else Modifier.border(1.dp, t.hairline, shape))
+            .background(if (strong) t.primaryContainer else t.surface2)
             .clickable(interactionSource = source, indication = ripple(), enabled = enabled || onDisabledClick != null, role = Role.Button) {
                 if (enabled) onClick() else { haptics.perform(Haptic.FAILURE); onDisabledClick?.invoke() }
             }
-            .padding(12.dp)
+            .padding(horizontal = 8.dp, vertical = 12.dp)
     val glyph = @Composable {
         Icon(
             painterResource(icon), contentDescription = null,
-            tint = when {
-                filled -> t.onAccent
-                enabled -> t.accent
-                else -> t.text.copy(alpha = 0.38f)
-            },
-            modifier = Modifier.size(22.dp),
+            tint = if (enabled) fg else t.text.copy(alpha = 0.38f),
+            modifier = Modifier.size(24.dp),
         )
     }
     val words = @Composable {
         CappedFontScale(1.3f) {
-            Column {
-                Text(label, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = fg)
+            Column(horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally) {
+                Text(label, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = fg, textAlign = if (compact) TextAlign.Start else TextAlign.Center)
                 // Two lines at most: a long reason must not stretch the tile (a tap says it whole).
-                if (hint != null) Text(hint, fontSize = 12.sp, lineHeight = 16.sp, color = if (filled) t.onAccent else t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (hint != null) Text(hint, fontSize = 12.sp, lineHeight = 16.sp, color = if (strong) t.onPrimaryContainer else t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (compact) TextAlign.Start else TextAlign.Center)
             }
         }
     }
     if (compact) {
-        Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { glyph(); words() }
+        Row(box.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) { glyph(); words() }
     } else {
-        // Icon, then the word, always at the same height: a tile whose word wraps or has a hint must not move its neighbours' words.
-        Column(box, verticalArrangement = Arrangement.spacedBy(10.dp)) { glyph(); words() }
+        // Glyph, then the word, always at the same height: a tile whose word wraps or has a hint must not move its neighbours' words.
+        Column(box, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { glyph(); words() }
     }
 }
 

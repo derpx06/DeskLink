@@ -156,4 +156,6 @@ class HomeActions(
     val onAddTiles: () -> Unit = {},
     /** "All actions": the full-screen list of everything Home can do (route `actions`). */
     val onAllActions: () -> Unit = {},
+    /** Home's search button: "All actions" with the keyboard already up. */
+    val onSearch: () -> Unit = {},
 )

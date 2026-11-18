@@ -24,7 +24,11 @@ import org.desklink.mobile.ui.compose.shell.TabBarHeight
 import org.desklink.mobile.ui.compose.shell.isWide
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import org.desklink.mobile.ui.compose.components.ScreenHeader
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -57,8 +61,6 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.notes.NotesStore
 import org.desklink.mobile.ui.compose.DeskIconButton
 import org.desklink.mobile.ui.compose.components.DeskSearchField
-import org.desklink.mobile.ui.compose.components.IconTile
-import org.desklink.mobile.ui.compose.components.RowGroup
 import org.desklink.mobile.ui.compose.components.SectionHeader
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel.Action
 import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
@@ -105,6 +107,10 @@ fun PaletteScreen(
     initialQuery: String = "",
     /** A row of "Everything DeskLink does": Home does what its own row there does (its one step, or opens it). */
     onFeature: (Feature) -> Unit = {},
+    /** The "All actions" screen: until something is typed it lists every feature, in six groups; a pushed screen, so no tab bar under it. */
+    all: Boolean = false,
+    /** Whether the search field takes the keyboard on opening. */
+    focusSearch: Boolean = true,
 ) {
     val t = tokens
     val context = LocalContext.current
@@ -113,7 +119,7 @@ fun PaletteScreen(
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (focusSearch) runCatching { focus.requestFocus() } }
     // Closing puts the keyboard away too, so it is not left up over Home.
     val close = { focusManager.clearFocus(); keyboard?.hide(); onClose() }
     BackHandler(onBack = close)
@@ -129,7 +135,8 @@ fun PaletteScreen(
 
     val copied = stringResource(R.string.snippets_copied)
     fun run(id: String) {
-        close()
+        // A pushed "All actions" stays up for what only sends something or asks for something here (its message comes over it).
+        if (!(all && id in AllActions.STAYS)) close()
         if (id.startsWith("feature:")) return Everything.features.firstOrNull { "feature:" + it.id == id }?.let(onFeature) ?: Unit
         // A dimmed action says why and how to fix it; it never sends anything.
         built.items.firstOrNull { it.id == id }?.blocked?.let { b -> return actions.onBlocked(id, built.items.first { it.id == id }.title, b) }
@@ -143,7 +150,7 @@ fun PaletteScreen(
     }
 
     // The keyboard only needs room for what the tab bar does not already take (a phone has the bar; a tablet's rail is on the side).
-    val bar = if (isWide()) 0.dp else TabBarHeight
+    val bar = if (all || isWide()) 0.dp else TabBarHeight
     Column(
         Modifier
             .fillMaxSize()
@@ -152,29 +159,51 @@ fun PaletteScreen(
             .pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { }, Orientation.Horizontal)
             .statusBarsPadding()
+            .then(if (all) Modifier.navigationBarsPadding() else Modifier)
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = bar))),
     ) {
-        Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            DeskIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
+        val search: @Composable (Modifier) -> Unit = { m ->
             DeskSearchField(
-                query, { query = it }, stringResource(R.string.palette_hint), stringResource(R.string.palette_clear), Modifier.weight(1f), focus,
+                query, { query = it }, stringResource(if (all) R.string.all_search_hint else R.string.palette_hint), stringResource(R.string.palette_clear), m, focus,
                 // The Search key: the list is already filtered as you type, so it only puts the keyboard away.
                 onSearch = { focusManager.clearFocus(); keyboard?.hide() },
             )
         }
+        if (all) {
+            ScreenHeader(onBack = close, title = stringResource(R.string.home_all_actions))
+            Text(
+                stringResource(R.string.all_subtitle, state.name),
+                fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            )
+            search(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        } else {
+            Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                DeskIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
+                search(Modifier.weight(1f))
+            }
+        }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            sections.forEach { section ->
+            if (all && query.isBlank()) {
+                AllActions.grouped.forEach { (group, entries) ->
+                    SectionHeader(stringResource(group.title))
+                    entries.forEachIndexed { i, entry ->
+                        val last = i == entries.lastIndex
+                        entry.feature?.let { f -> FeatureActionRow(f, state, divider = !last) { _, _ -> onFeature(f) } }
+                        entry.extra?.let { e -> ExtraActionRow(e, state, divider = !last) { run(e.action) } }
+                    }
+                }
+            } else sections.forEach { section ->
                 SectionHeader(groupTitle(section.group))
-                RowGroup { section.items.forEach { item -> PaletteRow(item) { run(item.id) } } }
+                section.items.forEach { item -> PaletteRow(item) { run(item.id) } }
             }
             if (sections.isEmpty()) {
                 Text(
                     stringResource(R.string.palette_nothing, query.trim()),
                     fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
@@ -203,16 +232,15 @@ private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(t.surface)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .alpha(if (item.blocked == null) 1f else 0.55f)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        IconTile(item.icon, size = 36.dp, radius = 18.dp)
+        Icon(painterResource(item.icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         org.desklink.mobile.ui.compose.components.TextAndTrailing(
             Modifier.weight(1f),
             text = {
@@ -225,6 +253,15 @@ private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
             trailing = { if (!below && item.hint.isNotEmpty()) Text(item.hint, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim) },
         )
     }
+}
+
+/** "New terminal" and "New note": palette actions no feature row stands for, as a flat row like the others. */
+@Composable
+private fun ExtraActionRow(e: ExtraAction, state: HomeState, divider: Boolean, onClick: () -> Unit) {
+    val title = stringResource(e.title)
+    val blocked = HomeDerive.blocker(state, e.action)
+    val line = if (blocked != null) stringResource(HomeDerive.needs(blocked), state.name) else stringResource(e.line, state.name)
+    ActionRow(e.icon, title, line, spoken = "$title. $line", label = stringResource(R.string.settings_open), onClick = onClick, dimmed = blocked != null, divider = divider)
 }
 
 internal class Built(val items: List<PaletteItem>, val files: Map<String, org.desklink.mobile.plugins.share.TransferRecord>, val snippets: Map<String, String>)
