@@ -200,7 +200,10 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
     new.set_valign(gtk::Align::Center);
     new.set_action_name(Some("win.new-terminal"));
     new.set_action_target_value(Some(&"shell".to_variant()));
-    let card = feature_card("Terminals", &words, Some(new.upcast_ref()), &body, false);
+    let end = gtk::Box::builder().spacing(8).build();
+    end.append(page_button("View all", "terminals").upcast_ref::<gtk::Widget>());
+    end.append(&new);
+    let card = feature_card("Terminals", &words, Some(end.upcast_ref()), &body, false);
     if sessions.is_empty() {
         // Only the header and its button: nothing to show below.
         card.remove(&body);

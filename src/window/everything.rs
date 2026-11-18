@@ -1,6 +1,6 @@
 //! Home's last section, "Everything DeskLink does": every feature this build
 //! offers for the selected phone, in a few plain groups, each with what it
-//! does, whether it is ready, and the one button that opens it or takes the
+//! does (in its tooltip), whether it needs a step, and the one button that opens it or takes the
 //! step it needs. Nothing is greyed out: what cannot run says why.
 //!
 //! [`rows`] is pure (the facts come in a [`Facts`]). The steps are
@@ -32,7 +32,7 @@ use crate::platform::Level;
 use crate::shell_dbus::ExtensionStatus;
 
 pub(super) const TITLE: &str = "Everything DeskLink does";
-pub(super) const SUBTITLE: &str = "Where each thing is, and the one step it needs, if any.";
+pub(super) const SUBTITLE: &str = "Each feature, and the one step it needs, if any.";
 
 /// The groups, in the order they are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,13 +81,13 @@ pub(super) enum State {
 
 impl State {
     /// The pill: its look and its word.
-    fn pill(&self) -> (Status, &'static str) {
-        match self {
-            Self::Ready => (Status::Ok, "Ready"),
+    fn pill(&self) -> Option<(Status, &'static str)> {
+        Some(match self {
+            Self::Ready => return None,
             Self::Step(_) => (Status::Warn, "One step"),
             Self::Off(_) => (Status::Idle, "Not available"),
             Self::OnPhone => (Status::Idle, "On the phone"),
-        }
+        })
     }
 
     /// Stable words for the Home page's key.
@@ -821,16 +821,23 @@ fn row_widget(row: &Row, daemon: &DaemonHandle, device: &DeviceView) -> gtk::Lis
         State::Off(_) => Tone::Neutral,
     };
     let square = ui_kit::icon_square(row.icon, tone);
-    square.set_valign(gtk::Align::Start);
+    square.set_valign(gtk::Align::Center);
     let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(2)
         .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
     text.append(&label(&row.title, &["dl-need-title"]));
-    text.append(&label(&row.line, &["dl-secondary"]));
-    let (status, word) = row.state.pill();
-    let mut spoken = format!("{}. {word}.", row.title);
+    // The sentence is the tooltip and the description; it is drawn only
+    // where it is all a row has to say (a thing done on the phone).
+    if matches!(row.state, State::OnPhone) {
+        text.append(&label(&row.line, &["dl-secondary"]));
+    }
+    // Quiet when fine: a chip only for what is not simply ready, which a
+    // screen reader still hears as ready.
+    let pill = row.state.pill();
+    let mut spoken = format!("{}. {}.", row.title, pill.map_or("Ready", |(_, word)| word));
     if let State::Step(why) | State::Off(why) = &row.state {
         let note = gtk::Box::builder()
             .spacing(6)
@@ -851,42 +858,53 @@ fn row_widget(row: &Row, daemon: &DaemonHandle, device: &DeviceView) -> gtk::Lis
         text.append(&note);
         spoken = format!("{spoken} {why}");
     }
-    // The pill and the button wrap under each other when the row is narrow.
+    // The chip and the button wrap under each other when the row is narrow.
     let end = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(false)
         .max_children_per_line(2)
         .column_spacing(10)
         .row_spacing(6)
-        .halign(gtk::Align::Start)
-        .margin_top(4)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
         .build();
+    if let Some((status, word)) = pill {
+        super::transfers::add_card(&end, &ui_kit::status_pill(status, word));
+    }
     if let Some((words, what)) = &row.button {
         let button = ui_kit::button(ButtonKind::Tonal, words, None);
         button.set_widget_name(&format!("everything-{}", row.id));
+        button.set_tooltip_text(Some(&row.line));
         button.update_property(&[
             gtk::accessible::Property::Label(&format!("{words}: {}", row.title)),
-            gtk::accessible::Property::Description(&spoken),
+            gtk::accessible::Property::Description(&format!("{spoken} {}", row.line)),
         ]);
         go(&button, what, daemon, device);
         super::transfers::add_card(&end, &button);
     }
-    let pill = ui_kit::status_pill(status, word);
-    super::transfers::add_card(&end, &pill);
-    text.append(&end);
     let content = gtk::Box::builder()
-        .spacing(12)
-        .css_classes(["dl-need"])
+        .spacing(8)
+        .css_classes(["dl-need", "dl-need-compact"])
         .build();
-    content.append(&square);
-    content.append(&text);
+    let head = gtk::Box::builder().spacing(12).hexpand(true).build();
+    head.append(&square);
+    head.append(&text);
+    content.append(&head);
+    content.append(&end);
+    // Narrow: the chip and button go under the name (`apply_layout`), so
+    // no word is broken to make room.
+    content.set_widget_name("responsive");
     let widget = gtk::ListBoxRow::builder()
         .activatable(false)
         .focusable(false)
         .child(&content)
+        .tooltip_text(&row.line)
         .build();
     widget.set_widget_name(row.id);
-    widget.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+    widget.update_property(&[
+        gtk::accessible::Property::Label(&spoken),
+        gtk::accessible::Property::Description(&row.line),
+    ]);
     widget
 }
 
@@ -1445,6 +1463,71 @@ mod tests {
     }
 
     // ---- On Home (the dedicated test display) ---------------------------------
+
+    /// Every label's text under `widget`, and every status pill's word.
+    fn texts(widget: &gtk::Widget, out: &mut Vec<String>) {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            out.push(label.label().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(c) = child {
+            texts(&c, out);
+            child = c.next_sibling();
+        }
+    }
+
+    fn drawn(facts: &Facts, id: &str) -> (gtk::ListBoxRow, Vec<String>, i32) {
+        let (daemon, _commands) = DaemonHandle::detached();
+        let device = super::super::debug_fake_device("paired", "Pixel 9");
+        let widget = row_widget(&row(facts, id), &daemon, &device);
+        let mut words = Vec::new();
+        texts(widget.upcast_ref(), &mut words);
+        let height = widget.measure(gtk::Orientation::Vertical, 760).0;
+        (widget, words, height)
+    }
+
+    /// Calmer Home: no "Ready" chip when all is fine (it is still said to a
+    /// screen reader), the sentence is the tooltip, the row is compact; a row
+    /// that needs a step still says why and keeps its chip.
+    #[test]
+    fn a_ready_row_is_quiet_and_compact_and_a_step_row_says_why() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let (widget, words, height) = drawn(&facts(), "send");
+            assert!(!words.iter().any(|w| w == "Ready"), "{words:?}");
+            assert!(
+                !words.iter().any(|w| w.contains("They land on")),
+                "{words:?}"
+            );
+            assert_eq!(
+                widget.tooltip_text().as_deref(),
+                Some("Drop files on this window, or choose them. They land on Pixel 9.")
+            );
+            assert!(height <= 60, "a compact row, not {height}px");
+            let mut off = facts();
+            off.bucket = false;
+            let (widget, words, _) = drawn(&off, "bucket");
+            assert!(words.iter().any(|w| w == "It is off"), "{words:?}");
+            assert!(words.iter().any(|w| w == "One step"), "{words:?}");
+            assert!(
+                !words.iter().any(|w| w.contains("A shared space")),
+                "{words:?}"
+            );
+            assert!(widget.tooltip_text().is_some());
+            let (_, words, _) = drawn(&with_phone(|p| p.incoming.clear()), "ring");
+            assert!(words.iter().any(|w| w == "Not available"), "{words:?}");
+        });
+    }
+
+    /// The pill is the exception: absent for Ready only.
+    #[test]
+    fn only_ready_has_no_pill() {
+        assert!(State::Ready.pill().is_none());
+        assert!(State::Step("x".into()).pill().is_some());
+        assert!(State::Off("x".into()).pill().is_some());
+        assert!(State::OnPhone.pill().is_some());
+    }
 
     fn pump() {
         let context = gtk::glib::MainContext::default();

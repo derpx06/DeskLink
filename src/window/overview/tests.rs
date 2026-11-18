@@ -1318,3 +1318,51 @@ fn the_phone_screen_window_has_no_page_search_accelerator() {
         );
     });
 }
+
+fn buttons_labelled(root: &gtk::Widget, label: &str, out: &mut Vec<gtk::Button>) {
+    if let Some(button) = root.downcast_ref::<gtk::Button>() {
+        if label.is_empty() || button.label().as_deref() == Some(label) {
+            out.push(button.clone());
+        }
+    }
+    let mut child = root.first_child();
+    while let Some(c) = child {
+        buttons_labelled(&c, label, out);
+        child = c.next_sibling();
+    }
+}
+
+/// The Terminals card has "View all" like Notes and Notifications, left of
+/// "New terminal", opening the Terminals page. The card exists only for a trusted phone
+/// (`overview::build`), so the link has no state of its own.
+#[test]
+fn the_terminals_card_has_a_view_all_link_to_the_terminals_page() {
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1920);
+        let card = shown(&window, "home-card-terminals")
+            .or_else(|| {
+                named_widgets(window.upcast_ref(), "")
+                    .into_iter()
+                    .find(|w| w.has_css_class("home-card-terminals"))
+            })
+            .expect("the Terminals card");
+        let mut links = Vec::new();
+        buttons_labelled(&card, "View all", &mut links);
+        assert_eq!(links.len(), 1, "one View all");
+        assert_eq!(
+            links[0]
+                .action_target_value()
+                .and_then(|v| v.get::<String>()),
+            Some("terminals".to_string())
+        );
+        assert_eq!(links[0].action_name().as_deref(), Some("win.show-page"));
+        let mut new = Vec::new();
+        buttons_labelled(&card, "", &mut new);
+        new.retain(|b| b.action_name().as_deref() == Some("win.new-terminal"));
+        assert_eq!(new.len(), 1);
+        // Left of New terminal: same parent, earlier sibling.
+        assert_eq!(links[0].parent(), new[0].parent());
+        assert!(links[0].next_sibling().as_ref() == Some(new[0].upcast_ref()));
+        window.close();
+    });
+}
