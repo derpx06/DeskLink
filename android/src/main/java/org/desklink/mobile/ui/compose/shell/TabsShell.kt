@@ -94,8 +94,8 @@ const val WIDE_DP = 600
 /** The widest a screen's content gets on a tablet. */
 val MaxContentWidth = 840.dp
 
-/** The bar itself, a floating pill of this height. */
-val TabBarPillHeight = 68.dp
+/** The bar itself (M3 navigation bar), full width, of this height; the system navigation inset comes on top. */
+val TabBarPillHeight = 80.dp
 
 /** How far above the bar the scrolling content fades out. */
 val ScrollFadeHeight = 20.dp
@@ -113,8 +113,8 @@ object TabMotion {
  */
 val LocalPageSettled = androidx.compose.runtime.compositionLocalOf { true }
 
-/** What the bar takes from the bottom of the screen: the pill and the 8 dp above and below it (the navigation bar is extra). */
-val TabBarHeight = TabBarPillHeight + 16.dp
+/** What the bar takes from the bottom of the screen (the system navigation bar is extra). */
+val TabBarHeight = TabBarPillHeight
 
 @Suppress("ConfigurationScreenWidthHeight") // the one question asked: tab bar or rail
 @Composable
@@ -183,7 +183,7 @@ fun TabsShell(
         Row(modifier.fillMaxSize().background(tokens.bg)) {
             Column(
                 // Scrolls: a phone turned sideways is wide enough for the rail but not tall enough for five tabs.
-                Modifier.width(88.dp).fillMaxHeight().background(tokens.surface).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
+                Modifier.width(88.dp).fillMaxHeight().background(tokens.navBar).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) { CappedFontScale(1.2f) { bar(Modifier) } }
@@ -201,23 +201,12 @@ fun TabsShell(
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, bg), startY = size.height - h, endY = size.height), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
                 },
             )
-            // The design's bar: a pill floating 12 dp from the sides on the window, with a hairline and a soft shadow.
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)) {
-                val shape = RoundedCornerShape(30.dp)
-                // Five equal slots: a tab is never pushed off the edge by a long label or a large font size.
-                BoxWithConstraints(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(TabBarPillHeight)
-                        .shadow(if (tokens.isDark) 0.dp else 8.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-                        .clip(shape)
-                        .background(tokens.surface)
-                        .border(1.dp, tokens.hairline, shape),
-                ) {
-                    val slot = maxWidth / tabs.size
-                    Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                        CappedFontScale(if (slot < 72.dp) 1f else 1.2f) { bar(Modifier.width(slot)) }
-                    }
+            // The M3 navigation bar: full width on the nav-bar colour, 80 dp, no per-tab colours. It owns the bottom inset.
+            // Five equal slots: a tab is never pushed off the edge by a long label or a large font size.
+            BoxWithConstraints(Modifier.fillMaxWidth().background(tokens.navBar).navigationBarsPadding().height(TabBarPillHeight)) {
+                val slot = maxWidth / tabs.size
+                Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                    CappedFontScale(if (slot < 72.dp) 1f else 1.2f) { bar(Modifier.width(slot)) }
                 }
             }
         }
@@ -256,7 +245,7 @@ private fun TabItem(
     val reduced = rememberReducedMotion()
     // The selected pill grows out of the icon and the icon and word change colour, over 180 ms (nothing moves with "Remove animations").
     val ms = if (reduced) 0 else TabMotion.INDICATOR_MS
-    val pillWidth by animateDpAsState(if (selected) 56.dp else 32.dp, tween(ms), label = "tab-pill")
+    val pillWidth by animateDpAsState(if (selected) 64.dp else 32.dp, tween(ms), label = "tab-pill")
     val pillColor by animateColorAsState(if (selected) t.accentContainer else Color.Transparent, tween(ms), label = "tab-pill-color")
     val iconColor by animateColorAsState(if (selected) t.onAccentContainer else t.textDim, tween(ms), label = "tab-icon")
     val textColor by animateColorAsState(if (selected) t.text else t.textDim, tween(ms), label = "tab-label")
@@ -274,13 +263,13 @@ private fun TabItem(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Box(Modifier.height(32.dp).width(56.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(32.dp).width(64.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.height(32.dp).width(pillWidth).clip(RoundedCornerShape(16.dp)).background(pillColor))
                 Icon(painterResource(tab.icon), contentDescription = null, tint = iconColor, modifier = Modifier.size(24.dp))
                 TabBadge(tab, badges)
             }
             // One weight for both states: a bold selected word is wider than the slot it was measured in.
-            Text(label, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            Text(label, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
     }
 }
@@ -310,7 +299,7 @@ private fun linkColor(link: DeviceConnection): Color {
 
 @Composable
 private fun Dot(color: Color, modifier: Modifier = Modifier, size: Dp = 9.dp) {
-    Box(modifier.size(size).background(tokens.surface, CircleShape).padding(1.5.dp).background(color, CircleShape))
+    Box(modifier.size(size).background(tokens.navBar, CircleShape).padding(1.5.dp).background(color, CircleShape))
 }
 
 /** The Files icon's ring: a determinate arc when the size is known, a turning arc when it is not. */

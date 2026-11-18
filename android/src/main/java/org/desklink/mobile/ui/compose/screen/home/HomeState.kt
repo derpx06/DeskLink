@@ -154,4 +154,6 @@ class HomeActions(
     val onFeatureStep: (featureId: String, step: FeatureStep) -> Unit = { _, _ -> },
     /** Quick Settings tiles and widgets: offers a tile (Android 13+), or says how. */
     val onAddTiles: () -> Unit = {},
+    /** "All actions": the full-screen list of everything Home can do (route `actions`). */
+    val onAllActions: () -> Unit = {},
 )

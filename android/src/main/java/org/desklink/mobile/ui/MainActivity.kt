@@ -631,6 +631,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             )
             route == PERMISSIONS -> PermissionsChecklistRoute(device?.name ?: getString(R.string.settings_your_computer), onSeeWhatYouCanDo = { resetTo(HOME); push(GUIDE) }) { resetTo(HOME) }
             route == GUIDE -> GuideRoute(device, paired)
+            // The Home slice fills this; until then it is the header alone.
+            route == ACTIONS -> org.desklink.mobile.ui.compose.screen.home.AllActionsScreen(onBack = ::pop)
             route == SETUP -> PermissionsSetupRoute {
                 FirstRun.markSetupDone(defaultPrefs)
                 setupDone = true
@@ -1030,6 +1032,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             openComputersRequest = computersRequest,
             onComputersShown = { computersRequest = 0 },
             onGuide = { push(GUIDE) },
+            onAllActions = { push(ACTIONS) },
             onFeatureStep = { featureId, step -> featureStep(device, featureId, step) },
             onAddTiles = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) offerTiles() else showMessage(getString(R.string.guide_tiles_how)) },
         )
@@ -1764,6 +1767,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         private const val PERMISSIONS = "permissions"
         private const val SETUP = "setup"
         private const val GUIDE = "guide"
+        private const val ACTIONS = "actions"
         private const val VIEWER_PREFIX = "viewer/"
         private const val PAIR_PREFIX = "pair/"
         private fun pairRoute(id: String) = PAIR_PREFIX + id

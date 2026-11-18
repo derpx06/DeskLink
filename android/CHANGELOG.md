@@ -13,6 +13,7 @@ which only ever goes up.
   you: the request carries no identifier (a random install number stays on this phone only to decide your rollout bucket and is never sent). It never downloads or installs anything by itself. Beta builds follow the Beta channel. Settings > About >
   Updates has Check for updates, Check automatically, Only on Wi-Fi, the channel and Undo for a skipped version. The
   computer's row says when its DeskLink is a different version.
+- A new look: Material 3 colours and shapes, a full-width navigation bar, tonal buttons and chips, with a high-contrast palette.
 - Connection: comes back by itself after sleep, a network change or a restart; says clearly when it cannot.
 - The Bucket: one folder kept in step with the computer, two folders deep, with progress and resume; a failed
   listing is never read as "everything was deleted"; names that differ only in capitals are not synced.
