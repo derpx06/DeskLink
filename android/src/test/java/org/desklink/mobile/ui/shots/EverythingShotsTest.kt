@@ -17,13 +17,12 @@ import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
 import org.desklink.mobile.ui.compose.screen.home.Blocker
 import org.desklink.mobile.ui.compose.screen.home.ComputerRow
-import org.desklink.mobile.ui.compose.screen.home.EverythingSection
+import org.desklink.mobile.ui.compose.screen.home.AllActionsScreen
 import org.desklink.mobile.ui.compose.screen.home.Everything
 import org.desklink.mobile.ui.compose.screen.home.FeatureStep
 import org.desklink.mobile.ui.compose.screen.home.GlideFacts
 import org.desklink.mobile.ui.compose.screen.home.HomeActions
 import org.desklink.mobile.ui.compose.screen.home.HomeOffers
-import org.desklink.mobile.ui.compose.screen.home.HomeScreen
 import org.desklink.mobile.ui.compose.screen.home.HomeState
 import org.desklink.mobile.ui.compose.screen.home.PhoneFacts
 import org.desklink.mobile.ui.compose.tokens
@@ -45,18 +44,16 @@ internal val everythingState = HomeState(
 )
 
 /**
- * Home's "Everything DeskLink does", light and dark, at font 1.0 and 2.0: `./gradlew testDebugUnitTest --tests "*EverythingShots*"`.
+ * The feature rows of All actions, light and dark, at font 1.0 and 2.0: `./gradlew testDebugUnitTest --tests "*EverythingShots*"`.
  * Images land in `~/.cache/android-ui/shots/` as `<form>-everything-<theme>.png`. The window is tall enough for the whole list.
  */
 abstract class EverythingShots : ShotTest() {
     @Test fun section() = shoot("everything") {
-        Box(Modifier.fillMaxSize().background(tokens.bg).padding(16.dp)) { EverythingSection(everythingState) { _, _ -> } }
+        AllActionsScreen(everythingState, HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}), onBack = {})
     }
 
     @Test fun offline() = shoot("everything-offline") {
-        Box(Modifier.fillMaxSize().background(tokens.bg).padding(16.dp)) {
-            EverythingSection(everythingState.copy(connection = DeviceConnection.OFFLINE)) { _, _ -> }
-        }
+        AllActionsScreen(everythingState.copy(connection = DeviceConnection.OFFLINE), HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}), onBack = {})
     }
 }
 
@@ -73,7 +70,7 @@ class HugeTextEverythingShots : EverythingShots() {
     @Before fun fontScale() = RuntimeEnvironment.setFontScale(2.0f)
 }
 
-/** What a tap on a row of the section does, through Home itself: the step runs, then the feature's page opens. */
+/** What a tap on a row of the section does, through All actions: the step runs, then the feature's page opens. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
@@ -100,7 +97,7 @@ class EverythingBehaviourTest {
     }
 
     private fun show(state: HomeState) {
-        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { HomeScreen(state, actions) } }
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { AllActionsScreen(state, actions, onBack = {}) } }
         compose.waitForIdle()
     }
 

@@ -217,12 +217,14 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
             // Flat: one tonal fill, no gradient or edge (the full player keeps the cover's colours).
             .clip(DeskLinkShape.card)
             .background(t.surface)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
     ) {
+      Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             // No clip here: it cut the artwork's shadow. The card's own rounded clip bounds the ripple.
             Modifier
-                .fillMaxWidth()
+                .weight(1f)
+                .heightIn(min = 48.dp)
                 .pointerInput(media.canNext, media.canPrevious) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -259,24 +261,42 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
                 Modifier
                     .size(CARD_ART)
                     .onGloballyPositioned { artBounds.value = it.boundsInRoot() },
-            ) { Artwork(media, 16.dp, reduced) }
+            ) { Artwork(media, 10.dp, reduced) }
             // One line each, sized by the text itself (never a fixed height that a large font or a
             // tall script clips): the card keeps its height across tracks because both are one line.
             Column(Modifier.weight(1f)) {
-                Titles(media, reduced, titleSize = 16, subtitleSize = 13, alignCenter = false)
+                Titles(media, reduced, titleSize = 15, subtitleSize = 13, alignCenter = false)
             }
         }
-        // The seek bar's track and its times line up with the title, not the artwork. The
-        // slider insets its track by half its 24 dp thumb, hence the 12 dp.
-        Column(Modifier.fillMaxWidth().padding(start = CARD_ART + CARD_GAP - THUMB_INSET, top = 4.dp)) {
-            SeekBar(media, palette, actions.onSeek, compact = true)
-        }
-        Controls(media, actions, palette, playSize = 52.dp, reduced)
+        CompactControls(media, actions, reduced)
+      }
     }
 }
 
-private val CARD_ART = 56.dp
-private val CARD_GAP = 14.dp
+/** Previous, play/pause and next in the strip's end: 48 dp targets, the play button the only one with a fill. */
+@Composable
+private fun CompactControls(media: HomeMedia, actions: HomeActions, reduced: Boolean) {
+    val t = tokens
+    val haptic = LocalHapticFeedback.current
+    fun tap(action: () -> Unit) = {
+        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+        action()
+    }
+    if (media.canPrevious || media.stale) PressButton(stringResource(R.string.mpris_previous), media.canPrevious, 48.dp, Color.Transparent, reduced, tap(actions.onPrevious)) {
+        Icon(painterResource(R.drawable.sym_skip_previous), contentDescription = null, tint = if (media.canPrevious) t.text else t.hairlineStrong, modifier = Modifier.size(24.dp))
+    }
+    val playLabel = stringResource(if (media.playing) R.string.mpris_pause else R.string.mpris_play)
+    val pendingAlpha by animateFloatAsState(if (media.pending) 0.65f else 1f, label = "pending")
+    PressButton(playLabel, media.canPlayPause, 48.dp, Color.Transparent, reduced, tap(actions.onPlayPause), Modifier.graphicsLayer { alpha = pendingAlpha }) {
+        PlayPauseIcon(media.playing, if (media.canPlayPause) t.text else t.hairlineStrong, 22.dp, reduced)
+    }
+    if (media.canNext || media.stale) PressButton(stringResource(R.string.mpris_next), media.canNext, 48.dp, Color.Transparent, reduced, tap(actions.onNext)) {
+        Icon(painterResource(R.drawable.sym_skip_next), contentDescription = null, tint = if (media.canNext) t.text else t.hairlineStrong, modifier = Modifier.size(24.dp))
+    }
+}
+
+private val CARD_ART = 40.dp
+private val CARD_GAP = 12.dp
 private val THUMB_INSET = 12.dp
 
 /** Fades the end (and, while it scrolls, the start) of a one-line text instead of a hard cut. */

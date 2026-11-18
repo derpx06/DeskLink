@@ -85,7 +85,6 @@ import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.components.ActionTile
 import org.desklink.mobile.ui.compose.components.DeskBottomSheet
 import org.desklink.mobile.ui.compose.components.DeskProgressBar
-import org.desklink.mobile.ui.compose.components.HeroCard
 import org.desklink.mobile.ui.compose.components.IconCircle
 import org.desklink.mobile.ui.compose.components.LaptopGlyph
 import org.desklink.mobile.ui.compose.components.LaptopIllustration
@@ -136,9 +135,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
 
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val resources = androidx.compose.ui.platform.LocalResources.current
-    // A row of "Everything DeskLink does": open it, run its step (then open its page), look again, or say why not.
-    val host = FeatureHost(openPlayer = { playerOpen = true }, openLink = { linkDialog = true })
-    val onFeatureRow: (Feature, FeatureStatus) -> Unit = { f, status -> runFeature(f, status, state, actions, resources, host) }
     // Where the card's artwork is, for the player to grow from.
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val quiet = linkGlyphState(state.connection, state.path) == LinkGlyphState.OFFLINE
@@ -217,8 +213,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                         org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
                     }
                 }
-                // Last: where everything is, each with its one step. Full width in both layouts.
-                EverythingSection(state, onFeatureRow)
             }
             }
         }
