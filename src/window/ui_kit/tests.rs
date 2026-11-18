@@ -216,12 +216,30 @@ fn the_stylesheet_has_no_colour_literals_and_only_sizes_in_the_scale() {
             }
             if property == "font-size" {
                 assert!(value.ends_with("em"), "font sizes are em: {what}");
+                let px = value.trim_end_matches("em").parse::<f64>().unwrap() * BASE_FONT_PX;
+                assert!(
+                    FONT_PX.iter().any(|size| (size - px).abs() <= 0.25)
+                        || OFF_SCALE_EM.contains(&value),
+                    "a size off the type scale: {what}"
+                );
+            }
+            if property == "font-weight" {
+                assert!(
+                    value == "normal"
+                        || WEIGHTS.iter().any(|w| w.to_string() == value)
+                        || OFF_SCALE_WEIGHTS.contains(&value),
+                    "a weight off the scale: {what}"
+                );
             }
             if property == "border-radius" {
                 for part in value.split_whitespace() {
                     let px: i32 = part.trim_end_matches("px").parse().unwrap();
                     assert!(
-                        RADII.contains(&px) || px == 1 || px == 2 || px == 0,
+                        RADII.contains(&px)
+                            || RADII_V2.contains(&px)
+                            || px == 1
+                            || px == 2
+                            || px == 0,
                         "{what}"
                     );
                 }
@@ -760,4 +778,25 @@ fn the_empty_state_has_one_builder() {
         empties.len() == 1 && empties[0].ends_with("ui_kit/banner.rs"),
         "{empties:?}"
     );
+}
+
+#[test]
+fn the_scales_are_the_designs_and_the_off_scale_lists_only_shrink() {
+    assert_eq!(RADII_V2, [6, 10, 14]);
+    assert_eq!(WEIGHTS, [400, 500, 600]);
+    assert_eq!(FONT_PX, [12.0, 12.5, 13.0, 14.0, 16.0, 22.0, 28.0]);
+    // An allowed exception that no longer occurs is dead weight: remove it.
+    let css = without_comments(KIT_CSS);
+    for em in OFF_SCALE_EM {
+        assert!(
+            css.contains(&format!("font-size: {em}")),
+            "{em} is gone from the kit"
+        );
+    }
+    for weight in OFF_SCALE_WEIGHTS {
+        assert!(
+            css.contains(&format!("font-weight: {weight}")),
+            "{weight} is gone"
+        );
+    }
 }

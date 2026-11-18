@@ -35,8 +35,29 @@ pub(crate) const SPACING: [i32; 7] = [4, 8, 12, 16, 24, 32, 48];
 /// Smallest height and width of anything clickable on the desk.
 pub(crate) const MIN_HIT: i32 = 40;
 
-/// The radii of the shape scale (px); 999 is a stadium.
+/// The radii the current kit uses (px); 999 is a stadium. The look being
+/// moved to is [`RADII_V2`]; a radius outside it is listed here until the
+/// widget that has it is restyled, and no new one may be added.
 pub(crate) const RADII: [i32; 7] = [3, 8, 12, 16, 24, 28, 999];
+
+/// The shape scale of the new look (px): controls, tiles and cards.
+pub(crate) const RADII_V2: [i32; 3] = [6, 10, 14];
+
+/// The type scale (px at a 14 px window font; stylesheets write it in `em`
+/// of the window font, so 13 px is `0.93em`).
+pub(crate) const FONT_PX: [f64; 7] = [12.0, 12.5, 13.0, 14.0, 16.0, 22.0, 28.0];
+
+/// The font weights (`normal` is 400).
+pub(crate) const WEIGHTS: [i32; 3] = [400, 500, 600];
+
+/// The window font size `em` sizes are measured against, px.
+pub(crate) const BASE_FONT_PX: f64 = 14.0;
+
+/// Sizes and weights the kit's stylesheet still has outside the scales above,
+/// until the step that restyles them. The sizes-in-the-scale test lets these
+/// through and nothing else: add nothing here, move values off it.
+pub(crate) const OFF_SCALE_EM: [&str; 4] = ["0.8em", "1.07em", "1.47em", "1.87em"];
+pub(crate) const OFF_SCALE_WEIGHTS: [&str; 1] = ["700"];
 
 /// Which button (`UI-REDESIGN.md` 2.8.1 to 2.8.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
