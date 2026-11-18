@@ -1,11 +1,13 @@
-//! The Overview page: the phone in a hero band with its quick actions, what
-//! it is doing here, and a card for each feature under "On this computer"
-//! and "On <phone>"; last, every feature with where it is
-//! ([`super::everything`]).
+//! The Overview page (Home): the phone in a device band (its glyph, state,
+//! Send files and Send clipboard, and on a wide window what it is playing),
+//! one row of quick actions with a link to every action
+//! ([`super::everything`], its own page), one line when a step is needed, and
+//! flat lists of what came in (Notifications, Files, Notes, Terminals).
 //!
-//! Layout: this file builds Home (update, the clock, activities, the round
-//! trip, refreshing in place, the Glide bar) and holds the wrap-row helpers;
-//! `hero`, `tiles`, `links`, `media` and `cards` are its parts. No cycles.
+//! Layout: this file builds Home (update, activities, the round trip,
+//! refreshing in place, the Glide bar) and holds the wrap-row helpers;
+//! `hero` (the band), `tiles` (the quick actions), `links`, `media` and
+//! `cards` are its parts. No cycles.
 //! May depend on: the `window` helpers and pages it links to, `ui_kit`,
 //! `device_links` (`activity`, `config`, `daemon`, `device`, `features`,
 //! `folders`, `glide`, `media_art`, `media_seek`, `packet`, `pty`, `webrtc`),
@@ -17,11 +19,11 @@ use adw::subclass::prelude::*;
 use super::requirements::{blocker, Feature, Need, PhoneFacts};
 use super::ui_kit::banner::{banner, BannerKind};
 use super::ui_kit::{
-    button, card as kit_card, icon_button as kit_icon_button, status_pill, tile, ButtonKind,
-    TileKind, Tone,
+    button, card as kit_card, device_band, icon_button as kit_icon_button, quick_action,
+    section_header, ButtonKind, Tone,
 };
 use super::{
-    can_send_feature, clock_time, device_type_label, ellipsized, named_widgets,
+    can_send_feature, device_type_icon, device_type_label, ellipsized, named_widgets,
     pick_and_send_files, session_summary, text, toast_from, wrapped, DesklinkWindow, QuickAction,
 };
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
@@ -73,7 +75,6 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .filter(|row| super::transfers::row_belongs(row, &device.id))
         .map(|row| row.id)
         .collect();
-    let minute = clock_time(gtk::glib::DateTime::now_local().ok());
     // The round trip changes every reading; it is updated in place.
     let steady = DeviceView {
         rtt_ms: None,
@@ -98,11 +99,8 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .collect();
     let facts = super::requirements::Facts::now(Some(device));
     let needs = super::requirements::missing(&facts);
-    // Every feature, at the end of the page: in the key by its states only.
-    let everything = super::everything::rows(&super::everything::Facts::now(facts, device));
     let key = serde_json::to_string(&(
         super::requirements::key(&needs),
-        super::everything::key(&everything),
         crate::terminal_previews::sessions()
             .iter()
             .any(|info| info.exit_status.is_none()),
@@ -126,13 +124,12 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         refresh_in_place(win, daemon);
         show_activities(win, device, &settings);
         show_round_trip(win, device);
-        show_clock(win, &minute);
         return;
     }
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
-        .margin_top(8)
+        .spacing(24)
+        .margin_top(16)
         .margin_bottom(32)
         .css_classes(["overview-page"])
         .build();
@@ -152,40 +149,41 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if let Some(summary) = session_summary(device) {
             page.append(&live_strip(daemon, device, &summary, since.as_deref()));
         }
-        // Two columns on a big window (`home-split`, `apply_layout`): the
-        // phone and what to do with it on the left, what needs a look and
-        // what came in on the right; one column, in that reading order,
-        // otherwise. "Everything DeskLink does" spans both, last.
+        // On a wide window what the phone plays sits in the band; otherwise
+        // it is a row under it.
+        let wide = imp.wide.get() && !imp.narrow.get() && !imp.compact.get();
+        let playing = now_playing_bar(daemon, device, wide);
+        page.append(&hero(daemon, device, playing.clone().filter(|_| wide)));
+        if let Some(card) = activity_card(device, &settings) {
+            page.append(&card);
+        }
+        if let Some(bar) = playing.filter(|_| !wide) {
+            page.append(&bar);
+        }
+        // Away, nothing here can reach the phone: the band says so once, with
+        // Try again; the quick actions (each "Can't reach") and the setup
+        // steps (they need the phone; Settings lists them all the same) wait
+        // until it is back. What came in stays.
+        let away = phone_away(device);
+        // Can't reach is said once, in the band, with its Try again.
+        if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {
+            page.append(&reconnecting_row(device));
+        }
+        // What needs doing is one line (the first step, "N steps left", its
+        // button; the whole list opens under it), then the quick actions:
+        // the list, often several steps tall, hid them below the fold when
+        // it was a card of its own.
+        if !away {
+            if let Some(card) = super::requirements::card(daemon, &needs) {
+                page.append(&card);
+            }
+            page.append(&quick_actions(daemon, device));
+        }
+        // Two columns on a big window (`home-split`, `apply_layout`): what
+        // came in, split by height (`balance`) so the two end near each
+        // other; one column, in that reading order, otherwise.
         let left = column();
         let right = column();
-        left.append(&hero(daemon, device, &minute));
-        if let Some(card) = activity_card(device, &settings) {
-            left.append(&card);
-        }
-        if let Some(bar) = now_playing_bar(daemon, device) {
-            left.append(&bar);
-        }
-        // Away, nothing here can reach the phone: the hero says so once, with
-        // Try again; the tiles (each "Can't reach"), the setup steps (they
-        // need the phone; Settings lists them all the same) and the feature
-        // list wait until it is back.
-        let away = phone_away(device);
-        // Can't reach is said once, in the hero, with its Try again.
-        if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {
-            left.append(&reconnecting_row(device));
-        }
-        // The actions after the hero and what is going on now (activity, Now
-        // playing, Connecting; UI-REDESIGN 3.11), before "Finish setting up":
-        // that card, often several steps tall, hid them below the fold when it
-        // came first.
-        if !away {
-            left.append(&tiles(daemon, device));
-            if let Some(card) = super::requirements::card(daemon, &needs) {
-                right.append(&card);
-            }
-        }
-        // What came in sits under the actions; which column each card takes is
-        // decided by height (`balance`), so the two end near each other.
         balance::place(
             win,
             &device.id,
@@ -207,11 +205,6 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         split.append(&left);
         split.append(&right);
         page.append(&split);
-        // Away, every feature would say "Can't reach" again (it is the one
-        // thing to know, and the hero says it): the list waits too.
-        if !away {
-            page.append(&super::everything::section(daemon, device, &everything));
-        }
     } else if device.status == DeviceStatus::PairRequestedByPeer {
         page.append(&super::pairing::pair_request_view(daemon, device));
     } else if device.status == DeviceStatus::PairRequested {
@@ -229,16 +222,38 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     win.replace_body("home", &clamp);
     refresh_in_place(win, daemon);
     show_round_trip(win, device);
-    show_clock(win, &minute);
 }
 
-/// Home's width in one column, and in two on a big window (each column then
-/// about as wide as the one column: the extra width is structure, not longer
-/// lines).
-pub(in crate::window) const HOME_WIDTH: i32 = 944;
-pub(in crate::window) const HOME_WIDE_WIDTH: i32 = 1640;
+/// Home's width in one column (the design's 960 px content column), and in
+/// two on a big window (each column then about half of it, with the band
+/// and its Now playing strip across both).
+pub(in crate::window) const HOME_WIDTH: i32 = 960;
+pub(in crate::window) const HOME_WIDE_WIDTH: i32 = 1120;
 
-/// A column of Home's cards.
+/// "Quick actions" with a link to the page that has every action, and the
+/// one row of buttons under it.
+fn quick_actions(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
+    let section = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let head = gtk::Box::builder().spacing(8).build();
+    let title = section_header("Quick actions");
+    title.set_hexpand(true);
+    head.append(&title);
+    let all = button(ButtonKind::Text, "See all", None);
+    all.set_widget_name("home-see-all");
+    all.set_tooltip_text(Some("Every action DeskLink has for this phone"));
+    all.set_action_name(Some("win.show-page"));
+    all.set_action_target_value(Some(&"actions".to_variant()));
+    all.update_property(&[gtk::accessible::Property::Label("See all actions")]);
+    head.append(&all);
+    section.append(&head);
+    section.append(&tiles(daemon, device));
+    section
+}
+
+/// A column of Home's lists.
 fn column() -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -246,21 +261,6 @@ fn column() -> gtk::Box {
         .hexpand(true)
         .valign(gtk::Align::Start)
         .build()
-}
-
-/// The phone picture's clock, in place: the page is not rebuilt (and its
-/// open menus closed) every minute for it.
-fn show_clock(win: &DesklinkWindow, minute: &str) {
-    let Some((_, body)) = win.imp().bodies.borrow().get("home").cloned() else {
-        return;
-    };
-    for widget in named_widgets(body.upcast_ref(), "hero-clock") {
-        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            if label.label() != minute {
-                label.set_label(minute);
-            }
-        }
-    }
 }
 
 /// The phone's ongoing items that show now (W13).

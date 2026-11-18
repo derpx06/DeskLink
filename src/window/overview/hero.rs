@@ -17,60 +17,16 @@ pub(super) fn phone_away(device: &DeviceView) -> bool {
             .is_some_and(crate::device_links::webrtc::coordinator::is_unavailable)
 }
 
-/// The hero: the phone, its name, how it is connected, its battery, and
-/// the two things most people came to do: send files, send the clipboard
-/// (not while it is away: there is nothing to send them to).
-pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, time: &str) -> gtk::Box {
-    let band = gtk::Box::builder()
-        .spacing(24)
-        .css_classes(["hero-band"])
-        .build();
-    band.set_widget_name("responsive");
+/// The hero is the device band ([`device_band`]): the phone's glyph, its
+/// name, how it is connected, its battery, and the two things most people
+/// came to do: send files, send the clipboard (not while it is away: there
+/// is nothing to send them to). `now_playing` (a wide window) sits at the end.
+pub(super) fn hero(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    now_playing: Option<gtk::Box>,
+) -> gtk::Box {
     let away = device.status == DeviceStatus::Unreachable;
-
-    // A tablet is drawn on its side, wider than tall; anything else as a phone.
-    let tablet = device_type_label(&device.device_type) == "Tablet";
-    let (width, height) = if tablet { (112, 80) } else { (56, 96) };
-    let phone = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .width_request(width)
-        .height_request(height)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .css_classes(["phone-art"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    phone.set_hexpand(false);
-    if tablet {
-        phone.add_css_class("tablet");
-    }
-    phone.append(
-        &gtk::Box::builder()
-            .halign(gtk::Align::Center)
-            .css_classes(["phone-camera"])
-            .build(),
-    );
-    phone.append(
-        &gtk::Label::builder()
-            .label(time)
-            .margin_top(if tablet { 14 } else { 18 })
-            .css_classes(["phone-time"])
-            .name("hero-clock")
-            .build(),
-    );
-    band.append(&phone);
-
-    let info = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    info.append(&hero_name(&device.name));
-    // One muted line when the phone runs a different DeskLink (informational).
-    if let Some(line) = crate::window::updates::skew_line(device) {
-        info.append(&text(&line, &["dl-secondary", "dl-caption"]));
-    }
     // The pill and its detail. The round trip changes every reading and is
     // set in place (`show_round_trip`), so it is not part of the detail.
     let steady = DeviceView {
@@ -78,23 +34,31 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, time: &str) -> gt
         ..device.clone()
     };
     let words = Presentation::of(&steady);
-    let link = gtk::Box::builder().spacing(10).build();
-    link.append(&status_pill(words.status, words.word));
-    let detail = text(&words.detail, &["dl-secondary"]);
-    detail.set_wrap(true);
+    let band = device_band(
+        device_type_icon(&device.device_type),
+        &device.name,
+        words.status,
+        words.word,
+        &words.detail,
+    );
+    // Stacked (glyph and words, then the buttons) when the page is narrow.
+    band.root.set_widget_name("responsive");
+    tidy_name(&band.name, &device.name);
     // Away, the line takes the room beside the pill: it wrapped at a third
     // of it ("Check that Pixel 9 is on / and on your network"). Connected,
     // it stays its own width, with the round trip right after it.
-    detail.set_hexpand(phone_away(device));
-    detail.set_valign(gtk::Align::Center);
-    link.append(&detail);
+    band.detail.set_hexpand(phone_away(device));
+    let info = &band.words;
+    // One muted line when the phone runs a different DeskLink (informational).
+    if let Some(line) = crate::window::updates::skew_line(device) {
+        info.append(&text(&line, &["dl-secondary", "dl-caption"]));
+    }
     let rtt = text("", &["dl-mono", "dl-caption"]);
     rtt.set_widget_name("hero-rtt");
     rtt.set_tooltip_text(Some("Round trip to the phone"));
     rtt.set_valign(gtk::Align::Center);
     rtt.set_visible(false);
-    link.append(&rtt);
-    info.append(&link);
+    band.line.append(&rtt);
     if let Some(battery) = device
         .battery_status
         .as_ref()
@@ -178,18 +142,13 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, time: &str) -> gt
         });
         info.append(&retry);
     }
-    band.append(&info);
     if phone_away(device) {
-        return band;
+        return band.root;
     }
 
-    // One primary and one tonal button, stacked; under the name when narrow.
-    let actions = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Center)
-        .build();
+    // One primary and one tonal button, side by side; under the name when narrow.
+    let actions = &band.actions;
+    actions.set_halign(gtk::Align::End);
     actions.set_widget_name("hero-actions");
     let phone = PhoneFacts::from_device(device);
     if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
@@ -227,14 +186,15 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, time: &str) -> gt
         }
         actions.append(&clipboard);
     }
-    band.append(&actions);
-    band
+    if let Some(strip) = now_playing {
+        band.root.append(&strip);
+    }
+    band.root
 }
 
 /// The phone's name, at most two lines, then an ellipsis with the whole name
 /// as its tooltip and its accessible label.
-pub(super) fn hero_name(name: &str) -> gtk::Label {
-    let label = text(name, &["dl-hero"]);
+pub(super) fn tidy_name(label: &gtk::Label, name: &str) {
     label.set_wrap(true);
     label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     label.set_lines(2);
@@ -244,6 +204,5 @@ pub(super) fn hero_name(name: &str) -> gtk::Label {
         gtk::accessible::Property::Label(name),
         gtk::accessible::Property::Level(1),
     ]);
-    crate::window::tooltip_when_cut(&label);
-    label
+    crate::window::tooltip_when_cut(label);
 }

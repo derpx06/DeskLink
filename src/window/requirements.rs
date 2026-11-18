@@ -991,51 +991,82 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
 
 thread_local! {
     /// The Home card folded away (for this run).
-    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
 /// Home's "Finish setting up" card: every need, a fix on each, "Allow all on
 /// this computer" when any can be; `None` when nothing is missing. It can be
 /// folded to its title line.
 pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
-    if needs.is_empty() {
-        return None;
-    }
-    let card = super::ui_kit::card(None);
+    let first = needs.first()?;
+    // One line: the first step with its own button and how many are left,
+    // and "See all steps" opens the whole list under it (kept across redraws).
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["dl-needline"])
+        .build();
     card.set_widget_name("finish-setup");
     let head = gtk::Box::builder().spacing(12).build();
-    let title = gtk::Label::builder()
-        .label("Finish setting up")
-        .xalign(0.0)
+    let (icon, tone) = if first.on_phone {
+        (
+            "desklink-device-phone-symbolic",
+            super::ui_kit::Tone::Accent,
+        )
+    } else {
+        ("desklink-warning-symbolic", super::ui_kit::Tone::Warn)
+    };
+    let square = super::ui_kit::icon_square(icon, tone);
+    square.set_valign(gtk::Align::Center);
+    head.append(&square);
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
         .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    let title = gtk::Label::builder()
+        .label(&first.title)
+        .xalign(0.0)
         .wrap(true)
-        .css_classes(["dl-card-title"])
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .css_classes(["dl-need-title"])
         .accessible_role(gtk::AccessibleRole::Heading)
         .build();
-    head.append(&title);
-    let count = gtk::Label::builder()
-        .label(if needs.len() == 1 {
-            "1 step left".to_string()
-        } else {
-            format!("{} steps left", needs.len())
-        })
-        .css_classes(["dl-secondary"])
-        .build();
-    head.append(&count);
-    let folded = FOLDED.with(|cell| cell.get());
-    let fold = super::ui_kit::icon_button(
-        if folded {
-            "desklink-expand-more-symbolic"
-        } else {
-            "desklink-expand-less-symbolic"
-        },
-        if folded {
-            "Show the steps"
-        } else {
-            "Hide the steps"
-        },
+    words.append(&title);
+    words.append(
+        &gtk::Label::builder()
+            .label(if needs.len() == 1 {
+                "1 step left to finish setting up".to_string()
+            } else {
+                format!("{} steps left to finish setting up", needs.len())
+            })
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["dl-secondary"])
+            .build(),
     );
+    head.append(&words);
+    let folded = FOLDED.with(|cell| cell.get());
+    let fold = super::ui_kit::button(
+        super::ui_kit::ButtonKind::Text,
+        if folded {
+            "See all steps"
+        } else {
+            "Hide steps"
+        },
+        None,
+    );
+    fold.set_valign(gtk::Align::Center);
     head.append(&fold);
+    if let Some(label) = first.fix.label() {
+        let fix = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, label, None);
+        fix.set_valign(gtk::Align::Center);
+        fix.update_property(&[gtk::accessible::Property::Description(&first.title)]);
+        let need = first.clone();
+        fix.connect_clicked(move |button| run(button, &need));
+        head.append(&fix);
+    }
     card.append(&head);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -1059,18 +1090,11 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         let folded = body.is_visible();
         body.set_visible(!folded);
         FOLDED.with(|cell| cell.set(folded));
-        fold.set_icon_name(if folded {
-            "desklink-expand-more-symbolic"
+        fold.set_label(if folded {
+            "See all steps"
         } else {
-            "desklink-expand-less-symbolic"
+            "Hide steps"
         });
-        let words = if folded {
-            "Show the steps"
-        } else {
-            "Hide the steps"
-        };
-        fold.set_tooltip_text(Some(words));
-        fold.update_property(&[gtk::accessible::Property::Label(words)]);
     });
     Some(card)
 }
@@ -1713,26 +1737,41 @@ mod tests {
                 find(&card, &|w| w.is::<gtk::Label>() && w.is_focusable()).is_none(),
                 "no label in the card is a Tab stop"
             );
-            // The tile row comes before the card in reading order: the card
-            // (often several steps tall) must not push it below the fold. The
-            // tiles are in Home's first column, the card in its second.
+            // The needs line comes before the quick actions in reading order
+            // (one line, so it never pushes them below the fold), both above
+            // the columns of what came in.
             let tiles = find(&root, &|w| w.widget_name() == "tile-row" && w.is_mapped())
                 .expect("the tile row");
-            let left = tiles.parent().expect("a Home column");
-            let right = card.parent().expect("a Home column");
-            let split = left.parent().expect("Home's columns");
-            assert_eq!(split.widget_name(), "home-split");
+            let section = tiles.parent().expect("the Quick actions section");
             assert_eq!(
-                right.parent().as_ref(),
-                Some(&split),
-                "both in Home's columns"
+                section.parent().as_ref(),
+                card.parent().as_ref(),
+                "both on Home's page"
+            );
+            let page = section.parent().expect("Home's page");
+            let at = |widget: &gtk::Widget| {
+                let mut n = 0;
+                let mut child = page.first_child();
+                while let Some(next) = child {
+                    if &next == widget {
+                        return n;
+                    }
+                    n += 1;
+                    child = next.next_sibling();
+                }
+                usize::MAX
+            };
+            assert!(at(&card) < at(&section), "the needs line comes first");
+            let split = find(&root, &|w| w.widget_name() == "home-split").expect("the columns");
+            assert!(
+                at(&section) < at(&split),
+                "the actions come before the lists"
             );
             assert_eq!(
-                split.first_child().as_ref(),
-                Some(&left),
-                "the actions come first"
+                card.observe_children().n_items(),
+                2,
+                "one line, and the folded list"
             );
-            assert_ne!(left, right, "Finish setting up is in the second column");
             let hand_off = find(&root, &|w| {
                 w.has_css_class("dl-unavailable")
                     && w.is_mapped()

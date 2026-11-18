@@ -172,7 +172,7 @@ fn label_property(widget: &impl IsA<gtk::Accessible>, label: &str) {
     widget.update_property(&[gtk::accessible::Property::Label(label)]);
 }
 
-fn icon(name: &str, size: i32) -> gtk::Image {
+pub(crate) fn icon(name: &str, size: i32) -> gtk::Image {
     gtk::Image::builder()
         .icon_name(name)
         .pixel_size(size)
@@ -474,19 +474,18 @@ pub(crate) fn header_bar(title: &str, actions: &[gtk::Widget]) -> gtk::Box {
     bar
 }
 
-/// A quick action: a 22 px icon over a one-line label, on a soft fill. For a
-/// row of the few things done most often (Send files, Paste, Find phone).
+/// A quick action: an 18 px icon and a one-line label side by side, on a
+/// 1 px edge. For the row of the few things done most often (Phone screen,
+/// Insert, Sound). `.on` fills it with the accent container.
 pub(crate) fn quick_action(icon_name: &str, label: &str) -> gtk::Button {
     let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(8)
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build();
     content.append(
         &gtk::Image::builder()
             .icon_name(icon_name)
-            .halign(gtk::Align::Center)
             .css_classes(["dl-quick-icon"])
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
@@ -506,14 +505,24 @@ pub(crate) fn quick_action(icon_name: &str, label: &str) -> gtk::Button {
     button
 }
 
-/// A device band: the device's icon, its name, a status pill and a line of
-/// detail, with room at the end for actions ([`DeviceBand::actions`]).
+/// A device band: the device's icon (48 px), its name (22/600), a status
+/// pill with a line of detail beside it, and room at the end for actions
+/// ([`DeviceBand::actions`]). Flat: one hairline under it, no card.
+///
+/// Layout: `root` holds the identity (icon and [`DeviceBand::words`]) and
+/// the actions; a page may stack the two for a narrow window by turning
+/// `root` vertical (`responsive`).
 #[derive(Clone, Debug)]
 pub(crate) struct DeviceBand {
     pub(crate) root: gtk::Box,
     pub(crate) name: gtk::Label,
     pub(crate) pill: gtk::Box,
     pub(crate) detail: gtk::Label,
+    /// The row the pill and detail sit in: more can follow them (a round
+    /// trip, a battery).
+    pub(crate) line: gtk::Box,
+    /// The column under the icon: name, line, then what a page adds.
+    pub(crate) words: gtk::Box,
     pub(crate) actions: gtk::Box,
 }
 
@@ -528,10 +537,19 @@ pub(crate) fn device_band(
         .spacing(16)
         .css_classes(["dl-band"])
         .build();
-    root.append(&icon_square(icon_name, Tone::Accent));
+    let identity = gtk::Box::builder().spacing(16).hexpand(true).build();
+    identity.append(
+        &gtk::Image::builder()
+            .icon_name(icon_name)
+            .pixel_size(48)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-band-glyph"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(6)
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
@@ -547,13 +565,17 @@ pub(crate) fn device_band(
         .label(detail)
         .xalign(0.0)
         .wrap(true)
+        .valign(gtk::Align::Center)
         .css_classes(["dl-secondary"])
         .visible(!detail.is_empty())
         .build();
+    let line = gtk::Box::builder().spacing(10).build();
+    line.append(&pill);
+    line.append(&detail);
     words.append(&name);
-    words.append(&pill);
-    words.append(&detail);
-    root.append(&words);
+    words.append(&line);
+    identity.append(&words);
+    root.append(&identity);
     let actions = gtk::Box::builder()
         .spacing(8)
         .valign(gtk::Align::Center)
@@ -564,6 +586,8 @@ pub(crate) fn device_band(
         name,
         pill,
         detail,
+        line,
+        words,
         actions,
     }
 }

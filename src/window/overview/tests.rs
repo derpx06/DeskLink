@@ -170,10 +170,19 @@ fn a_tile_that_cannot_be_used_says_why() {
 #[test]
 fn a_long_name_is_two_lines_then_cut() {
     crate::test_display::run(|| {
-        let name = hero_name(&"Aman's Pixel 9 Pro XL Fold ".repeat(6));
+        let long = "Aman's Pixel 9 Pro XL Fold ".repeat(6);
+        let band = device_band(
+            "desklink-device-phone-symbolic",
+            &long,
+            super::super::ui_kit::Status::Ok,
+            "Connected",
+            "",
+        );
+        let name = band.name;
+        tidy_name(&name, &long);
         assert_eq!(name.lines(), 2);
         assert_eq!(name.ellipsize(), gtk::pango::EllipsizeMode::End);
-        assert!(name.wraps() && name.has_css_class("dl-hero"));
+        assert!(name.wraps() && name.has_css_class("dl-band-name"));
         assert_eq!(name.accessible_role(), gtk::AccessibleRole::Heading);
     });
 }
@@ -212,7 +221,7 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         });
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
         let once = |device: &DeviceView| {
-            let band = hero(&daemon, device, "17:07");
+            let band = hero(&daemon, device, None);
             let root = band.upcast_ref::<gtk::Widget>().clone();
             let (words, _) = words_and(&root, "");
             let reach = words.iter().filter(|w| w.contains("Can't reach")).count();
@@ -229,9 +238,16 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         );
         let (_, stale) = words_and(&root, "dl-stale");
         assert_eq!(stale.len(), 2, "the ring and its percent");
-        let (_, art) = words_and(&root, "phone-art");
-        assert!(art[0].has_css_class("tablet"));
-        assert!(art[0].width_request() > art[0].height_request());
+        let glyph = |root: &gtk::Widget| {
+            words_and(root, "dl-band-glyph").1[0]
+                .downcast_ref::<gtk::Image>()
+                .and_then(|image| image.icon_name())
+                .map(|name| name.to_string())
+        };
+        assert_eq!(
+            glyph(&root).as_deref(),
+            Some("desklink-device-tablet-symbolic")
+        );
 
         // The ladder's own "Can't reach … · Try again" adds nothing more.
         device.last_error = Some(crate::device_links::webrtc::coordinator::unavailable_words(
@@ -254,8 +270,10 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         assert_eq!((reach, retries), (0, 0));
         assert!(words_and(&root, "dl-unavailable").1.is_empty());
         assert!(words_and(&root, "dl-stale").1.is_empty());
-        let (_, art) = words_and(&root, "phone-art");
-        assert!(!art[0].has_css_class("tablet"));
+        assert_eq!(
+            glyph(&root).as_deref(),
+            Some("desklink-device-phone-symbolic")
+        );
     });
 }
 
@@ -339,11 +357,14 @@ fn home_uses_a_big_window_and_fits_every_width() {
             let split = split.downcast::<gtk::Box>().unwrap();
             let horizontal = split.orientation() == gtk::Orientation::Horizontal;
             assert_eq!(horizontal, two, "{width} px: two columns");
-            let left = split.first_child().expect("the left column");
-            assert!(
-                shown(window, "tile-row")
-                    .is_some_and(|tiles| tiles.parent().as_ref() == Some(&left)),
-                "{width} px: the actions are with the phone"
+            // The quick actions sit above the columns, across the page (the
+            // redesign: the columns hold only the lists of what came in).
+            let tiles = shown(window, "tile-row").expect("the quick actions");
+            let section = tiles.parent().expect("the Quick actions section");
+            assert_eq!(
+                section.parent(),
+                split.parent(),
+                "{width} px: the actions are on the page with the columns, not in one"
             );
             let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= width, "{width} px: Home needs {min} px");
@@ -396,7 +417,7 @@ fn an_away_phone_gets_a_calm_home() {
         let window = home_window("unreachable", 1920);
         assert!(shown(&window, "tile-row").is_none(), "no tiles");
         assert!(shown(&window, "finish-setup").is_none(), "no setup steps");
-        assert!(shown(&window, "everything").is_none(), "no feature list");
+        assert!(shown(&window, "home-see-all").is_none(), "no See all link");
         assert_eq!(
             named_widgets(window.upcast_ref(), "hero-reconnect")
                 .iter()
@@ -409,7 +430,11 @@ fn an_away_phone_gets_a_calm_home() {
 
         let window = home_window("paired", 1920);
         assert!(shown(&window, "tile-row").is_some(), "back: the tiles");
-        assert!(shown(&window, "everything").is_some(), "back: the list");
+        assert!(shown(&window, "home-see-all").is_some(), "back: See all");
+        assert!(
+            shown(&window, "everything").is_none(),
+            "the feature list is the All actions page's now"
+        );
         window.close();
     });
 }
@@ -501,7 +526,7 @@ fn a_phone_the_ladder_gave_up_on_is_away_too() {
         });
         assert!(shown(&window, "tile-row").is_none(), "no tiles");
         assert!(shown(&window, "finish-setup").is_none(), "no setup steps");
-        assert!(shown(&window, "everything").is_none(), "no feature list");
+        assert!(shown(&window, "home-see-all").is_none(), "no See all link");
         assert!(shown(&window, "hero-actions").is_none(), "no greyed Send");
         window.close();
 

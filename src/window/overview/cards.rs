@@ -94,16 +94,40 @@ pub(super) fn reconnecting_row(device: &DeviceView) -> gtk::Box {
 /// moving now, if one is.
 pub(super) fn files_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let card = crate::window::bucket::overview_card(device);
+    // A region like the others: no card around it.
+    card.remove_css_class("dl-card");
+    card.remove_css_class("feature-card");
+    card.add_css_class("home-region");
     card.add_css_class("home-card-files");
+    // Headed like the other regions: the bucket's own icon and "Files"
+    // title go (its summary line, the live bar and "Open"/"Set up" stay).
+    if let Some(head) = card.first_child().and_downcast::<gtk::Box>() {
+        if let Some(icon) = head
+            .first_child()
+            .filter(|icon| icon.has_css_class("feature-icon"))
+        {
+            head.remove(&icon);
+        }
+        if let Some(words) = head.first_child().and_downcast::<gtk::Box>() {
+            if let Some(title) = words
+                .first_child()
+                .filter(|t| t.has_css_class("card-title"))
+            {
+                words.remove(&title);
+            }
+        }
+    }
+    card.prepend(&section_header("Files"));
     if let Some(progress) = transfer_progress(daemon, device) {
         card.append(&progress);
     }
     card
 }
 
-/// A card: its title and a line under it on the left, an optional widget at
-/// the end of the header, and `body` below. Dimmed while what it shows is
-/// the last known (`stale`).
+/// A region of Home: a head (its title and a dim count at the start, an
+/// optional widget at the end) and `body` below, with no card around it:
+/// Home has one container per region, rows divided by hairlines. Dimmed
+/// while what it shows is the last known (`stale`).
 pub(super) fn feature_card(
     title: &str,
     subtitle: &str,
@@ -111,16 +135,32 @@ pub(super) fn feature_card(
     body: &impl IsA<gtk::Widget>,
     stale: bool,
 ) -> gtk::Box {
-    let card = kit_card(None);
-    card.add_css_class("feature-card");
-    card.set_vexpand(false);
+    let region = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .vexpand(false)
+        .css_classes(["home-region"])
+        .build();
     if stale {
-        card.add_css_class("stale");
+        region.add_css_class("stale");
     }
-    let head = crate::window::ui_kit::card_header(title, subtitle, end);
-    card.append(&head);
-    card.append(body);
-    card
+    let head = gtk::Box::builder().spacing(8).build();
+    let heading = crate::window::ui_kit::section_header(title);
+    heading.set_wrap(false);
+    heading.set_valign(gtk::Align::Center);
+    head.append(&heading);
+    let count = ellipsized(subtitle, &["dl-secondary"]);
+    count.set_valign(gtk::Align::Center);
+    count.set_tooltip_text(Some(subtitle));
+    head.append(&count);
+    let spacer = gtk::Box::builder().hexpand(true).build();
+    head.append(&spacer);
+    if let Some(end) = end {
+        head.append(end);
+    }
+    region.append(&head);
+    region.append(body);
+    region
 }
 
 /// A text button that opens page `name`: "View all", "Open".
@@ -230,13 +270,16 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
     }
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
+        .css_classes(["dl-flat-list"])
         .build();
     if shown && !device.notifications.is_empty() {
-        for newest in device.notifications.iter().take(2) {
+        for newest in device.notifications.iter().take(3) {
             // The app's square at the top, then the heading, two lines of
             // the words and Reply under them (never centred beside them).
-            let row = gtk::Box::builder().spacing(12).build();
+            let row = gtk::Box::builder()
+                .spacing(12)
+                .css_classes(["dl-flat-row"])
+                .build();
             row.append(&crate::window::notifications::app_square(newest));
             let words = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
@@ -248,9 +291,8 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
             row.append(&words);
             // Away, Reply could not be sent: it is left out, not greyed.
             if newest.request_reply_id.is_some() && !phone_away(device) {
-                let reply = button(ButtonKind::Tonal, "Reply", Some("desklink-reply-symbolic"));
-                reply.set_halign(gtk::Align::End);
-                reply.set_margin_top(6);
+                let reply = button(ButtonKind::Text, "Reply", Some("desklink-reply-symbolic"));
+                reply.set_halign(gtk::Align::Start);
                 reply.add_css_class("dl-note-action");
                 // Replies go to the phone: only while it is connected.
                 reply.set_sensitive(device.feature_transport_ready);

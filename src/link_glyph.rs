@@ -399,9 +399,13 @@ mod tests {
             phone.rtt_ms = Some(ms);
             assert_eq!(link_bars(&phone), bars, "{ms} ms");
         }
-        phone.rtt_ms = Some(9);
-        phone.connection_path = Some("turn".into());
-        assert_eq!(link_bars(&phone), 2, "a relay");
+        // A relay shows two at most (when it is compiled in: otherwise every
+        // path but "lan" reads as unknown, and the link as direct).
+        if crate::device_links::relay_link::RELAY_ENABLED {
+            phone.rtt_ms = Some(9);
+            phone.connection_path = Some("turn".into());
+            assert_eq!(link_bars(&phone), 2, "a relay");
+        }
         phone.quiet = true;
         assert_eq!(link_bars(&phone), 1, "being checked");
     }

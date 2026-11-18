@@ -5,7 +5,15 @@
 use super::*;
 
 /// The phone's music while it plays: track, progress and controls.
-pub(super) fn now_playing_bar(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
+///
+/// `in_band` (a wide window): the strip at the end of the device band, a
+/// bordered block of two lines (art, track and controls; the timeline under
+/// them) instead of a card across the page.
+pub(super) fn now_playing_bar(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    in_band: bool,
+) -> Option<gtk::Box> {
     // Not while the link is down: what the phone last said is stale.
     if !device.feature_transport_ready {
         return None;
@@ -17,13 +25,37 @@ pub(super) fn now_playing_bar(daemon: &DaemonHandle, device: &DeviceView) -> Opt
         .filter(|media| media.is_playing || !media.title.is_empty())?;
     let bar = gtk::Box::builder()
         .spacing(16)
-        .css_classes(["dl-card", "dl-card-new", "now-playing"])
+        .css_classes(if in_band {
+            ["now-playing", "in-band"]
+        } else {
+            ["dl-card", "now-playing"]
+        })
         .build();
-    bar.append(&art(52, media.album_art.as_ref()));
+    if in_band {
+        bar.set_orientation(gtk::Orientation::Vertical);
+        bar.set_spacing(8);
+        bar.set_valign(gtk::Align::Center);
+    } else {
+        bar.add_css_class("dl-card-new");
+    }
+    // In the band the first line is art, words and controls; the timeline
+    // goes under it.
+    let top = if in_band {
+        let top = gtk::Box::builder().spacing(12).build();
+        bar.append(&top);
+        top
+    } else {
+        bar.clone()
+    };
+    top.append(&art(
+        if in_band { 40 } else { 52 },
+        media.album_art.as_ref(),
+    ));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(3)
-        .width_request(200)
+        .width_request(if in_band { 120 } else { 200 })
+        .hexpand(in_band)
         .valign(gtk::Align::Center)
         .build();
     words.append(&ellipsized(
@@ -45,7 +77,7 @@ pub(super) fn now_playing_bar(daemon: &DaemonHandle, device: &DeviceView) -> Opt
         format!("{} · {state} on {}", media.artist, device.name)
     };
     words.append(&ellipsized(&source, &["caption", "text-dim"]));
-    bar.append(&words);
+    top.append(&words);
     let progress = gtk::Box::builder()
         .spacing(10)
         .hexpand(true)
@@ -59,13 +91,14 @@ pub(super) fn now_playing_bar(daemon: &DaemonHandle, device: &DeviceView) -> Opt
         progress.append(&seek_scale(daemon, device, media, &pos, at, length));
         progress.append(&text(&clock(length), &["mono", "caption", "text-faint"]));
     }
-    bar.append(&progress);
-    bar.append(&media_controls(
-        daemon,
-        device,
-        &media.player,
-        media.is_playing,
-    ));
+    let controls = media_controls(daemon, device, &media.player, media.is_playing);
+    if in_band {
+        top.append(&controls);
+        bar.append(&progress);
+    } else {
+        bar.append(&progress);
+        bar.append(&controls);
+    }
     Some(bar)
 }
 

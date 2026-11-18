@@ -1,5 +1,6 @@
-//! Home's tiles: the column count by width, each feature tile with what it
-//! needs, the More tile, and handing off to the phone.
+//! Home's quick actions: one row of buttons (the column count by width when
+//! it wraps), each with what it needs, the More button, and handing off to
+//! the phone.
 //!
 //! Sibling edges: `links` (the send-link dialog).
 
@@ -16,6 +17,11 @@ pub(in crate::window) fn tile_columns(width: i32, tile: i32) -> u32 {
         .into_iter()
         .find(|&n| n * tile.max(1) + (n - 1) * TILE_GAP <= width)
         .unwrap_or(2) as u32
+}
+
+/// What a quick action does, for a screen reader (its label is its name).
+fn describe(button: &gtk::Button, hint: &str) {
+    button.update_property(&[gtk::accessible::Property::Description(hint)]);
 }
 
 /// A control that cannot be used now: it looks disabled but stays a focus
@@ -40,20 +46,21 @@ pub(super) fn unavailable(control: &gtk::Button, need: &Need) {
 }
 
 /// The six quick actions: Phone screen, Insert, Sound, Ring phone, Hand off
-/// and More. A row of six, three by two, or two by three, by the page's width.
+/// and More. A row of six, three by two, or two by three, by the page's
+/// width (`apply_tile_columns`).
 pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox {
     let kind = device_type_label(&device.device_type);
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(true)
+        .homogeneous(false)
+        .halign(gtk::Align::Start)
         .min_children_per_line(2)
-        .max_children_per_line(3)
+        .max_children_per_line(6)
         .column_spacing(TILE_GAP as u32)
         .row_spacing(TILE_GAP as u32)
         .build();
     flow.set_widget_name("tile-row");
     let add = |tile: &gtk::Button| {
-        tile.set_hexpand(true);
         flow.append(tile);
         if let Some(cell) = tile.parent() {
             cell.set_focusable(false);
@@ -63,12 +70,11 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     let blocked = |feature| blocker(feature, &phone);
     if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
         let need = blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST));
-        let screen = tile(
+        let screen = quick_action(
             "desklink-mobile-screen-share-symbolic",
             &format!("{kind} screen"),
-            Some("See and control it"),
-            TileKind::Normal,
         );
+        describe(&screen, "See and control it");
         screen.set_tooltip_text(Some(&format!("Show {kind} Screen")));
         match &need {
             Some(need) => unavailable(&screen, need),
@@ -87,12 +93,8 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&screen);
 
-        let insert = tile(
-            "desklink-photo-camera-symbolic",
-            "Insert",
-            Some("Photo, scan, text"),
-            TileKind::Normal,
-        );
+        let insert = quick_action("desklink-photo-camera-symbolic", "Insert");
+        describe(&insert, "Photo, scan, text");
         insert.set_tooltip_text(Some(&format!(
             "Insert from {}: a photo, a scan, text or a QR code",
             device.name
@@ -105,12 +107,11 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
 
         // Sound both ways (F1): its two switches in a popover.
         let on = device.sound.is_some();
-        let sound = tile(
-            "desklink-volume-up-symbolic",
-            "Sound",
-            Some(if on { "On" } else { "Phone to here" }),
-            if on { TileKind::On } else { TileKind::Normal },
-        );
+        let sound = quick_action("desklink-volume-up-symbolic", "Sound");
+        describe(&sound, if on { "On" } else { "Phone to here" });
+        if on {
+            sound.add_css_class("on");
+        }
         sound.set_tooltip_text(Some(&format!("Sound with {}", device.name)));
         match &need {
             Some(need) => unavailable(&sound, need),
@@ -119,12 +120,11 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         add(&sound);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
-        let ring = tile(
+        let ring = quick_action(
             "desklink-ring-volume-symbolic",
             &format!("Ring {}", kind.to_lowercase()),
-            Some("Find it"),
-            TileKind::Normal,
         );
+        describe(&ring, "Find it");
         ring.set_tooltip_text(Some(&format!("Ring {kind}")));
         match blocked(Feature::Send(PACKET_TYPE_FINDMYPHONE_REQUEST)) {
             Some(need) => unavailable(&ring, &need),
@@ -139,12 +139,8 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         add(&ring);
     }
     // Walk away: lock here, carry on from the phone, in the newest terminal.
-    let hand_off = tile(
-        "desklink-lock-symbolic",
-        "Hand off",
-        Some("Continue on phone"),
-        TileKind::Normal,
-    );
+    let hand_off = quick_action("desklink-lock-symbolic", "Hand off");
+    describe(&hand_off, "Continue on phone");
     hand_off.set_tooltip_text(Some(&format!(
         "Lock this computer and open the newest terminal on {}",
         device.name
@@ -225,12 +221,7 @@ fn more_tile(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Button> 
     if items.is_empty() {
         return None;
     }
-    let more = tile(
-        "desklink-more-vert-symbolic",
-        "More",
-        Some("Lock, nudge, link"),
-        TileKind::Normal,
-    );
+    let more = quick_action("desklink-more-horiz-symbolic", "More");
     let titles: Vec<&str> = items
         .iter()
         .map(|(_, title, _, _, _)| title.as_str())

@@ -208,39 +208,43 @@ button.suggested-action { font-weight: 600; }
 .page-margins { margin-left: 28px; margin-right: 28px; }
 .narrow .page-margins { margin-left: 12px; margin-right: 12px; }
 .narrow .overview-page { margin: 0 12px; }
-.narrow .hero-band { padding: 16px; }
-
-/* ── Hero ──────────────────────────────────────────────────────────────── */
-.hero-band {
-  padding: 24px;
-  border-radius: 16px;
-  background-color: @dl_surface;
+/* Home: one container per region, rows divided by hairlines. */
+.home-region.stale { opacity: 0.6; }
+.dl-flat-list > .dl-flat-row { padding: 10px 0; }
+.dl-flat-list > .dl-flat-row + .dl-flat-row { border-top: 1px solid @dl_hairline; }
+/* All actions: flat groups of rows in one column, hairline between. */
+.dl-actions-list { background: none; }
+.dl-actions-list > row {
+  min-height: 52px;
+  padding: 8px 4px;
+  background: none;
+  border-radius: 0;
+}
+.dl-actions-list > row + row { border-top: 1px solid @dl_hairline; }
+.dl-actions-list > row:hover { background-color: alpha(@dl_text, 0.05); }
+.dl-actions-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+image.dl-action-icon { color: @dl_text_dim; }
+/* One line when a step is needed: the first step, how many are left, its button. */
+.dl-needline {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background-color: @dl_warn_container;
+  color: @dl_text;
+}
+.dl-needline .dl-need-title { color: @dl_text; }
+.dl-needline .dl-secondary { color: @dl_text_dim; }
+/* What the phone plays, at the end of the device band on a wide window. */
+.now-playing.in-band {
+  min-width: 300px;
+  padding: 8px 12px;
+  border-radius: 10px;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.hero-band .dl-hero { letter-spacing: -0.3px; }
+
+/* ── Device band ───────────────────────────────────────────────────────── */
 .battery-percent { font-size: 0.87em; font-weight: 600; }
-/* The phone, drawn like the design's: a dark slab with its clock. */
-.phone-art {
-  border-radius: 12px;
-  border: 3px solid @dl_text;
-  background-image: linear-gradient(170deg, #3a4466, #12141c);
-  padding-top: 8px;
-}
-/* A tablet, on its side (`overview::hero`). */
-.phone-art.tablet { border-radius: 10px; }
 /* A reading from before the link was lost: shown, but not as live. */
 .dl-stale { opacity: 0.45; }
-.phone-camera {
-  min-width: 5px;
-  min-height: 5px;
-  border-radius: 3px;
-  background-color: black;
-}
-.phone-time {
-  color: white;
-  font-size: 0.87em;
-  font-weight: 300;
-}
 .round-action {
   padding: 0;
   background: none;
