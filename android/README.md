@@ -64,6 +64,12 @@ field is never dropped in silence: the phone logs why and tells the computer's
 Phone Screen window ("no text field is selected", "turn on DeskLink in
 Accessibility"), which says so in its strip.
 
+**Payment apps and the enabled list.** Some payment and banking apps refuse to run while any accessibility service is
+enabled. On a sideloaded install, `adb shell pm grant org.desklink.mobile android.permission.WRITE_SECURE_SETTINGS` (once)
+lets DeskLink list its service only while control, Glide, typing or locking uses it and remove it after a minute idle
+(Settings > Control > "Keep accessibility off when not in use"). Without that grant, switch the service off yourself when
+you are done.
+
 **A force stop switches an app's accessibility service off** (it is removed
 from the enabled services: seen on stock Android 16 and on ColorOS), and
 ColorOS (realme, OPPO, OnePlus) also does it on every app update, which stock

@@ -1,13 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Accessibility on demand (sideloaded installs with `WRITE_SECURE_SETTINGS` granted once over adb): DeskLink's accessibility
-  service is switched on only while the computer controls the phone, gliding, typing or locking it, and off again after a
-  minute of no use, so payment and banking apps that refuse to run beside an enabled accessibility service work in between.
-  Settings > Control has "Keep accessibility off when not in use" (on by default). Without the permission nothing changes;
-  the setup steps now say that such apps may refuse to run while it is on.
-
 ## 0.3.0 (beta)
 
 The first public release. It works and is still being shaped; please report problems. LAN only: the
@@ -30,6 +22,11 @@ which only ever goes up.
   Allow on the phone, and USSD/MMI codes are refused.
 - Sound: the phone's microphone or sound on the computer, and the computer's sound on the phone, when you allow it.
 - Glide: the computer's pointer and keyboard continue onto the phone.
+- Accessibility on demand (sideloaded installs with `WRITE_SECURE_SETTINGS` granted once over adb): DeskLink's accessibility
+  service is switched on only while the computer controls the phone, glides, types or locks it, and off again after a
+  minute of no use, so payment and banking apps that refuse to run beside an enabled accessibility service work in between.
+  Settings > Control has "Keep accessibility off when not in use" (on by default). Without the permission nothing changes;
+  the setup steps now say that such apps may refuse to run while it is on.
 - Privacy: secret notifications are never sent, private ones go without text unless allowed; the pairing code, the
   session password and the computer's screen are excluded from screenshots and recents; accessibility has a plain
   explanation and consent first; the clipboard workaround that read the system log is debug-only; release builds
