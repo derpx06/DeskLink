@@ -222,9 +222,9 @@ impl DesklinkWindow {
     }
 
     /// Shows Home with the "Everything DeskLink does" row `id` on screen and
-    /// its button focused (from "Find anything"), once Home is redrawn.
+    /// its button focused (from "Find anything"), once the All actions page is drawn.
     pub(super) fn show_feature_row(&self, id: &str) {
-        if !self.show_page("home") {
+        if !self.show_page("actions") {
             self.show_feature_toast("Pair a phone to use that");
             return;
         }
@@ -233,7 +233,7 @@ impl DesklinkWindow {
             let Some(window) = weak.upgrade() else {
                 return;
             };
-            let Some((_, body)) = window.imp().bodies.borrow().get("home").cloned() else {
+            let Some((_, body)) = window.imp().bodies.borrow().get("actions").cloned() else {
                 return;
             };
             let named = |root: &gtk::Widget, name: &str| {
@@ -242,10 +242,12 @@ impl DesklinkWindow {
                     .find(|widget| widget.widget_name() == name)
             };
             let section = named(body.upcast_ref(), "everything");
-            // The button when the row has one; the row itself (made
-            // focusable for this) when it only says why it is off.
+            // The step's button when the row has one; the row itself (made
+            // focusable for this) when it opens by a click on the whole row
+            // or only says why it is off.
             let target = section.and_then(|section| {
                 named(&section, &format!("everything-{id}"))
+                    .filter(|button| button.is_focusable())
                     .or_else(|| named(&section, &id).inspect(|row| row.set_focusable(true)))
             });
             if let Some(target) = target {
@@ -345,8 +347,12 @@ impl DesklinkWindow {
         if let Some(label) = imp.header_title.borrow().as_ref() {
             label.set_label(&title);
         }
-        // The All actions page has its own search entry in the bar.
+        // The All actions page has its own search entry in the bar (put
+        // there when it draws); leaving it takes the entry away.
         imp.content_search.set_visible(page != "actions");
+        if page != "actions" && self.page_search_entry().is_some() {
+            self.set_page_actions(&[]);
+        }
     }
 
     /// The header every page shares, 46 px: the page's title at the start
@@ -365,6 +371,12 @@ impl DesklinkWindow {
         imp.content_header
             .insert_child_after(&bar, Some(&imp.content_back.get()));
         self.update_title();
+    }
+
+    /// The search entry the shown page put in the header, if it did.
+    pub(super) fn page_search_entry(&self) -> Option<gtk::SearchEntry> {
+        let slot = self.imp().header_actions.borrow().clone()?;
+        slot.first_child().and_downcast()
     }
 
     /// Puts `actions` (page actions, the primary one last) in the header,

@@ -523,6 +523,7 @@ impl DesklinkWindow {
                 }
             }
             "home" => overview::update(self, daemon, device),
+            "actions" => everything::update(self, daemon, device),
             "notes" => {
                 if let Some(notes) = imp.notes.borrow().as_ref() {
                     notes.update(device);
@@ -609,15 +610,26 @@ impl DesklinkWindow {
             if width <= 0 {
                 continue;
             }
-            let tile = widget
-                .first_child()
-                .map(|child| child.measure(gtk::Orientation::Horizontal, -1).1)
-                .unwrap_or_default();
-            let columns = overview::tile_columns(width, tile);
-            if let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() {
-                if flow.max_children_per_line() != columns {
-                    flow.set_max_children_per_line(columns);
-                }
+            let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() else {
+                continue;
+            };
+            // All six on one line when their own widths fit (the buttons are
+            // not all the same width); else three, then two, by the widest.
+            flow.set_max_children_per_line(6);
+            let all = flow.measure(gtk::Orientation::Horizontal, -1).1;
+            let mut widest = 0;
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                widest = widest.max(next.measure(gtk::Orientation::Horizontal, -1).1);
+                child = next.next_sibling();
+            }
+            let columns = if all <= width {
+                6
+            } else {
+                overview::tile_columns(width, widest)
+            };
+            if flow.max_children_per_line() != columns {
+                flow.set_max_children_per_line(columns);
             }
         }
     }
@@ -676,18 +688,6 @@ impl DesklinkWindow {
                 "settings-back" => widget.set_visible(!wide),
                 // Contacts: the chosen contact beside the list on a big window.
                 "contacts-pane" => widget.set_visible(wide),
-                // Everything DeskLink does: its groups in two columns on a big window.
-                "everything-groups" => {
-                    if let Some(groups) = widget.downcast_ref::<gtk::Box>() {
-                        groups.set_orientation(if wide {
-                            gtk::Orientation::Horizontal
-                        } else {
-                            gtk::Orientation::Vertical
-                        });
-                        groups.set_homogeneous(wide);
-                        groups.set_spacing(if wide { 24 } else { 8 });
-                    }
-                }
                 "home-clamp" => {
                     if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
                         clamp.set_maximum_size(if wide {

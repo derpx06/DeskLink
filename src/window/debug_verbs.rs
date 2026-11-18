@@ -1250,6 +1250,25 @@ pub(super) fn debug_fake_device(kind: &str, name: &str) -> DeviceView {
                 device.terminal_sessions_attached = 1;
                 device.desktop_session = DesktopSession::Viewing;
             }
+            // "playing": the phone plays a track (Home's Now playing).
+            if kind == "playing" {
+                device.media_status = Some(crate::device_links::device::MediaStatus {
+                    player: "Spotify".into(),
+                    player_list: vec!["Spotify".into()],
+                    title: "Kesariya".into(),
+                    artist: "Arijit Singh".into(),
+                    album: "Brahmastra".into(),
+                    is_playing: true,
+                    volume: Some(60),
+                    position: Some(72_000),
+                    length: Some(281_000),
+                    can_seek: true,
+                    position_at: None,
+                    seek_hold: None,
+                    album_art_url: None,
+                    album_art: None,
+                });
+            }
             // "extended": a second display, with sound going and a capture
             // asked for — every bar the overview can show.
             if kind == "extended" {

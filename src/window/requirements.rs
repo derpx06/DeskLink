@@ -1007,7 +1007,15 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         .css_classes(["dl-needline"])
         .build();
     card.set_widget_name("finish-setup");
+    // The step and its words, then the buttons: under each other when the
+    // page is narrow (`responsive`, `apply_layout`).
     let head = gtk::Box::builder().spacing(12).build();
+    head.set_widget_name("responsive");
+    let identity = gtk::Box::builder().spacing(12).hexpand(true).build();
+    let actions = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::End)
+        .build();
     let (icon, tone) = if first.on_phone {
         (
             "desklink-device-phone-symbolic",
@@ -1018,7 +1026,7 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     };
     let square = super::ui_kit::icon_square(icon, tone);
     square.set_valign(gtk::Align::Center);
-    head.append(&square);
+    identity.append(&square);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -1046,7 +1054,8 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
             .css_classes(["dl-secondary"])
             .build(),
     );
-    head.append(&words);
+    identity.append(&words);
+    head.append(&identity);
     let folded = FOLDED.with(|cell| cell.get());
     let fold = super::ui_kit::button(
         super::ui_kit::ButtonKind::Text,
@@ -1058,15 +1067,16 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         None,
     );
     fold.set_valign(gtk::Align::Center);
-    head.append(&fold);
+    actions.append(&fold);
     if let Some(label) = first.fix.label() {
         let fix = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, label, None);
         fix.set_valign(gtk::Align::Center);
         fix.update_property(&[gtk::accessible::Property::Description(&first.title)]);
         let need = first.clone();
         fix.connect_clicked(move |button| run(button, &need));
-        head.append(&fix);
+        actions.append(&fix);
     }
+    head.append(&actions);
     card.append(&head);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
