@@ -29,14 +29,14 @@ object SettingsIndex {
     }
 
     val rows: List<Row> = listOf(
-        // This computer: the old Connection and Appearance pages and the always-on notification.
-        Row(SettingsPage.COMPUTER, R.string.settings_phone_name, R.string.sum_settings_phone_name, keywords = R.string.kw_settings_phone_name),
-        Row(SettingsPage.COMPUTER, R.string.settings_connect_on_startup, R.string.settings_connect_on_startup_summary, keywords = R.string.kw_settings_connect_on_startup),
-        Row(SettingsPage.COMPUTER, R.string.settings_keep_awake, R.string.settings_keep_awake_summary, needsDesk = true, keywords = R.string.kw_settings_keep_awake),
-        Row(SettingsPage.COMPUTER, R.string.home_pair_another, R.string.sum_home_pair_another, keywords = R.string.kw_home_pair_another),
-        Row(SettingsPage.COMPUTER, R.string.settings_theme, R.string.sum_settings_theme, keywords = R.string.kw_settings_theme),
-        Row(SettingsPage.COMPUTER, R.string.setting_dynamic_colors, R.string.settings_dynamic_colors_summary, keywords = R.string.kw_setting_dynamic_colors),
-        Row(SettingsPage.COMPUTER, R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification_description, keywords = R.string.kw_setting_persistent_notification_oreo),
+        // This device: the old Connection and Appearance pages and the always-on notification.
+        Row(SettingsPage.DEVICE, R.string.settings_phone_name, R.string.sum_settings_phone_name, keywords = R.string.kw_settings_phone_name),
+        Row(SettingsPage.DEVICE, R.string.settings_connect_on_startup, R.string.settings_connect_on_startup_summary, keywords = R.string.kw_settings_connect_on_startup),
+        Row(SettingsPage.DEVICE, R.string.settings_keep_awake, R.string.settings_keep_awake_summary, needsDesk = true, keywords = R.string.kw_settings_keep_awake),
+        Row(SettingsPage.DEVICE, R.string.home_pair_another, R.string.sum_home_pair_another, keywords = R.string.kw_home_pair_another),
+        Row(SettingsPage.DEVICE, R.string.settings_theme, R.string.sum_settings_theme, keywords = R.string.kw_settings_theme),
+        Row(SettingsPage.DEVICE, R.string.setting_dynamic_colors, R.string.settings_dynamic_colors_summary, keywords = R.string.kw_setting_dynamic_colors),
+        Row(SettingsPage.DEVICE, R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification_description, keywords = R.string.kw_setting_persistent_notification_oreo),
         // Sharing: the old Notifications, Clipboard, Calls, Sound and Files pages, each a part of the page.
         Row(SettingsPage.SHARING, R.string.settings_phone_notifications, R.string.settings_desk_notifications_summary, keywords = R.string.kw_settings_phone_notifications, anchor = "notifications"),
         Row(SettingsPage.SHARING, R.string.sg_choose_apps, R.string.sg_choose_apps_summary, keywords = R.string.kw_sg_choose_apps, anchor = "notifications"),
@@ -88,6 +88,9 @@ object SettingsIndex {
         Row(SettingsPage.ADVANCED, R.string.about, R.string.sum_about, keywords = R.string.kw_about),
     )
 
+    /** Words people may look for a whole section by ("computer" finds This device, as it was called before). */
+    @StringRes fun pageWords(page: SettingsPage): Int? = if (page == SettingsPage.DEVICE) R.string.kw_sg_device else null
+
     /** Rows and pages with their words in [deskName]'s terms (a string with no "%s" simply ignores the name). */
     fun rowsFor(page: SettingsPage, hasDesk: Boolean): List<Row> = rows.filter { it.page == page && (hasDesk || !it.needsDesk) }
 
@@ -95,7 +98,7 @@ object SettingsIndex {
         // A line that wants a number ("%d devices added manually") has no words to search yet: it is left out.
         fun text(id: Int) = runCatching { context.getString(id, deskName) }.getOrDefault("")
         return pages.flatMap { page ->
-            listOf(SettingsEntry(page, text(page.title), text(page.summary))) +
+            listOf(SettingsEntry(page, text(page.title), text(page.summary), pageWords(page)?.let(::text).orEmpty())) +
                 rowsFor(page, hasDesk).map { SettingsEntry(page, text(it.title), it.summary?.let(::text)?.takeIf(String::isNotEmpty), it.keywords?.let(::text).orEmpty(), it.anchor) }
         }
     }

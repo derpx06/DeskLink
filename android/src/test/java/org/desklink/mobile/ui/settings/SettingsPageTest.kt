@@ -10,14 +10,14 @@ class SettingsPageTest {
     @Test
     fun theSectionsAreTheSixTheComputerHasInTheSameOrder() {
         assertEquals(
-            listOf("computer", "sharing", "control", "privacy", "updates", "advanced"),
+            listOf("device", "sharing", "control", "privacy", "updates", "advanced"),
             SettingsPage.entries.map { it.route },
         )
     }
 
     @Test
     fun withoutAComputerOnlyWhatDoesNotNeedOneIsListed() {
-        assertEquals(listOf(SettingsPage.COMPUTER, SettingsPage.UPDATES, SettingsPage.ADVANCED), SettingsPage.WITHOUT_COMPUTER)
+        assertEquals(listOf(SettingsPage.DEVICE, SettingsPage.UPDATES, SettingsPage.ADVANCED), SettingsPage.WITHOUT_COMPUTER)
     }
 
     @Test
@@ -43,7 +43,7 @@ class SettingsPageTest {
     fun theTenOldPageNamesStillLandOnTheirSectionAndPart() {
         // A route kept by an old notification or saved state.
         val old = mapOf(
-            "connection" to ("computer" to null), "appearance" to ("computer" to null), "notifications" to ("sharing" to "notifications"),
+            "connection" to ("device" to null), "appearance" to ("device" to null), "notifications" to ("sharing" to "notifications"),
             "clipboard" to ("sharing" to "clipboard"), "calls" to ("sharing" to "calls"), "sound" to ("sharing" to "sound"),
             "files" to ("sharing" to "files"), "control" to ("control" to null), "privacy" to ("privacy" to null), "advanced" to ("advanced" to null),
         )

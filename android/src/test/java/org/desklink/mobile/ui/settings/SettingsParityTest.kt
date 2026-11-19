@@ -62,7 +62,7 @@ class SettingsParityTest {
 
     @Test
     fun theSectionTitlesAreTheComputersSixInOrder() {
-        assertEquals(listOf("This computer", "Sharing", "Screen and control", "Privacy and security", "Updates", "Advanced"), groupTitles())
+        assertEquals(listOf("This device", "Sharing", "Screen and control", "Privacy and security", "Updates", "Advanced"), groupTitles())
     }
 
     @Test
@@ -166,7 +166,7 @@ class SettingsParityTest {
     fun theRowsTheContractCallsTheSameAreTheSameWordsOnBothAndUnpairIsLastOnBoth() {
         val same = mapOf(
             "Sharing" to listOf("Command alerts", "Bucket with {phone}", "Downloads folder"),
-            "Privacy and security" to listOf("Ask before terminal and screen access", "Unpair {phone}…"), "This computer" to listOf("Style"),
+            "Privacy and security" to listOf("Ask before terminal and screen access", "Unpair {phone}…"), "This device" to listOf("Style"),
             "Updates" to listOf("Check for updates", "Check automatically", "Update channel"),
         )
         for (i in 0 until desk.length()) {

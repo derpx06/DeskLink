@@ -170,7 +170,7 @@ abstract class ScreenShots : ShotTest() {
         SettingsPage.entries.forEach { page -> check(page.route.isNotEmpty()) }
     }
 
-    @Test fun settingsComputer() = shoot("settings-computer", settings("computer"))
+    @Test fun settingsDevice() = shoot("settings-device", settings("device"))
     @Test fun settingsSharing() = shoot("settings-sharing", settings("sharing"))
     @Test fun settingsControl() = shoot("settings-control", settings("control"))
     @Test fun settingsPrivacy() = shoot("settings-privacy", settings("privacy"))

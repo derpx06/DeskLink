@@ -324,7 +324,7 @@ internal fun buildItems(context: android.content.Context, state: HomeState, note
         items.add(PaletteItem("snippet:" + s.id, PaletteGroup.SNIPPETS, s.label, R.drawable.sym_content_paste, copy, s.text.take(200)))
     }
     SettingsPage.entries.forEach { page ->
-        items.add(PaletteItem("settings:" + page.route, PaletteGroup.SETTINGS, context.getString(page.title), page.icon, "", context.getString(page.summary)))
+        items.add(PaletteItem("settings:" + page.route, PaletteGroup.SETTINGS, context.getString(page.title), page.icon, "", context.getString(page.summary) + (org.desklink.mobile.ui.compose.screen.settings.SettingsIndex.pageWords(page)?.let { " " + context.getString(it) }.orEmpty())))
     }
     // Each setting on its own, found by its name or a word for it; it opens its page. (Home always has a computer.)
     fun text(id: Int) = runCatching { context.getString(id, name) }.getOrDefault("")

@@ -39,7 +39,10 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,7 +105,7 @@ import java.io.InputStreamReader
  * page's [route], optionally with a "#anchor" (a part of a long page: "sharing#files"), or "advanced/network".
  */
 enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes val summary: Int, @DrawableRes val icon: Int) {
-    COMPUTER("computer", R.string.sg_computer, R.string.sg_computer_summary, R.drawable.sym_desktop_windows),
+    DEVICE("device", R.string.sg_device, R.string.sg_device_summary, R.drawable.sym_desktop_windows),
     SHARING("sharing", R.string.sg_sharing, R.string.sg_sharing_summary, R.drawable.sym_share),
     CONTROL("control", R.string.sg_control, R.string.sg_control_summary, R.drawable.sym_mouse),
     PRIVACY("privacy", R.string.sg_privacy, R.string.sg_privacy_summary, R.drawable.sym_shield),
@@ -120,7 +123,7 @@ enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes
 
         /** The ten pages before the six sections, so a route kept by an old notification or saved state still lands. */
         private val LEGACY = mapOf(
-            "connection" to "computer", "appearance" to "computer", "notifications" to "sharing#notifications",
+            "connection" to "device", "appearance" to "device", "notifications" to "sharing#notifications",
             "clipboard" to "sharing#clipboard", "calls" to "sharing#calls", "sound" to "sharing#sound", "files" to "sharing#files",
         )
 
@@ -133,7 +136,7 @@ enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes
         fun anchorOf(route: String?): String? = canonical(route)?.substringAfter('#', "")?.ifEmpty { null }
 
         /** The pages that exist whether or not a computer is paired. */
-        val WITHOUT_COMPUTER = listOf(COMPUTER, UPDATES, ADVANCED)
+        val WITHOUT_COMPUTER = listOf(DEVICE, UPDATES, ADVANCED)
 
         /** The section a route belongs to ("advanced/network" is under Advanced). */
         fun groupOf(route: String): SettingsPage? = of(canonical(route)?.substringBefore('/'))
@@ -235,10 +238,18 @@ private fun SettingsList(
     val pages = remember(desk != null) { if (desk == null) SettingsPage.WITHOUT_COMPUTER else SettingsPage.entries }
     val name = desk?.name ?: stringResource(R.string.settings_your_computer)
     var query by rememberSaveable { mutableStateOf(initialQuery) }
+    // "Automatic checks on/off" for the Updates row, kept current while the pages sit beside the list (the update file's own switch).
+    var autoChecks by remember { mutableStateOf(org.desklink.mobile.update.UpdateStore(context).enabled) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val file = context.applicationContext.getSharedPreferences(org.desklink.mobile.update.UpdateStore.FILE, android.content.Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> autoChecks = org.desklink.mobile.update.UpdateStore(context).enabled }
+        file.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { file.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val entries = remember(name, pages, desk != null) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null) }
     val results = remember(entries, query) { SettingsSearch.search(entries, query) }
     SettingsColumn(stringResource(R.string.settings), null) {
-        if (desk != null) ComputerCard(desk, { onOpen(SettingsPage.COMPUTER.route) }, onSwitchComputer)
+        if (desk != null) ComputerCard(desk, { onOpen(SettingsPage.DEVICE.route) }, onSwitchComputer)
         DeskSearchField(query, { query = it }, stringResource(R.string.settings_search), stringResource(R.string.palette_clear))
         if (query.isNotBlank()) {
             if (results.isEmpty()) {
@@ -283,7 +294,11 @@ private fun SettingsList(
                 val waiting = page == SettingsPage.ADVANCED && waitingPermissions > 0
                 PageRow(
                     page, roomy,
-                    if (waiting) androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions) else stringResource(page.summary, name),
+                    when {
+                        waiting -> androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions)
+                        page == SettingsPage.UPDATES -> stringResource(if (autoChecks) R.string.sg_updates_summary_on else R.string.sg_updates_summary_off, BuildConfig.VERSION_NAME.substringBefore('-'))
+                        else -> stringResource(page.summary, name)
+                    },
                     badge = if (waiting) waitingPermissions else 0,
                     selected = page == selected,
                     onClick = { onOpen(page.route) },
@@ -363,7 +378,8 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, badge: 
         if (roomy) Icon(painterResource(page.icon), contentDescription = null, tint = if (selected) t.onAccentContainer else t.textDim, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(page.title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = t.text)
-            Text(summary, fontSize = 14.sp, lineHeight = 20.sp, color = if (badge > 0) t.coralText else t.textDim)
+            // In its own direction: "2 need your OK" keeps its order in a right-to-left list.
+            Text(org.desklink.mobile.ui.compose.isolatedRun(summary), fontSize = 14.sp, lineHeight = 20.sp, color = if (badge > 0) t.coralText else t.textDim)
         }
         if (badge > 0) Text(
             badge.toString(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.coralText,
@@ -383,7 +399,7 @@ private fun SettingsGroupPage(page: SettingsPage, anchor: String?, desk: DeskSet
     SettingsColumn(stringResource(page.title), onBack) {
         androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.components.LocalFlatRows provides true) {
             when (page) {
-                SettingsPage.COMPUTER -> {
+                SettingsPage.DEVICE -> {
                     ConnectionGroup(desk, actions, prefs) { revision++ }
                     SectionLabel(stringResource(R.string.sg_appearance))
                     AppearanceGroup(actions, prefs) { revision++ }
@@ -406,12 +422,20 @@ private fun SettingsGroupPage(page: SettingsPage, anchor: String?, desk: DeskSet
     }
 }
 
-/** One part of a long page, under [header] (none: the part's own headings), brought into view when a link names it. */
+/** One part of a long page, under [header] (none: the part's own headings); a link that names it scrolls it to the top of the page. */
 @Composable
 private fun Anchored(id: String, anchor: String?, header: String?, content: @Composable () -> Unit) {
-    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    androidx.compose.runtime.LaunchedEffect(anchor) { if (anchor == id) { androidx.compose.runtime.withFrameNanos { }; bring.bringIntoView() } }
-    Column(Modifier.bringIntoViewRequester(bring), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val page = LocalPageScroll.current
+    var top by remember { mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(anchor) {
+        if (anchor == id && page != null) {
+            // Two frames: the page below has laid out, so the part's place is known (no animation: reduced motion needs none).
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            page.state.scrollTo((top - page.viewportTop + page.state.value).toInt().coerceAtLeast(0))
+        }
+    }
+    Column(Modifier.onGloballyPositioned { top = it.positionInRoot().y }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (header != null) SectionLabel(header)
         content()
     }
@@ -1014,7 +1038,8 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
             }
         }
         // Phone-only: a fingerprint or screen-lock check before Terminals and the desk screen.
-        val canCheck = org.desklink.mobile.ui.Biometrics.available(context, org.desklink.mobile.ui.Biometrics.WEAK_OR_CREDENTIAL)
+        val back = rememberResumeTick()
+        val canCheck = remember(back) { org.desklink.mobile.ui.Biometrics.available(context, org.desklink.mobile.ui.Biometrics.WEAK_OR_CREDENTIAL) }
         GroupRow(
             stringResource(R.string.settings_session_gate),
             icon = R.drawable.sym_fingerprint,
@@ -1142,7 +1167,11 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
         BackgroundService.instance?.onNetworkChange(null)
     }
     val customDevices = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { changed() }
-    val waiting = waitingPermissions(context, desk?.name ?: stringResource(R.string.settings_your_computer), desk?.pluginPermissions?.size ?: 0)
+    // Read when the person comes back (a permission or a custom device changes while they are away), not on every recomposition.
+    val back = rememberResumeTick()
+    val yourComputer = stringResource(R.string.settings_your_computer)
+    val waiting = remember(back, desk?.name, desk?.pluginPermissions?.size) { waitingPermissions(context, desk?.name ?: yourComputer, desk?.pluginPermissions?.size ?: 0) }
+    val customCount = remember(back) { CustomDevicesActivity.getCustomDeviceList(context).size }
     val stopped by org.desklink.mobile.helpers.Guarded.stopped.collectAsState()
     if (stopped.isNotEmpty()) {
         // A feature threw and was caught (its report is kept): one tap reloads what is turned on.
@@ -1163,7 +1192,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
         GroupRow(
             stringResource(R.string.custom_device_list),
             icon = R.drawable.sym_add,
-            subtitle = stringResource(R.string.custom_devices_settings_summary, CustomDevicesActivity.getCustomDeviceList(context).size),
+            subtitle = stringResource(R.string.custom_devices_settings_summary, customCount),
             onClick = { customDevices.launch(Intent(context, CustomDevicesActivity::class.java)) },
         )
     }
@@ -1172,7 +1201,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
         GroupRow(
             stringResource(R.string.settings_permissions),
             icon = R.drawable.sym_accessibility_new,
-            subtitle = if (waiting > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waiting, waiting) else stringResource(R.string.sg_permissions_all_set),
+            subtitle = if (waiting > 0) org.desklink.mobile.ui.compose.isolatedRun(androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waiting, waiting)) else stringResource(R.string.sg_permissions_all_set),
             onClick = { onOpen(SettingsPage.PERMISSIONS) },
         ) { Chevron() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

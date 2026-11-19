@@ -64,14 +64,14 @@ class SettingsBehaviourTest {
 
     @Test fun theListShowsTheSixSectionsInTheComputersOrderAndEachOpens() {
         show(null)
-        val titles = listOf("This computer", "Sharing", "Screen and control", "Privacy and security", "Updates", "Advanced")
+        val titles = listOf("This device", "Sharing", "Screen and control", "Privacy and security", "Updates", "Advanced")
         // A section is one clickable row (its title and what is in it).
         val row = { t: String -> compose.onAllNodes(hasText(t) and hasClickAction()).fetchSemanticsNodes().also { assertTrue("$t is in the list", it.isNotEmpty()) }.first() }
         val tops = titles.map { row(it).positionInRoot.y }
         assertEquals("in this order", tops.sorted(), tops)
         // The four quick switches are above the sections.
         listOf("Share clipboard", "Send notifications", "Calls", "Play sound here").forEach { assertTrue("$it above the sections", top(it) < tops.first()) }
-        titles.zip(listOf("computer", "sharing", "control", "privacy", "updates", "advanced")).forEach { (title, route) ->
+        titles.zip(listOf("device", "sharing", "control", "privacy", "updates", "advanced")).forEach { (title, route) ->
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(title) and hasClickAction())
             compose.onNode(hasText(title) and hasClickAction()).performClick()
             assertEquals(route, opened.last())
@@ -91,9 +91,31 @@ class SettingsBehaviourTest {
         compose.onNodeWithText("Show private contents on $desk").assertIsNotDisplayedOrAbsent()
     }
 
+    @Test fun aLinkToAPartPutsItsHeaderAtTheTopOfThePage() {
+        show(SettingsPage.SHARING.at("clipboard"))
+        val viewportTop = compose.onNode(hasScrollAction()).fetchSemanticsNode().positionInRoot.y
+        // The page is longer than the screen below Clipboard, so its header can sit at the top (within one row's padding).
+        val gap = top("Clipboard") - viewportTop
+        assertTrue("Clipboard is ${gap}px under the top of the page", gap in 0f..(40 * 3f))
+        compose.onNodeWithText("Share this phone's clipboard").assertIsDisplayed()
+    }
+
     @Test fun aLinkToCallsLandsOnCallsAndAnOldPageNameStillDoes() {
         show(SettingsPage.SHARING.at("calls"))
         compose.onNodeWithText("Calls on $desk").assertIsDisplayed()
+    }
+
+    @Test fun theWordComputerStillFindsThisDevice() {
+        show(null)
+        compose.onNode(hasSetTextAction()).performTextInput("computer")
+        compose.waitForIdle()
+        compose.onNode(hasText("This device") and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test fun updatesShowsTheVersionAndWhetherChecksAreAutomatic() {
+        show(null)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("automatic checks", substring = true))
+        compose.onNode(hasText("Version ", substring = true) and hasText("automatic checks on", substring = true)).assertIsDisplayed()
     }
 
     @Test fun anOldPageNameLandsOnItsSection() {
@@ -142,7 +164,7 @@ class SettingsBehaviourTest {
 
     @Test fun withoutAComputerThereAreThreeSectionsAndNoQuickSwitches() {
         show(null, desk = null)
-        listOf("This computer", "Updates", "Advanced").forEach { assertTrue(it, compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) }
+        listOf("This device", "Updates", "Advanced").forEach { assertTrue(it, compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) }
         listOf("Sharing", "Screen and control", "Privacy and security", "Share clipboard").forEach { assertTrue("$it is hidden", compose.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) }
     }
 

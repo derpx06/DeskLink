@@ -35,7 +35,7 @@ class SettingsSearchTest {
 
     // The six sections and the group functions of SettingsTab.kt that build each, in page order (Updates is UpdatesSettings.kt, below).
     private val groups = mapOf(
-        "COMPUTER" to listOf("ConnectionGroup", "AppearanceGroup", "AlwaysOnGroup"),
+        "DEVICE" to listOf("ConnectionGroup", "AppearanceGroup", "AlwaysOnGroup"),
         "SHARING" to listOf("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup"),
         "CONTROL" to listOf("ControlGroup"), "PRIVACY" to listOf("PrivacyGroup"), "ADVANCED" to listOf("AdvancedGroup"),
     )
@@ -84,7 +84,7 @@ class SettingsSearchTest {
     /** Every row the ten old pages had (each now under one of the six sections): none was dropped in the regroup. */
     @Test fun theRowsThePagesHadBeforeAreStillThereUnderTheirNewSection() {
         val old = mapOf(
-            "COMPUTER" to "settings_phone_name settings_connect_on_startup settings_keep_awake home_pair_another settings_theme setting_dynamic_colors setting_persistent_notification_oreo",
+            "DEVICE" to "settings_phone_name settings_connect_on_startup settings_keep_awake home_pair_another settings_theme setting_dynamic_colors setting_persistent_notification_oreo",
             "SHARING" to "settings_phone_notifications sg_choose_apps settings_desk_shows_notifications settings_private_notifications settings_desk_notifications_here " +
                 "settings_command_alerts settings_activity_on settings_dnd_share select_ringtone settings_phone_clipboard settings_clipboard_offer settings_desk_clipboard " +
                 "home_send_clipboard settings_calls_on settings_show_caller settings_desk_sound settings_desk_may_play settings_mic_consent settings_phone_media " +

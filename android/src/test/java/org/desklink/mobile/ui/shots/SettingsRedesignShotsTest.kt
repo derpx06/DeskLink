@@ -53,7 +53,7 @@ abstract class SettingsRedesignShots : ShotTest() {
     @Test fun searchClip() = shoot("s-search", tab(null, query = "clip"))
     @Test fun searchBucket() = shoot("s-search-files", tab(null, query = "folder"))
     @Test fun searchNothing() = shoot("s-search-none", tab(null, query = "zzzq"))
-    @Test fun computer() = shoot("s-computer", tab("computer"))
+    @Test fun device() = shoot("s-device", tab("device"))
     @Test fun sharing() = shoot("s-sharing", tab("sharing"))
     @Test fun sharingFiles() = shoot("s-sharing-files", tab(SettingsPage.SHARING.at("files")))
     @Test fun sharingOffline() = shoot("s-sharing-offline", tab("sharing", deskSettings(ready = false, contactsReadable = false)))
@@ -64,7 +64,7 @@ abstract class SettingsRedesignShots : ShotTest() {
     @Test fun updatesPage() = shoot("s-updates", tab("updates"))
     @Test fun updatesNoComputer() = shoot("s-updates-nocomputer", tab("updates", desk = null))
     @Test fun advanced() = shoot("s-advanced", tab("advanced"))
-    @Test fun computerNoComputer() = shoot("s-computer-nocomputer", tab("computer", desk = null))
+    @Test fun deviceNoComputer() = shoot("s-device-nocomputer", tab("device", desk = null))
 }
 
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w412dp-h1700dp-xxhdpi")

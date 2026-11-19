@@ -70,6 +70,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -196,6 +198,13 @@ class SettingsActions(
     val onMessage: (String) -> Unit,
 )
 
+/** The scroll of the page showing: where its viewport is on screen, so a part of the page can be scrolled to the top of it. */
+internal class PageScroll(val state: androidx.compose.foundation.ScrollState) {
+    var viewportTop = 0f
+}
+
+internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageScroll?> { null }
+
 @Composable
 internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
@@ -203,11 +212,13 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
         // A tab's first page has no back arrow: the bar below is how you leave it.
         // A pushed page: back arrow and title on one row (the design's sub-page bar).
         if (onBack != null) ScreenHeader(onBack, title = title) else Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        val page = remember(scroll) { PageScroll(scroll) }
+        Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll)) {
             if (onBack == null) LargeTitle(title, subtitle = subtitle)
             else if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                content()
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page) { content() }
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
             }
         }
