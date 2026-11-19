@@ -229,6 +229,17 @@ class ActivitiesBehaviourTest {
         assertEquals(listOf("retry", "close"), log)
     }
 
+    private fun assertWordsNotCut(extend: Boolean) {
+        val long = "The computer has not answered. Approve the screen-sharing prompt on your computer, then tap Try again. If it still does not answer, check that DeskLink is running there and that both are on the same network."
+        compose.setContent { DeskLinkDarkTheme(compose.activity) { ViewerStatus(extend, "arch-desk", long, waiting = false, onRetry = {}, onClose = {}) } }
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText(long).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertTrue("extend=$extend: ${results.map { it.lineCount }}", results.isNotEmpty() && results.none { it.hasVisualOverflow })
+    }
+
+    @Test fun theComputersWordsInTheMirrorStatusAreNeverCut() = assertWordsNotCut(false)
+    @Test fun theComputersWordsInTheExtendStatusAreNeverCut() = assertWordsNotCut(true)
+
     @Test fun anExtendThatIsConnectingHasNoButtons() {
         status(extend = true, waiting = true, stage = "Requesting live screen", log = mutableListOf())
         compose.onNodeWithText("Adding a display on arch-desk…").assertExists()

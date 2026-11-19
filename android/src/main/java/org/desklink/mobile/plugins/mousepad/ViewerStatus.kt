@@ -99,7 +99,6 @@ fun ViewerStatus(
                         stage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.dim,
-                        maxLines = 4,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
@@ -151,7 +150,6 @@ private fun MirrorStatus(deviceName: String, stage: String, waiting: Boolean, on
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = 4,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
