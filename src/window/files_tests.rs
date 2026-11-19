@@ -233,7 +233,11 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             let slot = window.imp().header_actions.borrow().clone().unwrap();
             buttons(slot.upcast_ref())
                 .into_iter()
-                .filter(|(_, words)| words == "New folder" || words == "Select")
+                // The bar's buttons, not the menu's items of the same words.
+                .filter(|(button, words)| {
+                    (words == "New folder" || words == "Select")
+                        && button.ancestor(gtk::Popover::static_type()).is_none()
+                })
                 .map(|(button, _)| button.is_visible())
                 .collect::<Vec<_>>()
         };
