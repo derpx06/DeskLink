@@ -3,6 +3,7 @@
  */
 package org.desklink.mobile.plugins.screen
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.Intent
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -280,7 +281,7 @@ class ScreenControlPlugin : Plugin() {
         if (reason == REASON_BUSY) {
             val message = context.getString(R.string.screen_offer_busy, device.name)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                DeskToast.show(context, message, true)
             }
             onRemoteSessionEnded(message)
             return

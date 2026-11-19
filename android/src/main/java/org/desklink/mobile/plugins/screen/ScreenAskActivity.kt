@@ -4,7 +4,13 @@ package org.desklink.mobile.plugins.screen
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
+import androidx.compose.ui.window.DialogProperties
+import org.desklink.mobile.ui.compose.DeskLinkTheme
+import org.desklink.mobile.ui.compose.components.DeskDialog
+import org.desklink.mobile.ui.compose.components.DialogAction
+import org.desklink.mobile.ui.compose.components.rememberArmed
 import androidx.appcompat.app.AppCompatActivity
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.R
@@ -15,7 +21,6 @@ import org.desklink.mobile.R
  * Not now (or Back) tells the desk. Nothing is allowed without the person's tap here. Not exported.
  */
 class ScreenAskActivity : AppCompatActivity() {
-    private var dialog: AlertDialog? = null
     private var deviceId: String? = null
     private var answered = false
     private val timeout = Handler(Looper.getMainLooper())
@@ -29,15 +34,23 @@ class ScreenAskActivity : AppCompatActivity() {
         showing = id
         shown = id to android.os.SystemClock.elapsedRealtime()
         ScreenControlPlugin.cancelAsk(this, id)
-        dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.screen_share_prompt_title, device.name))
-            .setMessage(R.string.screen_share_prompt_text)
-            .setPositiveButton(R.string.screen_share_prompt_allow) { _, _ -> allow() }
-            .setNegativeButton(R.string.screen_share_prompt_not_now) { _, _ -> notNow() }
-            .setOnCancelListener { notNow() }
-            .create()
-            .apply { setCanceledOnTouchOutside(false) }
-        dialog?.show()
+        val title = getString(R.string.screen_share_prompt_title, device.name)
+        val message = getString(R.string.screen_share_prompt_text)
+        setContent {
+            DeskLinkTheme(this) {
+                // Allow goes on to Android's capture prompt: dead for a moment and while another window covers the pop-up. Outside taps do not answer it.
+                val armed = rememberArmed()
+                DeskDialog(
+                    onDismissRequest = { notNow() },
+                    title = title,
+                    protectTouches = true,
+                    properties = DialogProperties(dismissOnClickOutside = false),
+                    text = { Text(message) },
+                    confirm = DialogAction(getString(R.string.screen_share_prompt_allow), enabled = armed) { allow() },
+                    dismiss = DialogAction(getString(R.string.screen_share_prompt_not_now)) { notNow() },
+                )
+            }
+        }
         // The desk stops waiting after the same time: the pop-up goes with it.
         timeout.postDelayed({ answered = true; finish() }, ScreenControlPlugin.PROMPT_TIMEOUT_MS)
     }
@@ -57,7 +70,6 @@ class ScreenAskActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         timeout.removeCallbacksAndMessages(null)
-        dialog?.dismiss()
         if (showing == deviceId) showing = null
         super.onDestroy()
     }

@@ -12,7 +12,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
-import android.widget.Toast;
+import org.desklink.mobile.ui.compose.components.DeskToast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -88,7 +88,7 @@ public class SendFileActivity extends AppCompatActivity {
             startActivityForResult(
                     Intent.createChooser(intent, getString(R.string.send_files)), Activity.RESULT_FIRST_USER);
         } catch (android.content.ActivityNotFoundException ex) {
-            Toast.makeText(this, R.string.no_file_browser, Toast.LENGTH_SHORT).show();
+            DeskToast.system(this, R.string.no_file_browser);
             finish();
         }
     }

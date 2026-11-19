@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.surfaces
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.ComponentName
 import android.content.Context
 import android.os.BatteryManager
@@ -15,7 +16,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.widget.Toast
 import androidx.core.content.edit
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.Device
@@ -208,7 +208,7 @@ object DeskSurfaces {
     fun perform(context: Context, action: Action, deviceId: String? = null) {
         // A widget names its computer: act on that one, or say it is gone and redraw; never swap in another.
         val device = if (deviceId != null) DeskLinkApplication.getInstance().getDevice(deviceId)?.takeIf { it.isPaired } else currentDesk(context)
-        fun tell(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        fun tell(message: String) = DeskToast.show(context, message)
         if (deviceId != null && device == null) { refresh(context); return tell(context.getString(R.string.widget_unpaired)) }
         if (device == null) return tell(context.getString(R.string.surfaces_not_paired))
         // Home's own wording for a computer that is not ready (Still connecting / Can't set up / offline / update needed).

@@ -1,134 +1,73 @@
-/*
- * SPDX-FileCopyrightText: 2019 Juan David Vega <jdvr.93@hotmail.com>
- *
- * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
-*/
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.view.View
-import android.widget.AdapterView.OnItemClickListener
-import android.widget.ArrayAdapter
-import android.widget.CheckBox
-import android.widget.ListView
-import androidx.appcompat.app.AlertDialog
-import org.desklink.mobile.helpers.TrustedNetworkHelper
-import org.desklink.mobile.base.BaseActivity
-import org.desklink.mobile.extensions.viewBinding
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.desklink.mobile.R
-import org.desklink.mobile.databinding.TrustedNetworkListBinding
+import org.desklink.mobile.helpers.TrustedNetworkHelper
+import org.desklink.mobile.ui.compose.DeskLinkTheme
+import org.desklink.mobile.ui.compose.screen.legacy.TrustedNetworksScreen
 
-class TrustedNetworksActivity : BaseActivity<TrustedNetworkListBinding>() {
-    override val binding: TrustedNetworkListBinding by viewBinding(TrustedNetworkListBinding::inflate)
-    private val trustedNetworks: MutableList<String> = mutableListOf()
-
-    private val trustedNetworksView: ListView
-        get() = binding.list
-    private val allowAllCheckBox: CheckBox
-        get() = binding.trustAllNetworksCheckBox
-    private val trustedNetworkHelper: TrustedNetworkHelper by lazy {
-        TrustedNetworkHelper(applicationContext) // Lazy to avoid creating it before onCreate, because it needs the context
-    }
+/**
+ * "Trusted networks": look for computers on every network, or only on the Wi-Fi names in the list. Stored through
+ * [TrustedNetworkHelper] (unchanged keys). Choosing names needs the location permission to read the Wi-Fi name: without it Allow all
+ * stays on and the permission is asked for first; once it is granted the list opens.
+ */
+class TrustedNetworksActivity : AppCompatActivity() {
+    private val helper: TrustedNetworkHelper by lazy { TrustedNetworkHelper(applicationContext) }
+    private var allowAll by mutableStateOf(true)
+    private var networks by mutableStateOf<List<String>>(emptyList())
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (PackageManager.PERMISSION_GRANTED in grantResults) {
-            allowAllCheckBox.isChecked = false
-        }
+        if (PackageManager.PERMISSION_GRANTED in grantResults) chooseAllowAll(false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        setSupportActionBar(binding.toolbarLayout.toolbar)
-        supportActionBar!!.apply {
-            setDisplayHomeAsUpEnabled(true)
-            setDisplayShowHomeEnabled(true)
-        }
-
-        trustedNetworks.addAll(trustedNetworkHelper.trustedNetworks)
-
-        allowAllCheckBox.setOnCheckedChangeListener { _, isChecked ->
-            if (trustedNetworkHelper.hasPermissions) {
-                trustedNetworkHelper.allNetworksAllowed = isChecked
-                updateTrustedNetworkListView()
-                addNetworkButton()
-            } else {
-                allowAllCheckBox.isChecked = true // Disable unchecking it
-                PermissionsAlertDialogFragment.Builder()
-                    .setTitle(R.string.location_permission_needed_title)
-                    .setMessage(R.string.location_permission_needed_desc)
-                    // Android 12+ ignores a request for fine location that does not also ask for coarse.
-                    .setPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                    .setRequestCode(0)
-                    .create().show(supportFragmentManager, null)
+        networks = helper.trustedNetworks
+        allowAll = helper.allNetworksAllowed
+        setContent {
+            DeskLinkTheme(this) {
+                TrustedNetworksScreen(
+                    allowAll = allowAll,
+                    networks = networks,
+                    current = if (allowAll) null else helper.currentSSID,
+                    onBack = ::finish,
+                    onAllowAll = ::chooseAllowAll,
+                    onAdd = { name -> save(networks + name) },
+                    onRemove = { name -> save(networks - name) },
+                )
             }
         }
-        allowAllCheckBox.isChecked = trustedNetworkHelper.allNetworksAllowed
-
-        updateTrustedNetworkListView()
     }
 
-    private fun updateEmptyListMessage() {
-        val isVisible = trustedNetworks.isEmpty() && !trustedNetworkHelper.allNetworksAllowed
-        binding.trustedNetworkListEmpty.visibility = if (isVisible) View.VISIBLE else View.GONE
-    }
-
-    private fun updateTrustedNetworkListView() {
-        val allAllowed = trustedNetworkHelper.allNetworksAllowed
-        updateEmptyListMessage()
-        trustedNetworksView.visibility = if (allAllowed) View.GONE else View.VISIBLE
-        if (allAllowed) {
-            return
-        }
-        trustedNetworksView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, trustedNetworks)
-        trustedNetworksView.onItemClickListener =
-            OnItemClickListener { _, _, position, _ ->
-                val targetItem = trustedNetworks[position]
-                AlertDialog.Builder(this@TrustedNetworksActivity)
-                    .setMessage("Delete $targetItem ?")
-                    .setPositiveButton("Yes") { _, _ ->
-                        trustedNetworks.removeAt(position)
-                        trustedNetworkHelper.trustedNetworks = trustedNetworks
-                        (trustedNetworksView.adapter as ArrayAdapter<*>).notifyDataSetChanged()
-                        addNetworkButton()
-                        updateEmptyListMessage()
-                    }
-                    .setNegativeButton("No", null)
-                    .show()
-            }
-        addNetworkButton()
-    }
-
-    private fun addNetworkButton() {
-        val addButton = binding.button1
-        if (trustedNetworkHelper.allNetworksAllowed) {
-            addButton.visibility = View.GONE
-            return
-        }
-        val currentSSID = trustedNetworkHelper.currentSSID
-        if (currentSSID != null && currentSSID !in trustedNetworks) {
-            addButton.text = getString(R.string.add_trusted_network, currentSSID)
-            addButton.setOnClickListener { v ->
-                if (trustedNetworks.contains(currentSSID)) {
-                    return@setOnClickListener
-                }
-                trustedNetworks.add(currentSSID)
-                trustedNetworkHelper.trustedNetworks = trustedNetworks
-                (trustedNetworksView.adapter as ArrayAdapter<*>).notifyDataSetChanged()
-                v.visibility = View.GONE
-                updateEmptyListMessage()
-            }
-            addButton.visibility = View.VISIBLE
+    private fun chooseAllowAll(on: Boolean) {
+        if (helper.hasPermissions) {
+            helper.allNetworksAllowed = on
+            allowAll = on
         } else {
-            addButton.visibility = View.GONE
+            allowAll = true // cannot be turned off without the permission
+            PermissionsAlertDialogFragment.Builder()
+                .setTitle(R.string.location_permission_needed_title)
+                .setMessage(R.string.location_permission_needed_desc)
+                // Android 12+ ignores a request for fine location that does not also ask for coarse.
+                .setPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                .setRequestCode(0)
+                .create().show(supportFragmentManager, null)
         }
     }
 
-    override fun onSupportNavigateUp(): Boolean {
-        this.onBackPressedDispatcher.onBackPressed()
-        return true
+    private fun save(list: List<String>) {
+        networks = list
+        helper.trustedNetworks = list
     }
 }

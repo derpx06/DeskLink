@@ -6,10 +6,10 @@
 
 package org.desklink.mobile.ui.surfaces.widgets
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.R
 import org.desklink.mobile.extensions.isReadable
@@ -71,7 +71,7 @@ class WidgetActionActivity : Activity() {
 
     private fun open(intent: Intent) = startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-    private fun tell(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    private fun tell(message: String) = DeskToast.system(this, message)
 
     companion object {
         const val EXTRA_ACTION = "action"

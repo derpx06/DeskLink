@@ -1,5 +1,6 @@
 package org.desklink.mobile.plugins.screen
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -90,7 +91,7 @@ class ScreenProjectionActivity : Activity() {
             it.onPhoneCapturePermissionFinished(false)
             it.onPhoneCaptureStopped(words)
         }
-        android.widget.Toast.makeText(this, words, android.widget.Toast.LENGTH_LONG).show()
+        DeskToast.system(this, words, true)
     }
 
     companion object {

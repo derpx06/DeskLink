@@ -3,7 +3,7 @@
   <string name="app_name">DeskLink</string>
   <string name="manifest_label_share">Send to Device</string>
   <string name="foreground_notification_no_devices">Not connected to any device</string>
-  <string name="foreground_notification_devices">Connected to: %s</string>
+  <string name="foreground_notification_devices">Connected to %s</string>
   <string name="foreground_notification_send_clipboard">Send Clipboard</string>
   <string name="pref_plugin_battery">Battery report</string>
   <string name="pref_plugin_battery_desc">Periodically report battery status</string>

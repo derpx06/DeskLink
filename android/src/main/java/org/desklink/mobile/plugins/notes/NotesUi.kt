@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.notes
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import android.content.ClipData
@@ -13,7 +14,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -169,7 +169,7 @@ class NotesUi(
                     stringResource(R.string.notes_tidy),
                     {
                         if (removable == 0) {
-                            Toast.makeText(host, host.getString(R.string.notes_tidy_none, kept), Toast.LENGTH_LONG).show()
+                            DeskToast.show(host, host.getString(R.string.notes_tidy_none, kept), true)
                         } else {
                             confirmTidy = true
                         }
@@ -187,7 +187,7 @@ class NotesUi(
                     confirm = DialogAction(stringResource(R.string.notes_tidy_confirm), destructive = true) {
                         confirmTidy = false
                         val removed = NotesStore.removeDuplicateCopies(host)
-                        Toast.makeText(host, host.getString(R.string.notes_tidy_done, removed), Toast.LENGTH_SHORT).show()
+                        DeskToast.show(host, host.getString(R.string.notes_tidy_done, removed))
                     },
                     dismiss = DialogAction(stringResource(android.R.string.cancel)) { confirmTidy = false },
                 )
@@ -383,7 +383,7 @@ class NotesUi(
         val hadDraft = remember { NoteDrafts.get(NoteDrafts.key(id)) != null }
         val draft = remember { NoteDrafts.valid(NoteDrafts.key(id), first?.modified ?: 0L) }
         if (hadDraft && draft == null) {
-            LaunchedEffect(Unit) { Toast.makeText(context, R.string.notes_draft_discarded, Toast.LENGTH_LONG).show() }
+            LaunchedEffect(Unit) { DeskToast.show(context, R.string.notes_draft_discarded, true) }
         }
         var title by rememberSaveable { mutableStateOf(draft?.title ?: first?.title.orEmpty()) }
         // A big note in the saved-state Bundle crashes the activity stop (TransactionTooLarge): only a small body goes in it, and a
@@ -404,7 +404,7 @@ class NotesUi(
             val current = id
             if (current == null) {
                 if (title.isBlank() && body.isBlank()) return
-                id = NotesStore.newNote(context, title, body) ?: return Toast.makeText(context, R.string.notes_full, Toast.LENGTH_SHORT).show()
+                id = NotesStore.newNote(context, title, body) ?: return DeskToast.show(context, R.string.notes_full)
             } else {
                 // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
                 // landed in between, which the next save would then type over without a word.
@@ -442,8 +442,8 @@ class NotesUi(
 
         Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = barInset)))) {
             val tooLong = !Shelf.syncable(body)
-            BackHandler(tooLong) { Toast.makeText(context, R.string.notes_too_long, Toast.LENGTH_SHORT).show() }
-            ScreenHeader({ if (tooLong) Toast.makeText(context, R.string.notes_too_long, Toast.LENGTH_SHORT).show() else { save(); onDone() } }) {
+            BackHandler(tooLong) { DeskToast.show(context, R.string.notes_too_long) }
+            ScreenHeader({ if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() } }) {
                 IconButton(onClick = { pinned = !pinned; dirty = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painterResource(if (pinned) R.drawable.sym_keep_filled else R.drawable.sym_keep),
@@ -474,7 +474,7 @@ class NotesUi(
                                 NotesStore.newNote(host, oldTitle, oldBody)?.let { back -> if (oldPinned) NotesStore.editNote(host, back) { it.copy(pinned = true) } }
                             }
                         } else {
-                            Toast.makeText(context, if (gone) R.string.notes_deleted else R.string.notes_delete_kept, Toast.LENGTH_SHORT).show()
+                            DeskToast.show(context, if (gone) R.string.notes_deleted else R.string.notes_delete_kept)
                         }
                         onDone()
                     },

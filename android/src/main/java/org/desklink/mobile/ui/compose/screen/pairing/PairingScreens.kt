@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.pairing
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -187,7 +188,7 @@ internal fun InstallLinkContent() {
             SecondaryButton(stringResource(R.string.welcome_install_copy), {
                 context.getSystemService(android.content.ClipboardManager::class.java)
                     ?.setPrimaryClip(android.content.ClipData.newPlainText("DeskLink", DESKTOP_APP_URL))
-                android.widget.Toast.makeText(context, R.string.welcome_install_copied, android.widget.Toast.LENGTH_SHORT).show()
+                DeskToast.show(context, R.string.welcome_install_copied)
             }, height = 48.dp, tonal = true)
             SecondaryButton(stringResource(R.string.welcome_install_share), {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")

@@ -119,6 +119,9 @@ fun AccessibilityDisclosureDialog(onAgree: () -> Unit, onDeny: () -> Unit) {
     )
 }
 
+/** Screenshots draw dialogs as they look once armed: true makes [rememberArmed] arm at once (tests of the delay leave it false). */
+val LocalNoTapDelay = androidx.compose.runtime.compositionLocalOf { false }
+
 /** How long a dialog that sends on a tap ignores taps after it appears (a tap placed under it by a caller). */
 const val SEND_TAP_DELAY_MS = 400L
 
@@ -126,7 +129,8 @@ const val SEND_TAP_DELAY_MS = 400L
 @Composable
 fun rememberArmed(delayMs: Long = SEND_TAP_DELAY_MS): Boolean {
     var armed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(delayMs); armed = true }
+    val wait = if (LocalNoTapDelay.current) 0L else delayMs
+    LaunchedEffect(Unit) { delay(wait); armed = true }
     return armed
 }
 
@@ -185,6 +189,51 @@ fun PairingProgressDialog(label: String, paired: Boolean, onCancel: () -> Unit) 
                     androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = tokens.accent)
                 }
                 Text(label, Modifier.weight(1f))
+            }
+        },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },
+    )
+}
+
+/**
+ * "Share contacts with arch-desk?": what is shared, then Share (Android asks for the permission next) or Cancel. The Share button
+ * is dead for the first moments and while another window covers the dialog, like every dialog that starts something on a tap.
+ */
+@Composable
+fun ShareContactsDialog(deskName: String, onShare: () -> Unit, onCancel: () -> Unit) {
+    val armed = rememberArmed()
+    DeskDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(R.string.contacts_share_title, deskName),
+        protectTouches = true,
+        text = { Text(stringResource(R.string.contacts_share_text, deskName)) },
+        confirm = DialogAction(stringResource(R.string.contacts_share_confirm), enabled = armed) { onShare() },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },
+    )
+}
+
+/** "Encryption": both fingerprints and the protocol version, selectable so they can be compared; OK closes. */
+@Composable
+fun EncryptionDialog(text: String, onClose: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = onClose,
+        title = stringResource(R.string.device_encryption),
+        text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(text) } },
+        confirm = DialogAction(stringResource(R.string.ok)) { onClose() },
+    )
+}
+
+/** "Add a Quick Settings tile": one button per tile; Cancel and back add nothing. */
+@Composable
+fun TilePickerDialog(tiles: List<String>, onPick: (Int) -> Unit, onCancel: () -> Unit) {
+    val armed = rememberArmed()
+    DeskDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(R.string.surfaces_add_tiles),
+        protectTouches = true,
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.forEachIndexed { i, name -> StadiumButton(name, { onPick(i) }, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp, enabled = armed) }
             }
         },
         dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },

@@ -6,6 +6,7 @@
 */
 package org.desklink.mobile.plugins.clipboard
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.Manifest
 import android.app.Activity
 import android.app.Application
@@ -253,7 +254,7 @@ class ClipboardListener private constructor(ctx: Context) {
         if (!ClipboardPlugin.fitsWire(content)) {
             lastRefusedTooLarge = true
             Log.w(TAG, "clipboard: ${content.length} chars is too large for one message, not sent")
-            if (!force) main.post { android.widget.Toast.makeText(context, org.desklink.mobile.R.string.clipboard_too_large, android.widget.Toast.LENGTH_SHORT).show() }
+            if (!force) main.post { DeskToast.show(context, org.desklink.mobile.R.string.clipboard_too_large) }
             return false
         }
         lastRefusedTooLarge = false

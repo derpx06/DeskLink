@@ -11,14 +11,19 @@ import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
 
-import androidx.annotation.LayoutRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
-import androidx.appcompat.app.AlertDialog;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import androidx.compose.ui.platform.ComposeView;
+import androidx.compose.ui.platform.ViewCompositionStrategy;
 import androidx.fragment.app.DialogFragment;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import org.desklink.mobile.R;
+import org.desklink.mobile.ui.compose.components.AlertDialogCompose;
 
 public class AlertDialogFragment extends DialogFragment {
     private static final String KEY_TITLE_RES_ID = "TitleResId";
@@ -26,14 +31,12 @@ public class AlertDialogFragment extends DialogFragment {
     private static final String KEY_MESSAGE_RES_ID = "MessageResId";
     private static final String KEY_POSITIVE_BUTTON_TEXT_RES_ID = "PositiveButtonResId";
     private static final String KEY_NEGATIVE_BUTTON_TEXT_RES_ID = "NegativeButtonResId";
-    private static final String KEY_CUSTOM_VIEW_RES_ID = "CustomViewResId";
 
     @StringRes private int titleResId;
     @Nullable private String title;
     @StringRes private int messageResId;
     @StringRes private int positiveButtonResId;
     @StringRes private int negativeButtonResId;
-    @LayoutRes private int customViewResId;
 
     @Nullable private Callback callback;
 
@@ -55,52 +58,63 @@ public class AlertDialogFragment extends DialogFragment {
         messageResId = args.getInt(KEY_MESSAGE_RES_ID);
         positiveButtonResId = args.getInt(KEY_POSITIVE_BUTTON_TEXT_RES_ID);
         negativeButtonResId = args.getInt(KEY_NEGATIVE_BUTTON_TEXT_RES_ID);
-        customViewResId = args.getInt(KEY_CUSTOM_VIEW_RES_ID);
     }
 
+    /**
+     * The dialog is DeskLink's own Compose card ({@link AlertDialogCompose}) in a plain, transparent window: same title, message
+     * and buttons as before, the same callbacks, and taps are dropped while another window covers it (and for a moment after it
+     * appears) because a button here goes on to a permission or settings request.
+     */
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        Dialog dialog = new Dialog(requireContext(), R.style.DeskLinkDialogWindow);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        return dialog;
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         @SuppressLint("ResourceType")
         String titleString = titleResId > 0 ? getString(titleResId) : title;
-
-        AlertDialog.Builder builder = new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(titleString)
-                // Set listeners to null so dialog does not auto-dismiss
-                .setPositiveButton(positiveButtonResId, null);
-        if (negativeButtonResId != 0) {
-            builder.setNegativeButton(negativeButtonResId, null);
-        }
-        if (customViewResId != 0) {
-            builder.setView(customViewResId);
-        } else {
-            builder.setMessage(messageResId);
-        }
-
-        return builder.create();
+        ComposeView view = new ComposeView(requireContext());
+        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed.INSTANCE);
+        AlertDialogCompose.bind(
+                view,
+                titleString,
+                messageResId != 0 ? getString(messageResId) : null,
+                positiveButtonResId != 0 ? getString(positiveButtonResId) : null,
+                negativeButtonResId != 0 ? getString(negativeButtonResId) : null,
+                this::onPositive,
+                this::onNegative,
+                () -> {
+                    if (getDialog() != null) getDialog().cancel();
+                });
+        return view;
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        AlertDialog dialog = (AlertDialog) getDialog();
-        if (dialog == null) return;
-        // Set custom click listeners to prevent auto-dismiss
-        if (positiveButtonResId != 0) {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (callback == null || callback.onPositiveButtonClicked()) {
-                    dismiss();
-                }
-            });
+        Dialog dialog = getDialog();
+        if (dialog != null && dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
-        if (negativeButtonResId != 0) {
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
-                if (callback != null) {
-                    callback.onNegativeButtonClicked();
-                }
-                dismiss();
-            });
+    }
+
+    /** The positive button: the callback may keep the dialog open by returning false. */
+    void onPositive() {
+        if (callback == null || callback.onPositiveButtonClicked()) {
+            dismiss();
         }
+    }
+
+    void onNegative() {
+        if (callback != null) {
+            callback.onNegativeButtonClicked();
+        }
+        dismiss();
     }
 
     public void setCallback(@Nullable Callback callback) {
@@ -156,11 +170,6 @@ public class AlertDialogFragment extends DialogFragment {
 
         public B setNegativeButton(@StringRes int negativeButtonResId) {
             args.putInt(KEY_NEGATIVE_BUTTON_TEXT_RES_ID, negativeButtonResId);
-            return getThis();
-        }
-
-        public B setView(@LayoutRes int customViewResId) {
-            args.putInt(KEY_CUSTOM_VIEW_RES_ID, customViewResId);
             return getThis();
         }
 

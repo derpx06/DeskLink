@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.audio
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.Activity
 import org.desklink.mobile.helpers.DeskNames
 import android.app.PendingIntent
@@ -89,7 +90,7 @@ class PhoneAudioService : Service() {
 
     /** A line on the phone for a start Android refused: the computer is told too, so neither side is left guessing. */
     private fun tell(message: Int) {
-        Handler(Looper.getMainLooper()).post { runCatching { android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_LONG).show() } }
+        Handler(Looper.getMainLooper()).post { runCatching { DeskToast.show(applicationContext, message, true) } }
     }
 
     private fun stop(): Int {

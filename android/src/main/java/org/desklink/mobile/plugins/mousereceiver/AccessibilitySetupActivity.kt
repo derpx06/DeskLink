@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.mousereceiver
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.Manifest
 import android.app.PendingIntent
 import android.content.ComponentName
@@ -10,7 +11,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -75,7 +75,7 @@ class AccessibilitySetupActivity : AppCompatActivity() {
         super.onResume()
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ASK)
         if (running()) {
-            Toast.makeText(this, R.string.accessibility_setup_done, Toast.LENGTH_SHORT).show()
+            DeskToast.system(this, R.string.accessibility_setup_done)
             return finish()
         }
         choose()

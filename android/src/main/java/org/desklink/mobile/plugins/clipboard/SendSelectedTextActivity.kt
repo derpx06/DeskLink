@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.clipboard
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +67,7 @@ class SendSelectedTextActivity : AppCompatActivity() {
     }
 
     private fun end(message: Int, text: String? = null) {
-        Toast.makeText(this, text ?: getString(message), Toast.LENGTH_SHORT).show()
+        DeskToast.system(this, text ?: getString(message))
         finish()
     }
 

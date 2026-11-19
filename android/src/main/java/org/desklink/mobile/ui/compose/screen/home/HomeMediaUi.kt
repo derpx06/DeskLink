@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -479,7 +480,7 @@ private fun SeekBar(media: HomeMedia, palette: MediaPalette, onSeek: (Long) -> U
     val why = stringResource(if (length <= 0) R.string.home_media_seek_live else R.string.home_media_seek_refused)
     Column(Modifier.fillMaxWidth().then(
         if (canSeek || media.stale) Modifier
-        else Modifier.clickable { android.widget.Toast.makeText(context, why, android.widget.Toast.LENGTH_SHORT).show() },
+        else Modifier.clickable { DeskToast.show(context, why) },
     )) {
         ThinSlider(
             value = if (length > 0) (shown.toFloat() / length).coerceIn(0f, 1f) else 0f,

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.settings
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import android.Manifest
@@ -9,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
-import android.widget.Toast
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -936,11 +936,11 @@ private fun GalleryRows(desk: DeskSettings, changed: () -> Unit) {
     val accepted = desk.ready && desk.remote?.galleryAccepted == true
     val on = org.desklink.mobile.plugins.gallery.GalleryWatcher.isOn(context, desk.id)
     val shots = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null && !org.desklink.mobile.plugins.gallery.GalleryWatcher.setFolder(context, desk.id, true, uri)) Toast.makeText(context, R.string.bucket_folder_failed, Toast.LENGTH_SHORT).show()
+        if (uri != null && !org.desklink.mobile.plugins.gallery.GalleryWatcher.setFolder(context, desk.id, true, uri)) DeskToast.show(context, R.string.bucket_folder_failed)
         changed()
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null && !org.desklink.mobile.plugins.gallery.GalleryWatcher.setFolder(context, desk.id, false, uri)) Toast.makeText(context, R.string.bucket_folder_failed, Toast.LENGTH_SHORT).show()
+        if (uri != null && !org.desklink.mobile.plugins.gallery.GalleryWatcher.setFolder(context, desk.id, false, uri)) DeskToast.show(context, R.string.bucket_folder_failed)
         changed()
     }
     GroupRow(
@@ -1165,7 +1165,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
                     )
                 }
             }.isSuccess
-            if (!ok) withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, failed, android.widget.Toast.LENGTH_LONG).show() }
+            if (!ok) withContext(Dispatchers.Main) { DeskToast.show(context, failed, true) }
         }
     }
     // Back from the trusted networks: discovery re-reads them at once.

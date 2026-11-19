@@ -6,16 +6,23 @@
 
 package org.desklink.mobile.plugins.share
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.extensions.isReadable
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import org.desklink.mobile.ui.compose.components.DeskScreenFrame
 import android.webkit.URLUtil
-import android.widget.Toast
-import androidx.appcompat.app.ActionBar
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,49 +31,26 @@ import org.desklink.mobile.BackgroundService
 import org.desklink.mobile.Device
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.extensions.getParcelableCompat
-import org.desklink.mobile.base.BaseActivity
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.extensions.device.toUiModel
 import org.desklink.mobile.ui.compose.model.device.DeviceUiModel
 import org.desklink.mobile.ui.compose.screen.share.ShareScreen
 import org.desklink.mobile.R
-import org.desklink.mobile.databinding.ActivityShareBinding
 
-class ShareActivity : BaseActivity<ActivityShareBinding>() {
+class ShareActivity : AppCompatActivity() {
 
     private lateinit var mSharedPrefs: SharedPreferences
-
-    override val binding: ActivityShareBinding by lazy { ActivityShareBinding.inflate(layoutInflater) }
-
-    override val isScrollable: Boolean = true
 
     private var isRefreshing by mutableStateOf(value = false)
     private var uiDevices by mutableStateOf<List<DeviceUiModel>>(value = emptyList())
     private var intentHasUrl by mutableStateOf(value = false)
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        val inflater = menuInflater
-        inflater.inflate(R.menu.refresh, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return if (item.itemId == R.id.menu_refresh) {
-            refreshDevicesAction()
-            true
-        } else {
-            super.onOptionsItemSelected(item)
-        }
-    }
 
     private fun refreshDevicesAction() {
         isRefreshing = true
 
         BackgroundService.ForceRefreshConnections(context = this)
 
-        binding.devicesListLayout.composeView.postDelayed({
-            isRefreshing = false
-        }, 1500)
+        Handler(Looper.getMainLooper()).postDelayed({ isRefreshing = false }, 1500)
     }
 
     private fun updateDeviceList() {
@@ -120,7 +104,7 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
                     main.post {
                         sendingNow = false
                         // Never a silent return to Home: a share that could not be read says so.
-                        if (!shared) Toast.makeText(applicationContext, failureMessage(intent), Toast.LENGTH_LONG).show()
+                        if (!shared) DeskToast.system(applicationContext, failureMessage(intent), true)
                         live?.get()?.finish()
                     }
                 }
@@ -128,7 +112,7 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
             return
         } else {
             // No sharing plugin for this computer: nothing was sent.
-            Toast.makeText(this, R.string.share_unavailable_toast, Toast.LENGTH_LONG).show()
+            DeskToast.system(this, R.string.share_unavailable_toast, true)
         }
         finish()
     }
@@ -155,13 +139,14 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
         }
 
         mSharedPrefs.edit().putStringSet(key, newUrlSet).apply()
-        Toast.makeText(this, getString(R.string.unreachable_share_toast), Toast.LENGTH_LONG).show()
+        DeskToast.show(this, getString(R.string.unreachable_share_toast), true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (!intent.isReadable()) {
-            Toast.makeText(this, R.string.share_unreadable_toast, Toast.LENGTH_LONG).show()
+            DeskToast.system(this, R.string.share_unreadable_toast, true)
             return finish()
         }
         // Recreated (a rotation) while the share is read: not again; and if it was done meanwhile, nothing is left to do.
@@ -173,16 +158,17 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
 
         mSharedPrefs = PreferenceManager.getDefaultSharedPreferences(this)
 
-        setSupportActionBar(binding.toolbarLayout.toolbar)
-        supportActionBar?.apply {
-            setDisplayHomeAsUpEnabled(true)
-            setDisplayShowHomeEnabled(true)
-            displayOptions =
-                ActionBar.DISPLAY_SHOW_HOME or ActionBar.DISPLAY_SHOW_TITLE or ActionBar.DISPLAY_SHOW_CUSTOM
-        }
-
-        binding.devicesListLayout.composeView.setContent {
+        setContent {
             DeskLinkTheme(this) {
+                DeskScreenFrame(
+                    title = title.toString(),
+                    onBack = ::finish,
+                    actions = {
+                        IconButton(onClick = { refreshDevicesAction() }) {
+                            Icon(painterResource(R.drawable.sym_refresh), contentDescription = stringResource(R.string.refresh), tint = org.desklink.mobile.ui.compose.tokens.text)
+                        }
+                    },
+                ) {
                 ShareScreen(
                     devices = uiDevices,
                     intentHasUrl = intentHasUrl,
@@ -198,6 +184,7 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
                     },
                     onRefresh = { refreshDevicesAction() }
                 )
+                }
                 confirming?.let { c ->
                     val armed = org.desklink.mobile.ui.compose.components.rememberArmed()
                     org.desklink.mobile.ui.compose.components.ConfirmSendDialog(

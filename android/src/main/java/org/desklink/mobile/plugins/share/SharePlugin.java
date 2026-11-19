@@ -17,7 +17,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.widget.Toast;
+import org.desklink.mobile.ui.compose.components.DeskToast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -288,7 +288,7 @@ public class SharePlugin extends Plugin {
         if (text.isEmpty()) return;
         // As the desk's copy: straight onto the clipboard it would be offered back to every desk as a new phone copy.
         org.desklink.mobile.plugins.clipboard.ClipboardListener.Companion.instance(context).setText(text);
-        handler.post(() -> Toast.makeText(context, R.string.shareplugin_text_saved, Toast.LENGTH_LONG).show());
+        handler.post(() -> DeskToast.show(context, R.string.shareplugin_text_saved, true));
     }
 
 
@@ -311,14 +311,14 @@ public class SharePlugin extends Plugin {
         // At most this many files of one share are opened (each holds a descriptor): the rest are left out, and said.
         if (uriList.size() > ShareQueue.MAX_PER_DEVICE) {
             uriList = new ArrayList<>(uriList.subList(0, ShareQueue.MAX_PER_DEVICE));
-            handler.post(() -> Toast.makeText(context, context.getString(R.string.share_queue_full, ShareQueue.MAX_PER_DEVICE), Toast.LENGTH_LONG).show());
+            handler.post(() -> DeskToast.show(context, context.getString(R.string.share_queue_full, ShareQueue.MAX_PER_DEVICE), true));
         }
         // Queued by source, so a drop or a restart keeps the files after the one in flight (see onFeatureReady).
         ArrayList<String> asStrings = new ArrayList<>();
         for (Uri uri : uriList) asStrings.add(uri.toString());
         int dropped = ShareQueue.add(context, device.getDeviceId(), asStrings);
         if (dropped > 0) {
-            handler.post(() -> Toast.makeText(context, context.getString(R.string.share_queue_full, ShareQueue.MAX_PER_DEVICE), Toast.LENGTH_LONG).show());
+            handler.post(() -> DeskToast.show(context, context.getString(R.string.share_queue_full, ShareQueue.MAX_PER_DEVICE), true));
         }
         //Read all the data early, as we only have permissions to do it while the activity is alive
         for (Uri uri : uriList) {

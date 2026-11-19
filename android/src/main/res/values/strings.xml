@@ -28,7 +28,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="channel_clipboard">Copied text you can send</string>
     <string name="manifest_label_share">Send to computer</string>
     <string name="foreground_notification_no_devices">Not connected to any device</string>
-    <string name="foreground_notification_devices">Connected to: %s</string>
+    <string name="foreground_notification_devices">Connected to %s</string>
     <string name="foreground_notification_send_clipboard">Send clipboard</string>
     <string name="foreground_notification_allow_background">Allow background connection</string>
     <string name="pref_plugin_battery">Battery report</string>
@@ -177,6 +177,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="custom_devices_settings_summary">%d added by address</string>
     <string name="custom_device_list">Add a computer by address</string>
     <string name="custom_device_deleted">Custom device deleted</string>
+    <string name="remove_named">Remove %1$s</string>
     <string name="custom_device_list_help">If your computer is not found on its own, add its address (for example 192.168.1.20 or my-pc.local) with the button below.</string>
     <string name="custom_device_fab_hint">Add a device</string>
     <string name="undo">Undo</string>
@@ -249,6 +250,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="add_trusted_network">Add %1s</string>
     <string name="empty_trusted_networks_list_text">You haven\'t added any trusted network yet</string>
     <string name="allow_all_networks_text">Allow all</string>
+    <string name="trusted_network_remove_title">Remove %1$s?</string>
+    <string name="trusted_network_remove">Remove</string>
 
     <string name="location_permission_needed_title">Permission required</string>
     <string name="location_permission_needed_desc">DeskLink needs the background location permission to know the Wi-Fi network you are connected to even when the app is in the background. This is because the name of the Wi-Fi networks around you could be used to find your location, even when this is not what DeskLink does.</string>

@@ -5,6 +5,7 @@
 */
 package org.desklink.mobile
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -705,7 +706,7 @@ class Device : PacketReceiver {
         val actions = expiredUserActions(expired.map { it.callback })
         if (actions > 0) {
             val message = context.resources.getQuantityString(R.plurals.queued_actions_expired, actions, actions, name)
-            expiryHandler.post { android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show() }
+            expiryHandler.post { DeskToast.show(context, message, true) }
         }
     }
 
@@ -1278,7 +1279,7 @@ class Device : PacketReceiver {
         if (now - lastNotSentToastAt < NOT_SENT_TOAST_INTERVAL_MS) return
         lastNotSentToastAt = now
         val message = context.getString(R.string.outbound_not_sent, name)
-        expiryHandler.post { android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show() }
+        expiryHandler.post { DeskToast.show(context, message, true) }
     }
 
     @AnyThread

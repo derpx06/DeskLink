@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.notes
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import org.desklink.mobile.extensions.isReadable
@@ -14,7 +15,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -131,7 +131,7 @@ class NotesActivity : AppCompatActivity() {
         val (body, cut) = NotesStore.fit(text)
         val id = NotesStore.newNote(this, subject.lineSequence().first(), body)
         // A text that is too long is never cut without saying so.
-        Toast.makeText(this, if (id == null) R.string.notes_full else if (cut) R.string.notes_saved_shared_cut else R.string.notes_saved_shared, if (cut) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        DeskToast.show(this, if (id == null) R.string.notes_full else if (cut) R.string.notes_saved_shared_cut else R.string.notes_saved_shared, true)
         editing.value = id
     }
 
@@ -200,7 +200,7 @@ class NotesActivity : AppCompatActivity() {
             val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
             clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.snippets_tab_label), text))
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-                Toast.makeText(context, R.string.snippets_copied, Toast.LENGTH_SHORT).show()
+                DeskToast.show(context, R.string.snippets_copied)
             }
         }
 
@@ -214,7 +214,7 @@ class NotesActivity : AppCompatActivity() {
                 NotesStore.PinResult.TooLong -> R.string.snippets_too_long
                 NotesStore.PinResult.Full -> R.string.snippets_full
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            DeskToast.show(context, message)
         }
     }
 }
