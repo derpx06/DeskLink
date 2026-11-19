@@ -287,6 +287,8 @@ impl Onboarding {
             .css_classes(["ob-bottom"])
             .build();
         bar.append(&back);
+        // On the content's edge, not the window's.
+        bar.append(&skip);
         bar.append(&gtk::Box::builder().hexpand(true).build());
         bar.append(&next);
 
@@ -351,7 +353,6 @@ impl Onboarding {
             .css_classes(["flat"])
             .build();
         header.pack_start(&brand);
-        header.pack_end(&skip);
         let root = adw::ToolbarView::builder()
             .content(&bin)
             .css_classes(["ob"])

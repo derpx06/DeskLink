@@ -172,7 +172,18 @@ popover.device-switcher > contents {
   padding-right: 6px;
 }
 .switch-chip > label { font-weight: 600; font-size: 0.93em; }
-button.suggested-action { font-weight: 600; }
+/* The suggested response of every dialog is the app's accent, not the
+ * system's (a green accent made the consent button read as "success"). */
+button.suggested-action, button.suggested {
+  background-color: @dl_accent;
+  background-image: none;
+  color: @dl_on_accent;
+  font-weight: 600;
+}
+button.suggested-action:hover, button.suggested:hover {
+  background-image: linear-gradient(alpha(white, 0.12), alpha(white, 0.12));
+}
+button.suggested-action:disabled, button.suggested:disabled { opacity: 0.5; }
 .link-button {
   padding: 0 2px;
   background: none;

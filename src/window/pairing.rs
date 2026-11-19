@@ -43,6 +43,36 @@ pub(super) const WELCOME_STEPS: [(&str, &str); 3] = [
     ("Pairing finishes by itself", "Nothing to type or compare."),
 ];
 
+/// The welcome page's heading (the header bar says "Pair a phone").
+pub(super) const WELCOME_TITLE: &str = "Pair your phone";
+
+/// Lays the welcome page out: side by side on a wide window, and when
+/// `stacked` (compact or large text) the code first, then the words, the
+/// sentence instead of the steps: the code is what the page is for and must
+/// be in view without a scroll.
+pub(super) fn arrange_welcome(widget: &gtk::Widget, stacked: bool) {
+    match widget.widget_name().as_str() {
+        "welcome-steps" => widget.set_visible(!stacked),
+        "welcome-help" => widget.set_visible(stacked),
+        "welcome-layout" => {
+            let Some(layout) = widget.downcast_ref::<gtk::FlowBox>() else {
+                return;
+            };
+            let first_is_side = layout
+                .child_at_index(0)
+                .and_then(|child| child.child())
+                .is_some_and(|inner| inner.widget_name() == "welcome-side");
+            if first_is_side != stacked {
+                if let Some(first) = layout.child_at_index(0) {
+                    layout.remove(&first);
+                    layout.append(&first);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// A line of words that wraps, never cut, at large text.
 fn wrapped(words: &str, classes: &[&str]) -> gtk::Label {
     gtk::Label::builder()
@@ -98,23 +128,24 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .build();
     words.append(
         &gtk::Label::builder()
-            .label("Pair a phone")
+            .label(WELCOME_TITLE)
             .wrap(true)
             .xalign(0.0)
             .css_classes(["pair-title"])
             .accessible_role(gtk::AccessibleRole::Heading)
             .build(),
     );
-    words.append(
-        &gtk::Label::builder()
-            .label(WELCOME_HELP)
-            .wrap(true)
-            .xalign(0.0)
-            .css_classes(["pair-subtitle"])
-            .build(),
-    );
-    // The steps repeat the sentence above: a compact window keeps the
-    // sentence and the code in view (`apply_layout`).
+    // The steps say the sentence in three parts: one or the other shows
+    // (`apply_layout`: the sentence when compact or large, so the code stays
+    // in view).
+    let help = gtk::Label::builder()
+        .label(WELCOME_HELP)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["pair-subtitle"])
+        .build();
+    help.set_widget_name("welcome-help");
+    words.append(&help);
     let steps = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)
@@ -179,6 +210,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         }
     });
     side.append(&codes);
+    side.set_widget_name("welcome-side");
 
     // Side by side while both fit, one over the other when not (a narrow
     // window, large text): a flow box wraps by its own width, so its
@@ -198,6 +230,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .vexpand(true)
         .valign(gtk::Align::Center)
         .build();
+    layout.set_widget_name("welcome-layout");
     super::transfers::add_card(&layout, &words);
     super::transfers::add_card(&layout, &side);
     // Scrolls, rather than clipping, in a short window.
@@ -1182,7 +1215,7 @@ mod welcome_tests {
                 })
                 .collect();
             for expected in [
-                "Pair a phone",
+                WELCOME_TITLE,
                 WELCOME_HELP,
                 "Scan this code",
                 "Waiting for a phone…",
@@ -1223,6 +1256,66 @@ mod welcome_tests {
             assert_eq!(label.direction(), gtk::TextDirection::Ltr);
             assert_eq!(label.label(), "482 913");
             assert!(label.has_css_class("pairing-code"));
+        });
+    }
+
+    /// The code is what the welcome page is for: when compact or at large
+    /// text the steps give way to the sentence and the code comes first;
+    /// side by side the steps show, the words first. (Applied by
+    /// `apply_layout`, also after the page is built.)
+    #[test]
+    fn the_welcome_keeps_the_code_in_view_when_compact_or_large() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            let _stopped = welcome_page(&window, &daemon);
+            let body = window.imp().welcome_body.get();
+            let find = |name: &str| {
+                super::super::named_widgets(body.upcast_ref(), name)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| panic!("{name}"))
+            };
+            let code_first = || {
+                find("welcome-layout")
+                    .downcast::<gtk::FlowBox>()
+                    .unwrap()
+                    .child_at_index(0)
+                    .and_then(|child| child.child())
+                    .is_some_and(|inner| inner.widget_name() == "welcome-side")
+            };
+            let settings = gtk::Settings::default().expect("settings");
+            let before = settings.gtk_font_name();
+            settings.set_gtk_font_name(Some("Sans 10"));
+            window.imp().narrow.set(false);
+            window.imp().compact.set(false);
+            window.apply_layout();
+            assert!(find("welcome-steps").get_visible() && !find("welcome-help").get_visible());
+            assert!(!code_first(), "side by side: the words first");
+
+            window.imp().compact.set(true);
+            window.apply_layout();
+            assert!(
+                !find("welcome-steps").get_visible(),
+                "no steps when compact"
+            );
+            assert!(find("welcome-help").get_visible());
+            assert!(code_first(), "the code first when stacked");
+
+            window.imp().compact.set(false);
+            settings.set_gtk_font_name(Some("Sans 28"));
+            window.apply_layout();
+            let steps_visible = find("welcome-steps").get_visible();
+            let code_at_large = code_first();
+            settings.set_gtk_font_name(before.as_deref());
+            assert!(!steps_visible, "no steps at large text");
+            assert!(code_at_large, "the code first at large text");
+            window.close();
         });
     }
 }

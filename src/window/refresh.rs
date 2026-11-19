@@ -459,6 +459,8 @@ impl DesklinkWindow {
             if imp.welcome_qr.borrow().is_none() {
                 let shown = pairing::welcome_page(self, &daemon);
                 imp.welcome_qr.replace(Some(shown));
+                // Built after the last resize: lay it out for the width now.
+                self.apply_layout();
                 if imp.onboarding_to_pairing.get() {
                     imp.welcome_body.prepend(&self.onboarding_last_step());
                 }
@@ -682,9 +684,10 @@ impl DesklinkWindow {
                         });
                     }
                 }
-                // The welcome page's steps repeat its sentence: a compact
-                // window keeps the sentence and the code in view.
-                "welcome-steps" => widget.set_visible(!compact),
+                // The welcome page: the code first, the sentence for the steps.
+                "welcome-steps" | "welcome-help" | "welcome-layout" => {
+                    pairing::arrange_welcome(&widget, compact || large)
+                }
                 // Notes list rows: the time under the title when the text is large.
                 "note-line" => {
                     if let Some(line) = widget.downcast_ref::<gtk::Box>() {

@@ -544,7 +544,13 @@ fn card_row(
             }
         });
         if index == 0 {
-            head.append(&button);
+            // A chevron ends the words; a step's own button goes under
+            // them (beside a long reason it squeezed the words).
+            if button.label().is_none() {
+                head.append(&button);
+            } else {
+                super::transfers::add_card(&extra, &button);
+            }
             first = Some(button);
         } else {
             super::transfers::add_card(&extra, &button);

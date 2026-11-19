@@ -663,11 +663,10 @@ fn every_page_fits_a_narrow_window() {
     });
 }
 
-/// The header bar carries the tour's chrome: Skip at its end and the
-/// progress in its middle (one button a step), the name at its start in one
-/// line; and the verbs the person walks with still reach them.
+/// The header bar carries the tour's chrome: the progress in its middle (one button a step), the name at its start in one
+/// line; Skip is beside Back on the content's edge.
 #[test]
-fn the_progress_and_skip_live_in_the_header_bar() {
+fn the_progress_is_in_the_header_bar_and_skip_beside_back() {
     crate::test_display::run(|| {
         let (window, _commands) = window();
         window.refresh_devices();
@@ -677,7 +676,9 @@ fn the_progress_and_skip_live_in_the_header_bar() {
                 .ancestor(adw::HeaderBar::static_type())
                 .is_some_and(|header| header.is_ancestor(&tour.root))
         };
-        assert!(in_header(tour.skip.upcast_ref()), "Skip");
+        // Skip sits with Back and Next on the content's edge, not the window's.
+        assert!(!in_header(tour.skip.upcast_ref()), "Skip");
+        assert_eq!(tour.skip.parent(), tour.back.parent(), "Skip beside Back");
         assert_eq!(tour.segments.len(), segment_count(true));
         for segment in &tour.segments {
             assert!(in_header(segment.upcast_ref()), "a progress segment");

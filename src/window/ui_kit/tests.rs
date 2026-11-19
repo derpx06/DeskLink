@@ -834,3 +834,25 @@ fn the_header_quick_action_and_device_band_skeletons() {
         assert!(quick.parent().is_some());
     });
 }
+
+/// Every suggested response (the dialogs' main button) is the app's accent
+/// with its own on-accent text, not libadwaita's system accent: one rule
+/// covers them all, and the token pair keeps 4.5:1 in every style.
+#[test]
+fn every_suggested_action_is_the_accent_token() {
+    let css = include_str!("../../style.css");
+    let start = css
+        .find("button.suggested-action, button.suggested {")
+        .expect("one rule for suggested responses");
+    let rule = &css[start..css[start..].find('}').map(|end| start + end).unwrap()];
+    assert!(rule.contains("background-color: @dl_accent;"), "{rule}");
+    assert!(rule.contains("color: @dl_on_accent;"), "{rule}");
+    assert!(
+        !rule.contains("accent_bg_color") && !rule.contains("@mint"),
+        "{rule}"
+    );
+    assert!(
+        !css.contains("suggested-action { background-color: @accent_bg_color"),
+        "no second, system-accent rule"
+    );
+}
