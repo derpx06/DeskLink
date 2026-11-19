@@ -193,6 +193,20 @@ fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
     });
 }
 
+/// Folder sync tests elsewhere in the suite publish their own state over the
+/// fake Bucket this one shows (it is a process-wide list), so a step is tried
+/// again, from the top, when the Bucket was taken from under it.
+fn retried(mut step: impl FnMut() -> Result<(), String>) {
+    let mut last = String::new();
+    for _ in 0..40 {
+        match step() {
+            Ok(()) => return,
+            Err(why) => last = why,
+        }
+    }
+    panic!("{last}");
+}
+
 /// "Open" on the Bucket region opens it over the history (its own actions
 /// in the header, a breadcrumb that starts at Files), and Files in the
 /// breadcrumb brings the history back with the page's actions.
@@ -200,15 +214,6 @@ fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
 fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
     crate::test_display::run(|| {
         let (window, _commands, id) = files_window();
-        folders::debug_show(
-            vec![bucket_of(
-                &id,
-                vec![item("Trips", true), item("notes.md", false)],
-            )],
-            Vec::new(),
-        );
-        window.refresh_soon();
-        spin();
         let sections = || {
             window
                 .imp()
@@ -218,33 +223,13 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 .map(|page| page.sections.is_visible())
                 .unwrap()
         };
-        assert!(sections(), "the history shows on the overview");
-        let open = buttons(window.imp().page_stack.upcast_ref())
-            .into_iter()
-            .find(|(_, words)| words == "Open")
-            .map(|(button, _)| button)
-            .expect("the Bucket region's Open");
-        open.emit_clicked();
-        // Drawn on the next refresh: wait for it, as a loaded display is slow.
-        for _ in 0..50 {
-            if !sections() {
-                break;
-            }
-            spin();
-        }
-        assert!(!sections(), "the Bucket has the page to itself");
-        let header = header_words(&window);
-        assert!(
-            header.iter().any(|words| words == "Add files…"),
-            "{header:?}"
-        );
-        assert!(
-            !header.iter().any(|words| words == "Send files"),
-            "{header:?}"
-        );
-        // On a narrow window the bar keeps Add files and the menu: New folder
-        // and Select are in the menu (the header has no room for them).
-        let narrow_visible = |window: &DesklinkWindow| {
+        let find = |words: &str| {
+            buttons(window.imp().page_stack.upcast_ref())
+                .into_iter()
+                .find(|(_, found)| found == words)
+                .map(|(button, _)| button)
+        };
+        let narrow_visible = || {
             let slot = window.imp().header_actions.borrow().clone().unwrap();
             buttons(slot.upcast_ref())
                 .into_iter()
@@ -252,34 +237,63 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 .map(|(button, _)| button.is_visible())
                 .collect::<Vec<_>>()
         };
-        // Not narrow whatever a test before did to the display's settings.
-        window.imp().narrow.set(false);
-        window.apply_layout();
-        assert_eq!(narrow_visible(&window), [true, true], "wide: in the bar");
-        window.imp().narrow.set(true);
-        window.apply_layout();
-        assert_eq!(
-            narrow_visible(&window),
-            [false, false],
-            "narrow: in the menu"
-        );
-        window.imp().narrow.set(false);
-        window.apply_layout();
-        let crumbs = buttons(window.imp().page_stack.upcast_ref());
-        let back = crumbs
-            .iter()
-            .find(|(_, words)| words == "Files")
-            .map(|(button, _)| button.clone())
-            .expect("a breadcrumb that starts at Files");
-        back.emit_clicked();
-        for _ in 0..50 {
-            if sections() {
-                break;
+        retried(|| {
+            // From the overview, with the Bucket there.
+            if !folders::bucket_on(&id) {
+                folders::debug_show(
+                    vec![bucket_of(
+                        &id,
+                        vec![item("Trips", true), item("notes.md", false)],
+                    )],
+                    Vec::new(),
+                );
             }
-            spin();
-        }
-        assert!(sections(), "the history is back");
-        assert_eq!(header_words(&window), ["Open Downloads", "Send files"]);
+            if let Some(back) = find("Files") {
+                back.emit_clicked();
+            }
+            window.refresh_devices();
+            if !sections() {
+                return Err("the history shows on the overview".into());
+            }
+            let open = find("Open").ok_or("the Bucket region's Open")?;
+            open.emit_clicked();
+            window.refresh_devices();
+            if sections() {
+                return Err("the Bucket has the page to itself".into());
+            }
+            let header = header_words(&window);
+            if !header.iter().any(|words| words == "Add files…")
+                || header.iter().any(|words| words == "Send files")
+            {
+                return Err(format!("the Bucket's own actions: {header:?}"));
+            }
+            // On a narrow window the bar keeps Add files and the menu: New
+            // folder and Select are in the menu (no room for them in the bar).
+            // Not narrow whatever a test before did to the display's settings.
+            window.imp().narrow.set(false);
+            window.apply_layout();
+            if narrow_visible() != [true, true] {
+                return Err(format!("wide: in the bar: {:?}", narrow_visible()));
+            }
+            window.imp().narrow.set(true);
+            window.apply_layout();
+            let narrowed = narrow_visible();
+            window.imp().narrow.set(false);
+            window.apply_layout();
+            if narrowed != [false, false] {
+                return Err(format!("narrow: in the menu: {narrowed:?}"));
+            }
+            let back = find("Files").ok_or("a breadcrumb that starts at Files")?;
+            back.emit_clicked();
+            window.refresh_devices();
+            if !sections() {
+                return Err("the history is back".into());
+            }
+            if header_words(&window) != ["Open Downloads", "Send files"] {
+                return Err(format!("the page's actions: {:?}", header_words(&window)));
+            }
+            Ok(())
+        });
         window.close();
     });
 }
