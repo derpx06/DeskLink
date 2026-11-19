@@ -931,7 +931,11 @@ mod tests {
                 .iter()
                 .filter_map(|widget| widget.downcast_ref::<gtk::ListBoxRow>())
                 .collect();
-            assert_eq!(rows.len(), cards(&Facts::now(&window)).len(), "one row a card");
+            assert_eq!(
+                rows.len(),
+                cards(&Facts::now(&window)).len(),
+                "one row a card"
+            );
             let send = super::super::named_widgets(dialog.upcast_ref(), "guide-send-0")
                 .into_iter()
                 .next()

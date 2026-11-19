@@ -1138,7 +1138,10 @@ mod welcome_tests {
         assert_eq!(
             WELCOME_STEPS,
             [
-                ("Open DeskLink on your phone", "On the same Wi-Fi as this computer."),
+                (
+                    "Open DeskLink on your phone",
+                    "On the same Wi-Fi as this computer."
+                ),
                 ("Scan this code", "Point the phone's camera at it."),
                 ("Pairing finishes by itself", "Nothing to type or compare."),
             ]
@@ -1187,7 +1190,10 @@ mod welcome_tests {
                 "Pair with a code instead",
                 "Visible as",
             ] {
-                assert!(texts.iter().any(|text| text == expected), "{expected}: {texts:?}");
+                assert!(
+                    texts.iter().any(|text| text == expected),
+                    "{expected}: {texts:?}"
+                );
             }
             assert_eq!(
                 super::super::named_widgets(body.upcast_ref(), "welcome-steps").len(),
