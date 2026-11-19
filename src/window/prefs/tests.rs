@@ -1159,3 +1159,22 @@ fn setup_is_one_line_until_the_steps_are_asked_for() {
         assert!(!steps.is_visible());
     });
 }
+
+/// "Set password" is never silently off: two entries that differ say so
+/// under the fields, once the second is typed in.
+#[test]
+fn the_session_password_dialog_says_when_the_two_differ() {
+    use super::computer_rows::password_problem;
+    assert_eq!(
+        password_problem("hunter22", "hunter2"),
+        Some("The passwords don\u{2019}t match")
+    );
+    // Nothing typed in the second yet: nothing to say.
+    assert_eq!(password_problem("hunter22", ""), None);
+    assert_eq!(password_problem("hunter22", "hunter22"), None);
+    assert_eq!(
+        password_problem(&"a".repeat(257), "a"),
+        Some("That password is too long")
+    );
+    assert_eq!(password_problem(&"a".repeat(256), &"a".repeat(256)), None);
+}

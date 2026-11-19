@@ -576,8 +576,12 @@ fn the_shortcuts_dialog_lists_the_keys_the_application_binds() {
         "<property name=\"accelerator\">{}</property>",
         PALETTE_ACCEL.replace('<', "&lt;").replace('>', "&gt;")
     )));
-    // The plain list of older libadwaita says it too.
-    assert!(include_str!("../application/actions.rs").contains("(\"Find anything\", \"Ctrl+K\")"));
+    // The plain list of older libadwaita is read from the same file (one
+    // source: `application/shortcuts.rs` has a test for what it reads), not
+    // typed a second time in `actions.rs`.
+    let actions = include_str!("../application/actions.rs");
+    assert!(actions.contains("shortcuts-dialog.ui"));
+    assert!(!actions.contains("(\"Find anything\", \"Ctrl+K\")"));
 }
 
 #[test]

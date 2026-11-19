@@ -22,6 +22,7 @@ pub(in crate::window) fn show_send_link_dialog(
         .css_classes(["boxed-list"])
         .build();
     list.append(&entry);
+    list.set_width_request(340);
     let dialog = adw::AlertDialog::new(
         Some("Send a Link"),
         Some(&format!("It opens on {device_name}.")),

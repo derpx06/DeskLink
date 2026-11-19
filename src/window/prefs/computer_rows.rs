@@ -235,6 +235,42 @@ pub(super) fn downloads_row() -> adw::ActionRow {
 pub(super) const FLATPAK_SCRIPT: &str =
     "#!/bin/sh\nexec flatpak run derx06.desklink.com --send-files -- \"$@\"\n";
 
+/// The commands a Flatpak user copies (the sandbox cannot write the host's
+/// menus itself): the command first, then where the script goes. The words
+/// are short; the code is in a monospace, selectable panel.
+pub(in crate::window) fn flatpak_commands_dialog(anchor: &impl IsA<gtk::Widget>) {
+    let dialog = adw::AlertDialog::new(
+        Some("Send to phone from a Flatpak"),
+        Some(
+            "Run the command to send files from a terminal. For a file manager, save the script as an executable file named \u{201c}Send to phone\u{201d} in ~/.local/share/nautilus/scripts (Nemo: ~/.local/share/nemo/scripts). In Dolphin, a service menu runs the same command.",
+        ),
+    );
+    let code = gtk::Label::builder()
+        .label(format!(
+            "flatpak run derx06.desklink.com --send-files -- FILES\n\n{}",
+            FLATPAK_SCRIPT.trim_end()
+        ))
+        .selectable(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .use_markup(false)
+        .width_request(340)
+        .css_classes(["monospace", "dl-code-panel"])
+        .build();
+    code.update_property(&[gtk::accessible::Property::Label("Command and script")]);
+    dialog.set_extra_child(Some(&code));
+    dialog.add_responses(&[("close", "_Close"), ("copy", "_Copy the script")]);
+    dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
+    dialog.set_close_response("close");
+    dialog.connect_response(Some("copy"), |_, _| {
+        if let Some(display) = gtk::gdk::Display::default() {
+            display.clipboard().set_text(FLATPAK_SCRIPT);
+        }
+    });
+    dialog.present(Some(anchor));
+}
+
 /// "Show Send to phone in the file manager": a switch; in a Flatpak (which
 /// cannot write the host's menus) a row that shows the commands to copy.
 pub(super) fn file_manager_row(
@@ -252,20 +288,7 @@ pub(super) fn file_manager_row(
             .label("Copy the commands…")
             .valign(gtk::Align::Center)
             .build();
-        button.connect_clicked(|button| {
-            let body = format!(
-                "Run this to send files: flatpak run derx06.desklink.com --send-files -- FILES\n\nFor Files (Nautilus): save this as an executable file named \"Send to phone\" in ~/.local/share/nautilus/scripts (Nemo: ~/.local/share/nemo/scripts; Dolphin: a service menu running the same command):\n\n{FLATPAK_SCRIPT}"
-            );
-            let dialog = adw::AlertDialog::new(Some("Send to phone from a Flatpak"), Some(&body));
-            dialog.add_responses(&[("close", "_Close"), ("copy", "_Copy the script")]);
-            dialog.set_close_response("close");
-            dialog.connect_response(Some("copy"), |_, _| {
-                if let Some(display) = gtk::gdk::Display::default() {
-                    display.clipboard().set_text(FLATPAK_SCRIPT);
-                }
-            });
-            dialog.present(Some(button));
-        });
+        button.connect_clicked(|button| flatpak_commands_dialog(button));
         row.add_suffix(&button);
         return row.upcast();
     }
@@ -571,6 +594,7 @@ pub(super) fn add_top_bar_rows(
                     );
                     dialog.add_response("later", "_Later");
                     dialog.add_response("log-out", "_Log out now…");
+                    dialog.set_response_appearance("log-out", adw::ResponseAppearance::Suggested);
                     dialog.set_close_response("later");
                     dialog.connect_response(Some("log-out"), |_, _| crate::shell_dbus::log_out());
                     dialog.present(Some(button));
@@ -768,9 +792,24 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
     row
 }
 
+/// What is wrong with the two entries, once the person has typed in the
+/// second one (or the first is too long): the words under the fields.
+pub(super) fn password_problem(password: &str, again: &str) -> Option<&'static str> {
+    if password.len() > crate::device_links::session_lock::MAX_PASSWORD_BYTES {
+        Some("That password is too long")
+    } else if !again.is_empty() && password != again {
+        Some("The passwords don\u{2019}t match")
+    } else {
+        None
+    }
+}
+
 /// Asks for a new session password twice; `done` gets it when both match,
 /// or `None` when the dialog is cancelled.
-fn ask_for_password(parent: &impl IsA<gtk::Widget>, done: impl Fn(Option<String>) + 'static) {
+pub(super) fn ask_for_password(
+    parent: &impl IsA<gtk::Widget>,
+    done: impl Fn(Option<String>) + 'static,
+) {
     let entry = adw::PasswordEntryRow::builder()
         .title("New password")
         .build();
@@ -784,6 +823,23 @@ fn ask_for_password(parent: &impl IsA<gtk::Widget>, done: impl Fn(Option<String>
         .build();
     list.append(&entry);
     list.append(&confirm);
+    // Said under the fields as soon as the two differ, so a disabled
+    // "Set password" is never unexplained.
+    let problem = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .visible(false)
+        .accessible_role(gtk::AccessibleRole::Alert)
+        .css_classes(["dl-field-error"])
+        .build();
+    let fields = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    fields.append(&list);
+    fields.append(&problem);
+    // Wide enough that Cancel and Set password sit side by side.
+    fields.set_width_request(340);
 
     let dialog = adw::AlertDialog::new(
         Some("Session password"),
@@ -794,24 +850,31 @@ fn ask_for_password(parent: &impl IsA<gtk::Widget>, done: impl Fn(Option<String>
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("cancel");
     dialog.set_response_enabled("ok", false);
-    dialog.set_extra_child(Some(&list));
+    dialog.set_extra_child(Some(&fields));
 
     // Weak: `check` is connected on the entries and enables the dialog.
     let check = {
         let dialog = dialog.downgrade();
         let entry = entry.downgrade();
         let confirm = confirm.downgrade();
+        let problem = problem.downgrade();
         move || {
-            let (Some(dialog), Some(entry), Some(confirm)) =
-                (dialog.upgrade(), entry.upgrade(), confirm.upgrade())
-            else {
+            let (Some(dialog), Some(entry), Some(confirm), Some(problem)) = (
+                dialog.upgrade(),
+                entry.upgrade(),
+                confirm.upgrade(),
+                problem.upgrade(),
+            ) else {
                 return;
             };
-            let password = entry.text();
-            let usable = !password.is_empty()
-                && password.len() <= crate::device_links::session_lock::MAX_PASSWORD_BYTES
-                && password == confirm.text();
-            dialog.set_response_enabled("ok", usable);
+            let (password, again) = (entry.text(), confirm.text());
+            let said = password_problem(&password, &again);
+            problem.set_label(said.unwrap_or_default());
+            problem.set_visible(said.is_some());
+            dialog.set_response_enabled(
+                "ok",
+                !password.is_empty() && said.is_none() && password == again,
+            );
         }
     };
     entry.connect_changed({

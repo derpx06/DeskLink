@@ -868,6 +868,17 @@ pub(super) fn show_group(link: usize) {
     }
 }
 
+/// Debug e2e: `dialog password|flatpak|unpair` over `anchor`.
+#[cfg(debug_assertions)]
+pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
+    match name {
+        "password" => computer_rows::ask_for_password(anchor, |_| {}),
+        "flatpak" => computer_rows::flatpak_commands_dialog(anchor),
+        "unpair" => phone_rows::ask_unpair(anchor, "Pixel 9", || {}),
+        _ => {}
+    }
+}
+
 /// Debug e2e: `settings-page list|N|search`, to walk the pages in a screenshot.
 #[cfg(debug_assertions)]
 pub(super) fn debug_open(id: &str, arg: &str) {

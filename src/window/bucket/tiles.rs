@@ -461,7 +461,7 @@ pub(super) fn item_menu(
 }
 
 /// Asks for a new name; renamed in place (the phone gets a move, no copy).
-fn rename(button: &gtk::Button, path: &Path) {
+pub(super) fn rename(button: &impl IsA<gtk::Widget>, path: &Path) {
     let current = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -472,6 +472,7 @@ fn rename(button: &gtk::Button, path: &Path) {
         .activates_default(true)
         .build();
     entry.update_property(&[gtk::accessible::Property::Label("New name")]);
+    entry.set_width_request(320);
     let dialog = adw::AlertDialog::new(Some("Rename"), None);
     dialog.set_extra_child(Some(&entry));
     dialog.add_responses(&[("cancel", "_Cancel"), ("rename", "_Rename")]);
@@ -479,7 +480,7 @@ fn rename(button: &gtk::Button, path: &Path) {
     dialog.set_default_response(Some("rename"));
     dialog.set_close_response("cancel");
     let path = path.to_path_buf();
-    let anchor = button.clone();
+    let anchor = button.as_ref().clone();
     let field = entry.clone();
     dialog.choose(button, gio::Cancellable::NONE, move |response| {
         if response != "rename" {

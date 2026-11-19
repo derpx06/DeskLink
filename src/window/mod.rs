@@ -617,6 +617,8 @@ pub(crate) fn crowded_start(layout: &str) -> bool {
 #[cfg(test)]
 mod decoration_tests;
 #[cfg(test)]
+mod dialog_tests;
+#[cfg(test)]
 mod files_tests;
 #[cfg(test)]
 mod jargon_tests;

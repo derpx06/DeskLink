@@ -597,5 +597,22 @@ fn mark_danger(button: &gtk::Button) {
     button.add_css_class("dl-btn-danger");
 }
 
+/// Debug e2e: `dialog rename|move|remove` over `anchor`, with made-up names.
+#[cfg(debug_assertions)]
+pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
+    match name {
+        "rename" => tiles::rename(anchor, Path::new("/tmp/Trip photos.zip")),
+        "move" => toolbar::debug_move(anchor),
+        "remove" => crate::window::confirm(
+            anchor,
+            &toolbar::remove_heading(3),
+            "They go to the trash here and on Pixel 9.",
+            "Remove",
+            || {},
+        ),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests;

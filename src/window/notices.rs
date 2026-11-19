@@ -426,10 +426,12 @@ impl DesklinkWindow {
                 .wrap(true)
                 .wrap_mode(gtk::pango::WrapMode::WordChar)
                 .xalign(0.0)
-                .css_classes(["monospace", "dim-label"])
+                .css_classes(["monospace", "dl-code-panel"])
                 .build(),
         ));
-        dialog.add_responses(&[("copy", "_Copy"), ("close", "_Close")]);
+        // Close on the left, the one action (Copy) on the right.
+        dialog.add_responses(&[("close", "_Close"), ("copy", "_Copy")]);
+        dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("close"));
         dialog.set_close_response("close");
         let (window, raw) = (self.downgrade(), raw.to_string());
@@ -494,6 +496,8 @@ impl DesklinkWindow {
             adw::AlertDialog::new(Some(&format!("Open {kind} from {phone}?")), Some(&shown));
         dialog.add_response("cancel", "_Cancel");
         dialog.add_response("open", "_Open");
+        // Accent, but Cancel is the default: Enter never opens a link.
+        dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         let url = url.to_string();

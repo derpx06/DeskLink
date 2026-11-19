@@ -325,6 +325,21 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
     row
 }
 
+/// Asks "Unpair <phone>?" (Cancel left, the destructive Unpair right).
+pub(in crate::window) fn ask_unpair(
+    anchor: &impl IsA<gtk::Widget>,
+    name: &str,
+    unpair: impl Fn() + 'static,
+) {
+    crate::window::confirm(
+        anchor,
+        &format!("Unpair {name}?"),
+        "It can connect again only after pairing again.",
+        "_Unpair",
+        unpair,
+    );
+}
+
 /// "Unpair Pixel 9…", red, after asking.
 pub(super) fn unpair_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
@@ -336,16 +351,10 @@ pub(super) fn unpair_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::Act
     let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
     row.connect_activated(move |row| {
         let (daemon, id) = (daemon.clone(), id.clone());
-        crate::window::confirm(
-            row,
-            &format!("Unpair {name}?"),
-            "It can connect again only after pairing again.",
-            "_Unpair",
-            move || {
-                debug_log!("[UI] Unpair clicked for {}", id);
-                daemon.send(DaemonCommand::Unpair(id.clone()));
-            },
-        );
+        ask_unpair(row, &name, move || {
+            debug_log!("[UI] Unpair clicked for {}", id);
+            daemon.send(DaemonCommand::Unpair(id.clone()));
+        });
     });
     row
 }

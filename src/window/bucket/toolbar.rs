@@ -84,10 +84,7 @@ pub(super) fn selection_bar(
             let id = id.clone();
             crate::window::confirm(
                 button,
-                &match count {
-                    1 => "Remove 1 item?".to_string(),
-                    count => format!("Remove {count} items?"),
-                },
+                &remove_heading(count),
                 &format!("They go to the trash here and on {phone}."),
                 "Remove",
                 move || {
@@ -104,6 +101,14 @@ pub(super) fn selection_bar(
     bar
 }
 
+/// "Remove 1 item?" / "Remove 3 items?".
+pub(super) fn remove_heading(count: usize) -> String {
+    match count {
+        1 => "Remove 1 item?".to_string(),
+        count => format!("Remove {count} items?"),
+    }
+}
+
 /// "Move to Folder…": pick the Bucket or one of its folders.
 fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &PairView) {
     let mut places = vec![String::new()];
@@ -114,6 +119,24 @@ fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &Pa
             .map(|item| item.path.clone()),
     );
     places.sort();
+    pick_folder_dialog(anchor, device, paths, places);
+}
+
+#[cfg(debug_assertions)]
+pub(super) fn debug_move(anchor: &impl IsA<gtk::Widget>) {
+    let places = ["", "Receipts", "Trips", "Trips/Rome"]
+        .map(String::from)
+        .to_vec();
+    pick_folder_dialog(anchor, "none", vec!["a.txt".into()], places);
+}
+
+/// The dialog itself: `places` are the Bucket (empty) and its folders.
+fn pick_folder_dialog(
+    anchor: &impl IsA<gtk::Widget>,
+    device: &str,
+    paths: Vec<String>,
+    places: Vec<String>,
+) {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
@@ -139,6 +162,7 @@ fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &Pa
         list.select_row(Some(&first));
     }
     let scroll = gtk::ScrolledWindow::builder()
+        .width_request(340)
         .child(&list)
         .min_content_height(120)
         .max_content_height(280)

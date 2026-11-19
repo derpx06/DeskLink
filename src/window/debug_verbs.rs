@@ -999,6 +999,22 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             _ => adw::ColorScheme::Default,
         }),
         "open-pair" => win.show_discovery_dialog(true),
+        // "phone-screen MODE": the Phone Screen window over a made-up
+        // session (`connecting`, `live`, `viewonly`, `typing`, `stopped`, `denied`).
+        "phone-screen" => {
+            if let (Some(daemon), Some(device)) = (win.daemon(), win.selected_id()) {
+                crate::remote_control::debug_show(daemon, device, win, id);
+            }
+        }
+        // "dialog NAME [ARG]": one of the app's dialogs over the window with
+        // made-up content (`unpair`, `password`, `flatpak`, `rename`, `move`,
+        // `remove`, `details`, `openlink`, `link`, `handoff`, `nophone`,
+        // `history`); the same code the app runs.
+        "dialog" => debug_dialog(win, id, arg),
+        // "press TEXT": the first mapped button (or activatable row) whose
+        // label, tooltip or title starts with TEXT (underscores are spaces),
+        // searched in the open dialog, else the window.
+        "press" => debug_press(win, &id.replace('_', " ")),
         // "update-popup STATE [SOURCE]": the update popup with a made-up
         // offer (`available`, `required`, `guide`; `debian`, `arch`,
         // `fedora`, `flatpak`, `appimage`, `manual`).
@@ -1530,4 +1546,59 @@ fn fake_app_icon(rgba: u32) -> Option<String> {
         &base64::engine::general_purpose::STANDARD.encode(&png),
     )
     .then_some(hash)
+}
+
+#[cfg(debug_assertions)]
+fn debug_dialog(win: &DesklinkWindow, name: &str, arg: &str) {
+    let (phone, device) = ("Pixel 9", win.selected_id().unwrap_or_default());
+    match name {
+        "unpair" | "password" | "flatpak" => prefs::debug_dialog(win, name),
+        "rename" | "move" | "remove" => bucket::debug_dialog(win, name),
+        "details" => win.show_error_details(&arg.replace('_', " ")),
+        "openlink" => win.ask_to_open_link(phone, "geo:48.8584,2.2945"),
+        "link" => {
+            if let Some(daemon) = win.daemon() {
+                overview::show_send_link_dialog(daemon, device, phone, win);
+            }
+        }
+        "handoff" | "nophone" => overview::hand_off(win, phone),
+        "history" => {
+            history::show_dialog(win, &std::collections::HashMap::new(), None);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(debug_assertions)]
+fn debug_press(win: &DesklinkWindow, wanted: &str) {
+    let root: gtk::Widget = win
+        .visible_dialog()
+        .map_or_else(|| win.clone().upcast(), |dialog| dialog.upcast());
+    let mut stack = vec![root];
+    while let Some(widget) = stack.pop() {
+        if widget.is_mapped() {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                let label = button.label().map(|l| l.replace('_', ""));
+                if label.as_deref().is_some_and(|l| l.starts_with(wanted))
+                    || button
+                        .tooltip_text()
+                        .is_some_and(|tip| tip.starts_with(wanted))
+                {
+                    button.emit_clicked();
+                    return;
+                }
+            }
+            if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
+                if row.is_activatable() && row.title().starts_with(wanted) {
+                    adw::prelude::ActionRowExt::activate(row);
+                    return;
+                }
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
 }

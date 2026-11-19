@@ -344,7 +344,12 @@ impl DesklinkApplication {
         let Some(parent) = self.window_for_dialog() else {
             return;
         };
-        if adw::minor_version() >= 8 {
+        // Debug builds can force the list (`DESKLINK_DEBUG_OLD_SHORTCUTS=1`) to see it
+        // on a libadwaita that has the stock dialog.
+        let stock = adw::minor_version() >= 8
+            && !(cfg!(debug_assertions)
+                && std::env::var_os("DESKLINK_DEBUG_OLD_SHORTCUTS").is_some());
+        if stock {
             let builder = gtk::Builder::new();
             match builder.add_from_resource("/derx06/desklink/com/shortcuts-dialog.ui") {
                 Ok(()) => {
@@ -356,40 +361,60 @@ impl DesklinkApplication {
                 Err(error) => eprintln!("[UI] No shortcuts dialog: {error}"),
             }
         }
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
+        // The same file the stock dialog loads: one list, two presentations.
+        let xml = gio::resources_lookup_data(
+            "/derx06/desklink/com/shortcuts-dialog.ui",
+            gio::ResourceLookupFlags::NONE,
+        )
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+        let page = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(18)
             .build();
-        for (title, shortcut) in [
-            ("Home, Files, Notes & clipboard", "Ctrl+1 to 3"),
-            ("Notifications, Terminals, Contacts", "Ctrl+4 to 6"),
-            ("Pair another phone", "Ctrl+N"),
-            ("Send files", "Ctrl+O"),
-            ("Find anything", "Ctrl+K"),
-            ("Search this page", "Ctrl+F"),
-            ("Connection history", "Ctrl+H"),
-            ("Settings", "Ctrl+,"),
-            ("Keyboard shortcuts", "Ctrl+?"),
-            ("Close window", "Ctrl+W"),
-            ("Quit", "Ctrl+Q"),
-        ] {
-            // Plain text: a row title is markup, and the "&" in the first
-            // one left it blank.
-            let row = adw::ActionRow::builder()
-                .title(title)
-                .use_markup(false)
+        for section in super::shortcuts::sections(&xml) {
+            let list = gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .css_classes(["boxed-list"])
                 .build();
-            row.add_suffix(
+            for item in section.items {
+                // Plain text: a row title is markup, and the "&" in
+                // "Notes & clipboard" left it blank.
+                let row = adw::ActionRow::builder()
+                    .title(glib::markup_escape_text(&item.title))
+                    .subtitle(
+                        item.subtitle
+                            .as_deref()
+                            .map(glib::markup_escape_text)
+                            .unwrap_or_default(),
+                    )
+                    .build();
+                row.add_suffix(
+                    &gtk::Label::builder()
+                        .label(&item.keys)
+                        .valign(gtk::Align::Center)
+                        .css_classes(["dim-label", "monospace"])
+                        .build(),
+                );
+                list.append(&row);
+            }
+            page.append(
                 &gtk::Label::builder()
-                    .label(shortcut)
-                    .valign(gtk::Align::Center)
-                    .css_classes(["dim-label", "monospace"])
+                    .label(&section.title)
+                    .xalign(0.0)
+                    .css_classes(["heading"])
                     .build(),
             );
-            list.append(&row);
+            page.append(&list);
         }
         let content = adw::Clamp::builder()
-            .child(&list)
+            .child(
+                &gtk::ScrolledWindow::builder()
+                    .hscrollbar_policy(gtk::PolicyType::Never)
+                    .propagate_natural_height(true)
+                    .child(&page)
+                    .build(),
+            )
             .margin_top(12)
             .margin_bottom(24)
             .margin_start(12)

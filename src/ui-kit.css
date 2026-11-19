@@ -267,15 +267,31 @@
   background: none;
 }
 .dl-palette > row.dl-row { min-height: 52px; }
+/* The selected result is a neutral overlay (spec v2), not an accent fill; the
+   outline keeps it visible in high contrast. */
 .dl-palette > row:selected {
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
+  background-color: alpha(@dl_text, 0.08);
+  color: inherit;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.dl-palette > row:selected label.subtitle { color: @dl_on_accent_container; opacity: 0.8; }
-.dl-palette > row:selected .dl-icon-square { background-color: @dl_surface; color: @dl_accent_text; }
 .dl-palette > row:selected:hover { background-image: none; }
 .dl-palette-keys { opacity: 0.8; }
 .dl-palette-foot { padding: 8px 16px; border-top: 1px solid @dl_hairline; }
+/* Dialogs: fields flat on the dialog's own ground, errors in the error text colour,
+   code in a quiet monospace panel. */
+.alert .boxed-list {
+  background-color: @dl_surface_2;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  border-radius: 10px;
+}
+.dl-field-error { color: @dl_error_text; font-size: 0.93em; font-weight: 600; }
+.dl-code-panel {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: @dl_surface_2;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  font-size: 0.9em;
+}
 /* The sidebar's way in: a row like the pages' (Find anything, with its key). */
 .dl-search-field {
   min-height: 40px;
