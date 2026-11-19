@@ -98,6 +98,7 @@ use words::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use blocks::{confirm, remember_send_folder, send_files_dialog};
+pub(crate) use refresh::large_text;
 pub(crate) use words::{because, device_type_icon, device_type_label};
 
 /// Whether a Ctrl+digit page shortcut does anything now. Not over a dialog

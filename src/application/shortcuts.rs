@@ -28,12 +28,26 @@ fn unescape(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// The value of `<property name="NAME" ...>VALUE</property>` on `line`.
-fn property(line: &str, name: &str) -> Option<String> {
-    let open = format!("<property name=\"{name}\"");
-    let rest = &line[line.find(&open)?..];
-    let text = &rest[rest.find('>')? + 1..rest.find("</property>")?];
-    Some(unescape(text))
+/// The `<property name="NAME" ...>VALUE</property>` pairs of `text`, in order.
+/// Read by tags, not by lines: the bundled copy has its blanks stripped
+/// (`xml-stripblanks`), so the whole file is one line.
+fn properties(text: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("<property name=\"") {
+        rest = &rest[at + "<property name=\"".len()..];
+        let Some(quote) = rest.find('"') else { break };
+        let name = rest[..quote].to_string();
+        let Some(open) = rest.find('>') else { break };
+        let Some(close) = rest.find("</property>") else {
+            break;
+        };
+        if open < close {
+            found.push((name, unescape(&rest[open + 1..close])));
+        }
+        rest = &rest[close..];
+    }
+    found
 }
 
 /// "<Control>1" is "Ctrl+1"; "<Control>question" is "Ctrl+?".
@@ -46,60 +60,40 @@ pub(super) fn keys_label(accel: &str) -> String {
 /// The sections of a `shortcuts-dialog.ui`: each item's keys come from its
 /// `accelerator` or, for an `action-name`, from [`ACCELS`].
 pub(super) fn sections(xml: &str) -> Vec<Section> {
-    #[derive(PartialEq)]
-    enum In {
-        Section,
-        Item,
-    }
     let mut out: Vec<Section> = Vec::new();
-    let mut current = None;
-    let mut item = None::<Shortcut>;
-    let finish = |item: &mut Option<Shortcut>, out: &mut Vec<Section>| {
-        if let (Some(done), Some(section)) = (item.take(), out.last_mut()) {
-            section.items.push(done);
-        }
-    };
-    for line in xml.lines() {
-        if line.contains("class=\"AdwShortcutsSection\"") {
-            finish(&mut item, &mut out);
+    // Each `<object ...>` up to the next one holds only its own properties.
+    for segment in xml.split("<object ").skip(1) {
+        let properties = properties(segment);
+        let value = |name: &str| {
+            properties
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        };
+        if segment.starts_with("class=\"AdwShortcutsSection\"") {
             out.push(Section {
-                title: String::new(),
+                title: value("title").unwrap_or_default(),
                 items: Vec::new(),
             });
-            current = Some(In::Section);
-        } else if line.contains("class=\"AdwShortcutsItem\"") {
-            finish(&mut item, &mut out);
-            item = Some(Shortcut {
-                title: String::new(),
-                keys: String::new(),
-                subtitle: None,
-            });
-            current = Some(In::Item);
-        } else if let Some(title) = property(line, "title") {
-            match (&current, item.as_mut(), out.last_mut()) {
-                (Some(In::Item), Some(item), _) => item.title = title,
-                (Some(In::Section), _, Some(section)) => section.title = title,
-                _ => {}
-            }
-        } else if let Some(subtitle) = property(line, "subtitle") {
-            if let Some(item) = item.as_mut() {
-                item.subtitle = Some(subtitle);
-            }
-        } else if let Some(accel) = property(line, "accelerator") {
-            if let Some(item) = item.as_mut() {
-                item.keys = keys_label(&accel);
-            }
-        } else if let Some(action) = property(line, "action-name") {
-            if let Some(item) = item.as_mut() {
-                item.keys = ACCELS
+        } else if segment.starts_with("class=\"AdwShortcutsItem\"") {
+            let keys = match (value("accelerator"), value("action-name")) {
+                (Some(accel), _) => keys_label(&accel),
+                (None, Some(action)) => ACCELS
                     .iter()
                     .find(|(bound, _)| *bound == action)
                     .map(|(_, accel)| keys_label(accel))
-                    .unwrap_or_default();
+                    .unwrap_or_default(),
+                (None, None) => String::new(),
+            };
+            if let Some(section) = out.last_mut() {
+                section.items.push(Shortcut {
+                    title: value("title").unwrap_or_default(),
+                    keys,
+                    subtitle: value("subtitle"),
+                });
             }
         }
     }
-    finish(&mut item, &mut out);
     out
 }
 
@@ -114,7 +108,12 @@ mod tests {
     }
 
     fn check_the_fallback() {
-        let all = sections(include_str!("../shortcuts-dialog.ui"));
+        let file = include_str!("../shortcuts-dialog.ui");
+        // The bundled copy has its blanks stripped: the same answer from one line.
+        let stripped: String = file.lines().map(str::trim).collect();
+        assert!(!stripped.contains('\n'));
+        assert_eq!(sections(file), sections(&stripped));
+        let all = sections(&stripped);
         let titles: Vec<_> = all.iter().map(|s| s.title.as_str()).collect();
         assert_eq!(titles, ["Pages", "General", "In a terminal"]);
         let pages = &all[0];

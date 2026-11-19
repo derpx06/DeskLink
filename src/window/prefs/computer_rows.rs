@@ -792,8 +792,20 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
     row
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static DEBUG_FILL: std::cell::Cell<Option<(String, String)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Debug e2e: the session password dialog with the two entries filled in.
+#[cfg(debug_assertions)]
+pub(super) fn debug_password(anchor: &impl IsA<gtk::Widget>, first: &str, second: &str) {
+    DEBUG_FILL.with(|fill| fill.set(Some((first.into(), second.into()))));
+    ask_for_password(anchor, |_| {});
+}
+
 /// What is wrong with the two entries, once the person has typed in the
-/// second one (or the first is too long): the words under the fields.
+/// second one (or the first is too long): the words shown with the fields.
 pub(super) fn password_problem(password: &str, again: &str) -> Option<&'static str> {
     if password.len() > crate::device_links::session_lock::MAX_PASSWORD_BYTES {
         Some("That password is too long")
@@ -823,7 +835,7 @@ pub(super) fn ask_for_password(
         .build();
     list.append(&entry);
     list.append(&confirm);
-    // Said under the fields as soon as the two differ, so a disabled
+    // Said as soon as the two differ, so a disabled
     // "Set password" is never unexplained.
     let problem = gtk::Label::builder()
         .xalign(0.0)
@@ -836,8 +848,10 @@ pub(super) fn ask_for_password(
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
         .build();
-    fields.append(&list);
+    // Above the fields: in a tall dialog (large text) the extra child
+    // scrolls, and a line under the fields would be out of sight.
     fields.append(&problem);
+    fields.append(&list);
     // Wide enough that Cancel and Set password sit side by side.
     fields.set_width_request(340);
 
@@ -882,6 +896,12 @@ pub(super) fn ask_for_password(
         move |_| check()
     });
     confirm.connect_changed(move |_| check());
+    // Debug e2e (`dialog password-mismatch`): the entries typed in already.
+    #[cfg(debug_assertions)]
+    if let Some((first, second)) = DEBUG_FILL.with(|fill| fill.take()) {
+        entry.set_text(&first);
+        confirm.set_text(&second);
+    }
 
     dialog.choose(parent, gio::Cancellable::NONE, move |response| {
         done((response == "ok").then(|| entry.text().to_string()));

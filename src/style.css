@@ -184,6 +184,17 @@ button.suggested-action:hover, button.suggested:hover {
   background-image: linear-gradient(alpha(white, 0.12), alpha(white, 0.12));
 }
 button.suggested-action:disabled, button.suggested:disabled { opacity: 0.5; }
+/* A destructive response is the error fill, solid (libadwaita tints it). */
+button.destructive-action, button.destructive {
+  background-color: @dl_error_fill;
+  background-image: none;
+  color: @dl_on_error;
+  font-weight: 600;
+}
+button.destructive-action:hover, button.destructive:hover {
+  background-image: linear-gradient(alpha(white, 0.12), alpha(white, 0.12));
+}
+button.destructive-action:disabled, button.destructive:disabled { opacity: 0.5; }
 .link-button {
   padding: 0 2px;
   background: none;

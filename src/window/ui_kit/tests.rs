@@ -856,3 +856,17 @@ fn every_suggested_action_is_the_accent_token() {
         "no second, system-accent rule"
     );
 }
+
+/// Every destructive response (Unpair, Remove, End session) is the solid error
+/// fill with its on-error text, in light, dark and high contrast alike (the
+/// token pair is 4.5:1 in each), not libadwaita's tint.
+#[test]
+fn every_destructive_response_is_the_error_fill_token() {
+    let css = include_str!("../../style.css");
+    let start = css
+        .find("button.destructive-action, button.destructive {")
+        .expect("one rule for destructive responses");
+    let rule = &css[start..css[start..].find('}').map(|end| start + end).unwrap()];
+    assert!(rule.contains("background-color: @dl_error_fill;"), "{rule}");
+    assert!(rule.contains("color: @dl_on_error;"), "{rule}");
+}

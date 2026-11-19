@@ -544,7 +544,8 @@ pub fn show_remote_control_dialog(
                                 .connection_path
                                 .as_deref()
                                 .and_then(crate::device_links::device::connection_path_label);
-                            route.set_visible(text.is_some());
+                            // At large text the phone's name needs the room.
+                            route.set_visible(text.is_some() && !crate::window::large_text());
                             route.set_label(text.unwrap_or_default());
                         }
                         title.set_subtitle(&phone_status_line(

@@ -1552,7 +1552,9 @@ fn fake_app_icon(rgba: u32) -> Option<String> {
 fn debug_dialog(win: &DesklinkWindow, name: &str, arg: &str) {
     let (phone, device) = ("Pixel 9", win.selected_id().unwrap_or_default());
     match name {
-        "unpair" | "password" | "flatpak" => prefs::debug_dialog(win, name),
+        "unpair" | "password" | "password-mismatch" | "password-ok" | "flatpak" => {
+            prefs::debug_dialog(win, name)
+        }
         "rename" | "move" | "remove" => bucket::debug_dialog(win, name),
         "details" => win.show_error_details(&arg.replace('_', " ")),
         "openlink" => win.ask_to_open_link(phone, "geo:48.8584,2.2945"),

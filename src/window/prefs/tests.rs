@@ -1161,7 +1161,7 @@ fn setup_is_one_line_until_the_steps_are_asked_for() {
 }
 
 /// "Set password" is never silently off: two entries that differ say so
-/// under the fields, once the second is typed in.
+/// above the fields, once the second is typed in.
 #[test]
 fn the_session_password_dialog_says_when_the_two_differ() {
     use super::computer_rows::password_problem;

@@ -873,6 +873,8 @@ pub(super) fn show_group(link: usize) {
 pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
     match name {
         "password" => computer_rows::ask_for_password(anchor, |_| {}),
+        "password-mismatch" => computer_rows::debug_password(anchor, "hunter22", "hunter2"),
+        "password-ok" => computer_rows::debug_password(anchor, "hunter22", "hunter22"),
         "flatpak" => computer_rows::flatpak_commands_dialog(anchor),
         "unpair" => phone_rows::ask_unpair(anchor, "Pixel 9", || {}),
         _ => {}
