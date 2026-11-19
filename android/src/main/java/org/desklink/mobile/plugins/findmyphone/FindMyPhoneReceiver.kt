@@ -33,5 +33,6 @@ class FindMyPhoneReceiver : BroadcastReceiver() {
         val plugin = DeskLinkApplication.getInstance().getDevicePlugin(deviceId, FindMyPhonePlugin::class.java) ?: return
         plugin.stopPlaying()
         plugin.stopFlashing()
+        plugin.hideNotification()
     }
 }

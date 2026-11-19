@@ -5,6 +5,7 @@ import android.Manifest
 import org.desklink.mobile.helpers.DeskNames
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -22,7 +23,8 @@ class PhoneAudioActivity : AppCompatActivity() {
     private lateinit var request: PhoneAudio.Pending
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) proceed() else deny("permission")
+        if (granted) proceed()
+        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = { deny("permission") })) deny("permission")
     }
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -41,6 +43,8 @@ class PhoneAudioActivity : AppCompatActivity() {
         PhoneAudio.clearAsk(this, deviceId)
         request = PhoneAudio.pending?.takeIf { it.deviceId == deviceId } ?: return finish()
         PhoneAudio.opened = true
+        // Draws the permission primer, when one is up; nothing else is on this window.
+        setContent { org.desklink.mobile.ui.compose.DeskLinkTheme(this) { org.desklink.mobile.ui.compose.components.PrimerHost() } }
         PhoneAudio.screen = { runOnUiThread { finish() } }
         // Rotated or recreated after the person answered: that answer is already being acted on.
         if (savedInstanceState?.getBoolean(STATE_ANSWERED) == true) return
@@ -76,7 +80,9 @@ class PhoneAudioActivity : AppCompatActivity() {
 
     /** Playback capture is an AudioRecord too: both sources need RECORD_AUDIO. */
     private fun allowed() {
-        if (!PhoneAudio.hasMicPermission(this)) micPermission.launch(Manifest.permission.RECORD_AUDIO) else proceed()
+        if (!PhoneAudio.hasMicPermission(this)) {
+            org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.RECORD_AUDIO), onDeclined = { deny("permission") }) { micPermission.launch(Manifest.permission.RECORD_AUDIO) }
+        } else proceed()
     }
 
     private fun proceed() {

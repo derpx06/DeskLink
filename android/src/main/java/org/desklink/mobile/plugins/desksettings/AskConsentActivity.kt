@@ -40,8 +40,8 @@ class AskConsentActivity : ComponentActivity() {
     private var awaySpecial = false
 
     private val request = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        org.desklink.mobile.helpers.PermissionRecovery.onResult(this, it.values.any { granted -> granted })
-        done()
+        // Android answered "no" without asking: the Open settings primer is up and ends this screen itself.
+        if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, it.values.any { granted -> granted }, declined = ::done)) done()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +56,7 @@ class AskConsentActivity : ComponentActivity() {
         awayPaused = awaySpecial
         val title = getString(R.string.ask_prompt, device.name, getString(feature.phrase))
         val next = getString(if (feature.kind == Asks.Kind.PERMISSION) R.string.ask_consent_permission else R.string.ask_consent_special)
-        setContent { DeskLinkTheme(this) { AskConsentContent(title, next, ::done) } }
+        setContent { DeskLinkTheme(this) { AskConsentContent(title, next, ::done); org.desklink.mobile.ui.compose.components.PrimerHost() } }
         if (savedInstanceState != null) return
         Asks.forget(this, desk, feature.key)
         // The person tapped Allow: the switch for that desk goes on now; Android's part follows.
@@ -81,7 +81,7 @@ class AskConsentActivity : ComponentActivity() {
                 done()
             }
             feature.kind == Asks.Kind.PERMISSION && feature.permissions().any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED } ->
-                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), request::launch)
+                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), launch = request::launch)
             feature.specialAction() != null && !specialGranted(feature) -> {
                 awaySpecial = runCatching { startActivity(Intent(feature.specialAction())) }.isSuccess
                 if (!awaySpecial) done()
