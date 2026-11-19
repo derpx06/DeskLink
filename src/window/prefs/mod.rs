@@ -648,7 +648,7 @@ fn build_view(
     // alone (before, "Connection", added first, sat under it and could not
     // be opened).
     nav.add(&root_page);
-    nav.replace(&[root_page.clone()]);
+    nav.replace(std::slice::from_ref(&root_page));
 
     // Go back to the subpage that was open before a rebuild, then remember
     // the one open from now on, and where each page was scrolled to: the

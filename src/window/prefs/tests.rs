@@ -268,7 +268,7 @@ fn each_settings_group_holds_the_rows_the_contract_lists() {
             // later releases the markup that was set.
             let heads: Vec<String> = section.iter().map(|g| plain(&g.title())).collect();
             if parts.is_empty() {
-                assert_eq!(heads, [title.clone()]);
+                assert_eq!(heads, std::slice::from_ref(title));
             } else {
                 assert_eq!(&heads, parts);
             }
