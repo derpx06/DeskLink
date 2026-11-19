@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +38,8 @@ import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.PrimaryButton
-import org.desklink.mobile.ui.compose.components.IconTile
+import org.desklink.mobile.ui.compose.components.StepRow
+import org.desklink.mobile.ui.compose.components.rememberReducedMotion
 import org.desklink.mobile.ui.compose.tokens
 
 /** The first screen's words: what DeskLink does and the steps to start. The desk's glance says the same (both apps' tests pin it). */
@@ -54,55 +56,46 @@ object Glance {
 }
 
 /**
- * The very first screen: one headline, three lines with icons saying what DeskLink does, the three steps to start, and one
- * button ([onStart], the tour). [onSkip] is always on screen.
+ * The very first screen: the progress bars with Skip beside them, one headline, three lines saying what DeskLink does (a plain
+ * glyph each), the three steps to start as a flat rail, and one button ([onStart], the tour). [onSkip] is always on screen; a bar
+ * jumps to its page through [onPage]. On a tablet it is one 720 dp column.
  */
 @Composable
-fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit) {
+fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit = {}) {
     val t = tokens
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding()) {
+    val reduced = rememberReducedMotion()
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         // Outside the scroll: Skip never scrolls away.
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LogoTile(30.dp, corner = 9.dp, mark = 22.dp)
-            Text("DeskLink", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.padding(start = 8.dp).weight(1f))
-            DeskTextButton(stringResource(R.string.ob_skip), onSkip)
-        }
+        Box(Modifier.padding(start = 16.dp, end = 16.dp)) { TourHeader(current = 0, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = onSkip) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Text(stringResource(R.string.ob_glance_kicker), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = t.accentText, modifier = Modifier.padding(top = 16.dp))
+            Text(stringResource(R.string.ob_glance_kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.padding(top = 16.dp))
             Text(
                 stringResource(R.string.ob_glance_title),
                 style = DeskLinkType.screenTitle,
                 color = t.text,
                 modifier = Modifier.padding(top = 6.dp).semantics { heading() },
             )
-            Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Glance.lines.forEach { line ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        IconTile(line.icon, size = 44.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Icon(painterResource(line.icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp).clearAndSetSemantics { })
                         Text(stringResource(line.text), fontSize = 16.sp, lineHeight = 22.sp, color = t.text, modifier = Modifier.weight(1f))
                     }
                 }
             }
-            Column(
-                Modifier.padding(top = 26.dp).fillMaxWidth().background(t.surface, DeskLinkShape.card).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(stringResource(R.string.ob_glance_steps), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = t.text, modifier = Modifier.semantics { heading() })
-                Glance.steps.forEachIndexed { i, step ->
-                    val number = stringResource(R.string.ob_glance_step_number, i + 1)
-                    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(28.dp).background(t.accentContainer, CircleShape).clearAndSetSemantics { contentDescription = number }, contentAlignment = Alignment.Center) {
-                            Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.onAccentContainer)
-                        }
-                        Text(stringResource(step), fontSize = 15.sp, lineHeight = 21.sp, color = t.text, modifier = Modifier.weight(1f))
-                    }
-                }
+            // The steps are flat on the page: a heading, then numbered lines.
+            Column(Modifier.padding(top = 28.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.ob_glance_steps), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
+                Glance.steps.forEachIndexed { i, step -> StepRow(i + 1, stringResource(step)) }
             }
-            Row(Modifier.padding(top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(top = 24.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(painterResource(R.drawable.sym_encrypted), contentDescription = null, tint = t.textDim, modifier = Modifier.size(18.dp))
                 Text(stringResource(R.string.ob_glance_private), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, modifier = Modifier.weight(1f))
             }
         }
-        PrimaryButton(stringResource(R.string.ob_glance_start), onStart, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 18.dp, top = 8.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
+        PrimaryButton(stringResource(R.string.ob_glance_start), onStart, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 12.dp))
+    }
     }
 }

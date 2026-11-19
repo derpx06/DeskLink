@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
@@ -73,6 +74,7 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeView
 import com.journeyapps.barcodescanner.DefaultDecoderFactory
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.DarkTokens
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.components.DarkSystemBars
 import org.desklink.mobile.ui.compose.components.LaptopGlyph
@@ -82,6 +84,7 @@ import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.DeskBottomSheet
+import org.desklink.mobile.ui.compose.components.StepRow
 import org.desklink.mobile.ui.compose.screen.onboarding.LogoTile
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.mutableStateOf
@@ -94,59 +97,44 @@ const val DESKTOP_APP_URL = "https://github.com/derpx06/DeskLink/releases"
 
 // ---- welcome ----------------------------------------------------------------------------------------
 
+/**
+ * Before any computer is paired: a flat hero (the computer and the phone with the link between them), the headline, where to find
+ * the QR code as numbered lines, the install-link and guide links, and one primary button pinned at the bottom. What is above the
+ * button scrolls (large text, short screens); on a tablet it is one 720 dp column.
+ */
 @Composable
 fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Unit = {}) {
     val t = tokens
     var installSheet by rememberSaveable { mutableStateOf(false) }
-    // The button is pinned; what is above it scrolls (large text, short screens).
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 28.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                LogoTile(60.dp, corner = 18.dp, mark = 36.dp)
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 // Name, appearance and network options before any computer is paired.
-                IconButton(onClick = onSettings, modifier = Modifier.offset(x = 12.dp, y = (-12).dp).size(48.dp)) {
+                IconButton(onClick = onSettings, modifier = Modifier.offset(x = 12.dp).size(48.dp)) {
                     Icon(painterResource(R.drawable.sym_settings), contentDescription = stringResource(R.string.settings), tint = t.textDim)
                 }
             }
-            Spacer(Modifier.height(26.dp))
+            WelcomeHero()
+            Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.welcome_title),
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.6).sp,
+                style = DeskLinkType.screenTitle.copy(fontSize = 32.sp, lineHeight = 38.sp),
                 modifier = Modifier.semantics { heading() },
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.welcome_body), fontSize = 16.sp, lineHeight = 24.sp, color = t.textDim)
-            Spacer(Modifier.height(22.dp))
-            // Where the code is: the step people get stuck on.
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(t.accentContainer, DeskLinkShape.card)
-                    .padding(16.dp)
-                    .semantics(mergeDescendants = true) {},
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(painterResource(R.drawable.sym_qr_code_scanner), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(24.dp))
-                    Text(stringResource(R.string.welcome_qr_title), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = t.onAccentContainer, modifier = Modifier.semantics { heading() })
-                }
-                listOf(R.string.welcome_qr_1, R.string.welcome_qr_2, R.string.welcome_qr_3).forEachIndexed { i, text ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(22.dp).background(t.surface, CircleShape), contentAlignment = Alignment.Center) {
-                            Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.text)
-                        }
-                        Text(stringResource(text), fontSize = 15.sp, lineHeight = 21.sp, color = t.onAccentContainer, modifier = Modifier.weight(1f))
-                    }
-                }
+            Spacer(Modifier.height(24.dp))
+            // Where the code is: the step people get stuck on. Flat numbered lines, one heading.
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.welcome_qr_title), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
+                listOf(R.string.welcome_qr_1, R.string.welcome_qr_2, R.string.welcome_qr_3).forEachIndexed { i, text -> StepRow(i + 1, stringResource(text)) }
             }
             // Someone who installed only this app stalls here: where the computer's app comes from.
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             androidx.compose.foundation.layout.FlowRow(
-                Modifier.padding(top = 8.dp),
+                Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(stringResource(R.string.welcome_no_desklink), fontSize = 13.sp, lineHeight = 19.sp, color = t.textDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
@@ -162,7 +150,26 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
             icon = R.drawable.sym_qr_code_scanner,
         )
     }
+    }
     if (installSheet) DeskBottomSheet(onDismiss = { installSheet = false }) { InstallLinkContent() }
+}
+
+/** The computer, three dots of link and the phone on one flat surface: the picture of what pairing does. Decorative. */
+@Composable
+private fun WelcomeHero() {
+    val t = tokens
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(DeskLinkShape.hero).background(t.surface).clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(Modifier.padding(vertical = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(44.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0.35f, 0.65f, 1f).forEach { a -> Box(Modifier.size(8.dp).background(t.accent.copy(alpha = a), CircleShape)) }
+            }
+            Box(Modifier.size(34.dp, 60.dp).border(2.dp, t.text, RoundedCornerShape(9.dp)))
+        }
+    }
 }
 
 /** Where to get DeskLink for the computer, with the two ways to hand the address over. */
@@ -171,22 +178,22 @@ internal fun InstallLinkContent() {
     val t = tokens
     val context = androidx.compose.ui.platform.LocalContext.current
     val installMessage = stringResource(R.string.welcome_install_message, DESKTOP_APP_URL)
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.welcome_install_sheet_title), style = DeskLinkType.cardTitle.copy(fontSize = 20.sp, lineHeight = 26.sp), color = t.text, modifier = Modifier.semantics { heading() })
-        Text(stringResource(R.string.welcome_install_text, DESKTOP_APP_URL), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
-        Spacer(Modifier.height(6.dp))
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.welcome_install_sheet_title), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.welcome_install_text, DESKTOP_APP_URL), style = DeskLinkType.rowSummary, color = t.textDim)
+        Spacer(Modifier.height(8.dp))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(stringResource(R.string.welcome_install_copy), {
                 context.getSystemService(android.content.ClipboardManager::class.java)
                     ?.setPrimaryClip(android.content.ClipData.newPlainText("DeskLink", DESKTOP_APP_URL))
                 android.widget.Toast.makeText(context, R.string.welcome_install_copied, android.widget.Toast.LENGTH_SHORT).show()
-            }, height = 48.dp)
+            }, height = 48.dp, tonal = true)
             SecondaryButton(stringResource(R.string.welcome_install_share), {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_TEXT, installMessage)
                 runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
-            }, height = 48.dp)
+            }, height = 48.dp, tonal = true)
         }
     }
 }
@@ -197,9 +204,10 @@ internal fun InstallLinkContent() {
 @Immutable
 data class NearbyComputer(val id: String, val name: String)
 
-private val ScanText = Color(0xFFFFFFFF)
-private val ScanDim = Color(0xFFA1A1AA)
-private val ScanLink = Color(0xFFA9B8FF)
+// The camera screen is always dark, whatever the theme: its colours are the dark tokens, never the current ones.
+private val ScanText = DarkTokens.text
+private val ScanDim = DarkTokens.textDim
+private val ScanLink = DarkTokens.accentText
 
 /**
  * The camera behind brackets, and the computers found on this network to pair by code instead.
@@ -226,7 +234,7 @@ fun ScanScreen(
     onTypeAddress: () -> Unit = {},
 ) {
     DarkSystemBars()
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF2A2C31), Color(0xFF0B0B0C))))) {
+    Box(Modifier.fillMaxSize().background(DarkTokens.bg)) {
         if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, onCode = onCode) }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +260,8 @@ fun ScanScreen(
                 },
             )
             Spacer(Modifier.weight(1f))
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // One raised panel at the foot: the computers on this network, then the way in by address. Flat rows inside it.
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(DarkTokens.surface, DeskLinkShape.sheet).padding(top = 8.dp, bottom = 12.dp)) {
                 nearby.forEach { computer -> NearbyRow(computer) { onPairNearby(computer.id) } }
                 TypeAddressRow(onTypeAddress)
             }
@@ -279,7 +288,7 @@ private fun Brackets(
             // Four corners of one rounded outline, each clipped to its own arm.
             for ((x, y) in listOf(0f to 0f, size.width - arm to 0f, 0f to size.height - arm, size.width - arm to size.height - arm)) {
                 clipRect(x, y, x + arm, y + arm) {
-                    drawRoundRect(Color.White, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r), style = Stroke(w))
+                    drawRoundRect(ScanText, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r), style = Stroke(w))
                 }
             }
         },
@@ -303,12 +312,12 @@ private fun Brackets(
 @Composable
 private fun TypeAddressRow(onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DeskLinkShape.stadium).clickable(role = Role.Button, onClick = onClick),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(painterResource(R.drawable.sym_keyboard), contentDescription = null, tint = ScanLink, modifier = Modifier.size(18.dp))
-        Text(stringResource(R.string.scan_type_address), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = ScanLink, modifier = Modifier.padding(vertical = 8.dp))
+        Icon(painterResource(R.drawable.sym_keyboard), contentDescription = null, tint = ScanLink, modifier = Modifier.size(24.dp))
+        Text(stringResource(R.string.scan_type_address), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = ScanLink, modifier = Modifier.weight(1f))
     }
 }
 
@@ -316,20 +325,14 @@ private fun TypeAddressRow(onClick: () -> Unit) {
 private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
     val onThisNetwork = stringResource(R.string.scan_on_this_network)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Color(0xF0202023), RoundedCornerShape(24.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(24.dp))
-            .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(40.dp).background(Color(0xFF28305A), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            LaptopGlyph(Color(0xFFDFE5FF))
-        }
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(ScanDim) }
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(computer.name, fontFamily = MonoFamily, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ScanText, maxLines = 1)
-            Text(onThisNetwork, fontSize = 12.sp, color = ScanDim)
+            Text(computer.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = ScanText, maxLines = 2)
+            Text(onThisNetwork, fontSize = 13.sp, lineHeight = 18.sp, color = ScanDim)
         }
         val pair = stringResource(R.string.scan_pair_named, computer.name)
         Box(
@@ -343,8 +346,8 @@ private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
                 stringResource(R.string.home_pair),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF14204F),
-                modifier = Modifier.background(Color(0xFFA9B8FF), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+                color = DarkTokens.onAccent,
+                modifier = Modifier.background(DarkTokens.accent, DeskLinkShape.stadium).padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
     }
@@ -427,7 +430,8 @@ data class PairCodeState(val name: String, val code: String?, val stage: PairSta
 fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Unit, onRequest: () -> Unit) {
     org.desklink.mobile.ui.compose.SecureWindow()
     val t = tokens
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(
             Modifier
                 .weight(1f)
@@ -438,6 +442,7 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
             Spacer(Modifier.height(24.dp))
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(40.dp).clearAndSetSemantics { })
             Text(
                 stringResource(
                     when (state.stage) {
@@ -462,7 +467,6 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                         .padding(vertical = 24.dp)
                         .fillMaxWidth()
                         .background(t.surface, DeskLinkShape.hero)
-                        .border(1.dp, t.hairline, DeskLinkShape.hero)
                         .padding(vertical = 30.dp)
                         .clearAndSetSemantics { contentDescription = description },
                     contentAlignment = Alignment.Center,
@@ -504,5 +508,6 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 primary?.invoke(Modifier.weight(1.3f))
             }
         }
+    }
     }
 }

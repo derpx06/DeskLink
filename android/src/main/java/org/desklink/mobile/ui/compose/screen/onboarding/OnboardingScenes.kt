@@ -62,6 +62,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.DarkTokens
+import org.desklink.mobile.ui.compose.LightTokens
 import org.desklink.mobile.ui.compose.tokens
 
 // The five animated scenes of the tour. Each is drawn on a fixed 328 x 350 dp canvas (the design's) that the screen scales to
@@ -137,14 +139,14 @@ private fun SceneLaptop(w: Dp, modifier: Modifier = Modifier) {
             Modifier
                 .size(w, w * 0.64f)
                 .clip(RoundedCornerShape(w * 0.07f))
-                .background(Brush.linearGradient(listOf(Color(0xFF4A5B86), Color(0xFF151A28))))
+                .background(Brush.linearGradient(listOf(DarkTokens.accentContainer, DarkTokens.bg)))
                 .border(frame, t.text, RoundedCornerShape(w * 0.07f)),
         ) {
             fun box(x: Float, y: Float, bw: Float, bh: Float, c: Color) =
                 drawRoundRect(c, Offset(size.width * x, size.height * y), Size(size.width * bw, size.height * bh), CornerRadius(4.dp.toPx()))
-            box(0.09f, 0.14f, 0.50f, 0.42f, Color(0xFFDFE5FF).copy(alpha = 0.16f))
-            box(0.57f, 0.30f, 0.34f, 0.52f, Color(0xFFDFE5FF).copy(alpha = 0.28f))
-            drawRoundRect(Color(0xFF3FD1A2).copy(alpha = 0.8f), Offset(size.width * 0.09f, size.height * 0.88f - 4.dp.toPx()), Size(size.width * 0.30f, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
+            box(0.09f, 0.14f, 0.50f, 0.42f, DarkTokens.onAccentContainer.copy(alpha = 0.16f))
+            box(0.57f, 0.30f, 0.34f, 0.52f, DarkTokens.onAccentContainer.copy(alpha = 0.28f))
+            drawRoundRect(DarkTokens.mint.copy(alpha = 0.8f), Offset(size.width * 0.09f, size.height * 0.88f - 4.dp.toPx()), Size(size.width * 0.30f, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
         }
         Box(Modifier.width(w * 1.24f).height(max(6f, w.value / 15f).dp).background(t.text, RoundedCornerShape(bottomStart = w / 14, bottomEnd = w / 14)))
     }
@@ -226,28 +228,28 @@ internal fun cursorAt(p: Float): Pair<Float, Float> {
 private fun BoxScope.SceneControl(phase: () -> Float) {
     val t = tokens
     Blob(t.accent, 0.35f, phase, 0f, Modifier.align(Alignment.TopStart).offset((-50).dp, 40.dp))
-    Blob(Color(0xFF8F9CCE), 0.4f, phase, 0.3f, Modifier.align(Alignment.TopEnd).offset(80.dp, (-40).dp))
+    Blob(DarkTokens.accent, 0.4f, phase, 0.3f, Modifier.align(Alignment.TopEnd).offset(80.dp, (-40).dp))
     ScenePhone(168.dp, Modifier.align(Alignment.TopCenter).offset(y = 16.dp)) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF4A5B86), Color(0xFF151A28))))) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(DarkTokens.accentContainer, DarkTokens.bg)))) {
             val w = maxWidth
             val h = maxHeight
             // A window and a terminal on the computer's screen.
-            Column(Modifier.offset(w * 0.08f, h * 0.10f).size(w * 0.62f, h * 0.34f).background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(8.dp))) {
-                Row(Modifier.fillMaxWidth().height(12.dp).background(Color(0xFFECECE8), RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf(Color(0xFFFF7C66), Color(0xFFF5B84A), Color(0xFF3FD1A2)).forEach { Box(Modifier.size(5.dp).background(it, CircleShape)) }
+            Column(Modifier.offset(w * 0.08f, h * 0.10f).size(w * 0.62f, h * 0.34f).background(DarkTokens.text.copy(alpha = 0.9f), RoundedCornerShape(8.dp))) {
+                Row(Modifier.fillMaxWidth().height(12.dp).background(LightTokens.surface2, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    listOf(DarkTokens.red, DarkTokens.amber, DarkTokens.mint).forEach { Box(Modifier.size(5.dp).background(it, CircleShape)) }
                 }
-                listOf(70, 50, 60).forEach { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp).fillMaxWidth(it / 100f).height(4.dp).background(Color(0xFFD4D4CF), RoundedCornerShape(2.dp))) }
+                listOf(70, 50, 60).forEach { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp).fillMaxWidth(it / 100f).height(4.dp).background(LightTokens.hairlineStrong, RoundedCornerShape(2.dp))) }
             }
-            Column(Modifier.offset(w * 0.40f, h * 0.38f).size(w * 0.52f, h * 0.30f).background(Color(0xFF0E0F11), RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF262931), RoundedCornerShape(8.dp)).padding(6.dp)) {
-                listOf(60 to Color(0xFF8A8D96), 80 to Color(0xFF3FD1A2), 40 to Color(0xFF8A8D96)).forEachIndexed { i, (pct, c) ->
+            Column(Modifier.offset(w * 0.40f, h * 0.38f).size(w * 0.52f, h * 0.30f).background(DarkTokens.bg, RoundedCornerShape(8.dp)).border(1.dp, DarkTokens.hairlineStrong, RoundedCornerShape(8.dp)).padding(6.dp)) {
+                listOf(60 to DarkTokens.textDim, 80 to DarkTokens.mint, 40 to DarkTokens.textDim).forEachIndexed { i, (pct, c) ->
                     Box(Modifier.padding(top = if (i == 0) 2.dp else 5.dp).fillMaxWidth(pct / 100f).height(3.dp).background(c, RoundedCornerShape(2.dp)))
                 }
             }
             // The phone's own keys: keyboard, touchpad, paste.
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(h * 0.22f).background(Color(0xFF0E0F11).copy(alpha = 0.55f)), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(h * 0.22f).background(DarkTokens.bg.copy(alpha = 0.55f)), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 listOf(R.drawable.sym_keyboard, R.drawable.sym_touchpad_mouse, R.drawable.sym_content_paste).forEach {
-                    Box(Modifier.size(30.dp).background(Color.White.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(it), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Box(Modifier.size(30.dp).background(DarkTokens.text.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(it), contentDescription = null, tint = DarkTokens.text, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -257,7 +259,7 @@ private fun BoxScope.SceneControl(phase: () -> Float) {
                 val at = Offset(size.width * cx, size.height * cy)
                 // A tap ripple where the pointer rests.
                 val r = ((p - 0.26f) / 0.14f).coerceIn(0f, 1f)
-                if (r > 0f && r < 1f) drawCircle(Color(0xFFA9B8FF).copy(alpha = 0.6f * (1 - r)), 22.dp.toPx() * r, Offset(size.width * 0.62f + 6.dp.toPx(), size.height * 0.30f + 8.dp.toPx()))
+                if (r > 0f && r < 1f) drawCircle(DarkTokens.accent.copy(alpha = 0.6f * (1 - r)), 22.dp.toPx() * r, Offset(size.width * 0.62f + 6.dp.toPx(), size.height * 0.30f + 8.dp.toPx()))
                 val path = Path().apply {
                     val sx = 14.dp.toPx()
                     val sy = 20.dp.toPx()
@@ -270,7 +272,7 @@ private fun BoxScope.SceneControl(phase: () -> Float) {
                     lineTo(at.x, at.y + sy * 0.92f)
                     close()
                 }
-                drawPath(path, Color.White)
+                drawPath(path, DarkTokens.text)
             }
         }
     }
@@ -281,12 +283,12 @@ private fun BoxScope.SceneControl(phase: () -> Float) {
 // ---- 3: terminals ---------------------------------------------------------------------------------------
 
 private val TerminalLines = listOf(
-    "$ cd ~/project" to Color(0xFFE6E6E6),
-    "$ make release" to Color(0xFFE6E6E6),
-    "> building…" to Color(0xFF8A8D96),
-    "BUILD SUCCESSFUL" to Color(0xFF3FD1A2),
-    "$ ssh pi@raspberrypi" to Color(0xFFE6E6E6),
-    "continue connecting (yes/no)?" to Color(0xFFE6E6E6),
+    "$ cd ~/project" to DarkTokens.text,
+    "$ make release" to DarkTokens.text,
+    "> building…" to DarkTokens.textDim,
+    "BUILD SUCCESSFUL" to DarkTokens.mint,
+    "$ ssh pi@raspberrypi" to DarkTokens.text,
+    "continue connecting (yes/no)?" to DarkTokens.text,
 )
 
 @Composable
@@ -299,12 +301,12 @@ private fun BoxScope.SceneTerminals(phase: () -> Float, still: Boolean) {
     LaunchedEffect(still) { if (!still) shown.animateTo(TerminalLines.size.toFloat(), tween(TerminalLines.size * 380, 300, LinearEasing)) else shown.snapTo(TerminalLines.size.toFloat()) }
     Column(
         Modifier.align(Alignment.TopCenter).offset(y = 26.dp).padding(horizontal = 16.dp).fillMaxWidth()
-            .background(Color(0xFF0E0F11), RoundedCornerShape(20.dp)).border(1.dp, Color(0xFF262931), RoundedCornerShape(20.dp)).padding(14.dp),
+            .background(DarkTokens.bg, RoundedCornerShape(20.dp)).border(1.dp, DarkTokens.hairlineStrong, RoundedCornerShape(20.dp)).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(">_", fontFamily = MonoFamily, fontSize = 10.sp, color = Color(0xFFA9B8FF), modifier = Modifier.background(Color(0xFF262D52), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
-            Text("zsh", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE6E6E6), modifier = Modifier.weight(1f))
-            Box(Modifier.size(7.dp).background(Color(0xFF3FD1A2), CircleShape))
+            Text(">_", fontFamily = MonoFamily, fontSize = 10.sp, color = DarkTokens.accent, modifier = Modifier.background(DarkTokens.accentContainer, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            Text("zsh", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = DarkTokens.text, modifier = Modifier.weight(1f))
+            Box(Modifier.size(7.dp).background(DarkTokens.mint, CircleShape))
         }
         Column(Modifier.padding(top = 12.dp)) {
             TerminalLines.forEachIndexed { i, (text, color) ->
@@ -314,10 +316,10 @@ private fun BoxScope.SceneTerminals(phase: () -> Float, still: Boolean) {
         }
         val keys = (shown.value - 5f).coerceIn(0f, 1f)
         Row(Modifier.padding(top = 12.dp).graphicsLayer { alpha = keys }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(38.dp).background(Color(0xFFA9B8FF), CircleShape), contentAlignment = Alignment.Center) { Text("yes", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF14204F)) }
-            Box(Modifier.weight(1f).height(38.dp).border(1.dp, Color(0xFF38383D), CircleShape), contentAlignment = Alignment.Center) { Text("no", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFE6E6E6)) }
-            Box(Modifier.size(38.dp).background(Color(0xFFFF7C66), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.sym_mic), contentDescription = null, tint = Color(0xFF34201C), modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f).height(38.dp).background(DarkTokens.accent, CircleShape), contentAlignment = Alignment.Center) { Text("yes", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DarkTokens.onAccent) }
+            Box(Modifier.weight(1f).height(38.dp).border(1.dp, DarkTokens.hairlineStrong, CircleShape), contentAlignment = Alignment.Center) { Text("no", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DarkTokens.text) }
+            Box(Modifier.size(38.dp).background(DarkTokens.red, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.sym_mic), contentDescription = null, tint = DarkTokens.coralContainer, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -335,7 +337,7 @@ private fun BoxScope.SceneShare(phase: () -> Float) {
     ScenePhone(66.dp, Modifier.align(Alignment.BottomStart).offset(30.dp, (-18).dp)) { Tiles(4) }
     // Three files leave the phone one after another and shrink into the computer.
     val cards = listOf(
-        Triple(R.drawable.sym_image, Brush.linearGradient(listOf(Color(0xFF4A5B86), Color(0xFF151A28))), Color(0xFFDFE5FF)),
+        Triple(R.drawable.sym_image, Brush.linearGradient(listOf(DarkTokens.accentContainer, DarkTokens.bg)), DarkTokens.onAccentContainer),
         Triple(R.drawable.sym_description, Brush.linearGradient(listOf(t.accentContainer, t.accentContainer)), t.onAccentContainer),
         Triple(R.drawable.sym_folder_zip, Brush.linearGradient(listOf(t.accentContainer, t.accentContainer)), t.onAccentContainer),
     )

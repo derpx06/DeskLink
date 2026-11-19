@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +37,9 @@ import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.ChecklistRow
 import org.desklink.mobile.ui.compose.components.ChecklistState
-import org.desklink.mobile.ui.compose.components.IconTile
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.TextScale
+import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.screen.home.Blocker
 import org.desklink.mobile.ui.compose.screen.home.HomeDerive
 import org.desklink.mobile.ui.compose.screen.home.HomeState
@@ -119,19 +124,21 @@ internal fun GuideScreen(
 ) {
     val t = tokens
     val name = state?.name ?: stringResource(R.string.guide_your_computer)
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding()) {
         ScreenHeader(onBack, title = stringResource(R.string.guide_title))
-        Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.guide_subtitle), fontSize = 15.sp, lineHeight = 21.sp, color = t.textDim, modifier = Modifier.padding(horizontal = 4.dp))
-            Guide.cards.forEach { card -> CardView(card, state, name, onAction, onBlocked, trouble, tiles) }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(stringResource(R.string.guide_subtitle), fontSize = 15.sp, lineHeight = 21.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
+            Guide.cards.forEachIndexed { i, card ->
+                CardView(card, state, name, onAction, onBlocked, trouble, tiles)
+                if (i < Guide.cards.lastIndex) FlatDivider(start = 16.dp)
+            }
         }
+    }
     }
 }
 
-/** One task: icon and title, the one-line how, then what the person can press (or why it cannot run now and the fix). */
+/** One task, flat on the page: icon and title, the one-line how, then what the person can press (or why it cannot run now and the fix). */
 @Composable
 private fun CardView(
     card: GuideCard,
@@ -146,14 +153,14 @@ private fun CardView(
     val title = stringResource(card.title)
     val status = Guide.status(card, state)
     // The icon beside the words; at the largest fonts it goes, so the words keep the width.
-    val icon = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.4f
-    Column(Modifier.fillMaxWidth().background(t.surface, DeskLinkShape.group).border(1.dp, t.hairline, DeskLinkShape.group).padding(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (icon) IconTile(card.icon, size = 40.dp)
+    val icon = androidx.compose.ui.platform.LocalDensity.current.fontScale <= TextScale.LARGE
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (icon) Icon(painterResource(card.icon), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = 1.dp).size(24.dp).clearAndSetSemantics { })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = t.text, modifier = Modifier.semantics { heading() })
+                Text(title, style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
                 val how = if (card.action == GuideAction.PAIR && state != null) stringResource(R.string.guide_pair_how_paired, name) else stringResource(card.how, name)
-                Text(how, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+                Text(how, style = DeskLinkType.rowSummary, color = t.textDim)
                 if (card.atComputer) Note(R.drawable.sym_desktop_windows, stringResource(R.string.guide_on_computer))
                 when (status) {
                     GuideStatus.NeedsPair -> {
@@ -174,8 +181,8 @@ private fun CardView(
                 if (card.id == TROUBLE) SecondaryButton(stringResource(R.string.guide_trouble_wifi), { onAction(GuideAction.WIFI) }, height = 48.dp)
             }
         }
-        // The card's full width: each row has a title, a line and its own button. Never hidden once allowed: it says "On".
-        if (card.id == TROUBLE) trouble.forEach { row ->
+        // The page's full width: each row has a title, a line and its own control. Never hidden once allowed: it says "On".
+        if (card.id == TROUBLE) trouble.forEachIndexed { i, row ->
             ChecklistRow(
                 icon = row.icon,
                 title = row.title,
@@ -184,6 +191,7 @@ private fun CardView(
                 actionLabel = stringResource(row.actionLabel()),
                 doneLabel = stringResource(R.string.perm_on),
                 onClick = if (row.granted) null else row.allow,
+                last = i == trouble.lastIndex,
             )
         }
     }

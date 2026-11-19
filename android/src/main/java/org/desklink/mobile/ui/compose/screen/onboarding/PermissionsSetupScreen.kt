@@ -11,7 +11,11 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -55,7 +59,8 @@ import org.desklink.mobile.ui.compose.components.ChecklistState
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.RowGroup
+import org.desklink.mobile.ui.compose.components.DeskProgressBar
+import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED
 import org.desklink.mobile.ui.compose.screen.settings.PermissionAsker
@@ -157,11 +162,14 @@ internal fun rememberAllowAll(rows: List<PermissionRow>, asker: PermissionAsker)
 internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () -> Unit, onDone: () -> Unit) {
     val t = tokens
     val (connect, features) = setupGroups(rows)
-    val allDone = checklistCounted(rows).all { it.granted }
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding()) {
+    val counted = checklistCounted(rows)
+    val allDone = counted.all { it.granted }
+    val granted = counted.count { it.granted }
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-                Text(stringResource(R.string.setup_kicker), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = t.accentText)
+                Text(stringResource(R.string.setup_kicker), style = DeskLinkType.section, color = t.accentText)
                 Text(
                     stringResource(R.string.setup_title),
                     style = DeskLinkType.screenTitle.copy(fontSize = 32.sp, lineHeight = 38.sp),
@@ -169,24 +177,33 @@ internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () ->
                     modifier = Modifier.padding(top = 6.dp).semantics { heading() },
                 )
                 Text(stringResource(R.string.setup_body), fontSize = 15.sp, lineHeight = 22.sp, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
+                // How far along: said in words and drawn once; a screen reader hears the words, not the bar.
+                if (counted.isNotEmpty()) {
+                    Text(stringResource(R.string.setup_progress, granted, counted.size), style = DeskLinkType.rowTitle.copy(fontSize = 14.sp), color = t.text, modifier = Modifier.padding(top = 16.dp))
+                    DeskProgressBar(granted.toFloat() / counted.size, Modifier.padding(top = 8.dp).clearAndSetSemantics { })
+                }
             }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
                 SetupGroup(stringResource(R.string.setup_group_connect), connect)
                 SetupGroup(stringResource(R.string.setup_group_features), features)
-                SectionLabel(stringResource(R.string.setup_group_later))
-                RowGroup {
-                    SetupLater.forEach { GroupRow(stringResource(it.title), icon = it.icon, subtitle = stringResource(it.summary)) }
+                SectionLabel(stringResource(R.string.setup_group_later), Modifier.padding(top = 12.dp))
+                SetupLater.forEachIndexed { i, item ->
+                    GroupRow(stringResource(item.title), icon = item.icon, subtitle = stringResource(item.summary), plain = true, wide = true)
+                    if (i < SetupLater.lastIndex) FlatDivider(start = 56.dp)
                 }
             }
         }
         SetupButtons(allDone, onAllowAll, onDone)
     }
+    }
 }
 
-/** The foot of the setup and of the checklist: "Allow all" over "Skip for now" while something is missing, then "Continue". */
+/** The foot of the setup and of the checklist, under a hairline: "Allow all" over "Skip for now" while something is missing, then "Continue". */
 @Composable
 internal fun SetupButtons(allDone: Boolean, onAllowAll: () -> Unit, onDone: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp, top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val t = tokens
+    Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp, top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (allDone) {
             PrimaryButton(stringResource(R.string.perm_continue), onDone, Modifier.fillMaxWidth())
         } else {
@@ -230,8 +247,8 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
             Icon(painterResource(if (expanded) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
         }
         if (expanded) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.background(t.bg).padding(top = 2.dp)) {
-                missing.forEach { row ->
+            Column(modifier = Modifier.padding(top = 2.dp)) {
+                missing.forEachIndexed { i, row ->
                     ChecklistRow(
                         icon = row.icon,
                         title = row.title,
@@ -240,6 +257,7 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
                         actionLabel = stringResource(row.actionLabel()),
                         doneLabel = stringResource(R.string.perm_on),
                         onClick = row.allow,
+                        last = i == missing.lastIndex,
                     )
                 }
             }
@@ -251,18 +269,17 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
 @Composable
 private fun SetupGroup(label: String, rows: List<PermissionRow>) {
     if (rows.isEmpty()) return
-    SectionLabel(label)
-    RowGroup {
-        rows.forEach { row ->
-            ChecklistRow(
-                icon = row.icon,
-                title = row.title,
-                description = row.summary,
-                state = if (row.granted) ChecklistState.Done else ChecklistState.Todo,
-                actionLabel = stringResource(row.actionLabel()),
-                doneLabel = stringResource(R.string.perm_on),
-                onClick = if (row.granted) null else row.allow,
-            )
-        }
+    SectionLabel(label, Modifier.padding(top = 4.dp))
+    rows.forEachIndexed { i, row ->
+        ChecklistRow(
+            icon = row.icon,
+            title = row.title,
+            description = row.summary,
+            state = if (row.granted) ChecklistState.Done else ChecklistState.Todo,
+            actionLabel = stringResource(row.actionLabel()),
+            doneLabel = stringResource(R.string.perm_on),
+            onClick = if (row.granted) null else row.allow,
+            last = i == rows.lastIndex,
+        )
     }
 }

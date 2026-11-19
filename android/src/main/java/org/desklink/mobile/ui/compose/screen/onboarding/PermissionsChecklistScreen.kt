@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.ChecklistRow
 import org.desklink.mobile.ui.compose.components.ChecklistState
@@ -90,18 +93,20 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
     val t = tokens
     val shown = checklistRows(rows)
     val allDone = checklistCounted(rows).all { it.granted }
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
+                // The paired computer's name, whole: the chip wraps onto a second line at a large font instead of cutting it.
                 Row(
                     Modifier
-                        .background(t.mint.copy(alpha = 0.16f).compositeOver(t.surface), RoundedCornerShape(16.dp))
-                        .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        .background(t.mint.copy(alpha = 0.16f).compositeOver(t.bg), DeskLinkShape.stadium)
+                        .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.pair_paired_with, deskName), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.mintText)
+                    Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.mintText, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.pair_paired_with, deskName), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = t.mintText)
                 }
                 Text(
                     stringResource(R.string.perm_title),
@@ -112,8 +117,8 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
                 Text(stringResource(R.string.perm_body), fontSize = 15.sp, lineHeight = 22.sp, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
                 DeskTextButton(stringResource(R.string.guide_see_what), onSeeWhatYouCanDo, Modifier.padding(top = 4.dp).offset(x = (-12).dp), icon = R.drawable.sym_info)
             }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 16.dp).clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                shown.forEach { row ->
+            Column(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
+                shown.forEachIndexed { i, row ->
                     ChecklistRow(
                         icon = row.icon,
                         title = row.title,
@@ -122,10 +127,12 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
                         actionLabel = stringResource(row.actionLabel()),
                         doneLabel = stringResource(R.string.perm_on),
                         onClick = if (row.granted) null else row.allow,
+                        last = i == shown.lastIndex,
                     )
                 }
             }
         }
         SetupButtons(allDone, onAllowAll, onDone)
+    }
     }
 }

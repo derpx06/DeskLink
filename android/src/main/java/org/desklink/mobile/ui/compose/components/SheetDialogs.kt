@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -152,6 +155,32 @@ fun PickComputerDialog(what: String, computers: List<String>, armed: Boolean, on
                 computers.forEachIndexed { i, name ->
                     StadiumButton(name, { onPick(i) }, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp, enabled = armed)
                 }
+            }
+        },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },
+    )
+}
+
+/**
+ * Connecting, verifying, then paired, over the scan screen: a spinner (a check once paired) and one sentence the screen reader
+ * says as it changes. Only Cancel leaves it; back and a tap outside do nothing, so a pairing is never dropped by accident.
+ */
+@Composable
+fun PairingProgressDialog(label: String, paired: Boolean, onCancel: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = {},
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            ) {
+                if (paired) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = tokens.mintText)
+                } else {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp, color = tokens.accent)
+                }
+                Text(label, Modifier.weight(1f))
             }
         },
         dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },

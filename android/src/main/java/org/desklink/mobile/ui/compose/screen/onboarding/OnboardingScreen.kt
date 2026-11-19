@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,7 +72,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
@@ -98,14 +101,15 @@ const val GLANCE_PAGE = -1
 @Composable
 fun OnboardingRoute(paired: Boolean, onFinish: () -> Unit, onSkip: () -> Unit) {
     var page by rememberSaveable { mutableIntStateOf(GLANCE_PAGE) }
-    if (page == GLANCE_PAGE) GlanceScreen(onStart = { page = 0 }, onSkip = onSkip)
+    if (page == GLANCE_PAGE) GlanceScreen(onStart = { page = 0 }, onSkip = onSkip, onPage = { page = it.coerceIn(GLANCE_PAGE, TourPages.lastIndex) })
     else OnboardingScreen(page, { page = it.coerceIn(GLANCE_PAGE, TourPages.lastIndex) }, paired, onFinish, onSkip)
 }
 
 /**
- * The tour: segment bars on top (tap one to jump), Skip, an animated scene card, the page's words, and Back/Next (Back on the
- * first page returns to the glance). The last page ends with [onFinish] ("Pair with a computer", or Done when replayed on a
- * paired phone). Pages change only when the person asks: there is no timer. [onSkip] leaves the tour from any page.
+ * The tour: segment bars on top with Skip beside them (tap a bar to jump), a calm scene card, the page's words, and Back / Next
+ * under a hairline (Back on the first page returns to the glance). The last page ends with [onFinish] ("Pair with a computer", or
+ * Done when replayed on a paired phone). Pages change only when the person asks: there is no timer. [onSkip] leaves the tour from
+ * any page but the last. On a tablet the page is one 720 dp column.
  */
 @Composable
 fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish: () -> Unit, onSkip: () -> Unit) {
@@ -113,27 +117,19 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
     val reduced = rememberReducedMotion()
     val last = page == TourPages.lastIndex
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            val pageLabel = stringResource(R.string.ob_page_of, page + 1, TourPages.size)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TourPages.indices.forEach { i -> SegmentBar(i, filled = i <= page, selected = i == page, reduced = reduced, modifier = Modifier.weight(1f)) { onPage(i) } }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                LogoTile(30.dp, corner = 9.dp, mark = 22.dp)
-                Text("DeskLink", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                // Not on the last page: nothing is left to skip.
-                if (!last) DeskTextButton(stringResource(R.string.ob_skip), onSkip, Modifier.padding(end = 0.dp))
-            }
-            val cardHeight = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(240f, SceneHeight.toFloat()).dp
-            val shape = RoundedCornerShape(32.dp)
+            // Not on the last page: nothing is left to skip.
+            TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
+            val cardHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).coerceIn(220f, SceneHeight.toFloat()).dp
+            val shape = DeskLinkShape.hero
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(cardHeight)
                     .clip(shape)
                     .background(t.surface)
-                    .border(1.dp, t.hairline, shape)
                     .pointerInput(page, rtl) {
                         var dragged = 0f
                         detectHorizontalDragGestures(
@@ -165,7 +161,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
             }
             val copy = TourPages[page]
             Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(stringResource(copy.kicker), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = t.accentText)
+                Text(stringResource(copy.kicker), style = DeskLinkType.section, color = t.accentText)
                 Text(
                     stringResource(copy.title),
                     style = DeskLinkType.screenTitle,
@@ -175,13 +171,11 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 Text(stringResource(copy.body), fontSize = 16.sp, lineHeight = 24.sp, color = t.textDim, modifier = Modifier.padding(top = 10.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             // On the first page too: it goes back to the glance.
             val back = stringResource(R.string.ob_back)
-            Box(
-                Modifier.size(56.dp).clip(CircleShape).border(1.dp, t.hairlineStrong, CircleShape).clickable(role = Role.Button, onClick = { onPage(page - 1) }).semantics { contentDescription = back },
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = null, tint = t.text, modifier = Modifier.size(22.dp)) }
+            SecondaryButton(back, { onPage(page - 1) }, Modifier.semantics { contentDescription = back }, tonal = true)
             if (last) {
                 PrimaryButton(
                     stringResource(if (paired) R.string.ob_done else R.string.welcome_pair),
@@ -193,6 +187,20 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 PrimaryButton(stringResource(R.string.ob_next), { onPage(page + 1) }, Modifier.weight(1f))
             }
         }
+    }
+    }
+}
+
+/** The top row of the tour and of the glance: the segment bars, and Skip beside them while there is something to skip. */
+@Composable
+internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, onSkip: (() -> Unit)?) {
+    val count = TourPages.size + 1
+    val pageLabel = stringResource(R.string.ob_page_of, current + 1, count)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f)) { onPage(i) } }
+        }
+        if (onSkip != null) DeskTextButton(stringResource(R.string.ob_skip), onSkip, Modifier.padding(start = 4.dp))
     }
 }
 

@@ -1279,33 +1279,16 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             stage == QrPairing.Stage.CONNECTING -> getString(R.string.qr_progress_connecting)
             else -> getString(R.string.qr_progress_verifying, device?.name.orEmpty())
         }
-        DeskDialog(
-            onDismissRequest = {},
-            text = {
-                androidx.compose.foundation.layout.Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    if (paired) {
-                        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = tokens.mint)
-                    } else {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                    }
-                    Text(label)
-                }
-            },
-            // A way out whatever stage it hangs at. Scanning stays off until the person scans again.
-            // Really cancels: the dial and the wait stop, a negotiation is ended, a pairing that completed meanwhile is undone.
-            dismiss = DialogAction(stringResource(R.string.cancel)) {
-                // Paired already (Cancel tapped as it completed, or during the "Paired" pause): that is not cancelled, it goes Home.
-                if (!qrFlow.cancel { DeskLinkApplication.getInstance().getDevice(it)?.isPaired == true } && qrFlow.state is QrScanFlow.State.Pairing) {
-                    qrFlow.reset()
-                    select(id)
-                    settleAfterPairing()
-                }
-            },
-        )
+        // A way out whatever stage it hangs at. Scanning stays off until the person scans again.
+        // Really cancels: the dial and the wait stop, a negotiation is ended, a pairing that completed meanwhile is undone.
+        org.desklink.mobile.ui.compose.components.PairingProgressDialog(label, paired) {
+            // Paired already (Cancel tapped as it completed, or during the "Paired" pause): that is not cancelled, it goes Home.
+            if (!qrFlow.cancel { DeskLinkApplication.getInstance().getDevice(it)?.isPaired == true } && qrFlow.state is QrScanFlow.State.Pairing) {
+                qrFlow.reset()
+                select(id)
+                settleAfterPairing()
+            }
+        }
     }
 
     /** QR pairing: one scan, nothing to compare (see QrPairing / pairing_qr.rs). */

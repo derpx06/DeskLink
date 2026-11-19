@@ -39,7 +39,8 @@ import org.desklink.mobile.extensions.safeDrawingBottomPadding
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
-import org.desklink.mobile.ui.compose.components.DeskCard
+import org.desklink.mobile.ui.compose.components.FlatDivider
+import androidx.compose.foundation.clickable
 import org.desklink.mobile.ui.compose.components.GlyphSquircle
 import org.desklink.mobile.ui.compose.tokens
 import androidx.compose.foundation.layout.Arrangement
@@ -107,38 +108,36 @@ private fun ShareScreenContent(
                 items = devices,
                 key = { device -> device.id }
             ) { device ->
-                DeskCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    shape = DeskLinkShape.group,
-                    onClick = { onDeviceClick(device.id) },
-                ) { ShareScreenCardContent(device = device) }
+                ShareScreenRow(device, onClick = { onDeviceClick(device.id) })
             }
         }
     }
 }
 
-/** A computer to send to: its glyph, its name, and in coral why it cannot be reached; 72 dp tall, the whole card is the button. */
+/** A computer to send to, flat: its glyph, its name, and in coral why it cannot be reached; 64 dp tall, the whole row is the button. */
 @Composable
-private fun ShareScreenCardContent(device: DeviceUiModel) {
+internal fun ShareScreenRow(device: DeviceUiModel, onClick: () -> Unit) {
     val t = tokens
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 72.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (device.icon > 0) GlyphSquircle(device.icon, dimmed = !device.isReachable)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(device.name, style = DeskLinkType.cardTitle, color = t.text)
-            if (!device.isReachable) {
-                Text(stringResource(id = R.string.device_not_reachable), fontSize = 14.sp, color = t.coralText)
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 64.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (device.icon > 0) Icon(painterResource(device.icon), contentDescription = null, tint = if (device.isReachable) t.textDim else t.textFaint, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(device.name, style = DeskLinkType.rowTitle, color = t.text)
+                if (!device.isReachable) {
+                    Text(stringResource(id = R.string.device_not_reachable), style = DeskLinkType.rowSummary, color = t.coralText)
+                }
             }
+            Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         }
-        Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
+        FlatDivider(start = 44.dp)
     }
 }
 

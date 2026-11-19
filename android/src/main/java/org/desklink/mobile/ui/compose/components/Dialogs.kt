@@ -6,7 +6,10 @@
 
 package org.desklink.mobile.ui.compose.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +42,9 @@ import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.StadiumButton
 import org.desklink.mobile.ui.compose.tokens
 
+/** Screenshot and test support: true draws every [DeskDialog] inline over its screen instead of in a window of its own. */
+internal val LocalInlineDialogs = androidx.compose.runtime.compositionLocalOf { false }
+
 /** One button of a [DeskDialog]: [destructive] makes a confirm the coral one (remove, unpair, close). */
 class DialogAction(val label: String, val enabled: Boolean = true, val destructive: Boolean = false, val onClick: () -> Unit)
 
@@ -61,6 +67,13 @@ fun DeskDialog(
     protectTouches: Boolean = false,
     text: (@Composable () -> Unit)? = null,
 ) {
+    if (LocalInlineDialogs.current) {
+        // A screenshot or a test draws the card where it is (a dialog window is not in the picture of the screen).
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Box(Modifier.padding(24.dp)) { DeskDialogCardWith(title, confirm, dismiss, extra, text) }
+        }
+        return
+    }
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         if (protectTouches) {
             val view = androidx.compose.ui.platform.LocalView.current
