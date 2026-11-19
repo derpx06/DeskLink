@@ -100,7 +100,20 @@ mod tests {
         use std::rc::Rc;
         // The timers attach to the default context: this test owns it.
         let context = gtk::glib::MainContext::default();
-        let _owner = context.acquire().expect("the test owns the main context");
+        // Another test's GTK thread holds the default context for the length of
+        // each of its iterations (the widget tests pump it): wait for a free
+        // moment instead of failing the gate on the first busy one.
+        let started = std::time::Instant::now();
+        let _owner = loop {
+            if let Some(owner) = context.acquire() {
+                break owner;
+            }
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(30),
+                "the test never got the main context"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
         let looked = Rc::new(Cell::new(0));
         let hooked = Rc::new(Cell::new(0));
         {
