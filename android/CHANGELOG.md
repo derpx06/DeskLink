@@ -7,9 +7,10 @@ away-from-home relay is built but switched off. The version number is independen
 which only ever goes up.
 
 - Needs Android 7.0 (API 24) or newer; Android 6.0 is no longer supported.
+- Settings in six sections, the same as on the computer: This computer, Sharing, Screen and control, Privacy and security, Updates and Advanced, as flat rows; every setting is still there, and the update controls moved from About to Updates.
 - Update prompts. When you open DeskLink, a sheet tells you if a newer version is available, with what changed and the
   right way to update for how you installed it (Google Play, F-Droid, a GitHub download). Not now, skip a version, or turn
-  it off in Settings > About. DeskLink checks once a day (on Wi-Fi by default) for one signed file and sends nothing about
+  it off in Settings > Updates. DeskLink checks once a day (on Wi-Fi by default) for one signed file and sends nothing about
   you: the request carries no identifier (a random install number stays on this phone only to decide your rollout bucket and is never sent). It never downloads or installs anything by itself. Beta builds follow the Beta channel. Settings > About >
   Updates has Check for updates, Check automatically, Only on Wi-Fi, the channel and Undo for a skipped version. The
   computer's row says when its DeskLink is a different version.

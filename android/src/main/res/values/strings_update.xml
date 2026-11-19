@@ -34,7 +34,7 @@
     <string name="update_required_body">This version can\'t connect to computers running DeskLink %1$s or newer. Update to keep using it.</string>
     <string name="update_no_browser">Couldn\'t open the link</string>
 
-    <!-- Settings > About > Updates -->
+    <!-- Settings > Updates -->
     <string name="update_section">Updates</string>
     <string name="update_check">Check for updates</string>
     <string name="update_check_button">Check</string>

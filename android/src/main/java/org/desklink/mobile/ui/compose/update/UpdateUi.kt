@@ -35,7 +35,7 @@ internal sealed interface CheckStatus {
     data object Failed : CheckStatus
 }
 
-/** The Settings > About > Updates controls, as plain data. */
+/** The Settings > Updates controls, as plain data. */
 internal data class UpdatesSettingsModel(
     val configured: Boolean,
     val enabled: Boolean,

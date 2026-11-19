@@ -230,6 +230,8 @@ private fun SettingsList(
 ) {
     val context = LocalContext.current
     val t = tokens
+    // At the largest text the icons go: they leave the words a sliver ("Notification|s"), as on the computer card before.
+    val roomy = androidx.compose.ui.platform.LocalDensity.current.fontScale <= org.desklink.mobile.ui.compose.TextScale.LARGE
     val pages = remember(desk != null) { if (desk == null) SettingsPage.WITHOUT_COMPUTER else SettingsPage.entries }
     val name = desk?.name ?: stringResource(R.string.settings_your_computer)
     var query by rememberSaveable { mutableStateOf(initialQuery) }
@@ -245,7 +247,7 @@ private fun SettingsList(
             results.groupBy { it.page }.forEach { (page, found) ->
                 Column {
                     SectionLabel(stringResource(page.title))
-                    found.forEach { e -> GroupRow(e.title, icon = page.icon, subtitle = e.summary, plain = true, onClick = { onOpen(e.route) }) { Chevron() } }
+                    found.forEach { e -> GroupRow(e.title, subtitle = e.summary, plain = true, onClick = { onOpen(e.route) }) { Chevron() } }
                 }
             }
             return@SettingsColumn
@@ -255,22 +257,22 @@ private fun SettingsList(
                 SectionLabel(stringResource(R.string.settings_quick_switches))
                 // One short line each: what a switch does is on its page, the list is for flipping them.
                 GroupRow(
-                    stringResource(R.string.settings_quick_clipboard), icon = R.drawable.sym_content_paste, plain = true,
+                    stringResource(R.string.settings_quick_clipboard), icon = R.drawable.sym_content_paste.takeIf { roomy }, plain = true,
                     subtitle = if (desk.clipboardOn) stringResource(R.string.settings_quick_clipboard_on, desk.name) else stringResource(R.string.home_clipboard_off),
                     checked = desk.clipboardOn, onClick = { actions.onPhoneClipboard(!desk.clipboardOn) },
                 )
                 GroupRow(
-                    stringResource(R.string.settings_quick_notifications), icon = R.drawable.sym_notifications, plain = true,
+                    stringResource(R.string.settings_quick_notifications), icon = R.drawable.sym_notifications.takeIf { roomy }, plain = true,
                     subtitle = stringResource(R.string.settings_quick_notifications_summary, desk.name),
                     checked = desk.notificationsOn, onClick = { actions.onPhoneNotifications(!desk.notificationsOn) },
                 )
                 GroupRow(
-                    stringResource(R.string.settings_quick_calls), icon = R.drawable.sym_call, plain = true,
+                    stringResource(R.string.settings_quick_calls), icon = R.drawable.sym_call.takeIf { roomy }, plain = true,
                     subtitle = stringResource(R.string.settings_quick_calls_summary, desk.name),
                     checked = desk.callsOn, onClick = { actions.onCalls(!desk.callsOn) },
                 )
                 GroupRow(
-                    stringResource(R.string.settings_quick_sound), icon = R.drawable.sym_volume_up, plain = true,
+                    stringResource(R.string.settings_quick_sound), icon = R.drawable.sym_volume_up.takeIf { roomy }, plain = true,
                     subtitle = stringResource(R.string.settings_quick_sound_summary, desk.name),
                     checked = desk.deskSoundOn, onClick = { actions.onDeskSound(!desk.deskSoundOn) },
                 )
@@ -280,14 +282,14 @@ private fun SettingsList(
             pages.forEach { page ->
                 val waiting = page == SettingsPage.ADVANCED && waitingPermissions > 0
                 PageRow(
-                    page,
+                    page, roomy,
                     if (waiting) androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions) else stringResource(page.summary, name),
                     badge = if (waiting) waitingPermissions else 0,
                     selected = page == selected,
                     onClick = { onOpen(page.route) },
                 )
             }
-            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info, subtitle = stringResource(R.string.guide_open_summary), plain = true, onClick = onGuide) { Chevron() }
+            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info.takeIf { roomy }, subtitle = stringResource(R.string.guide_open_summary), plain = true, onClick = onGuide) { Chevron() }
         }
         Text(
             stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), fontSize = 12.sp, color = t.textDim,
@@ -301,30 +303,46 @@ private fun SettingsList(
 private fun ComputerCard(desk: DeskSettings, onOpen: () -> Unit, onSwitch: (() -> Unit)?) {
     val t = tokens
     val status = stringResource(if (desk.ready) R.string.connection_connected else R.string.connection_offline)
-    // Name, key and state are one row of words; Switch sits beside them, or under them when the words would break.
-    org.desklink.mobile.ui.compose.components.TextAndTrailing(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        text = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-                Column {
-                    Text(desk.name, fontFamily = MonoFamily, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
-                    Text(stringResource(R.string.settings_paired_key, desk.key), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
-                    // One muted line, not a card: only when the computer's DeskLink differs by major.minor (docs/UPDATES.md 6.8).
-                    when (val skew = org.desklink.mobile.update.UpdateSkew.of(org.desklink.mobile.BuildConfig.VERSION_NAME, desk.peerVersion)) {
-                        is org.desklink.mobile.update.UpdateSkew.PeerOlder -> Text(stringResource(R.string.update_skew_older, skew.peer), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
-                        is org.desklink.mobile.update.UpdateSkew.PeerNewer -> Text(stringResource(R.string.update_skew_newer, skew.peer), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
-                        org.desklink.mobile.update.UpdateSkew.None -> Unit
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusDot(if (desk.ready) t.mintText else t.textFaint, size = 7.dp)
-                        Text(status, fontSize = 12.sp, lineHeight = 16.sp, color = if (desk.ready) t.mintText else t.textDim)
-                    }
+    val switchLabel = stringResource(R.string.settings_switch_computer)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val nameStyle = androidx.compose.ui.text.TextStyle(fontFamily = MonoFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    // What Switch and the whole name need side by side: measured, not guessed, so the name is never broken for the button.
+    val needed = remember(desk.name, switchLabel, density.fontScale) {
+        measurer.measure(desk.name, nameStyle).size.width + measurer.measure(switchLabel, androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)).size.width
+    }
+    @Composable fun info(modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+        Column {
+            Text(desk.name, style = nameStyle, lineHeight = 22.sp)
+            Text(stringResource(R.string.settings_paired_key, desk.key), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+            // One muted line, not a card: only when the computer's DeskLink differs by major.minor (docs/UPDATES.md 6.8).
+            when (val skew = org.desklink.mobile.update.UpdateSkew.of(org.desklink.mobile.BuildConfig.VERSION_NAME, desk.peerVersion)) {
+                is org.desklink.mobile.update.UpdateSkew.PeerOlder -> Text(stringResource(R.string.update_skew_older, skew.peer), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
+                is org.desklink.mobile.update.UpdateSkew.PeerNewer -> Text(stringResource(R.string.update_skew_newer, skew.peer), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
+                org.desklink.mobile.update.UpdateSkew.None -> Unit
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusDot(if (desk.ready) t.mintText else t.textFaint, size = 7.dp)
+                Text(status, fontSize = 12.sp, lineHeight = 16.sp, color = if (desk.ready) t.mintText else t.textDim)
+            }
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Icon, gaps, the button's padding and the page's: 24 + 16 + 14 + 32 + 20 dp.
+        val stack = onSwitch != null && with(density) { needed + 106.dp.toPx() } > constraints.maxWidth
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+            if (stack) {
+                info(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp))
+                org.desklink.mobile.ui.compose.DeskTextButton(switchLabel, onSwitch!!, Modifier.align(Alignment.End))
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    info(Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp))
+                    if (onSwitch != null) org.desklink.mobile.ui.compose.DeskTextButton(switchLabel, onSwitch)
                 }
             }
-        },
-        trailing = { if (onSwitch != null) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(R.string.settings_switch_computer), onSwitch) },
-    )
+        }
+    }
 }
 
 /**
@@ -332,7 +350,7 @@ private fun ComputerCard(desk: DeskSettings, onOpen: () -> Unit, onSwitch: (() -
  * page. [badge] > 0 shows how many things wait.
  */
 @Composable
-private fun PageRow(page: SettingsPage, summary: String, badge: Int, selected: Boolean = false, onClick: () -> Unit) {
+private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, badge: Int, selected: Boolean = false, onClick: () -> Unit) {
     val t = tokens
     // Beside a page the list can be taller than the screen: the open page's row is scrolled into view.
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -342,7 +360,7 @@ private fun PageRow(page: SettingsPage, summary: String, badge: Int, selected: B
         Modifier.fillMaxWidth().bringIntoViewRequester(bring).background(if (selected) t.accentContainer else androidx.compose.ui.graphics.Color.Transparent).semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(painterResource(page.icon), contentDescription = null, tint = if (selected) t.onAccentContainer else t.textDim, modifier = Modifier.size(24.dp))
+        if (roomy) Icon(painterResource(page.icon), contentDescription = null, tint = if (selected) t.onAccentContainer else t.textDim, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(page.title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = t.text)
             Text(summary, fontSize = 14.sp, lineHeight = 20.sp, color = if (badge > 0) t.coralText else t.textDim)
