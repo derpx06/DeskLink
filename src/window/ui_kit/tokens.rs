@@ -389,17 +389,24 @@ mod tests {
         }
     }
 
-    /// A checked switch's track (`dl_accent_fill`) is 3:1 against the page
-    /// and the surface in every style, high contrast included, and its
-    /// knob (`dl_bg` there) against the track.
+    /// A checked switch's track is 3:1 against the page and the surface in
+    /// every style (`dl_accent` normally, `dl_accent_fill` in high
+    /// contrast, where its knob is `dl_bg`).
     #[test]
     fn a_checked_switch_is_visible_in_every_style() {
+        for ground in ["dl_bg", "dl_surface"] {
+            for dark in [false, true] {
+                let under = solid(ground, dark, false, [0.0; 3]);
+                let r = ratio(solid("dl_accent", dark, false, under), under);
+                assert!(r >= 3.0, "dl_accent on {ground} (dark {dark}) is {r:.2}");
+            }
+        }
         check(
             &[
                 ("dl_accent_fill", "dl_bg"),
                 ("dl_accent_fill", "dl_surface"),
             ],
-            2.5,
+            0.0,
             3.0,
         );
         check(&[("dl_bg", "dl_accent_fill")], 0.0, 3.0);

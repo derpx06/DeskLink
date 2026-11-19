@@ -991,7 +991,7 @@ fn settings_switches_use_the_accent_token() {
         .lines()
         .find(|line| line.starts_with("switch:checked {"))
         .expect("a rule for checked switches");
-    assert!(rule.contains("background-color: @dl_accent_fill"), "{rule}");
+    assert!(rule.contains("background-color: @dl_accent;"), "{rule}");
     assert!(!rule.contains("green") && !rule.contains("@mint"), "{rule}");
 }
 

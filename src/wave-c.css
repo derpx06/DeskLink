@@ -163,9 +163,10 @@ splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @d
 .dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 .dl-settings-group list.boxed-list > row label.title { font-weight: 600; }
 .dl-settings-group list.boxed-list > row label.subtitle { color: @dl_text_dim; opacity: 1; }
-/* Every switch takes the accent, never a theme's green (the settings page
-   and the no-phone dialog both). */
-switch:checked { background-color: @dl_accent_fill; }
+/* Every switch takes the fixed accent blue, never a theme's green or the
+   system accent (the settings page and the no-phone dialog both); high
+   contrast has its own rule (`HIGH_CONTRAST_RULES`). */
+switch:checked { background-color: @dl_accent; }
 switch:checked > slider { background-color: @dl_on_accent; }
 .dl-settings-list > row { padding: 0; }
 .dl-quick-switch { min-height: 52px; }
