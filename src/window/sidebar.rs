@@ -1066,7 +1066,6 @@ mod tests {
                 .send
                 .tooltip_text()
                 .is_some_and(|t| t.contains("Ctrl+O")));
-            drop(sidebar);
             window.close();
         });
     }
@@ -1081,7 +1080,6 @@ mod tests {
             assert!(!sidebar.send.is_sensitive(), "no phone to send to");
             let why = sidebar.send.tooltip_text().expect("the reason");
             assert!(why.contains("offline"), "{why}");
-            drop(sidebar);
             window.close();
         });
     }
