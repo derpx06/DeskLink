@@ -50,11 +50,33 @@ fn properties(text: &str) -> Vec<(String, String)> {
     found
 }
 
-/// "<Control>1" is "Ctrl+1"; "<Control>question" is "Ctrl+?".
+/// "<Control>1" is "Ctrl+1"; "<Control><Shift>question" is "Ctrl+Shift+?".
+/// Plain text from the accelerator's own words (no GTK, so no display is
+/// needed): the modifiers in the order written, then the key.
 pub(super) fn keys_label(accel: &str) -> String {
-    gtk::accelerator_parse(accel)
-        .map(|(key, mods)| gtk::accelerator_get_label(key, mods).to_string())
-        .unwrap_or_else(|| accel.to_string())
+    let mut parts: Vec<String> = Vec::new();
+    let mut rest = accel.trim();
+    while let Some(after) = rest.strip_prefix('<') {
+        let Some(end) = after.find('>') else { break };
+        parts.push(match after[..end].to_ascii_lowercase().as_str() {
+            "control" | "primary" => "Ctrl".to_string(),
+            "shift" => "Shift".to_string(),
+            "alt" => "Alt".to_string(),
+            "super" | "meta" => "Super".to_string(),
+            other => other.to_string(),
+        });
+        rest = &after[end + 1..];
+    }
+    parts.push(match rest {
+        "comma" => ",".to_string(),
+        "period" => ".".to_string(),
+        "question" => "?".to_string(),
+        "plus" => "+".to_string(),
+        "minus" => "-".to_string(),
+        key if key.chars().count() == 1 => key.to_uppercase(),
+        key => key.to_string(),
+    });
+    parts.join("+")
 }
 
 /// The sections of a `shortcuts-dialog.ui`: each item's keys come from its
@@ -103,8 +125,19 @@ mod tests {
 
     #[test]
     fn the_fallback_reads_the_one_dialog_file() {
-        // Key labels come from the display's keymap.
-        crate::test_display::run(check_the_fallback);
+        // No display: a widget test here starts the GTK thread early, and
+        // the ticker test needs the main context before it exists.
+        check_the_fallback();
+    }
+
+    #[test]
+    fn accelerators_read_as_the_keys_people_press() {
+        assert_eq!(keys_label("<Control>1"), "Ctrl+1");
+        assert_eq!(keys_label("<control><shift>d"), "Ctrl+Shift+D");
+        assert_eq!(keys_label("<control>question"), "Ctrl+?");
+        assert_eq!(keys_label("<Control>comma"), "Ctrl+,");
+        assert_eq!(keys_label("<Control><Shift>k"), "Ctrl+Shift+K");
+        assert_eq!(keys_label("<Control>Tab"), "Ctrl+Tab");
     }
 
     fn check_the_fallback() {
@@ -147,7 +180,7 @@ mod tests {
                 assert!(!item.keys.is_empty(), "{} has no keys", item.title);
             }
         }
-        // GTK's own label order for Ctrl+Shift+C.
-        assert_eq!(all[2].items[1].keys, "Shift+Ctrl+C");
+        assert_eq!(all[2].items[1].keys, "Ctrl+Shift+C");
+        assert_eq!(all[2].items[3].keys, "Ctrl+Tab");
     }
 }
