@@ -643,7 +643,22 @@ mod clicks {
             let (window, _app, _sent, sink) = setup();
             window.set_default_size(1000, 700);
             pump();
-            let dialog = present_popup(&window, model(false), sink.clone());
+            let with_note = || {
+                let mut component = offer();
+                component.notes = vec![crate::update::Note {
+                    title: "Faster reconnects".into(),
+                    detail: None,
+                    glyph: crate::update::Glyph::Refresh,
+                }];
+                popup(
+                    &component,
+                    Version(0, 3, 0),
+                    true,
+                    false,
+                    Source::Package(Family::Debian),
+                )
+            };
+            let dialog = present_popup(&window, with_note(), sink.clone());
             pump();
             let x = |dialog: &adw::Dialog, text: &str| {
                 let b = button(dialog, text).unwrap();
@@ -672,6 +687,21 @@ mod clicks {
             button(&dialog, "How to update").unwrap().emit_clicked();
             pump();
             assert!(!picture.is_visible(), "the guidance replaces the picture");
+            let mut after = Vec::new();
+            walk(dialog.upcast_ref(), &mut after);
+            let note = after
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.label() == "Faster reconnects")
+                .expect("a note");
+            assert!(!note.is_visible(), "and the notes");
+            assert!(
+                after
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                    .any(|l| l.label() == "To update, run:" && l.is_visible()),
+                "the command is shown"
+            );
             dialog.close();
             pump();
             // Narrow: the primary on top.

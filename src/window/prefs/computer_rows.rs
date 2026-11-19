@@ -288,7 +288,7 @@ pub(super) fn file_manager_row(
             .label("Copy the commands…")
             .valign(gtk::Align::Center)
             .build();
-        button.connect_clicked(|button| flatpak_commands_dialog(button));
+        button.connect_clicked(flatpak_commands_dialog);
         row.add_suffix(&button);
         return row.upcast();
     }

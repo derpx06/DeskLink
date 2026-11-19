@@ -206,6 +206,9 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
         .build();
     let picture = super::illustration::illustration(model.required);
     content.append(&picture);
+    // Hidden when the guidance shows, so the command and Done are in view
+    // without scrolling in a dialog that was sized for the first stage.
+    let mut what_goes: Vec<gtk::Widget> = vec![picture.clone().upcast()];
     content.append(&label(&model.title, &["title-3"]));
     if model.required {
         if let Some(body) = &model.body {
@@ -214,7 +217,9 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
         }
     } else {
         content.append(&chips(&model));
-        content.append(&notes_list(&model));
+        let notes = notes_list(&model);
+        content.append(&notes);
+        what_goes.push(notes.upcast());
     }
     content.append(&label(
         &model.installed_with,
@@ -317,20 +322,19 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
     });
     stack.add_named(&panel, Some("how"));
     how.connect_clicked({
-        let (stack, dialog, after_swap, picture) = (
+        let (stack, dialog, after_swap) = (
             stack.downgrade(),
             dialog.downgrade(),
             after_swap.downgrade(),
-            picture.downgrade(),
         );
         move |_| {
             if let (Some(stack), Some(dialog), Some(after_swap)) =
                 (stack.upgrade(), dialog.upgrade(), after_swap.upgrade())
             {
-                // The guidance is what the person came for: the picture
-                // goes, so the command is in view without scrolling.
-                if let Some(picture) = picture.upgrade() {
-                    picture.set_visible(false);
+                // The guidance is what the person came for: the picture and
+                // the notes give way to it.
+                for widget in &what_goes {
+                    widget.set_visible(false);
                 }
                 stack.set_visible_child_name("how");
                 dialog.set_focus(Some(&after_swap));
@@ -368,6 +372,14 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
         }
     });
     dialog.present(Some(window));
+    // The first button has the focus, and focusing it scrolled a tall dialog
+    // (large text) to its end: the title is read first, so back to the top.
+    let scroller = scroller.downgrade();
+    glib::idle_add_local_once(move || {
+        if let Some(scroller) = scroller.upgrade() {
+            scroller.vadjustment().set_value(0.0);
+        }
+    });
     dialog
 }
 

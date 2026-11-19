@@ -1114,7 +1114,7 @@ mod tests {
     #[test]
     fn the_typed_text_is_marked_in_a_result() {
         crate::test_display::run(|| {
-            let items = vec![Item::probe_note("Quiz prep", "Chapters 4 to 7")];
+            let items = [Item::probe_note("Quiz prep", "Chapters 4 to 7")];
             let note = &items[0];
             let row = row_for(note, Group::Notes, true, false, "qui");
             let title = row.title();

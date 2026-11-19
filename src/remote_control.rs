@@ -400,6 +400,7 @@ pub fn show_remote_control_dialog(
         .use_markup(false)
         .button_label("Ask again")
         .build();
+    unclip(&status);
     toolbar.add_top_bar(&status);
     let loading = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -1462,6 +1463,24 @@ impl Restarter {
     }
 }
 
+/// The strip's sentence is the whole sentence: libadwaita's banner cuts a long
+/// title with an ellipsis (at large text a 420 px window held "Turn it …"),
+/// so its label wraps without a limit instead.
+fn unclip(banner: &adw::Banner) {
+    let mut stack = vec![banner.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+            label.set_lines(-1);
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+}
+
 #[cfg(debug_assertions)]
 thread_local! {
     static DEBUG_PICTURE: RefCell<Option<gdk::Paintable>> = const { RefCell::new(None) };
@@ -1559,6 +1578,32 @@ fn lock_screen() -> gdk::MemoryTexture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The strip never ends a sentence with an ellipsis: its label wraps
+    /// without a line limit (at large text the long "View only: …" lines
+    /// were cut).
+    #[test]
+    fn the_strip_wraps_its_whole_sentence() {
+        crate::test_display::run(|| {
+            let banner = adw::Banner::builder().use_markup(false).build();
+            unclip(&banner);
+            let mut stack = vec![banner.clone().upcast::<gtk::Widget>()];
+            let mut labels = 0;
+            while let Some(widget) = stack.pop() {
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    labels += 1;
+                    assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::None);
+                    assert_eq!(label.lines(), -1);
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
+                }
+            }
+            assert!(labels >= 1, "the banner has a label");
+        });
+    }
 
     /// The sound switch and Full screen are in the header (with the window's
     /// Close), the phone's own keys alone in the floating pill under the

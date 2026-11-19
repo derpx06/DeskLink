@@ -30,7 +30,10 @@ fn level_words(level: Level) -> &'static str {
     }
 }
 
-fn list(rows: &[Check]) -> gtk::ListBox {
+/// `compact`: a narrow window or large text. "Copy command" is then an icon
+/// beside the words (named "Copy command" for a screen reader and the
+/// pointer), so the words keep a readable column instead of a sliver.
+fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
     let distro = crate::platform::distro();
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -50,13 +53,19 @@ fn list(rows: &[Check]) -> gtk::ListBox {
         let (icon, tone) = look(row.level);
         let widget = list_row(icon, tone, row.title, Some(&subtitle));
         if let Some(command) = command {
-            let copy = button(
-                ButtonKind::Tonal,
-                "Copy command",
-                Some("desklink-content-copy-symbolic"),
-            );
+            let copy = if compact {
+                super::ui_kit::icon_button("desklink-content-copy-symbolic", "Copy command")
+            } else {
+                button(
+                    ButtonKind::Tonal,
+                    "Copy command",
+                    Some("desklink-content-copy-symbolic"),
+                )
+            };
             copy.set_valign(gtk::Align::Center);
-            copy.set_tooltip_text(Some(&command));
+            if !compact {
+                copy.set_tooltip_text(Some(&command));
+            }
             copy.connect_clicked(move |button| {
                 button.display().clipboard().set_text(&command);
                 super::toast_from(button, "Command copied");
@@ -78,6 +87,8 @@ fn list(rows: &[Check]) -> gtk::ListBox {
 /// Shows the dialog. The probe runs once, in the background at start-up; if
 /// it has not finished, the dialog says so and fills in when it has.
 pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
+    let compact =
+        super::refresh::large_text() || parent.root().is_some_and(|root| root.width() < 900);
     let holder = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
@@ -135,7 +146,7 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
                 copy.set_sensitive(false);
                 return;
             };
-            body.append(&list(&rows));
+            body.append(&list(&rows, compact));
             copy.set_sensitive(true);
         }
     };
