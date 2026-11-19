@@ -74,6 +74,7 @@ object MidWord {
         "huge-components-rows: \"Failed\" breaks at \"Fail|ed\"",
         "huge-components-rows: \"Failed\" breaks at \"Faile|d\"",
         "huge-components-tiles: \"Terminal\" breaks at \"Termin|al\"",
+        "huge-components-tiles: \"Computer screen\" breaks at \"ompute|r scre\"",
         "huge-components-tiles: \"Ring computer\" breaks at \"comput|er\"",
         "huge-components-tiles: \"Lock computer\" breaks at \"comput|er\"",
         "huge-components-tiles: \"Unlock arch-desk\" breaks at \"ch-des|k\"",
