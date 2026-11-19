@@ -76,6 +76,15 @@ pub(super) fn settings(name: &str) -> Target {
     Target::Settings(index.unwrap_or(0))
 }
 
+/// Settings at the part `part` of the section called `name` ("Sharing",
+/// "Clipboard"): the page opens scrolled to that part's heading.
+pub(super) fn settings_part(name: &str, part: &str) -> Target {
+    let Target::Settings(section) = settings(name) else {
+        unreachable!("settings() is a Settings target");
+    };
+    Target::Settings(super::prefs::deep(section, part))
+}
+
 fn pair_button(paired: bool) -> (String, Do) {
     let words = if paired {
         "Pair another phone"
@@ -178,7 +187,10 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "Copy on one, paste on the other",
         "Turn on clipboard sharing, then copy on one and paste on the other.".into(),
         Needs::Pair,
-        vec![("Clipboard settings".into(), Do::Run(settings("Sharing")))],
+        vec![(
+            "Clipboard settings".into(),
+            Do::Run(settings_part("Sharing", "Clipboard")),
+        )],
     );
     add(
         "desk-screen",
@@ -689,8 +701,9 @@ mod tests {
                     assert!(!words.is_empty());
                     match what {
                         Do::Run(Target::Settings(index)) => {
-                            assert!(*index < super::super::prefs::GROUPS.len());
-                            assert_ne!(*index, 0, "{words}: a named page, not the first");
+                            let index = super::super::prefs::section_of(*index);
+                            assert!(index < super::super::prefs::GROUPS.len());
+                            assert_ne!(index, 0, "{words}: a named page, not the first");
                         }
                         Do::Run(Target::Page(page)) => {
                             assert!(super::super::PAGES.iter().any(|(name, _, _)| name == page))

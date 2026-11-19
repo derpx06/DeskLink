@@ -709,6 +709,9 @@ impl DesklinkWindow {
                 // The Bucket's "modified" column goes on a narrow window.
                 "files-modified" => widget.set_visible(!narrow),
                 "settings-back" => widget.set_visible(!wide),
+                // ... and the overview does not repeat the six sections or
+                // the search that the side list has.
+                "settings-overview-rows" | "settings-overview-search" => widget.set_visible(!wide),
                 // A terminal's row: the status pill beside the words, or under
                 // them (its words wrapping, never cut) when compact or large.
                 "term-body" => {

@@ -332,6 +332,89 @@ thread_local! {
         std::cell::RefCell::new(glib::WeakRef::new());
 }
 
+thread_local! {
+    /// The part (a sub-group's place in its section) a deep link asked for:
+    /// scrolled to once the page is laid out.
+    static PART: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
+    /// Each sub-group's box by (section, part), for scrolling to it.
+    static HOMES: std::cell::RefCell<Vec<((usize, usize), glib::WeakRef<gtk::Box>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The parts of the sections that have several, in the order they are built.
+pub(in crate::window) const SECTION_PARTS: [&[&str]; 6] = [
+    &["Connection", "Appearance"],
+    &["Notifications", "Clipboard", "Calls", "Sound", "Files"],
+    &[],
+    &[],
+    &[],
+    &[],
+];
+
+/// A link to `section` ([`GROUPS`]) or, with `part` one of its
+/// [`SECTION_PARTS`], to that part: the one number `Target::Settings` and
+/// [`show_group`] carry. A part nobody built is the section itself.
+pub(in crate::window) fn deep(section: usize, part: &str) -> usize {
+    match SECTION_PARTS[section].iter().position(|p| *p == part) {
+        Some(part) => section | ((part + 1) << 8),
+        None => {
+            debug_assert!(false, "no part {part} in section {section}");
+            section
+        }
+    }
+}
+
+/// The section of a link made by [`deep`] (or a plain section index).
+pub(in crate::window) fn section_of(link: usize) -> usize {
+    link & 0xff
+}
+
+fn part_of(link: usize) -> Option<usize> {
+    (link >> 8).checked_sub(1)
+}
+
+/// Scrolls the part asked for to the top of the window's scroller, once the
+/// page is laid out (and again after a rebuild put it back).
+fn scroll_to_part() {
+    let Some((section, part)) = PART.with(|slot| slot.get()) else {
+        return;
+    };
+    glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+        PART.with(|slot| slot.set(None));
+        let home = HOMES.with(|homes| {
+            homes
+                .borrow()
+                .iter()
+                .find(|(key, _)| *key == (section, part))
+                .and_then(|(_, home)| home.upgrade())
+        });
+        if let Some(home) = home {
+            scroll_into_view(&home);
+        }
+    });
+}
+
+/// Puts `target` at the top of the scroller it is in (a little below, so
+/// its heading is whole).
+pub(in crate::window) fn scroll_into_view(target: &gtk::Box) {
+    let Some(scroller) = target
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast::<gtk::ScrolledWindow>()
+    else {
+        return;
+    };
+    let Some(content) = scroller
+        .child()
+        .and_downcast::<gtk::Viewport>()
+        .and_then(|viewport| viewport.child())
+    else {
+        return;
+    };
+    if let Some(point) = target.compute_point(&content, &gtk::graphene::Point::new(0.0, 0.0)) {
+        scroller.vadjustment().set_value(f64::from(point.y()) - 8.0);
+    }
+}
+
 fn tag(index: usize) -> String {
     format!("page-{index}")
 }
@@ -414,6 +497,7 @@ fn build_view(
     // Subpages: a way back, the title, the phone it is for, then the groups.
     let mut pages = Vec::new();
     let mut homes = Vec::new();
+    let mut registry = Vec::new();
     for (index, parts) in sections.iter().enumerate() {
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -451,18 +535,42 @@ fn build_view(
         content.append(&title);
         // Rows about the one phone are told apart from the computer's own.
         let whose = match index {
-            1..=3 => format!("For {}", device.name),
+            1 | 2 => format!("For {}", device.name),
+            // The password row is the computer's, the rest the phone's.
+            3 => format!("For this computer and {}", device.name),
             _ => "For this computer".to_string(),
         };
         content.append(&super::wrapped(&whose, &["dl-page-sub"]));
         if index == 0 && !needs.is_empty() {
+            // One line: how many steps are pending, and a button that opens
+            // the same rows Home has (they are not all about this device,
+            // so they do not push the page's own rows down until asked).
             let setup = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(8)
                 .build();
             setup.set_widget_name("settings-setup");
-            setup.append(&ui_kit::section_header("Setup"));
-            setup.append(&super::requirements::rows(&needs));
+            let line = gtk::Box::builder().spacing(12).build();
+            line.append(
+                &gtk::Image::builder()
+                    .icon_name("desklink-warning-symbolic")
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            let count = needs.len();
+            let words = super::wrapped(&format!("{count} to set up"), &["dl-need-title"]);
+            words.set_hexpand(true);
+            line.append(&words);
+            let toggle = ui_kit::button(ButtonKind::Tonal, "Show steps", None);
+            toggle.set_valign(gtk::Align::Center);
+            line.append(&toggle);
+            setup.append(&line);
+            let steps = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(8)
+                .visible(false)
+                .build();
+            steps.append(&super::requirements::rows(&needs));
             if needs.iter().any(|need| need.allow.is_some()) {
                 let all = ui_kit::button(ButtonKind::Tonal, "Allow all on this computer", None);
                 all.set_halign(gtk::Align::Start);
@@ -470,8 +578,19 @@ fn build_view(
                 all.connect_clicked(move |button| {
                     super::requirements::allow_all(button, &daemon, &needs)
                 });
-                setup.append(&all);
+                steps.append(&all);
             }
+            setup.append(&steps);
+            toggle.connect_clicked({
+                let steps = steps.downgrade();
+                move |button| {
+                    if let Some(steps) = steps.upgrade() {
+                        let show = !steps.is_visible();
+                        steps.set_visible(show);
+                        button.set_label(if show { "Hide steps" } else { "Show steps" });
+                    }
+                }
+            });
             content.append(&setup);
         }
         // One box per group: the search takes a group out and puts it back.
@@ -484,6 +603,7 @@ fn build_view(
             group.add_css_class("dl-settings-group");
             home.append(group);
             content.append(&home);
+            registry.push(((index, part), home.downgrade()));
             homes.push(home);
         }
         let keys = gtk::EventControllerKey::new();
@@ -542,7 +662,10 @@ fn build_view(
         });
         rows.push(row);
     }
-    list.append(&ui_kit::row_group(&rows));
+    // With the side list beside the page the same six are not listed twice.
+    let sections = ui_kit::row_group(&rows);
+    sections.set_widget_name("settings-overview-rows");
+    list.append(&sections);
     // Help: the Get started guide (also in the main menu and Find anything).
     let guide = ui_kit::list_row(
         "desklink-info-symbolic",
@@ -636,13 +759,20 @@ fn build_view(
         "Changes apply right away.",
         &["dl-page-sub"],
     ));
-    root_content.append(&search);
+    // The side list has its own search, so a wide window shows one.
+    // (In a box of its own: the entry's own name is how Ctrl+F finds it.)
+    let search_slot = gtk::Box::builder().build();
+    search_slot.set_widget_name("settings-overview-search");
+    search.set_hexpand(true);
+    search_slot.append(&search);
+    root_content.append(&search_slot);
     root_content.append(&stack);
     let root_page = adw::NavigationPage::builder()
         .title("Settings")
         .tag("list")
         .child(&root_content)
         .build();
+    HOMES.with(|slot| slot.replace(registry));
     // The first page added is the one the view starts on, and a page that is
     // already in the stack cannot be pushed: so the stack is set to the list
     // alone (before, "Connection", added first, sat under it and could not
@@ -686,6 +816,7 @@ fn build_view(
     });
     NAV.with(|slot| slot.replace(nav.downgrade()));
     SEARCH.with(|slot| slot.replace(search.downgrade()));
+    scroll_to_part();
     View { root: nav, pages }
 }
 
@@ -714,7 +845,9 @@ pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> 
 
 /// Opens subpage `index` (an index into [`GROUPS`]) the next time Settings
 /// shows, or now when it is built.
-pub(super) fn show_group(index: usize) {
+pub(super) fn show_group(link: usize) {
+    let index = section_of(link);
+    PART.with(|slot| slot.set(part_of(link).map(|part| (index, part))));
     QUERY.with(|slot| slot.borrow_mut().clear());
     OPEN.with(|slot| slot.set(Some(index)));
     if let Some(search) = SEARCH.with(|slot| slot.borrow().upgrade()) {
@@ -728,6 +861,7 @@ pub(super) fn show_group(index: usize) {
         nav.pop_to_tag("list");
         nav.push_by_tag(&tag(index));
         nav.set_animate_transitions(true);
+        scroll_to_part();
     }
 }
 
@@ -747,8 +881,13 @@ pub(super) fn debug_open(id: &str, arg: &str) {
                 search.set_text(&arg.replace('_', " "));
             }
         }
+        // "N" opens a section, "N.P" its part P (a link, as a deep link does).
         number => {
-            if let Ok(index) = number.parse::<usize>() {
+            if let Some((section, part)) = number.split_once('.') {
+                if let (Ok(section), Ok(part)) = (section.parse::<usize>(), part.parse::<usize>()) {
+                    show_group(section | ((part + 1) << 8));
+                }
+            } else if let Ok(index) = number.parse::<usize>() {
                 nav.push_by_tag(&tag(index));
             }
         }

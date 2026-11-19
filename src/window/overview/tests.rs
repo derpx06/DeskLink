@@ -592,6 +592,13 @@ fn the_other_pages_use_a_big_window() {
             for side in named_widgets(window.upcast_ref(), "settings-side") {
                 assert_eq!(side.is_visible(), wide, "the Settings side list");
             }
+            // ... and then the overview does not list the six sections or
+            // show a second search.
+            for name in ["settings-overview-rows", "settings-overview-search"] {
+                for widget in named_widgets(window.upcast_ref(), name) {
+                    assert_eq!(widget.is_visible(), !wide, "{name}");
+                }
+            }
             // Contacts: the chosen contact beside the list on a big window.
             for pane in named_widgets(window.upcast_ref(), "contacts-pane") {
                 assert_eq!(pane.is_visible(), wide, "the contact pane");

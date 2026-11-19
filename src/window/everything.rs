@@ -196,13 +196,10 @@ fn open(words: &str, target: Target) -> Gate {
 }
 
 /// Off by choice: the step is to turn it on, in its Settings subpage.
-fn turned_off(page: &str) -> Gate {
+fn turned_off(target: Target) -> Gate {
     (
         State::Step("It is off".into()),
-        Some((
-            "Turn on in Settings".into(),
-            Go::Do(Do::Run(guide::settings(page))),
-        )),
+        Some(("Turn on in Settings".into(), Go::Do(Do::Run(target)))),
     )
 }
 
@@ -333,7 +330,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         if facts.photos {
             step("photos").unwrap_or_else(|| open("Open Files", Target::Page("files")))
         } else {
-            turned_off("Sharing")
+            turned_off(guide::settings_part("Sharing", "Files"))
         },
     );
     add(
@@ -455,9 +452,12 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             format!("Notifications from apps here show on {name} too."),
             gate(Feature::Send(PACKET_TYPE_NOTIFICATION)).unwrap_or_else(|| {
                 if facts.forward {
-                    open("Notification settings", guide::settings("Sharing"))
+                    open(
+                        "Notification settings",
+                        guide::settings_part("Sharing", "Notifications"),
+                    )
                 } else {
-                    turned_off("Sharing")
+                    turned_off(guide::settings_part("Sharing", "Notifications"))
                 }
             }),
         );
@@ -544,7 +544,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                     .or_else(|| step("clipboard"))
                     .unwrap_or_else(|| on_phone(Action::SendClipboard, "Send clipboard now"))
             } else {
-                turned_off("Sharing")
+                turned_off(guide::settings_part("Sharing", "Clipboard"))
             },
         );
     }
@@ -618,7 +618,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             if facts.walk_away {
                 open("Privacy and security", guide::settings("Privacy and security"))
             } else {
-                turned_off("Privacy and security")
+                turned_off(guide::settings("Privacy and security"))
             }
         }),
     );
@@ -1352,6 +1352,7 @@ mod tests {
                     super::super::onboarding::assert_plain(words);
                     match go {
                         Go::Do(Do::Run(Target::Settings(index))) => {
+                            let index = &super::super::prefs::section_of(*index);
                             assert!(*index < super::super::prefs::GROUPS.len());
                             // 0 is also what a misspelt name falls back to
                             // (debug builds panic on one): only the rows of
@@ -1456,7 +1457,7 @@ mod tests {
         );
         assert_eq!(
             row(&off, "clipboard").button.unwrap().1,
-            Go::Do(Do::Run(guide::settings("Sharing")))
+            Go::Do(Do::Run(guide::settings_part("Sharing", "Clipboard")))
         );
         // A step the phone takes: the words, no button.
         let access = row(

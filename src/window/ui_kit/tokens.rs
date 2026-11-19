@@ -207,7 +207,10 @@ pub(crate) const HIGH_CONTRAST_RULES: &str = "\
 .dl-card, .dl-tile, .dl-quick, .dl-band, .dl-chip-face, .dl-segmented, .dl-pill, .dl-btn-outline, .dl-btn-tonal, .dl-row-group {\
  box-shadow: 0 0 0 1.5px @dl_edge; }\n\
 .dl-tile, .dl-quick, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
-.dl-tile.primary { background-color: @dl_accent; }\n";
+.dl-tile.primary { background-color: @dl_accent; }\n\
+switch { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
+switch:checked { background-color: @dl_accent_fill; }\n\
+switch:checked > slider { background-color: @dl_bg; }\n";
 
 static SYSTEM_ACCENT: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
 
@@ -384,6 +387,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A checked switch's track (`dl_accent_fill`) is 3:1 against the page
+    /// and the surface in every style, high contrast included, and its
+    /// knob (`dl_bg` there) against the track.
+    #[test]
+    fn a_checked_switch_is_visible_in_every_style() {
+        check(
+            &[
+                ("dl_accent_fill", "dl_bg"),
+                ("dl_accent_fill", "dl_surface"),
+            ],
+            2.5,
+            3.0,
+        );
+        check(&[("dl_bg", "dl_accent_fill")], 0.0, 3.0);
+        assert!(HIGH_CONTRAST_RULES.contains("switch:checked > slider"));
+        assert!(css(false, true, true).contains("switch:checked"));
     }
 
     const GROUNDS: [&str; 4] = ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2"];

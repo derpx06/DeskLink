@@ -165,7 +165,7 @@ splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @d
 .dl-settings-group list.boxed-list > row label.subtitle { color: @dl_text_dim; opacity: 1; }
 /* Every switch takes the accent, never a theme's green (the settings page
    and the no-phone dialog both). */
-switch:checked { background-color: @dl_accent; }
+switch:checked { background-color: @dl_accent_fill; }
 switch:checked > slider { background-color: @dl_on_accent; }
 .dl-settings-list > row { padding: 0; }
 .dl-quick-switch { min-height: 52px; }

@@ -917,8 +917,8 @@ fn every_row_of_the_old_ten_groups_is_on_its_new_section() {
 }
 
 /// Every row of the search table is on the page of the section it says, and
-/// Unpair is the last row of Privacy and security, which unpairs only after
-/// its confirmation.
+/// Unpair is the last row of Privacy and security (its confirmation is the
+/// row's own: `crate::window::confirm`, asked before `DaemonCommand::Unpair`).
 #[test]
 fn rows_are_in_their_section_and_unpair_is_last() {
     crate::test_display::run(|| {
@@ -991,7 +991,7 @@ fn settings_switches_use_the_accent_token() {
         .lines()
         .find(|line| line.starts_with("switch:checked {"))
         .expect("a rule for checked switches");
-    assert!(rule.contains("background-color: @dl_accent"), "{rule}");
+    assert!(rule.contains("background-color: @dl_accent_fill"), "{rule}");
     assert!(!rule.contains("green") && !rule.contains("@mint"), "{rule}");
 }
 
@@ -1013,5 +1013,149 @@ fn the_first_section_opens_from_the_list() {
         );
         assert_eq!(view.root.navigation_stack().n_items(), 2);
         OPEN.with(|slot| slot.set(None));
+    });
+}
+
+fn pump(millis: u64) {
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(millis);
+    while std::time::Instant::now() < end {
+        glib::MainContext::default().iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_link_carries_its_section_and_part() {
+    assert_eq!(
+        (
+            section_of(deep(1, "Clipboard")),
+            part_of(deep(1, "Clipboard"))
+        ),
+        (1, Some(1))
+    );
+    assert_eq!(
+        (section_of(deep(1, "Files")), part_of(deep(1, "Files"))),
+        (1, Some(4))
+    );
+    assert_eq!((section_of(0), part_of(0)), (0, None));
+    assert_eq!(section_of(3), 3);
+    // The parts are the headings of the groups `groups()` builds.
+    for (section, parts) in SECTION_PARTS.iter().enumerate() {
+        if !parts.is_empty() {
+            assert_eq!(deep(section, parts[0]) >> 8, 1);
+        }
+    }
+}
+
+/// A deep link that targets a part (Home's photos step, the clipboard and
+/// notification rows of All actions) leaves that part's heading in view, not
+/// the top of a 15-row Sharing page. (Needs a display.)
+#[test]
+fn a_link_to_a_part_leaves_its_heading_in_view() {
+    crate::test_display::run(|| {
+        OPEN.with(|slot| slot.set(None));
+        let (view, _daemon) = view_for_tests();
+        let scroller = gtk::ScrolledWindow::builder()
+            .vexpand(true)
+            .child(&view.root)
+            .build();
+        let window = gtk::Window::builder()
+            .default_width(700)
+            .default_height(420)
+            .child(&scroller)
+            .build();
+        window.present();
+        pump(300);
+        for part in ["Files", "Clipboard", "Sound"] {
+            show_group(deep(1, part));
+            pump(700);
+            let index = SECTION_PARTS[1].iter().position(|p| *p == part).unwrap();
+            let home = HOMES
+                .with(|homes| {
+                    homes
+                        .borrow()
+                        .iter()
+                        .find(|(key, _)| *key == (1, index))
+                        .and_then(|(_, home)| home.upgrade())
+                })
+                .unwrap();
+            let bounds = home.compute_bounds(&scroller).expect("laid out");
+            assert!(
+                bounds.y() >= -1.0 && bounds.y() < 120.0,
+                "{part} heading is at y={} in the scroller",
+                bounds.y()
+            );
+            assert!(scroller.vadjustment().value() > 0.0, "{part}: scrolled");
+            // Back to the top for the next one.
+            show_group(1);
+            pump(300);
+        }
+        window.destroy();
+        OPEN.with(|slot| slot.set(None));
+    });
+}
+
+/// Setup is one line, with the steps behind "Show steps" (they are Home's
+/// needs and not all about this device); the list row carries the count.
+/// (Needs a display.)
+#[test]
+fn setup_is_one_line_until_the_steps_are_asked_for() {
+    crate::test_display::run(|| {
+        let (view, _daemon) = view_for_tests();
+        fn named(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+            if widget.widget_name() == name {
+                return Some(widget.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                if let Some(found) = named(&next, name) {
+                    return Some(found);
+                }
+                child = next.next_sibling();
+            }
+            None
+        }
+        fn button(widget: &gtk::Widget, label: &str) -> Option<gtk::Button> {
+            if let Some(b) = widget.downcast_ref::<gtk::Button>() {
+                if b.label().as_deref() == Some(label) {
+                    return Some(b.clone());
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                if let Some(found) = button(&next, label) {
+                    return Some(found);
+                }
+                child = next.next_sibling();
+            }
+            None
+        }
+        let page = view.pages[0].child().unwrap();
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            "parity-phone".into(),
+            "Pixel 9".into(),
+        );
+        let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
+        let pending = !crate::window::requirements::missing(
+            &crate::window::requirements::Facts::now(Some(&device)),
+        )
+        .is_empty();
+        let setup = named(&page, "settings-setup");
+        assert_eq!(
+            setup.is_some(),
+            pending,
+            "Setup only while something is pending"
+        );
+        let Some(setup) = setup else {
+            return;
+        };
+        let show = button(&setup, "Show steps").expect("a Show steps button");
+        let steps = show.parent().unwrap().next_sibling().unwrap();
+        assert!(!steps.is_visible(), "the steps are folded");
+        show.emit_clicked();
+        assert!(steps.is_visible());
+        assert_eq!(show.label().as_deref(), Some("Hide steps"));
+        show.emit_clicked();
+        assert!(!steps.is_visible());
     });
 }
