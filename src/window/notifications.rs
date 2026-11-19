@@ -1,10 +1,14 @@
 //! The Notifications page: the phone's notifications, grouped by app (the
-//! app with the newest first), each with Reply (an inline entry, sent to the
-//! phone), its own actions and Dismiss; a filter (All, Can reply: the ones
-//! with Reply, which is how DeskLink knows a message, Other) and Clear all,
-//! which clears what the filter shows. An app with one notification shown
-//! has no heading: its card already names the app. Cards are the kit's; Delete or
-//! Backspace on a focused card dismisses it and Enter opens its reply.
+//! app with the newest first), as flat rows: the app's icon, the title and
+//! app, the words, the time. Reply and Dismiss show on hover and on keyboard
+//! focus (with their keys, R and E) and are always in the row's "..." menu,
+//! which is also the way to them on a touch screen; a click on the row opens
+//! it (all the words, the reply entry, the phone's own actions). A filter
+//! (All, Can reply: the ones with Reply, which is how DeskLink knows a
+//! message, Other) and Clear all in the header bar, which clears what the
+//! filter shows. An app with one notification shown has no heading: its row
+//! already names the app. Delete or Backspace (or E) on a focused row
+//! dismisses it, Enter (or R) opens its reply, Space opens and closes it.
 //!
 //! Cards are kept by notification id and only added, removed or reordered
 //! as notifications come and go, so a reply being typed survives the
@@ -28,14 +32,18 @@ struct Card {
     /// What the card was drawn from.
     key: String,
     widget: gtk::Box,
-    /// "Title · App · 2 min ago", brought up to date at each refresh.
-    heading: gtk::Label,
+    /// "When", brought up to date at each refresh ("2 min ago").
+    when: gtk::Label,
     entry: gtk::Entry,
     revealer: gtk::Revealer,
     /// What a reply is sent under now. The phone mints a new id each time it
     /// posts or updates a notification, so a card kept while a reply is being
     /// typed must follow it: an old id is "No such notification" there.
     reply_id: Rc<RefCell<Option<String>>>,
+    /// Whether Reply, Dismiss and the actions work (the phone is reachable).
+    ready: Rc<Cell<bool>>,
+    /// What `ready` switches off.
+    gated: Vec<gtk::Widget>,
 }
 
 /// Which notifications the page shows.
@@ -109,6 +117,10 @@ pub(super) struct Page {
     /// One heading per app in the list: "WhatsApp · 2".
     headings: RefCell<HashMap<String, gtk::Label>>,
     count: gtk::Label,
+    /// The filter and the count: only with something to filter.
+    bar: gtk::Box,
+    /// Why replies and dismissing are off (the phone is away), or nothing.
+    offline: gtk::Label,
     clear: gtk::Button,
     empty: clipboard::EmptyState,
     hidden: clipboard::EmptyState,
@@ -121,19 +133,22 @@ pub(super) struct Page {
 
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        let count = wrapped("", &["dl-secondary"]);
-        let clear = ui_kit::button(ButtonKind::Tonal, "Clear all", None);
+        let count = super::ellipsized("", &["dl-secondary"]);
+        let clear = ui_kit::button(
+            ButtonKind::Text,
+            "Clear all",
+            Some("desklink-delete-symbolic"),
+        );
+        // Only the icon on a narrow window; the tooltip says what it does.
+        super::transfers::mark_compact(&clear);
         clear.set_tooltip_text(Some(
             "Dismiss the notifications shown here, here and on the phone",
         ));
-        let header = gtk::Box::builder()
-            .spacing(10)
-            .valign(gtk::Align::Center)
-            .build();
-        count.set_hexpand(true);
+        count.set_halign(gtk::Align::End);
         count.set_valign(gtk::Align::Center);
-        header.append(&count);
-        header.append(&clear);
+        count.set_xalign(1.0);
+        count.set_margin_end(4);
+        count.add_css_class("dl-when");
         // The filter, one choice, scrolling sideways when it does not fit.
         let filter = Rc::new(Cell::new(Filter::All));
         let chips = gtk::Box::builder()
@@ -159,20 +174,36 @@ impl Page {
             });
             chips.append(&chip);
         }
+        let filters = gtk::ScrolledWindow::builder()
+            .child(&chips)
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .hexpand(true)
+            .build();
+        // The chips, and how many show of how many, at the end.
+        let bar = gtk::Box::builder()
+            .spacing(12)
+            .margin_start(4)
+            .build();
+        bar.append(&filters);
+        bar.append(&count);
+        let offline = wrapped("", &["dl-secondary", "dl-note-offline"]);
+        offline.set_visible(false);
 
         let list = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
+            .css_classes(["dl-note-list-flat"])
             .build();
         let empty = clipboard::empty_state(
             "desklink-notifications-symbolic",
-            "No notifications",
+            "You're all caught up",
             "Your phone's notifications show up here.",
         );
         let hidden = clipboard::empty_state(
             "desklink-notifications-symbolic",
-            "Notifications are turned off",
-            "Turn them on to see them here and on your desktop.",
+            "Notifications are off",
+            "Turn them on to read and reply to the phone's messages here.",
         );
         let show = ui_kit::button(ButtonKind::Primary, "Turn on", None);
         show.set_halign(gtk::Align::Center);
@@ -183,17 +214,10 @@ impl Page {
             .spacing(12)
             .margin_top(8)
             .margin_bottom(28)
-            .css_classes(["page-margins"])
+            .css_classes(["dl-notes-page"])
             .build();
-        page.append(&header);
-        page.append(
-            &gtk::ScrolledWindow::builder()
-                .child(&chips)
-                .hscrollbar_policy(gtk::PolicyType::Automatic)
-                .vscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .build(),
-        );
+        page.append(&bar);
+        page.append(&offline);
         page.append(&list);
         page.append(&empty.root);
         page.append(&hidden.root);
@@ -202,7 +226,7 @@ impl Page {
             .vexpand(true)
             .child(
                 &adw::Clamp::builder()
-                    .maximum_size(900)
+                    .maximum_size(960)
                     .tightening_threshold(700)
                     .child(&page)
                     .build(),
@@ -247,6 +271,8 @@ impl Page {
             filter,
             headings: RefCell::default(),
             count,
+            bar,
+            offline,
             clear,
             empty,
             hidden,
@@ -256,11 +282,35 @@ impl Page {
         }
     }
 
+    /// Puts Clear all (or Clear these) in the header bar.
+    pub(super) fn install_actions(&self, win: &DesklinkWindow) {
+        win.set_page_actions(&[self.clear.clone().upcast()]);
+    }
+
     /// Debug builds: the `index`th card has the keyboard focus (screenshots).
     #[cfg(debug_assertions)]
     pub(super) fn focus_card(&self, index: usize) {
         if let Some(card) = self.cards.borrow().get(index) {
             card.widget.grab_focus();
+        }
+    }
+
+    /// Debug builds: the `index`th row's "..." menu opens (screenshots).
+    #[cfg(debug_assertions)]
+    pub(super) fn open_menu(&self, index: usize) {
+        if let Some(card) = self.cards.borrow().get(index) {
+            let mut stack = vec![card.widget.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if let Some(menu) = widget.downcast_ref::<gtk::MenuButton>() {
+                    menu.popup();
+                    return;
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
+                }
+            }
         }
     }
 
@@ -294,13 +344,18 @@ impl Page {
         let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
         self.hidden.root.set_visible(!shown);
         self.list.set_visible(shown);
-        self.hidden.title.set_label(&format!(
-            "Notifications from {} are turned off",
-            device.name
-        ));
+        // The filter and Clear all are for a list with something in it.
+        let listed = shown && !device.notifications.is_empty();
+        self.bar.set_visible(listed);
+        self.clear.set_visible(listed);
+        self.offline.set_visible(false);
+        self.hidden
+            .title
+            .set_label(&format!("Notifications from {} are off", device.name));
         if !shown {
             self.empty.root.set_visible(false);
-            self.count.set_label("Hidden on this computer");
+            self.count
+                .set_label(&hidden_words(device.notifications.len()));
             self.clear.set_sensitive(false);
             return;
         }
@@ -312,10 +367,14 @@ impl Page {
         if let Some(seen) = super::last_seen_words(device) {
             count.push_str(&format!(" · {seen}"));
         }
-        // The greyed list says why, and when it comes back.
-        let waiting = !device.feature_transport_ready && !notifications.is_empty();
-        if waiting {
-            count.push_str(&format!(" · Reply or dismiss once {} is back", device.name));
+        // The list says why it is greyed, and when it comes back.
+        let reason = super::unavailable_reason(device);
+        self.offline.set_visible(reason.is_some() && !notifications.is_empty());
+        if let Some(reason) = &reason {
+            self.offline.set_label(&format!(
+                "{reason}. Reply and Dismiss work again once {} is back.",
+                device.name
+            ));
         }
         let filter = self.filter.get();
         let shown_here = notifications.iter().filter(|n| filter.shows(n)).count();
@@ -329,18 +388,27 @@ impl Page {
         }
         self.count.set_label(&count);
         // Nothing at all, or nothing the filter lets through: the empty state
-        // says which.
+        // says which. With no access on the phone the words are the fix.
         let filtered_out = !notifications.is_empty() && shown_here == 0;
         self.empty
             .root
             .set_visible(notifications.is_empty() || filtered_out);
-        self.empty.title.set_label(match (filtered_out, filter) {
-            (true, Filter::CanReply) => "Nothing to reply to",
-            (true, _) => "Nothing else",
-            (false, _) => "No notifications",
+        let no_access = !filtered_out && device.notification_access == Some(false);
+        self.empty.title.set_label(&match (filtered_out, filter) {
+            (true, Filter::CanReply) => "Nothing to reply to".to_string(),
+            (true, _) => "Nothing else".to_string(),
+            (false, _) if no_access => {
+                format!("Turn on notification access in DeskLink on {}", device.name)
+            }
+            (false, _) => "You're all caught up".to_string(),
         });
         self.empty.body.set_label(&if filtered_out {
             "Choose All to see every notification.".to_string()
+        } else if no_access {
+            format!(
+                "Until you do, {}'s notifications can't show up here.",
+                device.name
+            )
         } else {
             empty_line(
                 &device.name,
@@ -363,14 +431,9 @@ impl Page {
         // Dismiss, reply and actions go to the phone: none while the link
         // is down (the list is what it last reported).
         let ready = device.feature_transport_ready;
-        self.list.set_sensitive(ready);
         self.clear
             .set_sensitive(ready && !to_clear(notifications, filter).is_empty());
-        self.clear.set_label(if filter == Filter::All {
-            "Clear all"
-        } else {
-            "Clear these"
-        });
+        set_clear_words(&self.clear, filter);
 
         let mut cards = self.cards.borrow_mut();
         cards.retain(|card| {
@@ -424,13 +487,16 @@ impl Page {
             self.list
                 .reorder_child_after(&cards[index].widget, previous.as_ref());
             // "2 min ago" moves on.
-            let markup = heading_markup(notification, &now);
-            if cards[index].heading.label() != markup {
-                cards[index].heading.set_markup(&markup);
+            let when = when_words(notification.time, &now).unwrap_or_default();
+            if cards[index].when.label() != when {
+                cards[index].when.set_label(&when);
             }
             previous = Some(cards[index].widget.clone());
         }
         self.group(&cards, notifications);
+        for card in cards.iter() {
+            card.set_ready(ready);
+        }
         drop(cards);
         if built {
             // A new card is laid out for the page's width (buttons under the words when narrow).
@@ -540,16 +606,30 @@ pub(crate) fn app_icon(app: &str) -> &'static str {
     }
 }
 
-/// The kit's glyph for the notifying app (`app_icon` names theme icons, for
-/// the desktop's own notifications).
-fn glyph(app: &str) -> &'static str {
-    match app_icon(app) {
-        "mail-unread-symbolic" => "desklink-description-symbolic",
-        "x-office-calendar-symbolic" => "desklink-schedule-symbolic",
-        "call-start-symbolic" => "desklink-call-symbolic",
-        "user-available-symbolic" => "desklink-person-symbolic",
-        _ => "desklink-notifications-symbolic",
-    }
+/// How an app looks in the list: the kit's glyph for its kind of app and a
+/// tint of its own (the same every time), so apps of one kind (two chats)
+/// still tell apart at a glance.
+fn look(app: &str) -> (&'static str, Tone) {
+    let lower = app.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    let glyph = if has(&["market", "store"]) {
+        "desklink-store-symbolic"
+    } else if has(&["whatsapp", "signal", "telegram", "chat", "slack", "discord"]) {
+        "desklink-chat-symbolic"
+    } else {
+        match app_icon(app) {
+            "mail-unread-symbolic" => "desklink-mail-symbolic",
+            "x-office-calendar-symbolic" => "desklink-schedule-symbolic",
+            "call-start-symbolic" => "desklink-call-symbolic",
+            "user-available-symbolic" => "desklink-chat-symbolic",
+            _ => "desklink-notifications-symbolic",
+        }
+    };
+    const TINTS: [Tone; 4] = [Tone::Accent, Tone::Success, Tone::Warn, Tone::Live];
+    let hash = lower.bytes().fold(0usize, |sum, byte| {
+        sum.wrapping_mul(31).wrapping_add(byte as usize)
+    });
+    (glyph, TINTS[hash % TINTS.len()])
 }
 
 /// "Mara · Signal · 2 min ago": the title in bold, then the app and when it
@@ -611,8 +691,9 @@ pub(super) fn body(notification: &DeviceNotification) -> &str {
     }
 }
 
-/// The lines a notification's words get on a card before "…".
-pub(super) const BODY_LINES: i32 = 4;
+/// The lines a notification's words get on a row before "…" (a click on
+/// the row shows them all).
+pub(super) const ROW_LINES: i32 = 2;
 
 /// One paragraph: blank lines dropped and every run of spaces and line
 /// breaks one space. Pango caps lines per paragraph, so a message of ten
@@ -652,10 +733,132 @@ pub(super) fn app_square(notification: &DeviceNotification) -> gtk::Widget {
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build()
             .upcast(),
-        None => ui_kit::icon_square(glyph(&notification.app_name), Tone::Accent).upcast(),
+        None => {
+            let (glyph, tone) = look(&notification.app_name);
+            ui_kit::icon_square(glyph, tone).upcast()
+        }
     };
     square.set_valign(gtk::Align::Start);
     square
+}
+
+/// What a key does on a focused row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowKey {
+    Dismiss,
+    Reply,
+    Toggle,
+}
+
+/// The row's keys: Delete, Backspace or E dismiss (a notification the phone
+/// lets go), Enter or R reply (one that takes a reply), Space opens or folds
+/// the row. Nothing with Ctrl or Alt held.
+fn row_key(key: gtk::gdk::Key, state: gtk::gdk::ModifierType, clearable: bool, replies: bool) -> Option<RowKey> {
+    use gtk::gdk::{Key, ModifierType};
+    if state.intersects(ModifierType::CONTROL_MASK | ModifierType::ALT_MASK) {
+        return None;
+    }
+    match key {
+        Key::Delete | Key::BackSpace | Key::e | Key::E if clearable => Some(RowKey::Dismiss),
+        Key::Return | Key::KP_Enter | Key::r | Key::R if replies => Some(RowKey::Reply),
+        Key::space => Some(RowKey::Toggle),
+        _ => None,
+    }
+}
+
+/// Whether a row shows Reply and Dismiss (with their keys) where its time
+/// is: while the pointer is over it, focus is in it or its menu is open,
+/// never when the window is narrow (the "..." menu and a tap serve there).
+fn keys_shown(has_keys: bool, narrow: bool, hover: bool, focus: bool, menu_open: bool) -> bool {
+    has_keys && !narrow && (hover || focus || menu_open)
+}
+
+/// "Clear all" (or "Clear these" while a filter is on) on the header's
+/// button: its words, which are the last child of its face.
+fn set_clear_words(clear: &gtk::Button, filter: Filter) {
+    let words = if filter == Filter::All {
+        "Clear all"
+    } else {
+        "Clear these"
+    };
+    if let Some(label) = clear
+        .child()
+        .and_then(|face| face.last_child())
+        .and_downcast::<gtk::Label>()
+    {
+        label.set_label(words);
+    }
+    clear.update_property(&[gtk::accessible::Property::Label(words)]);
+}
+
+/// What the page's count says while the phone's notifications are off here.
+fn hidden_words(waiting: usize) -> String {
+    match waiting {
+        0 => "Hidden on this computer".to_string(),
+        n => format!("{n} hidden on this computer"),
+    }
+}
+
+impl Card {
+    /// Reply, Dismiss and the phone's own actions go to the phone: off while
+    /// the link is down, and the row still opens to be read.
+    fn set_ready(&self, ready: bool) {
+        self.ready.set(ready);
+        for widget in &self.gated {
+            widget.set_sensitive(ready);
+        }
+    }
+}
+
+/// A text button with its key beside the words: "Reply  R". It names itself
+/// "Reply" for a screen reader, with the key as its shortcut.
+fn key_button(label: &str, key: &str, tooltip: &str) -> gtk::Button {
+    let face = gtk::Box::builder().spacing(8).build();
+    face.append(&gtk::Label::new(Some(label)));
+    face.append(
+        &gtk::Label::builder()
+            .label(key.to_uppercase())
+            .css_classes(["dl-kbd"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let button = gtk::Button::builder()
+        .child(&face)
+        .css_classes(["dl-btn", "dl-btn-text", "dl-note-key"])
+        .tooltip_text(tooltip)
+        .build();
+    button.update_property(&[
+        gtk::accessible::Property::Label(label),
+        gtk::accessible::Property::KeyShortcuts(key),
+    ]);
+    button
+}
+
+/// One line of a row's "..." menu: the words and, dim at the end, its key.
+fn menu_item(label: &str, key: Option<&str>) -> gtk::Button {
+    let face = gtk::Box::builder().spacing(24).build();
+    face.append(
+        &gtk::Label::builder()
+            .label(label)
+            .xalign(0.0)
+            .hexpand(true)
+            .build(),
+    );
+    if let Some(key) = key {
+        face.append(
+            &gtk::Label::builder()
+                .label(key.to_uppercase())
+                .css_classes(["dl-kbd"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+    }
+    let item = gtk::Button::builder()
+        .child(&face)
+        .css_classes(["flat", "dl-menu-item"])
+        .build();
+    item.update_property(&[gtk::accessible::Property::Label(label)]);
+    item
 }
 
 fn build_card(
@@ -664,72 +867,67 @@ fn build_card(
     notification: &DeviceNotification,
     key: String,
 ) -> Card {
-    let card = ui_kit::card(None);
-    card.set_spacing(0);
-    card.add_css_class("dl-note-card");
-    card.set_focusable(true);
-    // The app's square, then a column: the heading with Dismiss at the top
-    // right, the words (one paragraph, four lines), and the buttons in a row
-    // under them (`responsive`: stacked when the page is narrow). Nothing is
-    // centred beside a tall text.
-    let head = gtk::Box::builder().spacing(12).build();
-    let column = gtk::Box::builder()
+    let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .hexpand(true)
+        .css_classes(["dl-note-row"])
         .build();
-    let line = gtk::Box::builder().spacing(4).build();
-    let actions = gtk::Box::builder()
-        .spacing(8)
-        .halign(gtk::Align::End)
-        .margin_top(8)
-        .css_classes(["dl-note-actions"])
-        .build();
-    actions.set_widget_name("responsive");
+    card.set_focusable(true);
+    let ready = Rc::new(Cell::new(true));
     let who = if notification.title.is_empty() {
         &notification.app_name
     } else {
         &notification.title
     };
-    head.append(&app_square(notification));
-    let heading = heading_line(notification);
-    heading.set_valign(gtk::Align::Center);
-    line.append(&heading);
+    // Left: the app's square, then a column with who and which app, and the
+    // words (two lines). Right: when, or Reply and Dismiss in its place
+    // (hover, focus), and the "..." menu, always there.
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .build();
+    let line = gtk::Box::builder().spacing(8).build();
+    let title = super::ellipsized(who, &["heading"]);
+    line.append(&title);
+    if !notification.title.is_empty() && !notification.app_name.is_empty() {
+        line.append(&super::ellipsized(&notification.app_name, &["dl-secondary"]));
+    }
     column.append(&line);
-    let said = body_label(notification, BODY_LINES);
+    let said = body_label(notification, ROW_LINES);
     column.append(&said);
-    head.append(&column);
+    let left = gtk::Box::builder().spacing(12).hexpand(true).build();
+    left.append(&app_square(notification));
+    left.append(&column);
     // The card reads as one thing: who, what the notification says.
     card.update_property(&[gtk::accessible::Property::Label(&format!(
         "{who}, {}: {}",
         notification.app_name,
         body(notification)
     ))]);
-    // A click on the words, or Space on the card, shows them all (the
-    // paragraphs as sent) and folds them again.
+
+    // What the row has below the words when opened: the reply entry and the
+    // phone's own actions.
+    let revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideDown)
+        .build();
+    let below = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .margin_start(52)
+        .margin_top(8)
+        .build();
+    let mut gated: Vec<gtk::Widget> = Vec::new();
+    // Words: a click on the row (not on its buttons) or Space shows all of
+    // them and the part below, and folds them again.
     let full = body(notification).trim().to_string();
     let short = said.label().to_string();
-    let toggle = {
-        let said = said.downgrade();
-        move || {
-            if let Some(said) = said.upgrade() {
-                let open = said.lines() == BODY_LINES;
-                said.set_label(if open { &full } else { &short });
-                said.set_lines(if open { -1 } else { BODY_LINES });
-                said.set_ellipsize(if open {
-                    gtk::pango::EllipsizeMode::None
-                } else {
-                    gtk::pango::EllipsizeMode::End
-                });
-            }
-        }
-    };
-    let click = gtk::GestureClick::new();
-    click.connect_released({
-        let toggle = toggle.clone();
-        move |_, _, _, _| toggle()
-    });
-    said.add_controller(click);
+    let reply_id = Rc::new(RefCell::new(notification.request_reply_id.clone()));
+    let entry = gtk::Entry::builder()
+        .placeholder_text("Write a reply…")
+        .hexpand(true)
+        .css_classes(["flat"])
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label(&format!("Reply to {who}"))]);
 
     for action in notification.actions.iter().take(2) {
         let button = ui_kit::button(ButtonKind::Tonal, action, None);
@@ -746,43 +944,12 @@ fn build_card(
                 action.clone(),
             ));
         });
-        actions.append(&button);
+        below_actions(&below).append(&button);
     }
-
-    let entry = gtk::Entry::builder()
-        .placeholder_text("Write a reply…")
-        .hexpand(true)
-        .css_classes(["flat"])
-        .build();
-    entry.update_property(&[gtk::accessible::Property::Label(&format!("Reply to {who}"))]);
-    let revealer = gtk::Revealer::builder()
-        .transition_type(gtk::RevealerTransitionType::SlideDown)
-        .build();
-    let mut reply_button = None;
-    let reply_id = Rc::new(RefCell::new(notification.request_reply_id.clone()));
-    if notification.request_reply_id.is_some() {
-        let reply = ui_kit::button(
-            ButtonKind::Primary,
-            "Reply",
-            Some("desklink-reply-symbolic"),
-        );
-        let (shown, field) = (revealer.downgrade(), entry.downgrade());
-        reply.connect_clicked(move |_| {
-            if let (Some(revealer), Some(entry)) = (shown.upgrade(), field.upgrade()) {
-                let open = !revealer.reveals_child();
-                revealer.set_reveal_child(open);
-                if open {
-                    entry.grab_focus();
-                }
-            }
-        });
-        actions.append(&reply);
-        reply_button = Some(reply);
-
+    let replies = notification.request_reply_id.is_some();
+    if replies {
         let bar = gtk::Box::builder()
             .spacing(8)
-            .margin_start(52)
-            .margin_top(12)
             .css_classes(["dl-reply-bar"])
             .build();
         bar.append(&entry);
@@ -828,82 +995,288 @@ fn build_card(
         });
         send.connect_clicked(move |_| send_reply());
         bar.append(&send);
-        revealer.set_child(Some(&bar));
+        below.prepend(&bar);
     }
-    let mut dismiss_button = None;
-    if notification.is_clearable {
-        let dismiss = ui_kit::icon_button("desklink-close-symbolic", "Dismiss");
-        dismiss.set_valign(gtk::Align::Start);
-        dismiss.add_css_class("dl-note-dismiss");
+    let has_below = below.first_child().is_some();
+    if has_below {
+        revealer.set_child(Some(&below));
+        gated.push(below.clone().upcast());
+    }
+    let toggle = {
+        let (said, revealer) = (said.downgrade(), revealer.downgrade());
+        move || {
+            if let Some(said) = said.upgrade() {
+                let open = said.lines() == ROW_LINES;
+                said.set_label(if open { &full } else { &short });
+                said.set_lines(if open { -1 } else { ROW_LINES });
+                said.set_ellipsize(if open {
+                    gtk::pango::EllipsizeMode::None
+                } else {
+                    gtk::pango::EllipsizeMode::End
+                });
+                if let Some(revealer) = revealer.upgrade() {
+                    revealer.set_reveal_child(open && has_below);
+                }
+            }
+        }
+    };
+    let click = gtk::GestureClick::new();
+    click.connect_released({
+        let toggle = toggle.clone();
+        move |_, _, _, _| toggle()
+    });
+    left.add_controller(click);
+
+    // Reply: opens the entry under the words (or closes it).
+    let reply: Rc<dyn Fn()> = {
+        let (shown, field, ready) = (revealer.downgrade(), entry.downgrade(), Rc::clone(&ready));
+        Rc::new(move || {
+            if let (true, Some(revealer), Some(entry)) = (ready.get(), shown.upgrade(), field.upgrade())
+            {
+                let open = !revealer.reveals_child();
+                revealer.set_reveal_child(open);
+                if open {
+                    entry.grab_focus();
+                }
+            }
+        })
+    };
+    // Dismiss: once.
+    let dismiss: Rc<dyn Fn()> = {
         let (daemon, device_id, id) = (
             daemon.clone(),
             device_id.to_string(),
             notification.id.clone(),
         );
-        dismiss.connect_clicked(move |button| {
-            button.set_sensitive(false);
-            daemon.send(DaemonCommand::DismissNotification(
-                device_id.clone(),
-                id.clone(),
-            ));
-        });
-        line.append(&dismiss);
-        dismiss_button = Some(dismiss);
+        let (done, ready) = (Rc::new(Cell::new(false)), Rc::clone(&ready));
+        Rc::new(move || {
+            if ready.get() && !done.replace(true) {
+                daemon.send(DaemonCommand::DismissNotification(
+                    device_id.clone(),
+                    id.clone(),
+                ));
+            }
+        })
+    };
+    let clearable = notification.is_clearable;
+
+    // Reply and Dismiss, with their keys, where the time is while the
+    // pointer or the focus is on the row.
+    let strip = gtk::Box::builder()
+        .spacing(4)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .build();
+    if replies {
+        let button = key_button("Reply", "r", "Reply (R)");
+        let reply = Rc::clone(&reply);
+        button.connect_clicked(move |_| reply());
+        strip.append(&button);
     }
-    // Keyboard: on the card itself (not while typing a reply), Delete or
-    // Backspace dismisses it, Enter opens the reply and Space shows all the
-    // words.
+    if clearable {
+        let button = key_button("Dismiss", "e", "Dismiss (E)");
+        let dismiss = Rc::clone(&dismiss);
+        button.connect_clicked(move |_| dismiss());
+        strip.append(&button);
+    }
+    let when = gtk::Label::builder()
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-secondary", "dl-when"])
+        .build();
+    let end = gtk::Stack::builder()
+        .valign(gtk::Align::Center)
+        .transition_type(gtk::StackTransitionType::None)
+        .build();
+    end.set_widget_name("note-end");
+    end.add_named(&when, Some("time"));
+    let has_strip = strip.first_child().is_some();
+    if has_strip {
+        end.add_named(&strip, Some("keys"));
+        gated.push(strip.clone().upcast());
+    }
+    end.set_hhomogeneous(true);
+
+    // The "..." menu: always shown, the way to the same things by touch.
+    let menu = gtk::MenuButton::builder()
+        .icon_name("desklink-more-horiz-symbolic")
+        .tooltip_text("More actions")
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-icon-btn", "dl-note-more"])
+        .build();
+    menu.update_property(&[gtk::accessible::Property::Label(&format!(
+        "More actions for {who}"
+    ))]);
+    let popover = gtk::Popover::new();
+    let items = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    {
+        let add = |item: gtk::Button, run: Rc<dyn Fn()>| {
+            let popover = popover.downgrade();
+            item.connect_clicked(move |_| {
+                if let Some(popover) = popover.upgrade() {
+                    popover.popdown();
+                }
+                run();
+            });
+            items.append(&item);
+        };
+        if replies {
+            add(menu_item("Reply", Some("r")), Rc::clone(&reply));
+        }
+        for action in notification.actions.iter().take(2) {
+            let (daemon, device_id, id, action) = (
+                daemon.clone(),
+                device_id.to_string(),
+                notification.id.clone(),
+                action.clone(),
+            );
+            let item = menu_item(&action, None);
+            add(
+                item,
+                Rc::new(move || {
+                    daemon.send(DaemonCommand::TriggerNotificationAction(
+                        device_id.clone(),
+                        id.clone(),
+                        action.clone(),
+                    ));
+                }),
+            );
+        }
+        if clearable {
+            add(menu_item("Dismiss", Some("e")), Rc::clone(&dismiss));
+        }
+        // Always one: opening the row, for a notification that has nothing else.
+        let open = Rc::new({
+            let toggle = toggle.clone();
+            move || toggle()
+        });
+        add(menu_item("Show all", Some("space")), open);
+    }
+    // Beside the button, toward the page (the button is at the row's end).
+    popover.set_position(if gtk::Widget::default_direction() == gtk::TextDirection::Rtl {
+        gtk::PositionType::Right
+    } else {
+        gtk::PositionType::Left
+    });
+    popover.set_child(Some(&items));
+    menu.set_popover(Some(&popover));
+    // Everything but the last line ("Show all": reading works offline).
+    let mut item = items.first_child();
+    while let Some(widget) = item {
+        item = widget.next_sibling();
+        if item.is_some() {
+            gated.push(widget);
+        }
+    }
+
+    let top = gtk::Box::builder().spacing(8).build();
+    top.append(&left);
+    top.append(&end);
+    top.append(&menu);
+
+    // Which of when and the keys shows: the keys while the pointer is over
+    // the row, focus is in it or the menu is open; never in a narrow window
+    // (the menu and a tap are the way there).
+    let hover = Rc::new(Cell::new(false));
+    let focus_in = Rc::new(Cell::new(false));
+    let sync: Rc<dyn Fn()> = {
+        let (end, card, menu) = (end.downgrade(), card.downgrade(), menu.downgrade());
+        let (hover, focus_in) = (Rc::clone(&hover), Rc::clone(&focus_in));
+        Rc::new(move || {
+            let (Some(end), Some(card), Some(menu)) = (end.upgrade(), card.upgrade(), menu.upgrade())
+            else {
+                return;
+            };
+            let narrow = card.root().is_some_and(|root| root.has_css_class("narrow"));
+            let open = menu.popover().is_some_and(|popover| popover.is_visible());
+            let keys = keys_shown(has_strip, narrow, hover.get(), focus_in.get(), open);
+            end.set_visible_child_name(if keys { "keys" } else { "time" });
+        })
+    };
+    let motion = gtk::EventControllerMotion::new();
+    motion.connect_enter({
+        let (hover, sync) = (Rc::clone(&hover), Rc::clone(&sync));
+        move |_, _, _| {
+            hover.set(true);
+            sync();
+        }
+    });
+    motion.connect_leave({
+        let (hover, sync) = (Rc::clone(&hover), Rc::clone(&sync));
+        move |_| {
+            hover.set(false);
+            sync();
+        }
+    });
+    card.add_controller(motion);
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_contains_focus_notify({
+        let (focus_in, sync) = (Rc::clone(&focus_in), Rc::clone(&sync));
+        move |focus| {
+            focus_in.set(focus.contains_focus());
+            sync();
+        }
+    });
+    card.add_controller(focus);
+    popover.connect_visible_notify({
+        let sync = Rc::clone(&sync);
+        move |_| sync()
+    });
+
+    // Keyboard: on the row itself (not while typing a reply), Delete,
+    // Backspace or E dismisses it, Enter or R opens the reply and Space
+    // shows all the words.
     let keys = gtk::EventControllerKey::new();
     {
-        let (card_weak, dismiss, reply) = (
-            card.downgrade(),
-            dismiss_button.as_ref().map(|button| button.downgrade()),
-            reply_button.as_ref().map(|button| button.downgrade()),
-        );
-        keys.connect_key_pressed(move |_, key, _, _| {
-            use gtk::gdk::Key;
+        let card_weak = card.downgrade();
+        let (reply, dismiss) = (Rc::clone(&reply), Rc::clone(&dismiss));
+        keys.connect_key_pressed(move |_, key, _, state| {
             if !card_weak.upgrade().is_some_and(|card| card.is_focus()) {
                 return glib::Propagation::Proceed;
             }
-            match key {
-                Key::Delete | Key::BackSpace => {
-                    if let Some(button) = dismiss.as_ref().and_then(|button| button.upgrade()) {
-                        if button.is_sensitive() {
-                            button.emit_clicked();
-                        }
-                        return glib::Propagation::Stop;
-                    }
-                }
-                Key::Return | Key::KP_Enter => {
-                    if let Some(button) = reply.as_ref().and_then(|button| button.upgrade()) {
-                        button.emit_clicked();
-                        return glib::Propagation::Stop;
-                    }
-                }
-                Key::space => {
-                    toggle();
-                    return glib::Propagation::Stop;
-                }
-                _ => {}
+            match row_key(key, state, clearable, replies) {
+                Some(RowKey::Dismiss) => dismiss(),
+                Some(RowKey::Reply) => reply(),
+                Some(RowKey::Toggle) => toggle(),
+                None => return glib::Propagation::Proceed,
             }
-            glib::Propagation::Proceed
+            glib::Propagation::Stop
         });
     }
     card.add_controller(keys);
-    if actions.first_child().is_some() {
-        column.append(&actions);
-    }
-    card.append(&head);
+    card.append(&top);
     card.append(&revealer);
     Card {
         id: notification.id.clone(),
         key,
         widget: card,
-        heading,
+        when,
         entry,
         revealer,
         reply_id,
+        ready,
+        gated,
     }
+}
+
+/// The row of the phone's own actions ("Mark as read") under the reply
+/// entry: made on first use, the last child of `below`.
+fn below_actions(below: &gtk::Box) -> gtk::Box {
+    if let Some(row) = below
+        .last_child()
+        .and_downcast::<gtk::Box>()
+        .filter(|row| row.has_css_class("dl-note-actions"))
+    {
+        return row;
+    }
+    let row = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["dl-note-actions"])
+        .build();
+    below.append(&row);
+    row
 }
 
 #[cfg(test)]
@@ -932,12 +1305,12 @@ mod tests {
         found
     }
 
-    /// A long title wraps (two lines) instead of being cut to a few letters
-    /// beside the buttons, the buttons sit in a box that stacks under the
-    /// words on a narrow page, and each icon-only button has a name.
-    /// (Needs a display.)
+    /// A long title is cut at the row's edge (the whole of it is the tooltip
+    /// and the row's accessible name) rather than pushing the time and the
+    /// menu away, the end slot is the one `apply_layout` sizes (`note-end`),
+    /// and each icon-only button has a name. (Needs a display.)
     #[test]
-    fn a_notification_card_wraps_its_title_and_names_its_buttons() {
+    fn a_row_cuts_a_long_title_and_names_its_buttons() {
         crate::test_display::run(|| {
             let (daemon, _commands) = DaemonHandle::detached();
             let notification = DeviceNotification {
@@ -960,14 +1333,14 @@ mod tests {
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
                 .find(|label| label.label().contains("A rather long title"))
                 .expect("the title");
-            assert!(title.wraps() && title.lines() == 2, "wraps to two lines");
-            assert!(
-                widgets.iter().any(|w| w.widget_name() == "responsive"),
-                "the buttons stack under the words on a narrow page"
-            );
+            assert_eq!(title.ellipsize(), gtk::pango::EllipsizeMode::End);
+            assert!(title.has_tooltip(), "the whole title when it is cut");
+            assert!(widgets.iter().any(|w| w.widget_name() == "note-end"));
             for button in widgets
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Button>())
+                // The menu button's own face is named on the menu button.
+                .filter(|b| !b.parent().is_some_and(|p| p.is::<gtk::MenuButton>()))
             {
                 assert!(
                     button.label().is_some()
@@ -979,13 +1352,19 @@ mod tests {
                     "a button with a name"
                 );
             }
-            let names: Vec<_> = widgets
+            let mut names: Vec<String> = widgets
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Button>())
                 .filter_map(|b| b.tooltip_text())
+                .map(|name| name.to_string())
                 .collect();
-            assert!(names.iter().any(|name| name == "Dismiss"));
-            assert!(names.iter().any(|name| name == "Send reply"));
+            names.sort();
+            assert_eq!(names, ["Dismiss (E)", "Reply (R)", "Send reply"]);
+            let menu = widgets
+                .iter()
+                .find_map(|w| w.downcast_ref::<gtk::MenuButton>())
+                .expect("the ... menu");
+            assert_eq!(menu.tooltip_text().as_deref(), Some("More actions"));
         });
     }
 
@@ -1021,12 +1400,40 @@ mod tests {
         }
     }
 
-    /// The words are one paragraph capped at four lines (the whole text in
-    /// the card's accessible label); the buttons sit in a row *under* the
-    /// words, in the same column, never centred beside them; Dismiss is in
-    /// the heading's line, at its top right. (Needs a display.)
+    /// What the header's Clear button says.
+    fn clear_words(button: &gtk::Button) -> String {
+        button
+            .child()
+            .and_then(|face| face.last_child())
+            .and_downcast::<gtk::Label>()
+            .map(|label| label.label().to_string())
+            .unwrap_or_default()
+    }
+
+    /// The labels of the buttons under `root`, in tree order.
+    fn button_words(root: &gtk::Widget) -> Vec<String> {
+        descendants(root)
+            .iter()
+            .filter(|w| w.is::<gtk::Button>())
+            .map(|button| {
+                descendants(button)
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                    .map(|l| l.label().to_string())
+                    .next()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
+
+    /// The words are one paragraph capped at two lines (the whole text in the
+    /// row's accessible label and shown by "Show all", a click or Space);
+    /// Reply and Dismiss are in the end slot beside the time, the phone's
+    /// own actions and the reply entry are under the words once the row
+    /// opens, and the "..." menu lists every one of them with the keys.
+    /// (Needs a display.)
     #[test]
-    fn the_card_caps_its_words_and_puts_the_buttons_under_them() {
+    fn the_row_caps_its_words_and_opens_to_show_them_all() {
         crate::test_display::run(|| {
             let (daemon, _commands) = DaemonHandle::detached();
             let card = build_card(&daemon, "phone", &whatsapp(), "k".into());
@@ -1040,62 +1447,268 @@ mod tests {
                 said.label(),
                 "Line one Line two Line three Line four Line five"
             );
-            assert_eq!(said.lines(), BODY_LINES);
+            assert_eq!((said.lines(), ROW_LINES), (2, 2));
             assert_eq!(said.ellipsize(), gtk::pango::EllipsizeMode::End);
             assert!(said.wraps());
+            assert!(!card.revealer.reveals_child(), "closed to begin with");
 
+            // The end slot: the time, or Reply and Dismiss with their keys.
+            let end = widgets
+                .iter()
+                .find(|w| w.widget_name() == "note-end")
+                .and_then(|w| w.downcast_ref::<gtk::Stack>())
+                .expect("the end slot");
+            assert!(end.is_hhomogeneous(), "room kept for the keys");
+            assert_eq!(end.visible_child_name().as_deref(), Some("time"));
+            let keys = end.child_by_name("keys").expect("Reply and Dismiss");
+            assert_eq!(button_words(&keys), ["Reply", "Dismiss"]);
+            let kbds: Vec<String> = descendants(&keys)
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .filter(|l| l.has_css_class("dl-kbd"))
+                .map(|l| l.label().to_string())
+                .collect();
+            assert_eq!(kbds, ["R", "E"]);
+
+            // The phone's own actions are under the words, in the part that opens.
             let actions = widgets
                 .iter()
                 .find(|w| w.has_css_class("dl-note-actions"))
-                .expect("the buttons' row");
-            // Under the words: the next sibling in one vertical column.
-            assert_eq!(
-                said.next_sibling().as_ref(),
-                Some(actions),
-                "the buttons come right after the words"
-            );
-            let column = said.parent().and_downcast::<gtk::Box>().unwrap();
-            assert_eq!(column.orientation(), gtk::Orientation::Vertical);
-            assert_eq!(actions.halign(), gtk::Align::End);
-            let labels: Vec<String> = descendants(actions)
+                .expect("the phone's actions");
+            assert_eq!(button_words(actions), ["Mark as read", "Mute"]);
+            assert!(actions.is_ancestor(&card.revealer));
+            assert!(card.entry.is_ancestor(&card.revealer));
+
+            // The menu: the same things and Show all, each with its key.
+            let menu = widgets
                 .iter()
-                .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                .map(|l| l.label().to_string())
-                .collect();
-            assert_eq!(labels, ["Mark as read", "Mute", "Reply"]);
-            // Reply is the primary one.
-            let reply = descendants(actions)
+                .find_map(|w| w.downcast_ref::<gtk::MenuButton>())
+                .expect("the menu");
+            let items = menu.popover().and_then(|p| p.child()).expect("its lines");
+            assert_eq!(
+                button_words(&items),
+                ["Reply", "Mark as read", "Mute", "Dismiss", "Show all"]
+            );
+
+            // "Show all" opens the row: all the words, then the entry and the actions.
+            let show_all = descendants(&items)
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Button>().ok())
                 .last()
                 .unwrap();
-            assert!(reply.has_css_class("dl-btn-primary"));
-            // Dismiss is beside the heading, not in the buttons' row.
-            let dismiss = widgets
-                .iter()
-                .filter_map(|w| w.downcast_ref::<gtk::Button>())
-                .find(|b| b.tooltip_text().as_deref() == Some("Dismiss"))
-                .unwrap();
-            assert!(!dismiss.is_ancestor(actions));
-            assert_eq!(dismiss.valign(), gtk::Align::Start);
-            // Nothing is centred beside the words: the square is at the top.
-            let head = column.parent().unwrap();
-            assert_eq!(head.first_child().unwrap().valign(), gtk::Align::Start);
+            show_all.emit_clicked();
+            assert_eq!(said.lines(), -1);
+            assert!(said.label().starts_with("Line one\n\nLine two"));
+            assert!(card.revealer.reveals_child());
+            show_all.emit_clicked();
+            assert_eq!(said.lines(), 2, "and folds again");
+            assert!(!card.revealer.reveals_child());
         });
     }
 
-    /// A card with no buttons has no empty row under its words.
+    /// A row with nothing to do beside it has no Reply and Dismiss, no
+    /// part to open, and a menu that only shows all of it. (Needs a display.)
     #[test]
-    fn a_card_without_buttons_has_no_buttons_row() {
+    fn a_row_without_buttons_has_only_show_all() {
         crate::test_display::run(|| {
             let (daemon, _commands) = DaemonHandle::detached();
             let mut plain = whatsapp();
             plain.actions.clear();
             plain.request_reply_id = None;
+            plain.is_clearable = false;
             let card = build_card(&daemon, "phone", &plain, "k".into());
-            assert!(!descendants(card.widget.upcast_ref())
+            let widgets = descendants(card.widget.upcast_ref());
+            let end = widgets
                 .iter()
-                .any(|w| w.has_css_class("dl-note-actions")));
+                .find(|w| w.widget_name() == "note-end")
+                .and_then(|w| w.downcast_ref::<gtk::Stack>())
+                .unwrap();
+            assert!(end.child_by_name("keys").is_none());
+            assert!(card.revealer.child().is_none());
+            assert!(!widgets.iter().any(|w| w.has_css_class("dl-note-actions")));
+            let menu = widgets
+                .iter()
+                .find_map(|w| w.downcast_ref::<gtk::MenuButton>())
+                .unwrap();
+            let items = menu.popover().and_then(|p| p.child()).unwrap();
+            assert_eq!(button_words(&items), ["Show all"]);
+        });
+    }
+
+    /// Reply and Dismiss show where the time is while the pointer is over the
+    /// row, and the time comes back when it leaves. (Needs a display.)
+    #[test]
+    fn the_pointer_over_a_row_shows_its_keys() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = DaemonHandle::detached();
+            let card = build_card(&daemon, "phone", &whatsapp(), "k".into());
+            let end = descendants(card.widget.upcast_ref())
+                .into_iter()
+                .find(|w| w.widget_name() == "note-end")
+                .and_then(|w| w.downcast::<gtk::Stack>().ok())
+                .unwrap();
+            let motion = card
+                .widget
+                .observe_controllers()
+                .into_iter()
+                .filter_map(|c| c.ok())
+                .find_map(|c| c.downcast::<gtk::EventControllerMotion>().ok())
+                .expect("a motion controller");
+            assert_eq!(end.visible_child_name().as_deref(), Some("time"));
+            motion.emit_by_name::<()>("enter", &[&10.0f64, &10.0f64]);
+            assert_eq!(end.visible_child_name().as_deref(), Some("keys"));
+            motion.emit_by_name::<()>("leave", &[]);
+            assert_eq!(end.visible_child_name().as_deref(), Some("time"));
+        });
+    }
+
+    /// The keys, literally: E, Delete and Backspace dismiss, R and Enter
+    /// reply, Space opens; each only where the row can do it, and never with
+    /// Ctrl or Alt held.
+    #[test]
+    fn a_focused_row_takes_its_keys() {
+        use gtk::gdk::{Key, ModifierType as Mod};
+        let none = Mod::empty();
+        for key in [Key::e, Key::E, Key::Delete, Key::BackSpace] {
+            assert_eq!(row_key(key, none, true, true), Some(RowKey::Dismiss));
+            assert_eq!(row_key(key, none, false, true), None, "not clearable");
+        }
+        for key in [Key::r, Key::R, Key::Return, Key::KP_Enter] {
+            assert_eq!(row_key(key, none, true, true), Some(RowKey::Reply));
+            assert_eq!(row_key(key, none, true, false), None, "no reply to send");
+        }
+        assert_eq!(row_key(Key::space, none, false, false), Some(RowKey::Toggle));
+        assert_eq!(row_key(Key::x, none, true, true), None);
+        assert_eq!(row_key(Key::e, Mod::CONTROL_MASK, true, true), None);
+        assert_eq!(row_key(Key::r, Mod::ALT_MASK, true, true), None);
+    }
+
+    /// The keys take the time's place for the pointer, focus or an open menu
+    /// (each alone is enough), not without Reply or Dismiss and not on a
+    /// narrow window.
+    #[test]
+    fn the_keys_replace_the_time_when_they_can() {
+        assert!(!keys_shown(true, false, false, false, false));
+        assert!(keys_shown(true, false, true, false, false));
+        assert!(keys_shown(true, false, false, true, false));
+        assert!(keys_shown(true, false, false, false, true));
+        assert!(!keys_shown(false, false, true, true, true), "nothing to show");
+        assert!(!keys_shown(true, true, true, true, true), "narrow: the menu");
+    }
+
+    /// An app keeps its look: a glyph for its kind and a tint of its own, so
+    /// two chat apps still tell apart.
+    #[test]
+    fn each_app_has_a_glyph_for_its_kind_and_a_tint_of_its_own() {
+        assert_eq!(look("WhatsApp").0, "desklink-chat-symbolic");
+        assert_eq!(look("Signal").0, "desklink-chat-symbolic");
+        assert_eq!(look("Gmail").0, "desklink-mail-symbolic");
+        assert_eq!(look("App Market").0, "desklink-store-symbolic");
+        assert_eq!(look("Phone").0, "desklink-call-symbolic");
+        assert_eq!(look("Google Calendar").0, "desklink-schedule-symbolic");
+        assert_eq!(look("Toaster").0, "desklink-notifications-symbolic");
+        assert_ne!(look("WhatsApp").1, look("Signal").1);
+        assert_eq!(look("WhatsApp"), look("whatsapp"), "the same every time");
+    }
+
+    #[test]
+    fn the_count_says_how_many_are_hidden_here() {
+        assert_eq!(hidden_words(0), "Hidden on this computer");
+        assert_eq!(hidden_words(3), "3 hidden on this computer");
+    }
+
+    /// The phone away: the list says why, in words, and Reply, Dismiss and
+    /// the phone's own actions are off while reading (the menu's Show all)
+    /// still works; with it back they work again. (Needs a display.)
+    #[test]
+    fn the_phone_away_turns_replies_off_with_the_reason() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, commands) = DaemonHandle::detached();
+            window.set_daemon(daemon.clone());
+            let mut device = super::super::debug_fake_device("unreachable", "Pixel 9");
+            device.notifications = vec![one("1", "Signal", true)];
+            let page = Page::new(&window);
+            page.update(&window, &daemon, &device);
+            assert!(page.offline.is_visible());
+            assert_eq!(
+                page.offline.label(),
+                "Pixel 9 is offline. Reply and Dismiss work again once Pixel 9 is back."
+            );
+            let cards = page.cards.borrow();
+            let card = &cards[0];
+            assert!(!card.ready.get());
+            assert!(card.gated.iter().all(|w| !w.is_sensitive()));
+            // A click that gets through does nothing.
+            let dismiss = descendants(card.widget.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .find(|b| b.tooltip_text().as_deref() == Some("Dismiss (E)"))
+                .unwrap();
+            dismiss.emit_clicked();
+            assert!(commands.try_recv().is_err(), "nothing is sent");
+            drop(cards);
+            // Back: the line goes, the row works.
+            let back = super::super::debug_fake_device("paired", "Pixel 9");
+            let mut back = back;
+            back.id = device.id.clone();
+            back.notifications = device.notifications.clone();
+            page.update(&window, &daemon, &back);
+            assert!(!page.offline.is_visible());
+            let cards = page.cards.borrow();
+            assert!(cards[0].ready.get());
+            let dismiss = descendants(cards[0].widget.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .find(|b| b.tooltip_text().as_deref() == Some("Dismiss (E)"))
+                .unwrap();
+            dismiss.emit_clicked();
+            match commands.try_recv() {
+                Ok(DaemonCommand::DismissNotification(device, id)) => {
+                    assert_eq!(id, "1");
+                    assert!(!device.is_empty());
+                }
+                other => panic!("expected the dismissal, got {other:?}"),
+            }
+        });
+    }
+
+    /// Nothing at all says "You're all caught up"; with no access on the
+    /// phone the title is the fix; the filter and Clear all are for a list
+    /// with something in it. (Needs a display.)
+    #[test]
+    fn the_empty_page_says_what_to_do() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon.clone());
+            let mut device = super::super::debug_fake_device("paired", "Pixel 9");
+            device.notifications.clear();
+            let page = Page::new(&window);
+            page.update(&window, &daemon, &device);
+            assert!(page.empty.root.is_visible());
+            assert_eq!(page.empty.title.label(), "You're all caught up");
+            assert!(!page.bar.is_visible() && !page.clear.is_visible());
+            device.notification_access = Some(false);
+            page.update(&window, &daemon, &device);
+            assert_eq!(
+                page.empty.title.label(),
+                "Turn on notification access in DeskLink on Pixel 9"
+            );
+            device.notifications = vec![one("1", "Signal", true)];
+            page.update(&window, &daemon, &device);
+            assert!(!page.empty.root.is_visible());
+            assert!(page.bar.is_visible() && page.clear.is_visible());
         });
     }
 
@@ -1260,7 +1873,7 @@ mod tests {
                 "counts what shows"
             );
             assert_eq!(page.count.label(), "2 of 4 new");
-            assert_eq!(page.clear.label().as_deref(), Some("Clear these"));
+            assert_eq!(clear_words(&page.clear), "Clear these");
             page.filter.set(Filter::Other);
             page.update(&window, &daemon, &device);
             assert_eq!(order(&page), ["card", "card"], "lone cards, no headings");
@@ -1276,7 +1889,7 @@ mod tests {
             page.filter.set(Filter::All);
             page.update(&window, &daemon, &device);
             assert!(!page.empty.root.is_visible());
-            assert_eq!(page.clear.label().as_deref(), Some("Clear all"));
+            assert_eq!(clear_words(&page.clear), "Clear all");
         });
     }
 }

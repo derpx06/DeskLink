@@ -374,6 +374,12 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 win.refresh_soon();
             }
         }
+        // "open-menu N": the Nth notification row's "..." menu.
+        "open-menu" => {
+            if let Some(page) = win.imp().notifications.borrow().as_ref() {
+                page.open_menu(id.parse().unwrap_or(0));
+            }
+        }
         "open-reply" => {
             if let Some(page) = win.imp().notifications.borrow().as_ref() {
                 page.open_reply(id);

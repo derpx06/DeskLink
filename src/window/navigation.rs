@@ -365,6 +365,11 @@ impl DesklinkWindow {
                     notes.install_actions(self);
                 }
             }
+            "notifications" => {
+                if let Some(notifications) = imp.notifications.borrow().as_ref() {
+                    notifications.install_actions(self);
+                }
+            }
             _ => {
                 if let Some(bar) = self.actions_bar() {
                     bar.set_search_mode(false);

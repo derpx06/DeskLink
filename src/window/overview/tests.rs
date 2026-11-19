@@ -1164,8 +1164,9 @@ fn ctrl_f_searches_the_page_on_screen() {
 }
 
 /// Notes puts its tab switcher in the header bar (and says "Notes" there so
-/// the title is never what is cut), and every other page none: the last
-/// page's actions never stay. (Needs a display.)
+/// the title is never what is cut), Notifications its Clear button, and
+/// every other page none: the last page's actions never stay. (Needs a
+/// display.)
 #[test]
 fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
@@ -1179,6 +1180,11 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
         spin();
         assert_eq!(title.label(), "Notes");
         assert!(in_header("tabs-switcher"), "Notes: the switcher");
+        assert!(window.show_page("notifications"));
+        spin();
+        assert_eq!(title.label(), "Notifications");
+        assert!(!in_header("tabs-switcher"), "Notifications: no switcher");
+        assert!(window.header_has_actions(), "Notifications: Clear all");
         assert!(window.show_page("home"));
         spin();
         assert!(!window.header_has_actions(), "Home: nothing from the pages before");
