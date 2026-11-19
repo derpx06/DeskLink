@@ -52,4 +52,25 @@ class NotesModelTest {
         assertEquals(listOf(CheckLine(1, "Real", true), CheckLine(3 + 0, "Also", false)).map { it.label }, NotesModel.checklist(body).map { it.label })
         assertEquals(3, NotesModel.checklist(body).last().line)
     }
+
+    // 2026-11-19 12:00 in Kolkata, as epoch milliseconds, and some days before it.
+    private val zone = java.time.ZoneId.of("Asia/Kolkata")
+    private val now = java.time.ZonedDateTime.of(2026, 11, 19, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+    private fun at(day: Int, hour: Int) = java.time.ZonedDateTime.of(2026, 11, day, hour, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+    @Test fun aNoteIsDatedByCalendarDayNotByTwentyFourHours() {
+        assertEquals(NotesModel.Day.TODAY, NotesModel.day(at(19, 0), now, zone))
+        assertEquals("23:00 yesterday is 13 hours ago and still yesterday", NotesModel.Day.YESTERDAY, NotesModel.day(at(18, 23), now, zone))
+        assertEquals("00:30 on the 18th is yesterday although it is over 35 hours ago", NotesModel.Day.YESTERDAY, NotesModel.day(at(18, 0), now, zone))
+        assertEquals(NotesModel.Day.THIS_WEEK, NotesModel.day(at(17, 9), now, zone))
+        assertEquals(NotesModel.Day.THIS_WEEK, NotesModel.day(at(13, 9), now, zone))
+        assertEquals("seven days back is a date", NotesModel.Day.OLDER, NotesModel.day(at(12, 9), now, zone))
+        assertEquals("a note from the future (clock skew) reads as today", NotesModel.Day.TODAY, NotesModel.day(at(20, 9), now, zone))
+    }
+
+    @Test fun theListShowsOneLineOfBodyPastATitleThatIsNotThere() {
+        assertEquals("Milk, eggs", NotesModel.preview(note("g", "\n  Milk, eggs\nrice", title = "Groceries")))
+        assertEquals("no title: the first line is the name, the preview starts at the second", "second", NotesModel.preview(note("n", "first\n\nsecond", title = "")))
+        assertEquals("", NotesModel.preview(note("e", "", title = "Empty")))
+    }
 }

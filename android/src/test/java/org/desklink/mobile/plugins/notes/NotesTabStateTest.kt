@@ -64,10 +64,11 @@ class NotesTabStateTest {
         val sent = mutableListOf<Boolean>()
         compose.setContent {
             DeskLinkFixedTheme(compose.activity, false) {
-                NotesTab(androidx.compose.runtime.remember { NotesUi(compose.activity, mutableStateOf(null)) }, compose.activity, "desk", clipboardOn = true, onClipboard = { sent += it }, onSendClipboard = {}, onMessage = {})
+                NotesTab(androidx.compose.runtime.remember { NotesUi(compose.activity, mutableStateOf(null)) }, compose.activity, "desk", clipboardOn = true, onClipboard = { sent += it }, onSendClipboard = {}, onMessage = {}, segmentRequest = 2)
             }
         }
-        val header = compose.onNodeWithContentDescription("Clipboard sync")
+        // The header switch moved into the Clipboard segment (its first row); it is the same setting, so the same expectations hold.
+        val header = compose.onNodeWithText("Share this phone\u2019s clipboard".replace('\u2019', '\''))
         header.assertIsOn()
         header.performClick()
         header.assertIsOff()

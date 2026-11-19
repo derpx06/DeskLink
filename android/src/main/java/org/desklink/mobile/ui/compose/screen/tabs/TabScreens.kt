@@ -61,6 +61,7 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.folders.BucketUi
 import org.desklink.mobile.plugins.notes.NotesActivity
 import org.desklink.mobile.plugins.notes.NotesUi
+import org.desklink.mobile.ui.compose.components.Hairline
 import org.desklink.mobile.ui.compose.components.DeskSearchField
 import org.desklink.mobile.ui.compose.components.dismissKeyboardOnScroll
 import org.desklink.mobile.ui.compose.components.EmptyState
@@ -275,9 +276,12 @@ fun NotesTab(
         return
     }
     val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().nestedScroll(collapse.connection).dismissKeyboardOnScroll()) {
+    Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    // One column on a wide screen (a tablet): lines stay short.
+    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection).dismissKeyboardOnScroll()) {
+        // New note lives in the header, on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
         LargeTitle(stringResource(R.string.notes_title), Modifier.padding(top = 12.dp), subtitle = stringResource(R.string.notes_subtitle), collapse = collapse.fraction) {
-            ClipboardSwitch(shared, setShared)
+            if (segment == 0) NewNoteButton { notes.editing.value = NotesActivity.NEW }
         }
         val segments = listOf(stringResource(R.string.notes_tab_notes), stringResource(R.string.notes_tab_snippets), stringResource(R.string.notes_tab_clipboard))
         val search: @Composable (Modifier) -> Unit = { m -> DeskSearchField(query, { query = it }, stringResource(R.string.notes_search_all), stringResource(R.string.palette_clear), m) }
@@ -289,35 +293,28 @@ fun NotesTab(
             }
         } else {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (segment < 2) search(Modifier)
                 SegmentedControl(segments, segment, { segment = it })
+                if (segment < 2) search(Modifier)
             }
         }
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).padding(top = 4.dp)) {
             when (segment) {
-                0 -> notes.NotesList(query)
+                0 -> notes.NotesList(query, floatingNew = false)
                 1 -> notes.SnippetsList(query)
                 else -> ClipboardPanel(host, deskName, shared, setShared, onSendClipboard, onMessage)
             }
         }
     }
+    }
 }
 
+/** "New" with a plus: a tonal pill in the header (TalkBack says "New note"). */
 @Composable
-private fun ClipboardSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    val label = stringResource(R.string.notes_clipboard_sync)
-    Row(
-        Modifier
-            .heightIn(min = 48.dp)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
-            .semantics { contentDescription = label }
-            .padding(start = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(painterResource(R.drawable.sym_content_paste), contentDescription = null, tint = tokens.textDim, modifier = Modifier.size(20.dp))
-        androidx.compose.material3.Switch(checked = on, onCheckedChange = null, colors = deskSwitchColors())
-    }
+private fun NewNoteButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.notes_new)
+    org.desklink.mobile.ui.compose.DeskTonalButton(
+        stringResource(R.string.notes_new_short), onClick, Modifier.semantics { contentDescription = label }, icon = R.drawable.sym_add, height = 48.dp,
+    )
 }
 
 /** Sync, automatic sync, send now, and the truth about history: Android lets an app read only what is on the clipboard now. */
@@ -334,17 +331,21 @@ private fun ClipboardPanel(
     val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
     var revision by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") revision
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        RowGroup {
-            GroupRow(
-                stringResource(R.string.settings_phone_clipboard),
-                icon = R.drawable.sym_content_paste,
-                subtitle = if (on) clipboardSummary(deskName) else stringResource(R.string.home_clipboard_off),
-                checked = on,
-                onClick = { onChange(!on) },
-            )
-            if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ClipboardAutoSyncRows(deskName, prefs, onMessage) { revision++ }
-            if (on) GroupRow(stringResource(R.string.home_send_clipboard, deskName), icon = R.drawable.sym_upload, onClick = onSendClipboard)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // The share switch first, with what it does in one line; the rows under it only when it is on. Flat rows, hairlines between.
+        GroupRow(
+            stringResource(R.string.settings_phone_clipboard),
+            plain = true,
+            icon = R.drawable.sym_content_paste,
+            subtitle = if (on) clipboardSummary(deskName) else stringResource(R.string.home_clipboard_off),
+            checked = on,
+            onClick = { onChange(!on) },
+        )
+        Hairline(Modifier.padding(horizontal = 16.dp))
+        if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ClipboardAutoSyncRows(deskName, prefs, onMessage, changed = { revision++ }, plain = true)
+        if (on) {
+            GroupRow(stringResource(R.string.home_send_clipboard, deskName), plain = true, icon = R.drawable.sym_upload, onClick = onSendClipboard)
+            Hairline(Modifier.padding(horizontal = 16.dp))
         }
         EmptyState(R.drawable.sym_content_paste, stringResource(R.string.notes_clipboard_history_title), stringResource(R.string.notes_clipboard_history_body)) {
             SecondaryButton(stringResource(R.string.notes_clipboard_pin), { NotesActivity.pinClipboard(host) }, tonal = true, height = 48.dp, icon = R.drawable.sym_keep)

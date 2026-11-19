@@ -30,7 +30,7 @@ object NotesModel {
 
     fun matches(snippet: Snippet, query: String) = query.isBlank() || snippet.title.contains(query, true) || snippet.text.contains(query, true)
 
-    /** The list's layout: a checklist is a full-width card, other notes sit [columns] to a row. */
+    /** The list's layout: a checklist is a block of its own (tickable lines), other notes sit [columns] to a row (the flat list uses one). */
     sealed interface Block {
         data class Checklist(val note: Note) : Block
         data class Row(val notes: List<Note>) : Block
@@ -44,6 +44,26 @@ object NotesModel {
         flush()
         return out
     }
+
+    /** How long ago a note changed, as the list words it: a clock time today, then "Yesterday", a weekday for the week, a date. */
+    enum class Day { TODAY, YESTERDAY, THIS_WEEK, OLDER }
+
+    /** Calendar days (in [zone]) between [modified] and [now]: 0 today, 1 yesterday, up to 6 the weekday, else a date. */
+    fun day(modified: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Day {
+        val ago = java.time.temporal.ChronoUnit.DAYS.between(
+            java.time.Instant.ofEpochMilli(modified).atZone(zone).toLocalDate(), java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate(),
+        )
+        return when {
+            ago <= 0 -> Day.TODAY
+            ago == 1L -> Day.YESTERDAY
+            ago < 7 -> Day.THIS_WEEK
+            else -> Day.OLDER
+        }
+    }
+
+    /** The one preview line of a note: its first line with words, past the title line when the title is the body's first line. */
+    fun preview(note: Note): String =
+        note.body.lineSequence().map(String::trim).filter(String::isNotEmpty).drop(if (note.title.isBlank()) 1 else 0).firstOrNull().orEmpty()
 
     /** What an Undo message calls the item: its title, else its first line, cut to a short whole phrase. */
     fun undoName(title: String, body: String, max: Int = 28): String {

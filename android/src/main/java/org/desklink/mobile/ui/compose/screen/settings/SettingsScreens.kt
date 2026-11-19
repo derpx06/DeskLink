@@ -249,7 +249,7 @@ private fun needsOemSwitch(): Boolean =
 
 @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
 @Composable
-internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.SharedPreferences, onMessage: (String) -> Unit, changed: () -> Unit) {
+internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.SharedPreferences, onMessage: (String) -> Unit, changed: () -> Unit, plain: Boolean = false) {
     val context = LocalContext.current
     val listener = org.desklink.mobile.plugins.clipboard.ClipboardListener
     val resumed = rememberResumeTick()
@@ -261,6 +261,7 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
         GroupRow(
             stringResource(R.string.settings_clipboard_auto),
             icon = R.drawable.sym_refresh,
+            plain = plain,
             // ColorOS/OxygenOS and MIUI refuse `pm grant` from adb until a developer switch is on.
             subtitle = listOfNotNull(
                 stringResource(R.string.settings_clipboard_auto_grant, command),
@@ -278,6 +279,7 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
     GroupRow(
         stringResource(R.string.settings_clipboard_auto),
         icon = R.drawable.sym_refresh,
+        plain = plain,
         subtitle = stringResource(if (on) R.string.settings_clipboard_auto_on else R.string.settings_clipboard_auto_off, deskName),
         checked = on,
         onClick = {

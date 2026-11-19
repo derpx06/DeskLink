@@ -182,13 +182,17 @@ class TerminalRouteTest {
         assertEquals(emptyList<String>(), matchingSessions(all, "zzz") { names.getValue(it) })
     }
 
-    /** F39: "Terminals" broke mid-word on a 360 dp phone at the default font; a 411 dp phone keeps one row until 1.15. */
+    /**
+     * F39: "Terminals" must never break mid-word. The header now holds only the search button (New terminal is the list's first row and the
+     * "Connected" chip is gone), so the control stays beside the title until the large font needs the whole line.
+     */
     @Test
-    fun theTitleControlsMoveToTheirOwnRowWhenTheyDoNotFit() {
-        assertTrue(terminalsControlsOwnRow(360, 1.0f))
-        assertFalse(terminalsControlsOwnRow(411, 1.0f))
-        assertTrue(terminalsControlsOwnRow(411, 1.15f))
-        assertTrue(terminalsControlsOwnRow(411, 2.0f))
+    fun theTitleControlMovesToItsOwnRowWhenItDoesNotFit() {
+        assertFalse("one 48 dp button beside the title fits a 360 dp phone", terminalsControlsOwnRow(360, 1.0f))
+        assertFalse(terminalsControlsOwnRow(360, 1.3f))
+        assertTrue("at 2.0x the title alone fills 360 dp", terminalsControlsOwnRow(360, 2.0f))
+        assertTrue(terminalsControlsOwnRow(320, 2.0f))
+        assertFalse(terminalsControlsOwnRow(411, 2.0f))
         assertFalse(terminalsControlsOwnRow(600, 1.3f))
     }
 

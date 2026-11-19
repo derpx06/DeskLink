@@ -95,7 +95,11 @@ import kotlinx.coroutines.delay
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.MonoFamily
-import org.desklink.mobile.ui.compose.components.DeskCard
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.tabular
+import org.desklink.mobile.ui.compose.components.Hairline
+import org.desklink.mobile.ui.compose.components.TextAndTrailing
+import androidx.compose.foundation.layout.width
 import org.desklink.mobile.ui.compose.components.EmptyState
 import org.desklink.mobile.ui.compose.components.LargeTitle
 import org.desklink.mobile.ui.compose.components.ScreenHeader
@@ -124,17 +128,20 @@ class NotesUi(
 ) {
     /**
      * The notes. [externalQuery] is the Notes tab's own search field (it searches notes and snippets together); without one the
-     * list shows a field of its own (the Notes screen).
+     * list shows a field of its own (the Notes screen). [floatingNew]: the New note button floats over the list (the Notes screen);
+     * the tab has it in its header.
      */
     @Composable
-    fun NotesList(externalQuery: String? = null) {
+    fun NotesList(externalQuery: String? = null, floatingNew: Boolean = true) {
         val t = tokens
         val revision by NotesStore.revision.collectAsState()
         var ownQuery by rememberSaveable { mutableStateOf("") }
         val query = externalQuery ?: ownQuery
-        val notes = remember(revision, query) { NotesStore.notes(host).filter { NotesModel.matches(it, query) } }
-        val narrow = LocalConfiguration.current.screenWidthDp < 340 || LocalDensity.current.fontScale > 1.3f
-        val blocks = remember(notes, narrow) { NotesModel.blocks(notes, if (narrow) 1 else 2) }
+        val all = remember(revision) { NotesStore.notes(host) }
+        val notes = remember(all, query) { all.filter { NotesModel.matches(it, query) } }
+        val atCap = all.size >= Shelf.MAX_NOTES
+        // One column of flat rows: a checklist keeps its tickable lines, the rest is a title and one line.
+        val blocks = remember(notes) { NotesModel.blocks(notes, 1) }
         Column(Modifier.fillMaxSize()) {
             if (externalQuery == null) {
                 DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
@@ -144,6 +151,13 @@ class NotesUi(
             LaunchedEffect(revision) { preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { NotesStore.duplicateCopiesPreview(host) } }
             val (removable, kept) = preview
             var confirmTidy by remember { mutableStateOf(false) }
+            if (atCap) {
+                Text(
+                    stringResource(R.string.notes_full),
+                    fontSize = 13.sp, lineHeight = 18.sp, color = t.coralText,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().background(t.coralContainer, RoundedCornerShape(12.dp)).padding(12.dp),
+                )
+            }
             if (removable + kept > 0) {
                 SecondaryButton(
                     stringResource(R.string.notes_tidy),
@@ -179,76 +193,111 @@ class NotesUi(
                         stringResource(if (query.isBlank()) R.string.notes_empty_title else R.string.notes_no_match),
                         stringResource(R.string.notes_empty_body),
                         // Its own area ends above the New note button, which floats over the bottom: the words scroll, never under it.
-                        Modifier.padding(bottom = 88.dp).verticalScroll(rememberScrollState()),
+                        Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()),
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = if (floatingNew) 96.dp else 24.dp)) {
                         items(blocks, key = { b -> when (b) { is NotesModel.Block.Checklist -> b.note.id; is NotesModel.Block.Row -> "row-" + b.notes.first().id } }) { block ->
                             // Notes slide into place when one is added, deleted or pinned (still with "Remove animations": animateItem follows the scale).
                             Box(Modifier.animateItem()) {
-                            when (block) {
-                                is NotesModel.Block.Checklist -> ChecklistCard(block.note) { editing.value = block.note.id }
-                                is NotesModel.Block.Row -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    block.notes.forEach { note -> NoteCard(note, Modifier.weight(1f).fillMaxHeight()) { editing.value = note.id } }
-                                    if (!narrow && block.notes.size == 1) Spacer(Modifier.weight(1f))
+                                when (block) {
+                                    is NotesModel.Block.Checklist -> ChecklistRow(block.note) { editing.value = block.note.id }
+                                    is NotesModel.Block.Row -> block.notes.forEach { note -> NoteRow(note) { editing.value = note.id } }
                                 }
-                            }
                             }
                         }
                     }
                 }
-                DeskExtendedFab(
-                    stringResource(R.string.notes_new), R.drawable.sym_add, { editing.value = NEW },
-                    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-                )
+                if (floatingNew) {
+                    DeskExtendedFab(
+                        stringResource(R.string.notes_new), R.drawable.sym_add, { editing.value = NEW },
+                        Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                    )
+                }
             }
         }
     }
 
+    /** "12:09" today, "Yesterday", "Tue" within the week, "12 Nov" after: the words the list puts at the end of a row. */
     @Composable
-    private fun NoteCard(note: Note, modifier: Modifier, onOpen: () -> Unit) {
+    private fun noteWhen(modified: Long): String {
+        val context = LocalContext.current
+        val yesterday = stringResource(R.string.notes_yesterday)
+        return remember(modified, yesterday) {
+            val now = System.currentTimeMillis()
+            when (NotesModel.day(modified, now)) {
+                NotesModel.Day.TODAY -> DateUtils.formatDateTime(context, modified, DateUtils.FORMAT_SHOW_TIME)
+                NotesModel.Day.YESTERDAY -> yesterday
+                NotesModel.Day.THIS_WEEK -> DateUtils.formatDateTime(context, modified, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)
+                NotesModel.Day.OLDER -> DateUtils.formatDateTime(context, modified, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+            }
+        }
+    }
+
+    /** A flat row: title (a pin before it when pinned), one line of the note, its time at the end. The whole row opens the note. */
+    @Composable
+    private fun NoteRow(note: Note, onOpen: () -> Unit) {
         val t = tokens
         val pinned = stringResource(R.string.notes_pinned)
-        DeskCard(modifier.semantics(mergeDescendants = true) { if (note.pinned) contentDescription = "${note.label}, $pinned" }, onClick = onOpen) {
-            Column(Modifier.padding(14.dp).heightIn(min = 92.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(note.label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = null, tint = t.accentText, modifier = Modifier.size(18.dp))
-                }
-                val preview = note.body.lineSequence().map(String::trim).filter(String::isNotEmpty).drop(if (note.title.isBlank()) 1 else 0).joinToString("  ")
-                if (preview.isNotEmpty()) Text(preview, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Text(DateUtils.getRelativeTimeSpanString(note.modified).toString(), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
+        val big = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+        val line = NotesModel.preview(note)
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen).semantics(mergeDescendants = true) {}
+                    .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextAndTrailing(
+                    Modifier.weight(1f),
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
+                                Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            }
+                            if (line.isNotEmpty()) Text(line, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    trailing = { Text(noteWhen(note.modified), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
+                )
             }
+            Hairline(Modifier.padding(horizontal = 16.dp))
         }
     }
 
-    /** A note of tick boxes: the first four on the accent card, "2 of 4"; a tick is saved as an edit of the note (the desk sees it). */
+    /** A note of tick boxes: its title row, the first four lines to tick ("2 of 4"); a tick is saved as an edit of the note (the desk sees it). */
     @Composable
-    private fun ChecklistCard(note: Note, onOpen: () -> Unit) {
+    private fun ChecklistRow(note: Note, onOpen: () -> Unit) {
         val t = tokens
         val items = remember(note.body) { NotesModel.checklist(note.body) }
         val ticked = items.count { it.done }
         val pinned = stringResource(R.string.notes_pinned)
-        val ink = t.onAccentContainer
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.accentContainer).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
-        ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen)
-                    .semantics(mergeDescendants = true) { if (note.pinned) contentDescription = "${note.label}, $pinned" },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen)
+                    .semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-                Text(note.label, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(stringResource(R.string.notes_checklist_progress, ticked, items.size), fontSize = 12.sp, color = ink, modifier = Modifier.padding(end = 8.dp))
+                TextAndTrailing(
+                    Modifier.weight(1f),
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
+                            Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        }
+                    },
+                    trailing = { Text(stringResource(R.string.notes_checklist_progress, ticked, items.size), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
+                )
             }
-            items.take(4).forEach { item ->
-                CheckItem(item.label, item.done, { done ->
-                    NotesStore.editNote(host, note.id, loaded = note.modified) { it.copy(body = NotesModel.setChecked(it.body, item.line, done)) }
-                })
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                items.take(4).forEach { item ->
+                    CheckItem(item.label, item.done, { done ->
+                        NotesStore.editNote(host, note.id, loaded = note.modified) { it.copy(body = NotesModel.setChecked(it.body, item.line, done)) }
+                    }, color = t.text)
+                }
+                if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), fontSize = 12.sp, color = t.textFaint, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
             }
-            if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), fontSize = 12.sp, color = ink, modifier = Modifier.padding(top = 2.dp))
-            Text(DateUtils.getRelativeTimeSpanString(note.modified).toString(), fontSize = 12.sp, color = ink.copy(alpha = 0.8f), modifier = Modifier.padding(top = 6.dp))
+            Hairline(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
     }
 
@@ -256,58 +305,60 @@ class NotesUi(
     fun SnippetsList(externalQuery: String = "") {
         val t = tokens
         val revision by NotesStore.revision.collectAsState()
-        val snippets = remember(revision, externalQuery) { NotesStore.snippets(host).filter { NotesModel.matches(it, externalQuery) } }
+        val all = remember(revision) { NotesStore.snippets(host) }
+        val snippets = remember(all, externalQuery) { all.filter { NotesModel.matches(it, externalQuery) } }
         val haptics = org.desklink.mobile.ui.compose.components.rememberDeskHaptics()
         Column(Modifier.fillMaxSize()) {
-            SecondaryButton(
-                stringResource(R.string.snippets_pin_clipboard),
-                { pinClipboard(host) },
-                tonal = true,
-                icon = R.drawable.sym_keep,
-                height = 48.dp,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            // Pinning the clipboard is the list's first row, like New terminal on the Terminals tab.
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { pinClipboard(host) }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Icon(painterResource(R.drawable.sym_keep), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
+                Text(stringResource(R.string.snippets_pin_clipboard), style = DeskLinkType.rowTitle, color = t.accentText)
+            }
+            Hairline(Modifier.padding(horizontal = 16.dp))
             if (snippets.isEmpty()) {
-                EmptyState(R.drawable.sym_content_paste, stringResource(if (externalQuery.isBlank()) R.string.snippets_empty_title else R.string.notes_no_match), stringResource(R.string.snippets_empty_body))
+                EmptyState(R.drawable.sym_content_paste, stringResource(if (externalQuery.isBlank()) R.string.snippets_empty_title else R.string.notes_no_match), stringResource(R.string.snippets_empty_body), Modifier.verticalScroll(rememberScrollState()))
             } else {
-                LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(snippets, key = { it.id }) { snippet ->
-                        DeskCard(Modifier.fillMaxWidth().animateItem()) {
-                            Column(Modifier.padding(start = 14.dp, top = 6.dp, end = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(snippet.label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    // Copy is the snippet's one tap; the label names the snippet for TalkBack.
-                                    val copyLabel = stringResource(R.string.snippets_copy_named, snippet.label)
-                                    Box(
-                                        Modifier.heightIn(min = 48.dp).clip(DeskLinkShape.stadium).clickable(role = Role.Button, onClickLabel = copyLabel) { copy(host, snippet.text); haptics.perform(org.desklink.mobile.ui.compose.components.Haptic.SUCCESS) }.semantics { contentDescription = copyLabel },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.snippets_copy), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.onAccentContainer,
-                                            modifier = Modifier.background(t.accentContainer, DeskLinkShape.stadium).heightIn(min = 32.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-                                        )
+                        val copyLabel = stringResource(R.string.snippets_copy_named, snippet.label)
+                        Column(Modifier.fillMaxWidth().animateItem()) {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                // Copy is the snippet's one tap, anywhere on the row; the label names the snippet for TalkBack.
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 64.dp)
+                                        .clickable(role = Role.Button, onClickLabel = copyLabel) { copy(host, snippet.text); haptics.perform(org.desklink.mobile.ui.compose.components.Haptic.SUCCESS) }
+                                        .semantics(mergeDescendants = true) {}
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(snippet.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (snippet.text.trim() != snippet.label) {
+                                            Text(snippet.text.trim().lineSequence().first(), fontFamily = MonoFamily, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
-                                    IconButton(
-                        onClick = {
-                            val text = snippet.text
-                            NotesStore.deleteSnippet(host, snippet.id)
-                            // Undo pins the same text again (a snippet is its text: nothing else is lost).
-                            undoable?.invoke(host.getString(R.string.snippets_deleted_named, NotesModel.undoName(snippet.label, text))) { NotesStore.pin(host, text) }
-                        },
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                                        Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.snippets_delete, snippet.label), tint = t.textDim)
-                                    }
+                                    Icon(painterResource(R.drawable.sym_content_copy), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(20.dp))
                                 }
-                                if (snippet.text.trim() != snippet.label) {
-                                    Text(
-                                        snippet.text.trim(), fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 18.sp, color = Color(0xFFD9DBE0), maxLines = 4, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(end = 10.dp).fillMaxWidth().background(t.terminalBg, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-                                    )
+                                IconButton(
+                                    onClick = {
+                                        val text = snippet.text
+                                        NotesStore.deleteSnippet(host, snippet.id)
+                                        // Undo pins the same text again (a snippet is its text: nothing else is lost).
+                                        undoable?.invoke(host.getString(R.string.snippets_deleted_named, NotesModel.undoName(snippet.label, text))) { NotesStore.pin(host, text) }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.snippets_delete, snippet.label), tint = t.textDim)
                                 }
+                                Spacer(Modifier.width(4.dp))
                             }
+                            Hairline(Modifier.padding(horizontal = 16.dp))
                         }
                     }
+                    item { Text(stringResource(R.string.snippets_copy_hint), fontSize = 12.sp, color = t.textFaint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
                 }
             }
         }
@@ -426,8 +477,25 @@ class NotesUi(
                     Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.notes_delete), tint = t.text)
                 }
             }
+            // Where the note is: "Saving…" while typing, then on the phone, and on both when a computer is connected.
+            val bothSides = remember(dirty) {
+                runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().devices.values.any { it.isPaired && it.isReachable } }.getOrDefault(false)
+            }
+            val status = when {
+                tooLong -> null
+                dirty -> R.string.notes_saving
+                id == null -> null
+                bothSides -> R.string.notes_saved_both
+                else -> R.string.notes_saved_phone
+            }
+            if (status != null) {
+                Row(Modifier.padding(horizontal = 20.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (status != R.string.notes_saving) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
+                    Text(stringResource(status), fontSize = 12.sp, lineHeight = 16.sp, color = t.textFaint)
+                }
+            }
             val titleHint = stringResource(R.string.notes_title_hint)
-            Box(Modifier.padding(horizontal = 20.dp)) {
+            Box(Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                 if (title.isEmpty()) Text(titleHint, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = t.textDim)
                 BasicTextField(
                     value = title,

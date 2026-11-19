@@ -1294,4 +1294,17 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ask_consent_special">Android\'s page for it opens next: switch DeskLink on there, then come back.</string>
     <string name="ask_consent_done">Done</string>
     <string name="ask_off_on">Off on %1$s</string>
+    <!-- Notes and Terminals, redesigned -->
+    <string name="notes_new_short">New</string>
+    <string name="notes_saving">Saving…</string>
+    <string name="notes_saved_phone">Saved on this phone</string>
+    <string name="notes_saved_both">Saved on both</string>
+    <string name="notes_yesterday">Yesterday</string>
+    <string name="snippets_copy_hint">Tap a snippet to copy it</string>
+    <string name="terminal_pill_here">Running here</string>
+    <string name="terminal_pill_phone">Running on phone</string>
+    <string name="terminal_pill_waiting">Waiting for input</string>
+    <string name="terminals_on_desk">on %1$s</string>
+    <string name="terminal_new_choose">Choose where to start a terminal</string>
+    <string name="terminal_origin_desk">On %1$s</string>
 </resources>
