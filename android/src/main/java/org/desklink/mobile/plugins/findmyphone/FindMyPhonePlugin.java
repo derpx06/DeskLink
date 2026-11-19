@@ -97,20 +97,28 @@ public class FindMyPhonePlugin extends Plugin {
 
     @Override
     public boolean onPacketReceived(@NonNull NetworkPacket np) {
+        // The plugin always rings (sound, light, the minute limit): the screen is only what is shown while it does. So a ring is never
+        // lost when the screen cannot open, and a second computer ringing while a screen is up still rings.
         RingState.begin(getDevice().getDeviceId());
+        startPlaying();
+        startFlashing();
         if (RingRules.INSTANCE.display(Build.VERSION.SDK_INT, LifecycleHelper.isInForeground()) == RingRules.Display.ACTIVITY) {
             context.startActivity(FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()));
+            // If the screen never comes up (Android blocked the start after the foreground check), the heads-up notification is the way.
+            final String id = getDevice().getDeviceId();
+            ringLimit.postDelayed(() -> {
+                if (!RingState.getScreenUp() && id.equals(RingState.INSTANCE.getActive().getValue())) showBroadcastNotification();
+            }, SCREEN_WAIT_MS);
         } else {
-            // Ring from here, screen on or off: a full-screen intent would need
-            // USE_FULL_SCREEN_INTENT, which Play grants only to calling and alarm apps. A heads-up alarm notification instead:
-            // Stop silences it, a tap opens the ring screen.
-            startPlaying();
-            startFlashing();
+            // A full-screen intent would need USE_FULL_SCREEN_INTENT, which Play grants only to calling and alarm apps:
+            // a heads-up alarm notification instead (Stop, Found it; a tap opens the ring screen).
             showBroadcastNotification();
-            if (silent) scheduleRingLimit();
         }
         return true;
     }
+
+    /** How long the ring screen has to open before the notification is posted for it. */
+    private static final long SCREEN_WAIT_MS = 1500;
 
     private void showBroadcastNotification() {
         Intent intent = new Intent(context, FindMyPhoneReceiver.class);
@@ -118,13 +126,15 @@ public class FindMyPhonePlugin extends Plugin {
         intent.setAction(FindMyPhoneReceiver.ACTION_FOUND_IT);
         intent.putExtra(FindMyPhoneReceiver.EXTRA_DEVICE_ID, getDevice().getDeviceId());
 
-        PendingIntent stop = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent open = PendingIntent.getActivity(context, 1, FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent stop = PendingIntent.getBroadcast(context, 0, intent, flags);
+        PendingIntent found = PendingIntent.getBroadcast(context, 2, intent, flags);
+        PendingIntent open = PendingIntent.getActivity(context, 1, FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()), flags);
 
-        createNotification(open, stop);
+        createNotification(open, stop, found);
     }
 
-    private void createNotification(PendingIntent open, PendingIntent stop) {
+    private void createNotification(PendingIntent open, PendingIntent stop, PendingIntent found) {
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context, NotificationHelper.Channels.FIND_PHONE);
         notification
                 .setSmallIcon(R.drawable.ic_notification)
@@ -134,8 +144,14 @@ public class FindMyPhonePlugin extends Plugin {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
+                .setOnlyAlertOnce(false)
+                // Gone by itself with the ring, if nothing else cleared it.
+                .setTimeoutAfter(RingVolume.RING_LIMIT_MS)
                 .setContentTitle(context.getString(R.string.ring_from, DeskNames.INSTANCE.of(getDevice().getDeviceId())))
-                .addAction(0, context.getString(R.string.ring_stop), stop);
+                .setContentText(context.getString(R.string.ring_notification_text))
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(context.getString(R.string.ring_notification_text)))
+                .addAction(0, context.getString(R.string.ring_stop), stop)
+                .addAction(0, context.getString(R.string.findmyphone_found), found);
         notification.setGroup("BackgroundService");
 
         notificationManager.notify(notificationId, notification.build());

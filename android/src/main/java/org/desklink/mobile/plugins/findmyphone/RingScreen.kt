@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -82,13 +84,14 @@ private fun RingRings(reduced: Boolean) {
     // Not started at all when reduced: the transition would still wake every frame.
     val phase = if (reduced) 0f else rememberInfiniteTransition(label = "ring").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "phase").value
     val ring = t.accent
-    Box(Modifier.size(288.dp), contentAlignment = Alignment.Center) {
+    // At most 288 dp and never more than 70 % of the width, so a narrow screen at a large font is not filled by it.
+    Box(Modifier.fillMaxWidth(0.7f).widthIn(max = 288.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val centre = Offset(size.width / 2, size.height / 2)
             val max = size.minDimension / 2
             if (reduced) {
-                drawCircle(ring.copy(alpha = 0.55f), max * 0.9f, centre, style = Stroke(4.dp.toPx()))
-                drawCircle(ring.copy(alpha = 0.3f), max, centre, style = Stroke(4.dp.toPx()))
+                // One clear ring round the bell, well apart from it.
+                drawCircle(ring.copy(alpha = 0.6f), max * 0.85f, centre, style = Stroke(4.dp.toPx()))
             } else {
                 for (i in 0..2) {
                     val p = (phase + i / 3f) % 1f
@@ -96,8 +99,8 @@ private fun RingRings(reduced: Boolean) {
                 }
             }
         }
-        Box(Modifier.size(112.dp).background(ring, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.sym_notifications_active), contentDescription = null, tint = t.bg, modifier = Modifier.size(56.dp))
+        Box(Modifier.fillMaxSize(0.4f).background(ring, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.sym_notifications_active), contentDescription = null, tint = t.bg, modifier = Modifier.fillMaxSize(0.5f))
         }
     }
 }

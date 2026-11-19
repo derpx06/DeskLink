@@ -23,7 +23,8 @@ class PhoneAudioActivity : AppCompatActivity() {
     private lateinit var request: PhoneAudio.Pending
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) proceed() else deny("permission")
+        if (granted) proceed()
+        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = { deny("permission") })) deny("permission")
     }
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

@@ -35,11 +35,17 @@ object PermissionRecovery {
      * Call with the result of a request made through [requestOrExplain]. If the system gave its "no" without asking (it remembered
      * one from before this app knew, e.g. after the app's data was cleared), the app's permission page opens now, not on the next tap.
      */
-    fun onResult(context: Context, anyGranted: Boolean, now: Long = android.os.SystemClock.elapsedRealtime()) {
+    fun onResult(context: Context, anyGranted: Boolean, now: Long = android.os.SystemClock.elapsedRealtime(), declined: () -> Unit = {}): Boolean {
         val started = launchedAt
+        val permissions = launchedFor
         launchedAt = 0L
-        if (started != 0L && systemDidNotAsk(now - started, anyGranted)) openSettings(context)
+        if (started == 0L || !systemDidNotAsk(now - started, anyGranted)) return false
+        // The Open settings primer when this screen can draw one (its Not now and Open settings call [declined]); else the page at once.
+        if (!org.desklink.mobile.ui.compose.components.PrimerGate.showBlocked(context, permissions, declined)) openSettings(context)
+        return true
     }
+
+    @Volatile private var launchedFor: List<String> = emptyList()
 
     fun openSettings(context: Context) {
         Toast.makeText(context, R.string.permission_blocked_hint, Toast.LENGTH_LONG).show()
@@ -81,6 +87,7 @@ object PermissionRecovery {
         org.desklink.mobile.ui.compose.components.PrimerGate.request(context, permissions, auto, onDeclined) {
             markAsked(context, permissions.toList())
             launchedAt = android.os.SystemClock.elapsedRealtime()
+            launchedFor = permissions.toList()
             launch(permissions)
         }
 }

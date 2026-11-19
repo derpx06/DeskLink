@@ -12,6 +12,9 @@ object RingState {
     private val current = MutableStateFlow<String?>(null)
     val active: StateFlow<String?> get() = current
 
+    /** The ring screen is in front (set by it): the plugin posts the notification itself when it never gets there. */
+    @Volatile @JvmStatic var screenUp = false
+
     @JvmStatic fun begin(deviceId: String) { current.value = deviceId }
     /** Ends [deviceId]'s ring only: another computer's plugin going away must not silence this one. */
     @JvmStatic fun end(deviceId: String?) { if (current.value == deviceId) current.value = null }

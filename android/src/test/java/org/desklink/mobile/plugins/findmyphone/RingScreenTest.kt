@@ -80,7 +80,7 @@ class RingScreenTest {
         assertEquals("d", RingState.active.value)
         val notification = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
         assertEquals(android.app.Notification.CATEGORY_ALARM, notification.category)
-        assertEquals("Stop ringing", notification.actions.single().title.toString())
+        assertEquals(listOf("Stop ringing", "Found it"), notification.actions.map { it.title.toString() })
         plugin.stopPlaying()
         assertNull("Stop ends the ring state, so the screen closes", RingState.active.value)
         plugin.onDestroy()
@@ -91,5 +91,76 @@ class RingScreenTest {
         RingState.begin("d")
         RingState.end("other")
         assertEquals("d", RingState.active.value)
+    }
+
+    private fun plugin(id: String): FindMyPhonePlugin {
+        val plugin = FindMyPhonePlugin()
+        plugin.setContext(ApplicationProvider.getApplicationContext<Context>(), mockk<Device>(relaxed = true) { every { deviceId } returns id })
+        assertTrue(plugin.onCreate())
+        return plugin
+    }
+
+    private val notifications get() = shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(NotificationManager::class.java))
+    private fun idle(seconds: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+
+    @Test fun theNotificationHasBigTextStopAndFoundItAndEndsByItselfWithTheRing() {
+        plugin("d").onPacketReceived(NetworkPacket("desklink.findmyphone.request"))
+        val n = notifications.allNotifications.single()
+        assertEquals(listOf("Stop ringing", "Found it"), n.actions.map { it.title.toString() })
+        assertEquals("Your phone is ringing so you can find it.", n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString())
+        assertEquals(60_000L, n.timeoutAfter)
+        for (action in n.actions) {
+            val sent = shadowOf(action.actionIntent).savedIntent
+            assertEquals(FindMyPhoneReceiver.ACTION_FOUND_IT, sent.action)
+            assertEquals("d", sent.getStringExtra(FindMyPhoneReceiver.EXTRA_DEVICE_ID))
+        }
+    }
+
+    @Test fun aRingNobodyStopsEndsAfterAMinuteWithItsStateAndItsNotification() {
+        plugin("d").onPacketReceived(NetworkPacket("desklink.findmyphone.request"))
+        idle(59)
+        assertEquals("d", RingState.active.value)
+        idle(2)
+        assertNull(RingState.active.value)
+        assertTrue(notifications.allNotifications.isEmpty())
+    }
+
+    @Test @Config(sdk = [28]) fun aRingStillRingsAndFallsBackToTheNotificationWhenTheScreenNeverOpens() {
+        // Before Android 10 the screen is the display; here its start is recorded but it never reaches onStart.
+        plugin("d").onPacketReceived(NetworkPacket("desklink.findmyphone.request"))
+        assertEquals("d", RingState.active.value)
+        assertTrue("no notification while the screen is expected", notifications.allNotifications.isEmpty())
+        idle(2)
+        assertEquals(1, notifications.allNotifications.size)
+        idle(60)
+        assertNull("the minute limit was set by the plugin, not the screen", RingState.active.value)
+    }
+
+    @Test fun aSecondComputerRingingTakesTheStateAndTheFirstEndingDoesNotClearIt() {
+        val a = plugin("a")
+        val b = plugin("b")
+        a.onPacketReceived(NetworkPacket("desklink.findmyphone.request"))
+        b.onPacketReceived(NetworkPacket("desklink.findmyphone.request"))
+        assertEquals("b", RingState.active.value)
+        a.stopPlaying()
+        assertEquals("b", RingState.active.value)
+        b.stopPlaying()
+        assertNull(RingState.active.value)
+        a.onDestroy(); b.onDestroy()
+    }
+
+    @Test fun aVolumeKeyAndBackEachEndTheRingAndCloseTheScreen() {
+        for (stopper in listOf<(FindMyPhoneActivity) -> Unit>(
+            { it.onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_UP, null) },
+            { it.onKeyDown(android.view.KeyEvent.KEYCODE_VOLUME_DOWN, null) },
+            { it.onBackPressedDispatcher.onBackPressed() },
+        )) {
+            RingState.begin("d")
+            val activity = Robolectric.buildActivity(FindMyPhoneActivity::class.java, FindMyPhoneActivity.intent(ApplicationProvider.getApplicationContext(), "d")).create().start().resume().visible().get()
+            assertTrue(!activity.isFinishing)
+            stopper(activity)
+            assertTrue(activity.isFinishing)
+            assertNull(RingState.active.value)
+        }
     }
 }

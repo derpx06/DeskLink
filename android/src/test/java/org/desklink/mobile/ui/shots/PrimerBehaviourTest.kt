@@ -36,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class PrimerBehaviourTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Before @After fun clean() { PrimerSession.reset(); PrimerGate.pending.value = null; PrimerGate.hosts = 0 }
+    @Before @After fun clean() { PrimerSession.reset(); PrimerGate.pending.value = null; PrimerGate.unregister(compose.activity) }
 
     private fun host() = compose.setContent { DeskLinkFixedTheme(compose.activity, false) { PrimerHost() } }
     private val camera = arrayOf(Manifest.permission.CAMERA)
@@ -49,6 +49,9 @@ class PrimerBehaviourTest {
         assertEquals(PrimerKind.SETTINGS, PrimerPolicy.decide(true, false, true, false, false))
         assertEquals(PrimerKind.SKIP, PrimerPolicy.decide(true, false, false, true, true))
         assertEquals("a tap shows it again", PrimerKind.ASK, PrimerPolicy.decide(true, false, false, true, false))
+        assertEquals(PrimerKind.SKIP, PrimerPolicy.decide(true, false, true, true, true))
+        assertEquals("an unknown permission is never primed, auto or not", PrimerKind.NONE, PrimerPolicy.decide(false, false, false, false, true))
+        assertEquals("a tap on a blocked, silenced one opens settings", PrimerKind.SETTINGS, PrimerPolicy.decide(true, false, true, true, false))
     }
 
     @Test fun everyEntryIsShortAndNoPermissionIsInTwoEntries() {
@@ -70,7 +73,7 @@ class PrimerBehaviourTest {
     @Test fun theCameraPrimerAsksWhyAndContinueStartsThePromptOnlyOnceArmed() {
         compose.mainClock.autoAdvance = false
         // The request is up before the window opens, as a dialog's own composition is (see SheetsBehaviourTest).
-        PrimerGate.hosts = 1
+        PrimerGate.register(compose.activity)
         var launched = 0
         PrimerGate.request(compose.activity, camera) { launched++ }
         host()
@@ -101,18 +104,52 @@ class PrimerBehaviourTest {
         assertNotNull(PrimerGate.pending.value)
     }
 
-    @Test fun androidNoLongerAskingShowsOpenSettingsAndNoContinue() {
+    @Test fun aRevokedPermissionIsAskedAboutFirstAndOnlyAnImmediateNoShowsOpenSettings() {
         host()
         PermissionRecovery.markAsked(compose.activity, camera.asList()) // asked before, and Robolectric offers no rationale
         var launched = 0
         var declined = 0
-        PrimerGate.request(compose.activity, camera, declined = { declined++ }) { launched++ }
+        PermissionRecovery.requestOrExplain(compose.activity, camera, onDeclined = { declined++ }) { launched++ }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(SEND_TAP_DELAY_MS + 600)
-        compose.onNodeWithText("Open settings").assertIsDisplayed()
+        compose.onNodeWithText("Allow the camera?").assertIsDisplayed()
+        compose.onNodeWithText("Open settings").assertDoesNotExist()
+        compose.onNodeWithText("Continue").performClick()
+        assertEquals("Continue starts Android's prompt", 1, launched)
+        // Android answered at once without asking: now the Open settings primer.
+        assertTrue(PermissionRecovery.onResult(compose.activity, false, declined = { declined++ }))
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(SEND_TAP_DELAY_MS + 600)
+        compose.onNodeWithText("Camera access is off").assertIsDisplayed()
         compose.onNodeWithText("Continue").assertDoesNotExist()
         compose.onNodeWithText("Open settings").performClick()
-        assertEquals(0, launched)
         assertEquals(1, declined)
+    }
+
+    @Test fun aSlowNoIsAnAnswerNotABlockAndShowsNothing() {
+        host()
+        PermissionRecovery.requestOrExplain(compose.activity, camera) { }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(SEND_TAP_DELAY_MS + 600)
+        compose.onNodeWithText("Continue").performClick()
+        assertEquals(false, PermissionRecovery.onResult(compose.activity, false, now = android.os.SystemClock.elapsedRealtime() + 5_000))
+        assertNull(PrimerGate.pending.value)
+    }
+
+    @Test fun aRequestFromAnActivityWithNoHostIsNeverParkedWhateverOtherActivitiesHost() {
+        host() // compose.activity hosts; the other one does not
+        val other = org.robolectric.Robolectric.buildActivity(ComponentActivity::class.java).create().get()
+        var launched = 0
+        PrimerGate.request(other, camera) { launched++ }
+        assertEquals(1, launched)
+        assertNull(PrimerGate.pending.value)
+    }
+
+    @Test fun aPendingPrimerIsDroppedWithItsActivitySoItNeverResurfaces() {
+        PrimerGate.register(compose.activity)
+        PrimerGate.request(compose.activity, camera) { }
+        assertNotNull(PrimerGate.pending.value)
+        PrimerGate.unregister(compose.activity)
+        assertNull(PrimerGate.pending.value)
     }
 }

@@ -1323,7 +1323,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="primer_blocked_body">Android will not ask again. The button opens this app\'s permission page, where you can allow it.</string>
     <string name="primer_camera_name">Camera access</string>
     <string name="primer_camera_title">Allow the camera?</string>
-    <string name="primer_camera_reason">So your computer can use this phone\'s camera when you tap Insert from phone, and so you can scan its pairing code.</string>
+    <string name="primer_camera_reason">So your computer can use this phone\'s camera when you tap Insert from phone.</string>
     <string name="primer_camera_will_1">Open the camera only for a photo, scan or code you start</string>
     <string name="primer_camera_will_2">Send the result to your computer</string>
     <string name="primer_camera_not_1">Record or take pictures in the background</string>
@@ -1334,7 +1334,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="primer_notifications_not_1">Send you promotions</string>
     <string name="primer_microphone_name">Microphone access</string>
     <string name="primer_microphone_title">Allow the microphone?</string>
-    <string name="primer_microphone_reason">So your computer can hear this phone\'s microphone or its sound when you allow it.</string>
+    <string name="primer_microphone_reason">So your computer can listen through this phone\'s microphone when you allow it.</string>
     <string name="primer_microphone_will_1">Listen only after you allow each request</string>
     <string name="primer_microphone_will_2">Send the sound to your computer only</string>
     <string name="primer_microphone_not_1">Keep a recording on this phone</string>
@@ -1367,4 +1367,5 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ring_from">Ringing from %1$s</string>
     <string name="ring_phone_is_ringing">Your phone is ringing so you can find it.</string>
     <string name="ring_stop">Stop ringing</string>
+    <string name="ring_notification_text">Your phone is ringing so you can find it.</string>
 </resources>

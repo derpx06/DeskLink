@@ -94,42 +94,62 @@ object PrimerSession {
 }
 
 /**
- * Where every request the app makes itself passes. [PermissionRecovery.requestOrExplain] calls [request]; a [PrimerHost] on screen
- * draws the primer. With no host (a background caller, a test) the request goes straight on.
+ * Where every request the app makes itself passes. [PermissionRecovery.requestOrExplain] calls [request]; a [PrimerHost] in the
+ * requesting activity draws the primer. A request is bound to that activity: a host in another activity never draws it, and one whose
+ * activity is gone drops it. With no host in the requesting activity (a service, a test) the request goes straight on, never parked.
  */
 object PrimerGate {
-    class Pending(val spec: PrimerSpec, val kind: PrimerKind, val context: Context, val proceed: () -> Unit, val declined: () -> Unit)
+    class Pending(val spec: PrimerSpec, val kind: PrimerKind, val activity: android.app.Activity, val proceed: () -> Unit, val declined: () -> Unit)
 
     internal val pending = mutableStateOf<Pending?>(null)
-    @Volatile internal var hosts = 0
+    private val hosting = mutableSetOf<android.app.Activity>()
+
+    @Synchronized internal fun register(activity: android.app.Activity) { hosting += activity }
+    @Synchronized internal fun unregister(activity: android.app.Activity) { hosting -= activity; if (pending.value?.activity === activity) pending.value = null }
+    @Synchronized internal fun hosts(activity: android.app.Activity?) = activity != null && activity in hosting
 
     /** Returns true when the request was started or a primer is up for it. */
     fun request(context: Context, permissions: Array<String>, auto: Boolean = false, declined: () -> Unit = {}, proceed: () -> Unit): Boolean {
+        val activity = PermissionRecovery.activityOf(context)
         val spec = PrimerTable.forPermissions(permissions.asList())
         val granted = permissions.all { androidx.core.content.ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
-        val blocked = !granted && PermissionRecovery.blocked(context, permissions.asList()).isNotEmpty()
         if (!auto && spec != null) PrimerSession.forget(spec.id)
-        val kind = PrimerPolicy.decide(spec != null && hosts > 0, granted, blocked, spec != null && PrimerSession.isSilenced(spec.id), auto)
+        // Whether Android will still ask is not guessed here: a revoke in system settings is asked again on Android 11+.
+        // The blocked look comes from [showBlocked], after Android answered at once without asking.
+        val kind = PrimerPolicy.decide(spec != null && hosts(activity), granted, false, spec != null && PrimerSession.isSilenced(spec.id), auto)
         when (kind) {
             PrimerKind.NONE -> proceed()
             PrimerKind.SKIP -> declined()
-            else -> pending.value = Pending(spec!!, kind, context, proceed, declined)
+            else -> pending.value = Pending(spec!!, kind, activity!!, proceed, declined)
         }
         return kind != PrimerKind.SKIP
     }
+
+    /** Android answered "no" at once without asking: the Open settings primer, if this activity can draw one. False when it cannot. */
+    fun showBlocked(context: Context, permissions: Collection<String>, declined: () -> Unit = {}): Boolean {
+        val activity = PermissionRecovery.activityOf(context)
+        val spec = PrimerTable.forPermissions(permissions)
+        if (spec == null || !hosts(activity)) return false
+        pending.value = Pending(spec, PrimerKind.SETTINGS, activity!!, {}, declined)
+        return true
+    }
 }
 
-/** Draws the primer of [PrimerGate] while one is pending. Put once at the root of an activity that asks. */
+/** Draws the primer of [PrimerGate] for this activity while one is pending. Put once at the root of an activity that asks. */
 @Composable
 fun PrimerHost() {
-    DisposableEffect(Unit) { PrimerGate.hosts++; onDispose { PrimerGate.hosts-- } }
+    val activity = PermissionRecovery.activityOf(androidx.compose.ui.platform.LocalContext.current)
+    DisposableEffect(activity) {
+        activity?.let(PrimerGate::register)
+        onDispose { activity?.let(PrimerGate::unregister) }
+    }
     val p by PrimerGate.pending
-    p?.let { current ->
+    p?.takeIf { it.activity === activity }?.let { current ->
         PermissionPrimer(
             spec = current.spec,
             blocked = current.kind == PrimerKind.SETTINGS,
             onContinue = { PrimerGate.pending.value = null; current.proceed() },
-            onOpenSettings = { PrimerGate.pending.value = null; PermissionRecovery.openSettings(current.context); current.declined() },
+            onOpenSettings = { PrimerGate.pending.value = null; PermissionRecovery.openSettings(current.activity); current.declined() },
             onNotNow = { PrimerSession.notNow(current.spec.id); PrimerGate.pending.value = null; current.declined() },
         )
     }
@@ -137,8 +157,8 @@ fun PrimerHost() {
 
 /**
  * The primer itself: why, what DeskLink will and will not do, then Continue (which starts Android's prompt) and Not now; when Android
- * will no longer ask ([blocked]) Open settings takes Continue's place. A consent dialog: its main button is dead for the first
- * moments and while another window covers it.
+ * answered without asking ([blocked]) Open settings takes Continue's place. A consent dialog: its main button ignores taps for the
+ * first moments and while another window covers it.
  */
 @Composable
 fun PermissionPrimer(spec: PrimerSpec, blocked: Boolean, onContinue: () -> Unit, onOpenSettings: () -> Unit, onNotNow: () -> Unit) {
@@ -163,8 +183,9 @@ fun PermissionPrimer(spec: PrimerSpec, blocked: Boolean, onContinue: () -> Unit,
                 }
             }
         },
-        confirm = if (blocked) DialogAction(stringResource(R.string.perm_open_settings), enabled = armed) { onOpenSettings() }
-        else DialogAction(stringResource(R.string.primer_continue), enabled = armed) { onContinue() },
+        // Looks enabled from the start (a grey button reads as broken); a tap in the first moments is ignored.
+        confirm = if (blocked) DialogAction(stringResource(R.string.perm_open_settings)) { if (armed) onOpenSettings() }
+        else DialogAction(stringResource(R.string.primer_continue)) { if (armed) onContinue() },
         dismiss = DialogAction(stringResource(R.string.setup_not_now)) { onNotNow() },
     )
 }

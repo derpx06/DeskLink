@@ -98,7 +98,8 @@ class CaptureActivity : AppCompatActivity() {
     enum class Stage { STARTING, PHOTO, CORNERS, PAGE, TEXT, QR, QR_RESULT }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) begin() else cancel("permission")
+        if (granted) begin()
+        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = { cancel("permission") })) cancel("permission")
     }
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
