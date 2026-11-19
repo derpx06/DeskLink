@@ -1,6 +1,6 @@
 //! Walk-away lock: lock this computer when a paired phone that was connected
 //! goes out of reach (a few minutes if it was asleep). Off unless turned on, per phone
-//! (Settings > Privacy & security).
+//! (Settings > Privacy and security).
 //!
 //! Only a phone that was feature-ready can walk away, and only when *nothing*
 //! reaches it any more (the kernel's keepalive has given the link up). It is

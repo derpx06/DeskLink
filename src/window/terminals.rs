@@ -187,7 +187,7 @@ impl Page {
             ui_kit::banner::BannerKind::Warn,
             "desklink-lock-symbolic",
             "Terminal access is off",
-            Some("Turn it on under Privacy & security to open these on the phone."),
+            Some("Turn it on under Privacy and security to open these on the phone."),
         );
         access.root.set_visible(false);
         let open_settings = ui_kit::button(ButtonKind::Tonal, "Open settings", None);
@@ -437,7 +437,7 @@ impl Page {
         let access_off = !device.terminal_access;
         self.access.set_text(
             &format!("Terminal access is off for {}", device.name),
-            Some("Turn it on under Privacy & security to open these on the phone."),
+            Some("Turn it on under Privacy and security to open these on the phone."),
         );
         let whole = format!("Detach {} from its terminals", device.name);
         self.detach.set_tooltip_text(Some(&whole));

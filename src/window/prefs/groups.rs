@@ -13,21 +13,30 @@ pub(super) fn group(title: &str) -> adw::PreferencesGroup {
         .build()
 }
 
+/// The groups of each of the six sections ([`GROUPS`]), in order. A section
+/// with one group (Screen and control, Privacy and security, Updates,
+/// Advanced) has its own title on it; This device and Sharing have the
+/// parts of the old groups as sub-groups, each under a small heading:
+/// Connection and Appearance; Notifications, Clipboard, Calls, Sound and
+/// Files (the five the phone's Sharing page has too).
 pub(super) fn groups(
     daemon: &DaemonHandle,
     settings: &AppSettings,
     device: &DeviceView,
     glide_status: &crate::device_links::glide::Status,
     approving: bool,
-) -> Vec<adw::PreferencesGroup> {
-    let connection = group(GROUPS[0]);
+) -> Vec<Vec<adw::PreferencesGroup>> {
+    let connection = group("Connection");
     connection.add(&keep_awake_row(daemon, settings));
     connection.add(&phone_keep_awake_row(daemon, settings, device));
     connection.add(&start_at_login_row(daemon, settings));
     connection.add(&computer_name_row());
     connection.add(&pair_row());
+    let appearance = group("Appearance");
+    appearance.add(&appearance_row());
+    add_top_bar_rows(&appearance, daemon, settings);
 
-    let notifications = group(GROUPS[1]);
+    let notifications = group("Notifications");
     notifications.set_description(Some(
         "Where phone notifications show, and which of this computer's go to the phone",
     ));
@@ -38,39 +47,62 @@ pub(super) fn groups(
     notifications.add(&dnd_row(daemon, settings, device));
     phone_step_rows(&notifications, device, &["notifications", "dnd"]);
 
-    let clipboard = group(GROUPS[2]);
+    let clipboard = group("Clipboard");
     clipboard.add(&clipboard_row(daemon, settings));
     phone_step_rows(&clipboard, device, &["clipboard"]);
 
     let calls = calls_group(daemon, settings, device);
     phone_step_rows(&calls, device, &["calls", "contacts"]);
+    calls.set_title("Calls");
 
     let sound = sound_group(daemon, settings);
     phone_step_rows(&sound, device, &["media"]);
+    sound.set_title("Sound");
 
-    let control = group(GROUPS[5]);
-    add_glide_rows(&control, daemon, settings, device, glide_status);
-    control.add(&remote_control_row(device, approving));
-
-    let files = group(GROUPS[6]);
+    let files = group("Files");
     files.add(&bucket_row(device));
     files.add(&downloads_row());
     files.add(&file_manager_row(daemon, settings));
     files.add(&gallery_row(daemon, settings, device));
     phone_step_rows(&files, device, &["photos"]);
 
-    let privacy = group(GROUPS[7]);
+    let control = group(GROUPS[2]);
+    add_glide_rows(&control, daemon, settings, device, glide_status);
+    control.add(&remote_control_row(device, approving));
+
+    let privacy = group(GROUPS[3]);
     privacy.add(&password_row(daemon, settings));
     privacy.add(&terminal_access_row(daemon, device));
     privacy.add(&unlock_nearby_row(daemon, settings, device));
     privacy.add(&walk_away_row(daemon, settings, device));
+    // Last, as on the phone.
     privacy.add(&unpair_row(daemon, device));
 
-    let appearance = group(GROUPS[8]);
-    appearance.add(&appearance_row());
-    add_top_bar_rows(&appearance, daemon, settings);
+    let updates = updates_group(daemon, settings);
+    let advanced = advanced_group();
+    vec![
+        vec![connection, appearance],
+        vec![notifications, clipboard, calls, sound, files],
+        vec![control],
+        vec![privacy],
+        vec![updates],
+        vec![advanced],
+    ]
+}
 
-    let advanced = group(GROUPS[9]);
+/// The update controls, under Updates (not Advanced, as before).
+fn updates_group(daemon: &DaemonHandle, settings: &AppSettings) -> adw::PreferencesGroup {
+    let updates = group(GROUPS[4]);
+    for row in
+        crate::window::updates::updates_rows(daemon, settings, crate::window::updates::main_window)
+    {
+        updates.add(&row);
+    }
+    updates
+}
+
+fn advanced_group() -> adw::PreferencesGroup {
+    let advanced = group(GROUPS[5]);
     if let Some(row) = relay_status_row(RELAY_ENABLED) {
         advanced.add(&row);
     }
@@ -78,27 +110,7 @@ pub(super) fn groups(
     advanced.add(&system_check_row());
     advanced.add(&logs_row());
     advanced.add(&about_row());
-    for row in
-        crate::window::updates::updates_rows(daemon, settings, crate::window::updates::main_window)
-    {
-        advanced.add(&row);
-    }
-
-    // The group titles are fixed (see GROUPS); calls and sound build theirs.
-    calls.set_title(&glib::markup_escape_text(GROUPS[3]));
-    sound.set_title(&glib::markup_escape_text(GROUPS[4]));
-    vec![
-        connection,
-        notifications,
-        clipboard,
-        calls,
-        sound,
-        control,
-        files,
-        privacy,
-        appearance,
-        advanced,
-    ]
+    advanced
 }
 
 /// "Show <phone>'s notifications here": in its group and among the quick switches.
@@ -158,7 +170,9 @@ fn pair_row() -> adw::ActionRow {
     row
 }
 
-/// The computer-wide settings as a dialog, for when no phone is paired.
+/// The computer-wide settings as a dialog, for when no phone is paired: the
+/// sections that need no phone (This device, Privacy and security, Updates,
+/// Advanced), under the same titles as the page.
 pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>, daemon: &DaemonHandle) {
     let settings = crate::device_links::config::app_settings();
     let dialog = adw::PreferencesDialog::builder()
@@ -166,33 +180,19 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>, daemon: &DaemonHandle)
         .content_width(640)
         .build();
     let page = adw::PreferencesPage::new();
-    let connection = group(GROUPS[0]);
-    connection.add(&keep_awake_row(daemon, &settings));
-    connection.add(&start_at_login_row(daemon, &settings));
-    connection.add(&computer_name_row());
-    connection.add(&pair_row());
-    page.add(&connection);
-    let privacy = group(GROUPS[7]);
+    let device = group(GROUPS[0]);
+    device.add(&keep_awake_row(daemon, &settings));
+    device.add(&start_at_login_row(daemon, &settings));
+    device.add(&computer_name_row());
+    device.add(&pair_row());
+    device.add(&appearance_row());
+    add_top_bar_rows(&device, daemon, &settings);
+    page.add(&device);
+    let privacy = group(GROUPS[3]);
     privacy.add(&password_row(daemon, &settings));
     page.add(&privacy);
-    let appearance = group(GROUPS[8]);
-    appearance.add(&appearance_row());
-    add_top_bar_rows(&appearance, daemon, &settings);
-    page.add(&appearance);
-    let advanced = group(GROUPS[9]);
-    if let Some(row) = relay_status_row(RELAY_ENABLED) {
-        advanced.add(&row);
-    }
-    advanced.add(&history_row());
-    advanced.add(&system_check_row());
-    advanced.add(&logs_row());
-    advanced.add(&about_row());
-    for row in
-        crate::window::updates::updates_rows(daemon, &settings, crate::window::updates::main_window)
-    {
-        advanced.add(&row);
-    }
-    page.add(&advanced);
+    page.add(&updates_group(daemon, &settings));
+    page.add(&advanced_group());
     dialog.add(&page);
     dialog.present(Some(parent));
 }

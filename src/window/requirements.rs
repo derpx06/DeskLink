@@ -21,9 +21,9 @@ pub(crate) const EXTENSION_NOTE: &str = "Turning it on also allows GNOME user ex
     (a setting for all of them), and GNOME shows it after you log out and back in.";
 
 /// The Settings subpage of passwords, terminals and unlocking.
-const PRIVACY_PAGE: usize = 7;
+pub(crate) const PRIVACY_PAGE: usize = 3;
 /// The Settings subpage of Glide and remote control.
-pub(crate) const CONTROL_PAGE: usize = 5;
+pub(crate) const CONTROL_PAGE: usize = 2;
 
 /// What a need's button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,7 +61,7 @@ impl Fix {
         Some(match self {
             Self::None => return None,
             Self::StartAtLogin => "Turn on",
-            Self::OpenSettings(PRIVACY_PAGE) => "Open Privacy & security",
+            Self::OpenSettings(PRIVACY_PAGE) => "Open Privacy and security",
             Self::OpenSettings(_) => "Open Settings",
             Self::AskGlide => "Turn on again",
             Self::TurnOnExtension => "Turn on",
@@ -1608,7 +1608,7 @@ mod tests {
         assert_eq!(by("terminal-access").fix, Fix::OpenSettings(PRIVACY_PAGE));
         assert_eq!(
             by("terminal-access").fix.label(),
-            Some("Open Privacy & security")
+            Some("Open Privacy and security")
         );
         assert_eq!(by("screen-control").fix, Fix::ApproveControl("p1".into()));
         assert_eq!(by("glide").fix, Fix::AskGlide);
@@ -1889,7 +1889,7 @@ mod tests {
             assert!(dialog.has_response("fix"));
             assert_eq!(
                 dialog.response_label("fix").as_str(),
-                "Open Privacy & security"
+                "Open Privacy and security"
             );
             dialog.close();
         });

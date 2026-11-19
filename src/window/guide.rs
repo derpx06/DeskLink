@@ -71,12 +71,9 @@ enum Needs {
 
 /// Settings at the subpage called `name` (one of `prefs::GROUPS`).
 pub(super) fn settings(name: &str) -> Target {
-    Target::Settings(
-        super::prefs::GROUPS
-            .iter()
-            .position(|group| *group == name)
-            .unwrap_or(0),
-    )
+    let index = super::prefs::GROUPS.iter().position(|group| *group == name);
+    debug_assert!(index.is_some(), "no Settings section called {name}");
+    Target::Settings(index.unwrap_or(0))
 }
 
 fn pair_button(paired: bool) -> (String, Do) {
@@ -181,7 +178,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "Copy on one, paste on the other",
         "Turn on clipboard sharing, then copy on one and paste on the other.".into(),
         Needs::Pair,
-        vec![("Clipboard settings".into(), Do::Run(settings("Clipboard")))],
+        vec![("Clipboard settings".into(), Do::Run(settings("Sharing")))],
     );
     add(
         "desk-screen",
@@ -192,7 +189,10 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
              trackpad and keyboard."
         ),
         Needs::Pair,
-        vec![("Control settings".into(), Do::Run(settings("Control")))],
+        vec![(
+            "Control settings".into(),
+            Do::Run(settings("Screen and control")),
+        )],
     );
     add(
         "extend",
@@ -203,7 +203,10 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         vec![if facts.displays {
             ("Arrange displays".into(), Do::Displays)
         } else {
-            ("Control settings".into(), Do::Run(settings("Control")))
+            (
+                "Control settings".into(),
+                Do::Run(settings("Screen and control")),
+            )
         }],
     );
     add(
@@ -262,12 +265,12 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "desklink-lock-symbolic",
         "Lock and unlock",
         "Lock this computer from the phone. To unlock it with the phone too, turn that on \
-         in Privacy & security."
+         in Privacy and security."
             .into(),
         Needs::Pair,
         vec![(
-            "Privacy & security".into(),
-            Do::Run(settings("Privacy & security")),
+            "Privacy and security".into(),
+            Do::Run(settings("Privacy and security")),
         )],
     );
     add(
@@ -276,7 +279,10 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "Glide: the mouse moves onto the phone",
         format!("Push the mouse past the edge of this screen and it keeps going onto {name}."),
         Needs::Pair,
-        vec![("Glide settings".into(), Do::Run(settings("Control")))],
+        vec![(
+            "Glide settings".into(),
+            Do::Run(settings("Screen and control")),
+        )],
     );
     add(
         "widgets",

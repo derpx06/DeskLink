@@ -163,6 +163,9 @@ splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @d
 .dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 .dl-settings-group list.boxed-list > row label.title { font-weight: 600; }
 .dl-settings-group list.boxed-list > row label.subtitle { color: @dl_text_dim; opacity: 1; }
+/* Switches take the accent, not a theme's green. */
+.dl-settings-group switch:checked { background-color: @dl_accent; }
+.dl-settings-group switch:checked > slider { background-color: @dl_on_accent; }
 .dl-settings-list > row { padding: 0; }
 .dl-quick-switch { min-height: 52px; }
 .dl-send { background-color: @dl_accent; color: @dl_on_accent; min-width: 36px; min-height: 36px; }

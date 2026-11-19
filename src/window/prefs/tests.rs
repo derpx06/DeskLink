@@ -107,23 +107,57 @@ fn escaped_row_text_reads_as_typed() {
     });
 }
 
+/// The six sections, in the order the phone's Settings uses too (owner
+/// decision, ui2: `testdata/settings_rows.json` is the shared contract).
 #[test]
-fn settings_has_the_ten_groups_in_the_agreed_order() {
+fn settings_has_the_six_sections_in_the_agreed_order() {
     assert_eq!(
         GROUPS,
         [
-            "Connection",
-            "Notifications",
-            "Clipboard",
-            "Calls",
-            "Sound",
-            "Control",
-            "Files",
-            "Privacy & security",
-            "Appearance",
+            "This device",
+            "Sharing",
+            "Screen and control",
+            "Privacy and security",
+            "Updates",
             "Advanced",
         ]
     );
+}
+
+/// The contract file is the phone's v2 file, section by section: the titles
+/// in order, and how many rows and GNOME-only rows each lists (the copy in
+/// `.tools/overnight/settings_rows.v2.json` is byte-identical).
+#[test]
+fn the_contract_file_is_the_six_section_v2() {
+    let table: serde_json::Value =
+        serde_json::from_str(include_str!("../../../testdata/settings_rows.json")).unwrap();
+    let shape: Vec<(String, usize, usize)> = table["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| {
+            let count = |key: &str| group[key].as_array().map_or(0, Vec::len);
+            (
+                group["title"].as_str().unwrap().to_string(),
+                count("rows"),
+                count("gnomeRows"),
+            )
+        })
+        .collect();
+    let expected: Vec<(String, usize, usize)> = [
+        ("This device", 7, 2),
+        ("Sharing", 15, 0),
+        ("Screen and control", 2, 0),
+        ("Privacy and security", 5, 0),
+        ("Updates", 3, 0),
+        ("Advanced", 4, 0),
+    ]
+    .map(|(title, rows, gnome)| (title.to_string(), rows, gnome))
+    .into();
+    assert_eq!(shape, expected);
+    // Unpair is the last row of Privacy and security.
+    let privacy = table["groups"][3]["rows"].as_array().unwrap();
+    assert_eq!(privacy.last().unwrap(), "Unpair {phone}…");
 }
 
 /// The rows of each group, in order (nested rows of an expander are not
@@ -201,18 +235,43 @@ fn each_settings_group_holds_the_rows_the_contract_lists() {
             })
             .collect();
         assert_eq!(groups.len(), table.len());
-        for (group, (title, rows)) in groups.iter().zip(&table) {
-            // libadwaita 1.5 (Ubuntu 24.04) hands back the shown text,
-            // later releases the markup that was set.
-            let shown = plain(&group.title());
-            assert_eq!(&shown, title);
+        // The parts of a section with several, each under its own heading.
+        let parts = [
+            vec!["Connection", "Appearance"],
+            vec!["Notifications", "Clipboard", "Calls", "Sound", "Files"],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ];
+        for ((section, (title, rows)), parts) in groups.iter().zip(&table).zip(&parts) {
+            let mut shown_rows = Vec::new();
+            for group in section {
+                shown_rows.extend(row_titles(group));
+            }
             // The relay's read-only status line (compiled in only) is not
             // a setting, so the contract does not list it.
-            let mut shown_rows = row_titles(group);
             shown_rows.retain(|row| row != "Away from home");
-            // The update controls are desk-only and not part of the contract.
-            shown_rows.retain(|row| !crate::window::updates::is_update_row(row));
+            if title == "Updates" {
+                // Without an update service in the build the section says
+                // so in its one row; with one it has the three controls
+                // (and notes the contract does not list).
+                shown_rows
+                    .retain(|row| row != "What a check sends" && !row.starts_with("Skipped "));
+                if shown_rows == ["Updates"] {
+                    assert!(crate::update::handle().is_none(), "set up, yet one row");
+                    continue;
+                }
+            }
             assert_eq!(&shown_rows, rows, "rows of {title}");
+            // libadwaita 1.5 (Ubuntu 24.04) hands back the shown text,
+            // later releases the markup that was set.
+            let heads: Vec<String> = section.iter().map(|g| plain(&g.title())).collect();
+            if parts.is_empty() {
+                assert_eq!(heads, [title.clone()]);
+            } else {
+                assert_eq!(&heads, parts);
+            }
         }
     });
 }
@@ -245,17 +304,14 @@ fn the_glide_row_says_what_to_turn_on_until_the_phone_allows_it() {
         .starts_with("Turn on DeskLink in Pixel's Accessibility settings"));
 }
 
-/// Each of the ten groups has one place in the list, in the groups' order.
+/// Each of the six sections has one place in the list, in order, with its
+/// own glyph.
 #[test]
-fn every_group_has_one_place_in_the_list() {
-    let indexes: Vec<usize> = PAGES.iter().map(|page| page.1).collect();
+fn every_section_has_one_place_in_the_list() {
+    let indexes: Vec<usize> = PAGES.iter().map(|page| page.0).collect();
     assert_eq!(indexes, (0..GROUPS.len()).collect::<Vec<_>>());
-    assert_eq!(section_label(Section::Computer, "Pixel"), "This computer");
-    assert_eq!(section_label(Section::Phone, "Pixel"), "Share with Pixel");
-    assert_eq!(
-        section_label(Section::Privacy, "Pixel"),
-        "Privacy and safety"
-    );
+    let icons: std::collections::HashSet<_> = PAGES.iter().map(|page| page.1).collect();
+    assert_eq!(icons.len(), 6, "a glyph each");
 }
 
 fn view_for_tests() -> (View, DaemonHandle) {
@@ -371,7 +427,7 @@ fn every_original_settings_row_is_still_reachable() {
         assert!(shown.is_empty(), "relay toggles shown: {shown:?}");
         if !RELAY_ENABLED {
             assert!(!after.iter().any(|title| title == "Away from home"));
-            let page_lines = PAGES.map(|(_, _, _, summary)| summary).join(" ");
+            let page_lines = PAGES.map(|(_, _, summary)| summary).join(" ");
             assert!(!page_lines.to_lowercase().contains("away from home"));
         }
         let missing: Vec<_> = before
@@ -397,39 +453,53 @@ fn every_original_settings_row_is_still_reachable() {
 #[test]
 fn searching_settings_reaches_every_page_and_clearing_restores_them() {
     crate::test_display::run(|| {
-        fn find(widget: &gtk::Widget) -> Option<adw::PreferencesGroup> {
+        fn find(widget: &gtk::Widget, found: &mut Vec<adw::PreferencesGroup>) {
             if let Some(group) = widget.downcast_ref::<adw::PreferencesGroup>() {
-                return Some(group.clone());
+                found.push(group.clone());
+                return;
             }
             let mut child = widget.first_child();
             while let Some(next) = child {
-                if let Some(found) = find(&next) {
-                    return Some(found);
-                }
+                find(&next, found);
                 child = next.next_sibling();
             }
-            None
         }
         let (view, _daemon) = view_for_tests();
-        let groups: Vec<adw::PreferencesGroup> = view
-            .pages
-            .iter()
-            .map(|page| find(page.child().unwrap().upcast_ref()).unwrap())
-            .collect();
+        let on_page = |index: usize| -> Vec<adw::PreferencesGroup> {
+            let mut found = Vec::new();
+            find(view.pages[index].child().unwrap().upcast_ref(), &mut found);
+            found
+        };
+        let control = on_page(2).remove(0);
+        let privacy = on_page(3).remove(0);
+        let sharing = on_page(1);
+        let groups: Vec<_> = (0..6).flat_map(on_page).collect();
         let homes: Vec<_> = groups.iter().map(|group| group.parent()).collect();
+        let heads: Vec<String> = groups.iter().map(|g| plain(&g.title())).collect();
         let search = SEARCH.with(|slot| slot.borrow().upgrade()).unwrap();
         // `search-changed` is sent after a pause; without a main loop, send it.
         search.set_text("glide");
         search.emit_by_name::<()>("search-changed", &[]);
-        assert_ne!(groups[5].parent(), homes[5], "Control moved to the results");
-        assert!(groups[5].is_visible(), "and shows its matching rows");
-        assert!(!groups[7].is_visible(), "Privacy has no glide row");
+        assert!(
+            homes[7] != control.parent() && control.is_visible(),
+            "Screen and control moved to the results and shows its matching rows"
+        );
+        assert_eq!(plain(&control.title()), "Screen and control");
+        assert!(!privacy.is_visible(), "Privacy has no glide row");
+        // A part of Sharing is named with its section in the results.
+        search.set_text("clipboard");
+        search.emit_by_name::<()>("search-changed", &[]);
+        assert_eq!(plain(&sharing[1].title()), "Sharing · Clipboard");
+        assert!(sharing[1].is_visible() && !sharing[0].is_visible());
         search.set_text("");
         search.emit_by_name::<()>("search-changed", &[]);
-        for (group, home) in groups.iter().zip(&homes) {
+        for ((group, home), head) in groups.iter().zip(&homes).zip(&heads) {
             assert_eq!(&group.parent(), home);
             assert!(group.is_visible());
+            assert_eq!(&plain(&group.title()), head, "its own heading is back");
         }
+        assert_eq!(heads[2], "Notifications");
+        assert_eq!(heads[7], "", "a section of one has the page's title");
     });
 }
 
@@ -536,7 +606,7 @@ fn a_rebuild_keeps_the_query_and_the_open_page_and_a_sync_sends_nothing() {
         let search = SEARCH.with(|slot| slot.borrow().upgrade()).unwrap();
         search.set_text("clipboard");
         search.emit_by_name::<()>("search-changed", &[]);
-        OPEN.with(|slot| slot.set(Some(7)));
+        OPEN.with(|slot| slot.set(Some(3)));
         drop(first);
         let (second, _daemon) = view_for_tests();
         let search = SEARCH.with(|slot| slot.borrow().upgrade()).unwrap();
@@ -547,7 +617,7 @@ fn a_rebuild_keeps_the_query_and_the_open_page_and_a_sync_sends_nothing() {
                 .visible_page()
                 .and_then(|page| page.tag())
                 .as_deref(),
-            Some("page-7")
+            Some("page-3")
         );
         search.set_text("");
         search.emit_by_name::<()>("search-changed", &[]);
@@ -636,12 +706,24 @@ fn every_row_has_a_line_and_is_found_by_its_title_and_a_synonym() {
             let title = row.title.replace("{phone}", "Pixel 9");
             if !titles.contains(&title) {
                 // The GNOME rows exist only where the extension can.
-                assert_eq!(row.group, 8, "{title} is not on its page");
+                // (and the update controls where the build has no update service).
+                assert!(
+                    row.group == 0 || (row.group == 4 && crate::update::handle().is_none()),
+                    "{title} is not on its page"
+                );
                 continue;
             }
             assert!(shows(&title, row.title), "the title finds {title}");
         }
         for (query, template) in SYNONYMS {
+            // The update controls are not built without an update service.
+            if !titles.contains(&template.replace("{phone}", "Pixel 9")) {
+                assert!(
+                    ["Check for updates", "Update channel"].contains(&template),
+                    "{template}"
+                );
+                continue;
+            }
             assert!(shows(query, template), "{query} finds {template}");
         }
         search.set_text("");
@@ -703,4 +785,212 @@ fn the_side_list_opens_a_page_and_follows_the_open_one() {
             "the Overview row is the one open"
         );
     });
+}
+
+/// The old ten-group contract (`git show 2260bdf:testdata/settings_rows.json`),
+/// written out: each old group, the section it folded into, and its rows.
+/// Every one of them is still on that section's page.
+const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
+    (
+        "Connection",
+        "This device",
+        &[
+            "Keep this computer awake while a phone is connected",
+            "Let this phone keep the computer awake",
+            "Start at login",
+            "This computer's name",
+            "Pair another phone…",
+        ],
+    ),
+    (
+        "Notifications",
+        "Sharing",
+        &[
+            "Show {phone}'s notifications here",
+            "Command alerts",
+            "Send this computer's notifications to the phone",
+            "Share Do Not Disturb with {phone}",
+        ],
+    ),
+    (
+        "Clipboard",
+        "Sharing",
+        &["Share this computer's clipboard with phones"],
+    ),
+    (
+        "Calls",
+        "Sharing",
+        &[
+            "Pause music during calls",
+            "Show calls on this computer",
+            "Show caller names on the lock screen",
+            "Ring on this computer",
+            "Name callers from {phone}'s contacts",
+        ],
+    ),
+    (
+        "Sound",
+        "Sharing",
+        &["Phones may hear this computer's microphone"],
+    ),
+    (
+        "Control",
+        "Screen and control",
+        &[
+            "Glide onto {phone}",
+            "Let the phone control mouse and keyboard",
+        ],
+    ),
+    (
+        "Files",
+        "Sharing",
+        &[
+            "Bucket with {phone}",
+            "Downloads folder",
+            "Show Send to phone in the file manager",
+            "Accept photos and screenshots from {phone}",
+        ],
+    ),
+    (
+        "Privacy & security",
+        "Privacy and security",
+        &[
+            "Ask before terminal and screen access",
+            "Terminal access",
+            "Unlock with {phone} nearby",
+            "Lock when I walk away with {phone}",
+            "Unpair {phone}…",
+        ],
+    ),
+    (
+        "Appearance",
+        "This device",
+        &[
+            "Style",
+            "Tray icon",
+            "GNOME extension",
+            "Phone in the top bar",
+        ],
+    ),
+    (
+        "Advanced",
+        "Advanced",
+        &[
+            "Connection history",
+            "System check",
+            "Crash reports",
+            "About",
+        ],
+    ),
+];
+
+#[test]
+fn every_row_of_the_old_ten_groups_is_on_its_new_section() {
+    crate::test_display::run(|| {
+        let (view, _daemon) = view_for_tests();
+        let on_section = |name: &str| -> Vec<String> {
+            let index = GROUPS.iter().position(|g| *g == name).unwrap();
+            let mut titles = Vec::new();
+            all_titles(view.pages[index].child().unwrap().upcast_ref(), &mut titles);
+            titles
+        };
+        let mut seen = 0;
+        for (old, new, rows) in OLD_CONTRACT {
+            let shown = on_section(new);
+            for row in *rows {
+                seen += 1;
+                let title = row.replace("{phone}", "Pixel 9");
+                // The GNOME rows exist only where the extension can.
+                if ["GNOME extension", "Phone in the top bar"].contains(row)
+                    && !crate::shell_dbus::extension_possible()
+                {
+                    continue;
+                }
+                assert!(
+                    shown.contains(&title),
+                    "{row} (was in {old}) is not on {new}"
+                );
+            }
+        }
+        assert_eq!(seen, 35, "the old contract listed 35 rows");
+    });
+}
+
+/// Every row of the search table is on the page of the section it says, and
+/// Unpair is the last row of Privacy and security, which unpairs only after
+/// its confirmation.
+#[test]
+fn rows_are_in_their_section_and_unpair_is_last() {
+    crate::test_display::run(|| {
+        let (view, _daemon) = view_for_tests();
+        for row in &ROWS {
+            let title = row.title.replace("{phone}", "Pixel 9");
+            let mut shown = Vec::new();
+            all_titles(
+                view.pages[row.group].child().unwrap().upcast_ref(),
+                &mut shown,
+            );
+            let absent_ok = (row.group == 0 && !crate::shell_dbus::extension_possible())
+                || (row.group == 4 && crate::update::handle().is_none());
+            assert!(
+                shown.contains(&title) || absent_ok,
+                "{title} not on {}",
+                GROUPS[row.group]
+            );
+        }
+        let mut privacy = Vec::new();
+        all_titles(view.pages[3].child().unwrap().upcast_ref(), &mut privacy);
+        assert_eq!(privacy.last().map(String::as_str), Some("Unpair Pixel 9…"));
+    });
+}
+
+/// Links from other pages land on the section that holds the setting: Home's
+/// "Open Privacy and security", the terminals' notice, the glide and control
+/// needs, Find anything, and the guide's buttons.
+#[test]
+fn deep_links_land_on_the_right_section() {
+    use crate::window::guide;
+    use crate::window::requirements::{CONTROL_PAGE, PRIVACY_PAGE};
+    assert_eq!(GROUPS[PRIVACY_PAGE], "Privacy and security");
+    assert_eq!(GROUPS[CONTROL_PAGE], "Screen and control");
+    let target = |name: &str| match guide::settings(name) {
+        crate::window::palette_model::Target::Settings(index) => index,
+        _ => panic!("not a settings target"),
+    };
+    assert_eq!(target("This device"), 0);
+    assert_eq!(target("Sharing"), 1);
+    assert_eq!(target("Screen and control"), 2);
+    assert_eq!(target("Privacy and security"), 3);
+    assert_eq!(target("Updates"), 4);
+    assert_eq!(target("Advanced"), 5);
+    // The unpaired dialog's pages in Find anything: those with no phone.
+    let alone: Vec<_> = subpages(false).iter().map(|page| page.title).collect();
+    assert_eq!(
+        alone,
+        ["This device", "Privacy and security", "Updates", "Advanced"]
+    );
+    assert_eq!(subpages(true).len(), 6);
+    crate::test_display::run(|| {
+        OPEN.with(|slot| slot.set(None));
+        let (view, _daemon) = view_for_tests();
+        show_privacy();
+        let shown = || view.root.visible_page().and_then(|page| page.tag());
+        assert_eq!(shown().as_deref(), Some("page-3"));
+        show_group(CONTROL_PAGE);
+        assert_eq!(shown().as_deref(), Some("page-2"));
+        OPEN.with(|slot| slot.set(None));
+    });
+}
+
+/// A switch in Settings is drawn in the accent, never the green a theme
+/// might give it (the one token set: `@dl_accent`).
+#[test]
+fn settings_switches_use_the_accent_token() {
+    let css = include_str!("../../wave-c.css");
+    let rule = css
+        .lines()
+        .find(|line| line.contains(".dl-settings-group switch:checked"))
+        .expect("a rule for checked switches");
+    assert!(rule.contains("background-color: @dl_accent"), "{rule}");
+    assert!(!rule.contains("green") && !rule.contains("@mint"), "{rule}");
 }

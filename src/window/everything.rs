@@ -333,7 +333,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         if facts.photos {
             step("photos").unwrap_or_else(|| open("Open Files", Target::Page("files")))
         } else {
-            turned_off("Files")
+            turned_off("Sharing")
         },
     );
     add(
@@ -408,7 +408,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         share_off()
             .or_else(|| need("plugins"))
             .or_else(|| need("screen-control"))
-            .unwrap_or_else(|| open("Control settings", guide::settings("Control"))),
+            .unwrap_or_else(|| open("Control settings", guide::settings("Screen and control"))),
     );
     add(
         "extend",
@@ -420,7 +420,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             if facts.displays {
                 ready("Arrange displays", Go::Do(Do::Displays))
             } else {
-                open("Control settings", guide::settings("Control"))
+                open("Control settings", guide::settings("Screen and control"))
             }
         }),
     );
@@ -455,9 +455,9 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             format!("Notifications from apps here show on {name} too."),
             gate(Feature::Send(PACKET_TYPE_NOTIFICATION)).unwrap_or_else(|| {
                 if facts.forward {
-                    open("Notification settings", guide::settings("Notifications"))
+                    open("Notification settings", guide::settings("Sharing"))
                 } else {
-                    turned_off("Notifications")
+                    turned_off("Sharing")
                 }
             }),
         );
@@ -544,7 +544,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                     .or_else(|| step("clipboard"))
                     .unwrap_or_else(|| on_phone(Action::SendClipboard, "Send clipboard now"))
             } else {
-                turned_off("Clipboard")
+                turned_off("Sharing")
             },
         );
     }
@@ -601,7 +601,12 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         format!("Lock this computer from {name}, and unlock it with {name} once that is on."),
         broken("lock")
             .or_else(|| need("unlock"))
-            .unwrap_or_else(|| open("Privacy & security", guide::settings("Privacy & security"))),
+            .unwrap_or_else(|| {
+                open(
+                    "Privacy and security",
+                    guide::settings("Privacy and security"),
+                )
+            }),
     );
     add(
         "walk-away",
@@ -611,9 +616,9 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         format!("This computer locks about a minute after {name} goes out of reach (a few minutes if it was asleep)."),
         broken("lock").unwrap_or_else(|| {
             if facts.walk_away {
-                open("Privacy & security", guide::settings("Privacy & security"))
+                open("Privacy and security", guide::settings("Privacy and security"))
             } else {
-                turned_off("Privacy & security")
+                turned_off("Privacy and security")
             }
         }),
     );
@@ -629,10 +634,10 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                 None,
             ),
             Some(ExtensionStatus::Active) => {
-                open("Appearance settings", guide::settings("Appearance"))
+                open("Appearance settings", guide::settings("This device"))
             }
             Some(_) => need("extension")
-                .unwrap_or_else(|| open("Appearance settings", guide::settings("Appearance"))),
+                .unwrap_or_else(|| open("Appearance settings", guide::settings("This device"))),
         },
     );
     add(
@@ -642,7 +647,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "Start at login".into(),
         format!("So {name} can reach this computer after a restart."),
         need("start-at-login")
-            .unwrap_or_else(|| open("Connection settings", guide::settings("Connection"))),
+            .unwrap_or_else(|| open("Connection settings", guide::settings("This device"))),
     );
     add(
         "widgets",
@@ -738,7 +743,7 @@ fn glide(facts: &Facts, phone: &PhoneFacts, needs: &[Need]) -> Gate {
             )),
         );
     }
-    let settings = || open("Glide settings", guide::settings("Control"));
+    let settings = || open("Glide settings", guide::settings("Screen and control"));
     if let Some(need) = needs
         .iter()
         .find(|need| need.id == "glide-phone" || need.id == "glide")
@@ -1348,9 +1353,11 @@ mod tests {
                     match go {
                         Go::Do(Do::Run(Target::Settings(index))) => {
                             assert!(*index < super::super::prefs::GROUPS.len());
-                            // 0 is also what a misspelt name falls back to.
+                            // 0 is also what a misspelt name falls back to
+                            // (debug builds panic on one): only the rows of
+                            // This device may open it.
                             assert!(
-                                *index != 0 || id == "start-at-login",
+                                *index != 0 || ["start-at-login", "top-bar"].contains(&id),
                                 "{id}: a named page, not the first"
                             );
                         }
@@ -1449,7 +1456,7 @@ mod tests {
         );
         assert_eq!(
             row(&off, "clipboard").button.unwrap().1,
-            Go::Do(Do::Run(guide::settings("Clipboard")))
+            Go::Do(Do::Run(guide::settings("Sharing")))
         );
         // A step the phone takes: the words, no button.
         let access = row(
@@ -1482,7 +1489,7 @@ mod tests {
                 State::Ready,
                 Some((
                     "Glide settings".into(),
-                    Go::Do(Do::Run(guide::settings("Control")))
+                    Go::Do(Do::Run(guide::settings("Screen and control")))
                 ))
             )
         );

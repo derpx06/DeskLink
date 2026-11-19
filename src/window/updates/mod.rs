@@ -57,8 +57,8 @@ pub(in crate::window) fn skew_line(
     }
 }
 
-/// Whether a Settings row title is one of the update controls: desk-only
-/// controls that are not in the settings contract shared with the phone.
+/// Whether a Settings row title is one of the update controls (the three
+/// the contract lists under Updates, the not-set-up line and the note).
 #[cfg(test)]
 pub(in crate::window) fn is_update_row(title: &str) -> bool {
     DESK_ONLY_ROWS.contains(&title)

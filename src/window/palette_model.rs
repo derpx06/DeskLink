@@ -1708,9 +1708,9 @@ mod tests {
             words: "+49 170 1234567 491701234567 zoe@example.org Acme".into(),
         }];
         sources.settings = vec![SettingsPage {
-            index: 8,
-            title: "Appearance",
-            summary: "Style and tray icon",
+            index: 0,
+            title: "This device",
+            summary: "Stay awake, start at login, style, tray icon",
             icon: "desklink-palette-symbolic",
         }];
         let items = build(&sources);
@@ -1756,8 +1756,8 @@ mod tests {
                     uid: "u1".into(),
                 },
             ),
-            ("dark", Target::Settings(8)),
-            ("tray", Target::Settings(8)),
+            ("dark", Target::Settings(0)),
+            ("tray", Target::Settings(0)),
         ] {
             let found = search(&items, query);
             let hit = found

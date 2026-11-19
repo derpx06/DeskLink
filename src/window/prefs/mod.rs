@@ -176,7 +176,7 @@ fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
     entries.extend(
         PAGES
             .iter()
-            .map(|(_, index, icon, _)| (tag(*index), *icon, GROUPS[*index])),
+            .map(|(index, icon, _)| (tag(*index), *icon, GROUPS[*index])),
     );
     for (name, icon, title) in entries {
         let line = gtk::Box::builder().spacing(12).build();
@@ -286,89 +286,36 @@ fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
     side.upcast()
 }
 
-/// Where the ten groups sit in the list (`UI-REDESIGN.md` 3.17): the section,
-/// the group (an index into [`GROUPS`]), its glyph and its one line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Section {
-    Computer,
-    Phone,
-    Privacy,
-}
-
-const PAGES: [(Section, usize, &str, &str); 10] = [
+/// The six sections of Settings, in order: the index into [`GROUPS`], the
+/// glyph and the one line the list shows under the title.
+const PAGES: [(usize, &str, &str); 6] = [
     (
-        Section::Computer,
         0,
-        "desklink-wifi-symbolic",
-        "Stay awake, start at login",
+        "desklink-device-desktop-symbolic",
+        "Stay awake, start at login, style, tray icon",
     ),
     (
-        Section::Phone,
         1,
-        "desklink-notifications-symbolic",
-        "Show, forward and silence",
+        "desklink-share-symbolic",
+        "Notifications, clipboard, calls, sound, files",
     ),
+    (2, "desklink-mouse-symbolic", "Glide and remote control"),
     (
-        Section::Phone,
-        2,
-        "desklink-content-paste-symbolic",
-        "Share what you copy",
-    ),
-    (
-        Section::Phone,
         3,
-        "desklink-call-symbolic",
-        "Names and music",
-    ),
-    (
-        Section::Phone,
-        4,
-        "desklink-volume-up-symbolic",
-        "Microphone",
-    ),
-    (
-        Section::Phone,
-        5,
-        "desklink-mouse-symbolic",
-        "Glide and remote control",
-    ),
-    (
-        Section::Phone,
-        6,
-        "desklink-folder-symbolic",
-        "Bucket, downloads, photos",
-    ),
-    (
-        Section::Privacy,
-        7,
         "desklink-lock-symbolic",
         "Password, terminals, unlock, unpair",
     ),
+    (4, "desklink-refresh-symbolic", "Check for updates, channel"),
     (
-        Section::Privacy,
-        8,
-        "desklink-palette-symbolic",
-        "Style and tray icon",
-    ),
-    (
-        Section::Privacy,
-        9,
+        5,
         "desklink-tune-symbolic",
         if RELAY_ENABLED {
             "Away from home, history, checks"
         } else {
-            "History, checks"
+            "History, checks, crash reports, about"
         },
     ),
 ];
-
-fn section_label(section: Section, phone: &str) -> String {
-    match section {
-        Section::Computer => "This computer".to_string(),
-        Section::Phone => format!("Share with {phone}"),
-        Section::Privacy => "Privacy and safety".to_string(),
-    }
-}
 
 thread_local! {
     /// The subpage open (an index into [`GROUPS`]) and the view it is in:
@@ -417,24 +364,57 @@ fn build_view(
     glide_status: &crate::device_links::glide::Status,
     approving: bool,
 ) -> View {
-    let groups = groups(daemon, settings, device, glide_status, approving);
-    // Markup, to set back while searching. libadwaita 1.5 (Ubuntu 24.04)
-    // hands back the shown text, which set as markup drew no heading for
-    // "Privacy & security"; later releases hand back the markup.
+    let sections = groups(daemon, settings, device, glide_status, approving);
+    // Every group, flat, with the section it is on: the search moves each
+    // between its page and the results.
+    let groups: Vec<adw::PreferencesGroup> = sections.iter().flatten().cloned().collect();
+    let section_of: Vec<usize> = sections
+        .iter()
+        .enumerate()
+        .flat_map(|(index, parts)| std::iter::repeat_n(index, parts.len()))
+        .collect();
+    // A result's heading (markup, to set back while searching: libadwaita
+    // 1.5 (Ubuntu 24.04) hands back the shown text, which set as markup drew
+    // no heading for "&"): the section, and the part of it for a section of
+    // several ("Sharing · Calls").
     let titles: Vec<String> = groups
         .iter()
-        .map(|group| glib::markup_escape_text(&plain(&group.title())).to_string())
+        .zip(&section_of)
+        .map(|(group, section)| {
+            let part = plain(&group.title());
+            let shown = if sections[*section].len() > 1 {
+                format!("{} · {part}", GROUPS[*section])
+            } else {
+                part
+            };
+            glib::markup_escape_text(&shown).to_string()
+        })
+        .collect();
+    // On its page a part keeps its own small heading; a section of one has
+    // the page's title instead.
+    let own_titles: Vec<String> = groups
+        .iter()
+        .zip(&section_of)
+        .map(|(group, section)| {
+            if sections[*section].len() > 1 {
+                glib::markup_escape_text(&plain(&group.title())).to_string()
+            } else {
+                String::new()
+            }
+        })
         .collect();
     let nav = adw::NavigationView::builder()
         .animate_transitions(true)
         .build();
     let searchables = searchable(&groups);
+    // What is still missing, the same list as Home's card: at the top of
+    // This device while something is.
+    let needs = super::requirements::missing(&super::requirements::Facts::now(Some(device)));
 
-    // Subpages: a way back, the title, the phone it is for, then the group.
+    // Subpages: a way back, the title, the phone it is for, then the groups.
     let mut pages = Vec::new();
     let mut homes = Vec::new();
-    for (index, group) in groups.iter().enumerate() {
-        let section = PAGES[index].0;
+    for (index, parts) in sections.iter().enumerate() {
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -469,19 +449,43 @@ fn build_view(
             .build();
         title.update_property(&[gtk::accessible::Property::Level(1)]);
         content.append(&title);
-        let whose = match section {
-            Section::Phone => format!("For {}", device.name),
-            Section::Privacy if index == 7 => format!("For {}", device.name),
+        // Rows about the one phone are told apart from the computer's own.
+        let whose = match index {
+            1..=3 => format!("For {}", device.name),
             _ => "For this computer".to_string(),
         };
         content.append(&super::wrapped(&whose, &["dl-page-sub"]));
-        let home = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .build();
-        group.set_title("");
-        group.add_css_class("dl-settings-group");
-        home.append(group);
-        content.append(&home);
+        if index == 0 && !needs.is_empty() {
+            let setup = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(8)
+                .build();
+            setup.set_widget_name("settings-setup");
+            setup.append(&ui_kit::section_header("Setup"));
+            setup.append(&super::requirements::rows(&needs));
+            if needs.iter().any(|need| need.allow.is_some()) {
+                let all = ui_kit::button(ButtonKind::Tonal, "Allow all on this computer", None);
+                all.set_halign(gtk::Align::Start);
+                let (daemon, needs) = (daemon.clone(), needs.clone());
+                all.connect_clicked(move |button| {
+                    super::requirements::allow_all(button, &daemon, &needs)
+                });
+                setup.append(&all);
+            }
+            content.append(&setup);
+        }
+        // One box per group: the search takes a group out and puts it back.
+        let first = section_of.iter().position(|s| *s == index).unwrap_or(0);
+        for (part, group) in parts.iter().enumerate() {
+            let home = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .build();
+            group.set_title(&own_titles[first + part]);
+            group.add_css_class("dl-settings-group");
+            home.append(group);
+            content.append(&home);
+            homes.push(home);
+        }
         let keys = gtk::EventControllerKey::new();
         {
             let nav = nav.downgrade();
@@ -506,7 +510,6 @@ fn build_view(
             .build();
         nav.add(&page);
         pages.push(page);
-        homes.push(home);
     }
 
     // The list.
@@ -514,76 +517,32 @@ fn build_view(
         .orientation(gtk::Orientation::Vertical)
         .spacing(16)
         .build();
-    // Setup: what is still missing, the same list as Home's card.
-    let needs = super::requirements::missing(&super::requirements::Facts::now(Some(device)));
-    if !needs.is_empty() {
-        let setup = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .build();
-        setup.set_widget_name("settings-setup");
-        setup.append(&ui_kit::section_header("Setup"));
-        setup.append(&super::requirements::rows(&needs));
-        if needs.iter().any(|need| need.allow.is_some()) {
-            let all = ui_kit::button(ButtonKind::Tonal, "Allow all on this computer", None);
-            all.set_halign(gtk::Align::Start);
-            let (daemon, needs) = (daemon.clone(), needs.clone());
-            all.connect_clicked(move |button| {
-                super::requirements::allow_all(button, &daemon, &needs)
-            });
-            setup.append(&all);
-        }
-        list.append(&setup);
-    }
-    let quick = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .build();
-    quick.append(&ui_kit::section_header("Quick switches"));
-    let switches: Vec<adw::ActionRow> = vec![
-        show_notifications_row(daemon, settings, device).upcast(),
-        clipboard_row(daemon, settings).upcast(),
-        keep_awake_row(daemon, settings).upcast(),
-    ];
-    quick.append(&ui_kit::row_group(&switches));
-    list.append(&quick);
-    for section in [Section::Computer, Section::Phone, Section::Privacy] {
-        let label = section_label(section, &device.name);
-        let header = ui_kit::section_header(&label);
-        header.set_wrap(false);
-        header.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        header.set_tooltip_text(Some(&label));
-        let mut rows = Vec::new();
-        for (page_section, index, icon, summary) in PAGES {
-            if page_section != section {
-                continue;
+    let mut rows = Vec::new();
+    for (index, icon, summary) in PAGES {
+        let summary = if index == 0 && !needs.is_empty() {
+            format!("{} to set up · {summary}", needs.len())
+        } else {
+            summary.to_string()
+        };
+        let row = ui_kit::list_row(icon, Tone::Neutral, GROUPS[index], Some(&summary));
+        row.set_activatable(true);
+        row.add_suffix(
+            &gtk::Image::builder()
+                .icon_name("desklink-chevron-right-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        let nav = nav.downgrade();
+        row.connect_activated(move |_| {
+            // A second activation while the push animates (a double
+            // click) would push it again: Adwaita-CRITICAL, not a page.
+            if let Some(nav) = nav.upgrade().filter(|nav| !shows(nav, index)) {
+                nav.push_by_tag(&tag(index));
             }
-            let row = ui_kit::list_row(icon, Tone::Neutral, GROUPS[index], Some(summary));
-            row.set_activatable(true);
-            row.add_suffix(
-                &gtk::Image::builder()
-                    .icon_name("desklink-chevron-right-symbolic")
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build(),
-            );
-            let nav = nav.downgrade();
-            row.connect_activated(move |_| {
-                // A second activation while the push animates (a double
-                // click) would push it again: Adwaita-CRITICAL, not a page.
-                if let Some(nav) = nav.upgrade().filter(|nav| !shows(nav, index)) {
-                    nav.push_by_tag(&tag(index));
-                }
-            });
-            rows.push(row);
-        }
-        let block = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .build();
-        block.append(&header);
-        block.append(&ui_kit::row_group(&rows));
-        list.append(&block);
+        });
+        rows.push(row);
     }
+    list.append(&ui_kit::row_group(&rows));
     // Help: the Get started guide (also in the main menu and Find anything).
     let guide = ui_kit::list_row(
         "desklink-info-symbolic",
@@ -644,7 +603,11 @@ fn build_view(
                         old.remove(group);
                     }
                     target.append(group);
-                    group.set_title(if searching { &titles[index] } else { "" });
+                    group.set_title(if searching {
+                        &titles[index]
+                    } else {
+                        &own_titles[index]
+                    });
                 }
             }
             let any = filter_groups(&searchables, &query);
@@ -722,10 +685,10 @@ fn build_view(
     View { root: nav, pages }
 }
 
-/// Opens Privacy & security (from "Terminal access is off for <phone>"): the
+/// Opens Privacy and security (from "Terminal access is off for <phone>"): the
 /// next time Settings shows, or now when it is built.
 pub(super) fn show_privacy() {
-    show_group(7);
+    show_group(3);
 }
 
 /// The subpages "Find anything" lists: those a phone has, or the computer-wide
@@ -733,9 +696,9 @@ pub(super) fn show_privacy() {
 pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> {
     PAGES
         .iter()
-        .filter(|(_, index, _, _)| paired || [0, 7, 8, 9].contains(index))
+        .filter(|(index, _, _)| paired || [0, 3, 4, 5].contains(index))
         .map(
-            |(_, index, icon, summary)| super::palette_model::SettingsPage {
+            |(index, icon, summary)| super::palette_model::SettingsPage {
                 index: *index,
                 title: GROUPS[*index],
                 summary,
