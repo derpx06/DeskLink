@@ -16,6 +16,7 @@ which only ever goes up.
 - A new look: Material 3 colours and shapes, a full-width navigation bar, tonal buttons and chips, with a high-contrast palette.
 - Home: a compact header with three equal buttons, eight one-tap quick actions, a Recently list, and a full-screen All actions list (search, six groups) that holds everything DeskLink does.
 - Files: the running transfer is a slim card that stays on top, the Bucket is one row with a preview of its newest items, files are flat rows grouped by day, and the Bucket screens and notices use the same flat style.
+- Notes and Terminals: flat lists. Notes are rows with a time and a one-line preview (pinned first, New in the header, the editor says where a note is saved); snippets copy with one tap; terminals are rows with where they run, their size and a status pill, with New terminal as the first row; the terminal screen uses the design colours and its key row fades where it scrolls.
 - Connection: comes back by itself after sleep, a network change or a restart; says clearly when it cannot.
 - The Bucket: one folder kept in step with the computer, two folders deep, with progress and resume; a failed
   listing is never read as "everything was deleted"; names that differ only in capitals are not synced.

@@ -92,6 +92,17 @@ abstract class NotesTerminalsShots : ShotTest() {
         clearStore()
     }
 
+    @Test fun notesTidy() {
+        clearStore()
+        NotesStore.with(ctx) { s ->
+            s.notes["p1"] = org.desklink.mobile.plugins.notes.Note("p1", "Plan", "Version one", created = 1000L, modified = 2000L)
+            s.notes["p1~1500"] = org.desklink.mobile.plugins.notes.Note("p1~1500", "Plan (conflicted copy)", "Version two, typed on the computer", created = 1000L, modified = 1500L)
+            Unit to true
+        }
+        shoot("n-tidy", notesTab())
+        clearStore()
+    }
+
     private fun editor(id: String?) = @Composable { remember { NotesUi(ctx, mutableStateOf(id)) }.Editor(id ?: NotesActivity.NEW) {} }
     @Test fun editorNote() {
         clearStore()

@@ -86,7 +86,6 @@ import org.desklink.mobile.ui.compose.components.SessionPreview
 import org.desklink.mobile.ui.compose.components.SessionPreviews
 import org.desklink.mobile.ui.compose.components.StartedEffect
 import org.desklink.mobile.ui.compose.components.StatusDot
-import org.desklink.mobile.ui.compose.components.TerminalTile
 import org.desklink.mobile.ui.compose.components.shimmer
 import org.desklink.mobile.ui.compose.sessionPasswordLockedMessage
 import org.desklink.mobile.ui.compose.tokens
@@ -492,7 +491,8 @@ fun TerminalsContent(
                             Column {
                                 SessionRow(
                                     name = name,
-                                    origin = session.cwd?.takeIf { it.isNotBlank() } ?: stringResource(R.string.terminal_origin_desk, deskName),
+                                    // The folder; the computer's name when the folder is already the row's name (a session with no name of its own).
+                                    origin = session.cwd?.takeIf { it.isNotBlank() && it != name } ?: stringResource(R.string.terminal_origin_desk, deskName),
                                     size = stringResource(R.string.terminal_session_size, session.cols, session.rows),
                                     // The last line of what the session printed; nothing printed here yet: an invitation, not an empty row.
                                     preview = preview?.lines?.lastOrNull { it.isNotBlank() },
@@ -572,26 +572,39 @@ private fun SessionRow(
         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).heightIn(min = 76.dp).clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                // At a large font the row is tall: the glyph sits beside the name, not in the middle of it.
+                verticalAlignment = if (big) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Icon(painterResource(R.drawable.sym_terminal), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.sym_terminal), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = if (big) 2.dp else 0.dp).size(24.dp))
                 org.desklink.mobile.ui.compose.components.TextAndTrailing(
                     Modifier.weight(1f),
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(org.desklink.mobile.ui.compose.isolatedRun(name), style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                org.desklink.mobile.ui.compose.isolatedRun(origin) + " · " + org.desklink.mobile.ui.compose.ltrRun(size),
-                                style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.tabular(), fontSize = 12.5.sp, color = t.textFaint, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis,
-                            )
+                            // Where it is, then its size. The size is never cut: the folder gives way first, and at a large font goes on its own line.
+                            val originText = org.desklink.mobile.ui.compose.isolatedRun(origin)
+                            val sizeText = org.desklink.mobile.ui.compose.ltrRun(size)
+                            val summary = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary
+                            if (big) {
+                                Text(originText, style = summary, fontSize = 12.5.sp, color = t.textFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                Text(sizeText, style = summary.tabular(), fontSize = 12.5.sp, color = t.textFaint, maxLines = 1)
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(originText, style = summary, fontSize = 12.5.sp, color = t.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    Text("·", fontSize = 12.5.sp, color = t.textFaint)
+                                    Text(sizeText, style = summary.tabular(), fontSize = 12.5.sp, color = t.textFaint, maxLines = 1, softWrap = false)
+                                }
+                            }
                             if (preview != null) {
                                 Text(preview, style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = t.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             } else {
                                 Text(stringResource(R.string.terminal_preview_open), fontSize = 12.sp, lineHeight = 16.sp, color = t.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            // At a large font the pill goes under the words (the name stays whole), not beside them.
+                            if (big) Box(Modifier.padding(top = 6.dp)) { PillLabel(pill, exitCode) }
                         }
                     },
-                    trailing = { PillLabel(pill, exitCode) },
+                    trailing = { if (!big) PillLabel(pill, exitCode) },
                 )
             }
             menu()
@@ -614,10 +627,11 @@ private fun PillLabel(pill: SessionPill, exitCode: Long?) {
     }
     val warm = pill == SessionPill.WAITING
     Box(
-        Modifier.heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (warm) t.coralContainer else t.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
+        // At most 170 dp (more as the font grows): "Open on another phone" goes to two lines instead of past the edge.
+        Modifier.widthIn(max = 170.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (warm) t.coralContainer else t.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = if (warm) t.coralText else t.textDim, maxLines = 1)
+        Text(text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = if (warm) t.coralText else t.textDim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

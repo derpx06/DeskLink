@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,7 +75,6 @@ import org.desklink.mobile.ui.compose.components.StatusDot
 import org.desklink.mobile.ui.compose.components.RowGroup
 import org.desklink.mobile.ui.compose.components.SessionPreview
 import org.desklink.mobile.ui.compose.components.SessionPreviews
-import org.desklink.mobile.ui.compose.components.TerminalTile
 import org.desklink.mobile.ui.compose.screen.settings.ClipboardAutoSyncRows
 import org.desklink.mobile.ui.compose.screen.settings.clipboardSummary
 import org.desklink.mobile.ui.compose.DeskIconButton
@@ -280,11 +281,14 @@ fun NotesTab(
     // One column on a wide screen (a tablet): lines stay short.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection).dismissKeyboardOnScroll()) {
         // New note lives in the header, on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
-        LargeTitle(stringResource(R.string.notes_title), Modifier.padding(top = 12.dp), subtitle = stringResource(R.string.notes_subtitle), collapse = collapse.fraction) {
-            if (segment == 0) NewNoteButton { notes.editing.value = NotesActivity.NEW }
+        // The subtitle gives way at a large font (TextScale.LARGE), as on the other tabs.
+        val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+        LargeTitle(stringResource(R.string.notes_title), Modifier.padding(top = 12.dp), subtitle = stringResource(R.string.notes_subtitle).takeUnless { big }, collapse = collapse.fraction) {
+            // The same height with or without the button, so the segments below do not jump when the view changes.
+            if (segment == 0) NewNoteButton { notes.editing.value = NotesActivity.NEW } else Spacer(Modifier.height(48.dp))
         }
         val segments = listOf(stringResource(R.string.notes_tab_notes), stringResource(R.string.notes_tab_snippets), stringResource(R.string.notes_tab_clipboard))
-        val search: @Composable (Modifier) -> Unit = { m -> DeskSearchField(query, { query = it }, stringResource(R.string.notes_search_all), stringResource(R.string.palette_clear), m) }
+        val search: @Composable (Modifier) -> Unit = { m -> DeskSearchField(query, { query = it }, stringResource(if (big) R.string.notes_search else R.string.notes_search_all), stringResource(R.string.palette_clear), m) }
         if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 560) {
             // Wide or sideways: the search and the three views share one row (a landscape phone has no height to spend on two).
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

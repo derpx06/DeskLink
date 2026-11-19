@@ -235,20 +235,6 @@ abstract class ScreenShots : ShotTest() {
         NotesTab(androidx.compose.runtime.remember { NotesUi(compose.activity, mutableStateOf(null)) }, compose.activity, desk, clipboardOn = true, onClipboard = {}, onSendClipboard = {}, onMessage = {})
     }
 
-    @Test fun terminalCards() = shoot("terminal-cards") {
-        androidx.compose.foundation.layout.Column(
-            androidx.compose.ui.Modifier.fillMaxSize().background(org.desklink.mobile.ui.compose.tokens.bg).padding(16.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-        ) {
-            org.desklink.mobile.ui.compose.components.TerminalTile(
-                org.desklink.mobile.ui.compose.components.SessionPreview("s1", "Claude Code", "CC", true, listOf("Do you want to proceed?", "❯ 1. Yes"), "80×38", waiting = true), androidx.compose.ui.Modifier.fillMaxWidth(),
-            ) {}
-            org.desklink.mobile.ui.compose.components.TerminalTile(
-                org.desklink.mobile.ui.compose.components.SessionPreview("s2", "Shell", ">_", true, listOf("BUILD SUCCESSFUL in 42s", "$ "), "80×24"), androidx.compose.ui.Modifier.fillMaxWidth(),
-            ) {}
-        }
-    }
-
     // The Terminals tab is the one list of terminals: every state it can be in.
     @Test fun terminalsTab() = shoot("terminals") { TerminalsTab("d1", desk, onOpenSession = {}, onNewTerminal = { _, _ -> }) }
 

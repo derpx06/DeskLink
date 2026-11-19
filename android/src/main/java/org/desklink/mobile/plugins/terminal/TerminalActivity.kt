@@ -178,7 +178,6 @@ import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.SessionPreview
 import org.desklink.mobile.ui.compose.components.SessionPreviews
 import org.desklink.mobile.ui.compose.components.TabularNumbers
-import org.desklink.mobile.ui.compose.components.TerminalTile
 import org.desklink.mobile.ui.compose.components.connectionStatsLabel
 import org.desklink.mobile.ui.compose.components.rememberConnectionStats
 import org.desklink.mobile.ui.compose.components.shimmer
@@ -855,7 +854,6 @@ internal fun TerminalHeader(name: String, detail: List<String>, status: String?,
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = backLabel, tint = TermText)
         }
-        Text(">_", fontFamily = MonoFamily, fontSize = 11.sp, color = TermAccent, modifier = Modifier.background(TermBadge, RoundedCornerShape(7.dp)).padding(horizontal = 7.dp, vertical = 3.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             // Name and detail read as one item and are not live: the detail carries the round trip, refreshed every 2 s.
             Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {

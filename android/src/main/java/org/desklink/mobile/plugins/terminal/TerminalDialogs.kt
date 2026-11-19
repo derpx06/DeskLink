@@ -93,6 +93,7 @@ internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onSta
                     Box(
                         Modifier
                             .heightIn(min = 48.dp)
+                            .widthIn(min = 48.dp)
                             .selectable(selected = selected, role = Role.RadioButton) { folder = index },
                         contentAlignment = Alignment.Center,
                     ) {
