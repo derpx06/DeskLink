@@ -662,3 +662,30 @@ fn every_page_fits_a_narrow_window() {
         settings.set_gtk_xft_dpi(dpi);
     });
 }
+
+/// The header bar carries the tour's chrome: Skip at its end and the
+/// progress in its middle (one button a step), the name at its start in one
+/// line; and the verbs the person walks with still reach them.
+#[test]
+fn the_progress_and_skip_live_in_the_header_bar() {
+    crate::test_display::run(|| {
+        let (window, _commands) = window();
+        window.refresh_devices();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        let in_header = |widget: &gtk::Widget| {
+            widget
+                .ancestor(adw::HeaderBar::static_type())
+                .is_some_and(|header| header.is_ancestor(&tour.root))
+        };
+        assert!(in_header(tour.skip.upcast_ref()), "Skip");
+        assert_eq!(tour.segments.len(), segment_count(true));
+        for segment in &tour.segments {
+            assert!(in_header(segment.upcast_ref()), "a progress segment");
+        }
+        assert!(!tour.brand_name.wraps(), "DeskLink never breaks in two");
+        assert_eq!(tour.brand_name.label(), "DeskLink");
+        // The bottom bar keeps Back and the one main button.
+        assert!(!in_header(tour.next.upcast_ref()));
+        assert!(!in_header(tour.back.upcast_ref()));
+    });
+}

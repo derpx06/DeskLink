@@ -85,6 +85,10 @@ pub(super) struct Onboarding {
     pub next: gtk::Button,
     pub skip: gtk::Button,
     scenes: Vec<gtk::Box>,
+    /// The progress in the header bar, and the name beside the app icon:
+    /// both give way in a tight window.
+    segments_row: gtk::Box,
+    brand_name: gtk::Label,
     /// The window is too narrow for a scene at full size: it is drawn smaller.
     tight: Cell<bool>,
     setup_body: gtk::Box,
@@ -105,6 +109,10 @@ const TIGHT_SCALE: f32 = 0.7;
 /// Two columns need 2 x 408 px for the scene's card + 40 + the margins: one
 /// column below this many px, or this many sp (the words grow with the text).
 const NARROW_WIDTH: f64 = 920.0;
+
+/// The progress bars' width in the header bar, and in a tight window.
+const SEGMENTS_WIDTH: i32 = 260;
+const SEGMENTS_TIGHT: i32 = 96;
 
 /// A tour scene in a holder that can draw it smaller: a fixed canvas cannot
 /// shrink, but a transformed child of a `gtk::Fixed` is measured at its drawn
@@ -306,6 +314,8 @@ impl Onboarding {
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .build();
+        // The header bar: the name at the start, the progress in the middle,
+        // Skip at the end (the window's own buttons follow it).
         let brand = gtk::Box::builder()
             .spacing(8)
             .css_classes(["ob-brand-row"])
@@ -313,20 +323,18 @@ impl Onboarding {
         brand.append(
             &gtk::Image::builder()
                 .icon_name("derx06.desklink.com")
-                .pixel_size(28)
+                .pixel_size(24)
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
         );
-        let name = label("DeskLink", &["ob-brand"]);
-        name.set_hexpand(true);
-        brand.append(&name);
-        brand.append(&skip);
-        let top = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
+        // One word, never wrapped.
+        let name = gtk::Label::builder()
+            .label("DeskLink")
+            .valign(gtk::Align::Center)
+            .css_classes(["ob-brand"])
             .build();
-        top.append(&segments_row);
-        top.append(&brand);
-        content.append(&adw::Clamp::builder().maximum_size(960).child(&top).build());
+        brand.append(&name);
+        segments_row.set_width_request(SEGMENTS_WIDTH);
         content.append(&scroller);
         content.append(&adw::Clamp::builder().maximum_size(960).child(&bar).build());
         let bin = adw::BreakpointBin::builder()
@@ -338,9 +346,11 @@ impl Onboarding {
         bin.add_breakpoint(tight.clone());
 
         let header = adw::HeaderBar::builder()
-            .show_title(false)
+            .title_widget(&segments_row)
             .css_classes(["flat"])
             .build();
+        header.pack_start(&brand);
+        header.pack_end(&skip);
         let root = adw::ToolbarView::builder()
             .content(&bin)
             .css_classes(["ob"])
@@ -358,6 +368,8 @@ impl Onboarding {
             skip,
             scenes,
             tight: Cell::new(false),
+            segments_row: segments_row.clone(),
+            brand_name: name.clone(),
             setup_body,
             daemon: daemon.clone(),
             on_leave: RefCell::new(Some(Box::new(on_leave))),
@@ -423,6 +435,9 @@ impl Onboarding {
             let redraw = move |_: &adw::Breakpoint| {
                 if let Some(this) = weak.upgrade() {
                     this.tight.set(applied);
+                    this.segments_row
+                        .set_width_request(if applied { SEGMENTS_TIGHT } else { SEGMENTS_WIDTH });
+                    this.brand_name.set_visible(!applied);
                     this.fit_scene();
                 }
             };

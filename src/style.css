@@ -465,26 +465,43 @@ progressbar.thin > trough { background-color: @surface_2; }
 .padded-row { padding: 12px 18px; }
 
 /* ── Pairing ───────────────────────────────────────────────────────────── */
-/* QR codes need their light quiet zone in dark mode too. */
+/* QR codes need their light quiet zone in dark mode too: a white square. */
 .qr-card {
   padding: 20px;
-  border-radius: 24px;
+  border-radius: 10px;
   background-color: white;
-  box-shadow: 0 0 0 1px @hairline, 0 16px 40px -12px rgba(0, 0, 0, 0.18);
+}
+/* The welcome page's code and the pairing questions: one panel (radius 14). */
+.pair-panel {
+  padding: 24px;
+  border-radius: 14px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .pair-title {
-  font-size: 1.73em;
-  font-weight: 700;
-  letter-spacing: -0.3px;
+  font-size: 2em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.pair-subtitle { font-size: 1em; color: @dl_text_dim; }
-.pair-footer {
-  padding: 12px 24px;
-  border-top: 1px solid @dl_hairline;
+.pair-subtitle { font-size: 1.07em; color: @dl_text_dim; }
+.pair-step-num {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+  font-size: 0.87em;
+  font-weight: 600;
 }
+.pair-step-title { font-weight: 500; }
+.pair-footer { padding: 8px 24px 16px 24px; }
+/* The code to compare: mono, on a raised box. */
 .pairing-code {
-  margin: 8px 0 0 0;
-  font-size: 2.8em;
+  margin: 4px 0;
+  padding: 12px 24px;
+  border-radius: 10px;
+  background-color: @dl_surface_2;
+  font-size: 2.2em;
   font-weight: 600;
   letter-spacing: 0.12em;
 }
@@ -556,8 +573,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .glide-slot:checked { background-color: @coral; color: @window_bg_color; }
 
 /* ── Welcome tour (window/onboarding/) ────────────────────────────────── */
-.ob-segments { margin: 0 24px; }
-.ob-brand-row { margin: 4px 24px 0 24px; min-height: 40px; }
+.ob-brand-row { margin: 0 4px; }
 .ob-seg {
   min-height: 40px;
   padding: 0 2px;
@@ -574,13 +590,13 @@ progressbar.thin > trough { background-color: @surface_2; }
 .ob-page { margin: 16px 24px 24px 24px; }
 .ob-bottom { padding: 12px 24px 18px 24px; }
 .ob-brand { font-weight: 600; }
-.ob-kicker { font-size: 0.87em; font-weight: 600; color: @dl_accent_text; }
-.ob-title { font-size: 1.87em; font-weight: 700; letter-spacing: -0.02em; }
+.ob-kicker { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
+.ob-title { font-size: 2em; font-weight: 600; letter-spacing: -0.01em; }
 .ob-body { font-size: 1.07em; color: @dl_text_dim; }
 /* The glance: three lines of what it does, the three steps to start. */
 .ob-body.ob-glance-line { color: @dl_text; }
 .ob-steps { padding: 28px; }
-.ob-steps-title { font-size: 1.2em; font-weight: 700; }
+.ob-steps-title { font-size: 1.07em; font-weight: 600; }
 .ob-step { font-size: 1.07em; }
 .ob-step-num {
   min-width: 32px;
@@ -588,7 +604,7 @@ progressbar.thin > trough { background-color: @surface_2; }
   border-radius: 999px;
   background-color: @dl_accent_container;
   color: @dl_on_accent_container;
-  font-weight: 700;
+  font-weight: 600;
 }
 .ob-body.ob-glance-footer { font-size: 0.93em; }
 /* Get started. */
@@ -597,9 +613,9 @@ progressbar.thin > trough { background-color: @surface_2; }
 .ob-last-step { padding: 8px 24px 0 16px; }
 .ob-scene-card {
   padding: 24px;
-  border-radius: 28px;
+  border-radius: 14px;
   background-color: @dl_surface;
-  box-shadow: 0 0 0 1px @dl_hairline;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
 /* Setup rows. */
 .ob-setup .ob-row { padding: 14px 16px; }

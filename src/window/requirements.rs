@@ -1234,6 +1234,10 @@ mod tests {
             "pairing: the code beside it",
         ),
         (
+            "\"Open DeskLink on your phone\",",
+            "pairing: the welcome page's first step, the code beside it",
+        ),
+        (
             "Approve this phone in DeskLink on the computer first",
             "pairing: the computer's Accept",
         ),

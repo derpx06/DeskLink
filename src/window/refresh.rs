@@ -682,6 +682,9 @@ impl DesklinkWindow {
                         });
                     }
                 }
+                // The welcome page's steps repeat its sentence: a compact
+                // window keeps the sentence and the code in view.
+                "welcome-steps" => widget.set_visible(!compact),
                 // Notes list rows: the time under the title when the text is large.
                 "note-line" => {
                     if let Some(line) = widget.downcast_ref::<gtk::Box>() {

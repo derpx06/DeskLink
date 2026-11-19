@@ -14,12 +14,14 @@ use gtk::glib;
 
 use super::palette_model::{feature_of, Action, Target};
 use super::requirements::{self, Feature, Fix, PhoneFacts, Reach};
-use super::ui_kit::{self, ButtonKind, Tone};
+use super::ui_kit::{self, ButtonKind};
 use super::DesklinkWindow;
 use crate::shell_dbus::ExtensionStatus;
 
 pub(super) const TITLE: &str = "Get started";
 pub(super) const SUBTITLE: &str = "What DeskLink can do, and how to start each one.";
+/// Starts the first-run tour again (the main menu has it too).
+pub(super) const REPLAY: &str = "Replay the welcome tour";
 
 /// What a card's button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -458,103 +460,172 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
         .build()
 }
 
-/// One card's widget; a button closes the guide, then does its thing.
-fn card_widget(card: &Card, dialog: &adw::Dialog, window: &DesklinkWindow) -> gtk::Box {
-    let widget = ui_kit::card(None);
-    widget.set_widget_name(card.id);
-    widget.add_css_class("dl-guide-card");
-    let head = gtk::Box::builder().spacing(14).build();
-    let square = ui_kit::icon_square(card.icon, Tone::Accent);
-    square.set_valign(gtk::Align::Start);
-    head.append(&square);
-    let words = gtk::Box::builder()
+/// One card as a row of the flat list: icon, title, how, and (a card that
+/// cannot run now) why; its first button is pressed by the whole row. That
+/// button is a chevron, or, when the card needs a step first, the step's words.
+/// The others sit under the words. Closes the guide, then does its thing.
+fn card_row(
+    card: &Card,
+    dialog: &adw::Dialog,
+    window: &DesklinkWindow,
+) -> (gtk::ListBoxRow, Option<gtk::Button>) {
+    let glyph = ui_kit::icon(card.icon, 20);
+    glyph.add_css_class("dl-action-icon");
+    glyph.set_valign(gtk::Align::Start);
+    glyph.set_margin_top(2);
+    let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(2)
         .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
-    let title = label(card.title, &["dl-card-title"]);
+    let title = label(card.title, &["dl-need-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     title.update_property(&[gtk::accessible::Property::Level(2)]);
-    words.append(&title);
-    words.append(&label(&card.how, &["dl-secondary"]));
+    text.append(&title);
+    text.append(&label(&card.how, &["dl-secondary"]));
+    let mut spoken = format!("{}. {}", card.title, card.how);
     if let Some(why) = &card.not_now {
         let line = gtk::Box::builder()
             .spacing(6)
             .css_classes(["dl-guide-not-now"])
             .build();
-        let glyph = gtk::Image::builder()
-            .icon_name("desklink-info-symbolic")
-            .pixel_size(16)
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        line.append(&glyph);
+        line.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-info-symbolic")
+                .pixel_size(16)
+                .valign(gtk::Align::Start)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
         line.append(&label(why, &[]));
-        words.append(&line);
+        text.append(&line);
+        spoken = format!("{spoken} {why}");
     }
-    head.append(&words);
-    widget.append(&head);
-    if !card.buttons.is_empty() {
-        let row = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .homogeneous(false)
-            .max_children_per_line(3)
-            .column_spacing(8)
-            .row_spacing(8)
-            .halign(gtk::Align::Start)
-            // Under the words, not the icon (40 px square, 14 px gap).
-            .margin_start(54)
-            .build();
-        for (index, (words, what)) in card.buttons.iter().enumerate() {
-            let kind = if index == 0 {
-                ButtonKind::Tonal
-            } else {
-                ButtonKind::Outline
-            };
-            let button = ui_kit::button(kind, words, None);
-            button.set_widget_name(&format!("guide-{}-{index}", card.id));
-            button.update_property(&[gtk::accessible::Property::Description(card.title)]);
-            let (what, dialog, window) = (what.clone(), dialog.downgrade(), window.downgrade());
-            button.connect_clicked(move |_| {
-                if let Some(dialog) = dialog.upgrade() {
-                    dialog.close();
-                }
-                if let Some(window) = window.upgrade() {
-                    run(&window, &what);
-                }
-            });
-            super::transfers::add_card(&row, &button);
+    let head = gtk::Box::builder().spacing(12).build();
+    head.append(&glyph);
+    head.append(&text);
+    let mut first = None;
+    let extra = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(false)
+        .max_children_per_line(3)
+        .column_spacing(8)
+        .row_spacing(8)
+        .halign(gtk::Align::Start)
+        .build();
+    for (index, (words, what)) in card.buttons.iter().enumerate() {
+        // "Pair a phone first." says the step in the row: its button is the
+        // row's chevron, not the same button on every row of the list.
+        let pairs = matches!(what, Do::Run(Target::Action(Action::PairAnother)));
+        let button = match (index, card.not_now.is_some() && !pairs) {
+            (0, false) => {
+                // Not a Tab stop of its own: the row is.
+                let chevron = ui_kit::icon_button("desklink-chevron-right-symbolic", words);
+                chevron.set_focusable(false);
+                chevron
+            }
+            (0, true) => ui_kit::button(ButtonKind::Tonal, words, None),
+            _ => ui_kit::button(ButtonKind::Outline, words, None),
+        };
+        button.set_valign(gtk::Align::Center);
+        button.set_widget_name(&format!("guide-{}-{index}", card.id));
+        button.update_property(&[
+            gtk::accessible::Property::Label(&format!("{words}: {}", card.title)),
+            gtk::accessible::Property::Description(&spoken),
+        ]);
+        let (what, dialog, window) = (what.clone(), dialog.downgrade(), window.downgrade());
+        button.connect_clicked(move |_| {
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
+            if let Some(window) = window.upgrade() {
+                run(&window, &what);
+            }
+        });
+        if index == 0 {
+            head.append(&button);
+            first = Some(button);
+        } else {
+            super::transfers::add_card(&extra, &button);
         }
-        widget.append(&row);
     }
-    widget
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    content.append(&head);
+    if extra.first_child().is_some() {
+        // Under the words, not the glyph (20 px and the 12 px gap).
+        extra.set_margin_start(32);
+        content.append(&extra);
+    }
+    let row = gtk::ListBoxRow::builder()
+        .activatable(first.is_some())
+        .child(&content)
+        .build();
+    row.set_widget_name(card.id);
+    row.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+    (row, first)
 }
 
 /// Opens the guide over `window`.
 pub(super) fn show(window: &DesklinkWindow) {
     let cards = cards(&Facts::now(window));
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .css_classes(["dl-guide"])
-        .build();
-    let intro = label(SUBTITLE, &["dl-secondary"]);
-    list.append(&intro);
     let dialog = adw::Dialog::builder()
         .title(TITLE)
         .content_width(720)
         .content_height(760)
         .build();
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dl-actions-list"])
+        .build();
+    let mut presses = Vec::new();
     for card in &cards {
-        list.append(&card_widget(card, &dialog, window));
+        let (row, press) = card_row(card, &dialog, window);
+        list.append(&row);
+        presses.push(press);
     }
+    // Pressing the row presses its button.
+    list.connect_row_activated(move |_, row| {
+        let press = usize::try_from(row.index())
+            .ok()
+            .and_then(|at| presses.get(at))
+            .and_then(Option::as_ref);
+        if let Some(press) = press {
+            press.emit_clicked();
+        }
+    });
+    let page = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .css_classes(["dl-guide"])
+        .build();
+    page.append(&label(SUBTITLE, &["dl-secondary"]));
+    page.append(&list);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
-        .child(&adw::Clamp::builder().maximum_size(680).child(&list).build())
+        .child(&adw::Clamp::builder().maximum_size(680).child(&page).build())
         .build();
     let view = adw::ToolbarView::builder().content(&scroll).build();
-    view.add_top_bar(&adw::HeaderBar::new());
+    let header = adw::HeaderBar::new();
+    let replay = ui_kit::button(ButtonKind::Text, REPLAY, None);
+    replay.set_widget_name("guide-replay");
+    {
+        let (dialog, window) = (dialog.downgrade(), window.downgrade());
+        replay.connect_clicked(move |_| {
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
+            if let Some(window) = window.upgrade() {
+                gtk::prelude::WidgetExt::activate_action(&window, "win.welcome-tour", None).ok();
+            }
+        });
+    }
+    header.pack_start(&replay);
+    view.add_top_bar(&header);
     dialog.set_child(Some(&view));
     dialog.set_widget_name("guide");
     dialog.present(Some(window));
@@ -839,6 +910,66 @@ mod tests {
             adw::prelude::ActionRowExt::activate(&row);
             pump();
             assert!(guide_open(&window), "from Settings");
+            window.close();
+        });
+    }
+
+    /// The list is flat (one row a card) and the whole row presses the
+    /// card's button; "Pair a phone first." is said on the row, and its
+    /// step is the row's chevron, not a "Pair a phone" button on every row.
+    #[test]
+    fn a_row_is_one_press_and_unpaired_rows_do_not_repeat_the_button() {
+        crate::test_display::run(|| {
+            let (window, _commands) = window();
+            window.present();
+            window.refresh_devices();
+            window.end_onboarding(false, false);
+            gtk::prelude::WidgetExt::activate_action(&window, "win.guide", None).unwrap();
+            let dialog = window.visible_dialog().expect("the guide");
+            let all = super::super::named_widgets(dialog.upcast_ref(), "");
+            let rows: Vec<_> = all
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::ListBoxRow>())
+                .collect();
+            assert_eq!(rows.len(), cards(&Facts::now(&window)).len(), "one row a card");
+            let send = super::super::named_widgets(dialog.upcast_ref(), "guide-send-0")
+                .into_iter()
+                .next()
+                .and_downcast::<gtk::Button>()
+                .expect("Send a file's button");
+            assert_eq!(send.label(), None, "a chevron, not words");
+            assert_eq!(
+                send.tooltip_text().as_deref(),
+                Some("Pair a phone"),
+                "named for who points at it"
+            );
+            let texts: Vec<String> = all
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+                .map(|label| label.label().to_string())
+                .collect();
+            assert!(texts.iter().any(|text| text == "Pair a phone first."));
+            assert!(
+                super::super::named_widgets(dialog.upcast_ref(), "guide-replay")
+                    .iter()
+                    .any(|button| button
+                        .downcast_ref::<gtk::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some(REPLAY))),
+                "the tour can be replayed from here"
+            );
+            // Pressing the Notes row (not its button) leaves the guide for a note.
+            let list = rows[0].parent().and_downcast::<gtk::ListBox>().unwrap();
+            let notes = rows
+                .iter()
+                .find(|row| row.widget_name() == "notes")
+                .expect("the Notes row");
+            list.emit_by_name::<()>("row-activated", &[notes]);
+            pump();
+            assert!(!guide_open(&window), "the guide closed");
+            assert_eq!(
+                window.imp().main_stack.visible_child_name().as_deref(),
+                Some("solo")
+            );
             window.close();
         });
     }

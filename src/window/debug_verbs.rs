@@ -77,6 +77,18 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             win.imp().snapshots.borrow_mut().clear();
             win.refresh_devices();
         }
+        // "fake-decline": every fake phone we asked to pair did not accept
+        // (it is nearby again, with the reason), as when a request lapses.
+        "fake-decline" => {
+            for device in win.imp().fake_devices.borrow_mut().iter_mut() {
+                if device.status == DeviceStatus::PairRequested {
+                    device.status = DeviceStatus::Discovered;
+                    device.verification_key = None;
+                }
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
         "select" => {
             let device = id
                 .parse::<usize>()

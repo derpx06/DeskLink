@@ -31,39 +31,76 @@ pub(super) const WELCOME_HELP: &str = "Open DeskLink on your phone and scan this
 /// Where to get the phone app (J16).
 pub(super) const INSTALL_ADDRESS: &str = "github.com/derpx06/DeskLink/releases";
 
-/// The welcome page: a pairing QR code, what to do with it, and pairing by
-/// code instead. Returns the flag that stops its code ([`stop_welcome`]).
+/// The three steps beside the code: what to do, in the phone's words
+/// (its scan screen is "Scan the code"), and what happens after: nothing to
+/// type or compare (`pairing_qr`).
+pub(super) const WELCOME_STEPS: [(&str, &str); 3] = [
+    (
+        "Open DeskLink on your phone",
+        "On the same Wi-Fi as this computer.",
+    ),
+    ("Scan this code", "Point the phone's camera at it."),
+    ("Pairing finishes by itself", "Nothing to type or compare."),
+];
+
+/// A line of words that wraps, never cut, at large text.
+fn wrapped(words: &str, classes: &[&str]) -> gtk::Label {
+    gtk::Label::builder()
+        .label(words)
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(classes.to_vec())
+        .build()
+}
+
+/// One of the welcome page's numbered steps.
+fn welcome_step(number: usize, title: &str, detail: &str) -> gtk::Box {
+    let row = gtk::Box::builder()
+        .spacing(12)
+        .accessible_role(gtk::AccessibleRole::ListItem)
+        .build();
+    row.append(
+        &gtk::Label::builder()
+            .label(number.to_string())
+            .valign(gtk::Align::Start)
+            .css_classes(["pair-step-num"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .build();
+    words.append(&wrapped(title, &["pair-step-title"]));
+    words.append(&wrapped(detail, &["dl-secondary"]));
+    row.append(&words);
+    row.update_property(&[gtk::accessible::Property::Label(&format!(
+        "Step {number}: {title}. {detail}"
+    ))]);
+    row
+}
+
+/// The welcome page: what to do (left), a pairing QR code in its panel
+/// with the wait and pairing by code instead (right; under it when the
+/// window is compact or the text large), and the name phones see.
+/// Returns the flag that stops its code ([`stop_welcome`]).
 pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Cell<bool>> {
     let body = win.imp().welcome_body.get();
     while let Some(child) = body.first_child() {
         body.remove(&child);
     }
-    let center = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(24)
-        .vexpand(true)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::Center)
-        .margin_start(24)
-        .margin_end(24)
-        .margin_bottom(32)
-        .build();
-    let (code, stopped) = qr_code(daemon);
-    let frame = gtk::Box::builder()
-        .halign(gtk::Align::Center)
-        .css_classes(["qr-card"])
-        .build();
-    frame.append(&code);
-    center.append(&frame);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+        .spacing(16)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
     words.append(
         &gtk::Label::builder()
             .label("Pair a phone")
             .wrap(true)
-            .justify(gtk::Justification::Center)
+            .xalign(0.0)
             .css_classes(["pair-title"])
             .accessible_role(gtk::AccessibleRole::Heading)
             .build(),
@@ -72,13 +109,39 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         &gtk::Label::builder()
             .label(WELCOME_HELP)
             .wrap(true)
-            .max_width_chars(40)
-            .justify(gtk::Justification::Center)
+            .xalign(0.0)
             .css_classes(["pair-subtitle"])
             .build(),
     );
-    center.append(&words);
-    center.append(&install_line());
+    // The steps repeat the sentence above: a compact window keeps the
+    // sentence and the code in view (`apply_layout`).
+    let steps = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(14)
+        .margin_top(4)
+        .accessible_role(gtk::AccessibleRole::List)
+        .build();
+    steps.set_widget_name("welcome-steps");
+    for (index, (title, detail)) in WELCOME_STEPS.iter().enumerate() {
+        steps.append(&welcome_step(index + 1, title, detail));
+    }
+    words.append(&steps);
+    words.append(&install_line());
+
+    let (code, stopped) = qr_code(daemon);
+    let panel = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(16)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .css_classes(["pair-panel"])
+        .build();
+    let frame = gtk::Box::builder()
+        .halign(gtk::Align::Center)
+        .css_classes(["qr-card"])
+        .build();
+    frame.append(&code);
+    panel.append(&frame);
     let waiting = gtk::Box::builder()
         .spacing(8)
         .halign(gtk::Align::Center)
@@ -98,45 +161,65 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         );
     }
     waiting.append(&dots);
-    waiting.append(&text("Waiting for a phone…", &["text-dim", "body-small"]));
-    center.append(&waiting);
-    // Scrolls, rather than clipping, in a short window.
-    body.append(
-        &gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .propagate_natural_height(false)
-            .child(&center)
-            .build(),
-    );
-
-    let footer = gtk::Box::builder()
-        .spacing(12)
-        .css_classes(["pair-footer"])
-        .build();
-    // Under each other when the window is phone-narrow.
-    footer.set_widget_name("responsive");
-    let visible = gtk::Box::builder()
-        .spacing(6)
-        .hexpand(true)
+    waiting.append(&text("Waiting for a phone…", &["dl-secondary"]));
+    panel.append(&waiting);
+    let side = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build();
-    visible.append(&text("Visible as", &["text-dim", "body-small"]));
-    // Cut in the middle (whole on hover) rather than pushing a narrow
-    // window with large text wider than the screen.
-    let host = super::ellipsized(&host_name(), &["mono", "body-small"]);
-    host.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    visible.append(&host);
-    footer.append(&visible);
+    side.append(&panel);
     let codes = button(ButtonKind::Text, "Pair with a code instead", None);
-    codes.set_halign(gtk::Align::End);
+    codes.set_halign(gtk::Align::Center);
     let window = win.downgrade();
     codes.connect_clicked(move |_| {
         if let Some(window) = window.upgrade() {
             window.show_discovery_dialog(false);
         }
     });
-    footer.append(&codes);
+    side.append(&codes);
+
+    let layout = gtk::Box::builder()
+        .spacing(48)
+        .margin_top(16)
+        .margin_bottom(16)
+        .margin_start(24)
+        .margin_end(24)
+        .vexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    // Side by side on a wide window, one over the other when compact.
+    layout.set_widget_name("responsive");
+    layout.append(&words);
+    layout.append(&side);
+    // Scrolls, rather than clipping, in a short window.
+    body.append(
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .propagate_natural_height(false)
+            .child(
+                &adw::Clamp::builder()
+                    .maximum_size(880)
+                    .tightening_threshold(600)
+                    .child(&layout)
+                    .build(),
+            )
+            .build(),
+    );
+
+    let footer = gtk::Box::builder()
+        .spacing(6)
+        .halign(gtk::Align::Center)
+        .css_classes(["pair-footer"])
+        .build();
+    footer.append(&text("Visible as", &["dl-secondary"]));
+    // Cut in the middle (whole on hover) rather than pushing a narrow
+    // window with large text wider than the screen.
+    let host = super::ellipsized(&host_name(), &["mono", "dl-secondary"]);
+    host.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    footer.append(&host);
     body.append(&footer);
     stopped
 }
@@ -146,19 +229,15 @@ fn install_line() -> gtk::Box {
     let line = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
-        .halign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
         .build();
-    line.append(
-        &gtk::Label::builder()
-            .label("No app yet? Get DeskLink for Android at")
-            .wrap(true)
-            .justify(gtk::Justification::Center)
-            .css_classes(["text-dim", "body-small"])
-            .build(),
-    );
+    line.append(&wrapped(
+        "No app yet? Get DeskLink for Android at",
+        &["dl-secondary"],
+    ));
     let address = gtk::Box::builder()
         .spacing(4)
-        .halign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
         .build();
     address.append(
         &gtk::Label::builder()
@@ -497,7 +576,7 @@ fn phone_line(device: &DeviceView) -> gtk::Box {
         .build();
     line.append(&icon_square(
         device_type_icon(&device.device_type),
-        Tone::Accent,
+        Tone::Neutral,
     ));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -661,8 +740,13 @@ fn pair_page(device: &DeviceView, title: &str, help: &str) -> gtk::Box {
     let view = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
-        .margin_top(48)
+        .margin_top(32)
+        .margin_bottom(24)
+        .margin_start(16)
+        .margin_end(16)
         .halign(gtk::Align::Center)
+        .valign(gtk::Align::Start)
+        .css_classes(["pair-panel"])
         .build();
     // The phone it is about sits apart from the question, not on top of it.
     let phone = phone_line(device);
@@ -1037,5 +1121,95 @@ mod welcome_tests {
         assert_eq!(PAIR_TITLE, "Pair another phone");
         assert_eq!(PAIR_FIRST_TITLE, "Pair a phone");
         assert_eq!(PAIR_CODE_TITLE, "Pair with a code");
+    }
+
+    /// The steps beside the code say only what the phone and the QR flow
+    /// do (the phone's scan screen; "nothing to type or compare" is
+    /// `pairing_qr`'s own contract).
+    #[test]
+    fn the_welcome_steps_are_the_three_plain_ones() {
+        assert_eq!(
+            WELCOME_STEPS,
+            [
+                ("Open DeskLink on your phone", "On the same Wi-Fi as this computer."),
+                ("Scan this code", "Point the phone's camera at it."),
+                ("Pairing finishes by itself", "Nothing to type or compare."),
+            ]
+        );
+        for (title, detail) in WELCOME_STEPS {
+            super::super::onboarding::assert_plain(&format!("{title} {detail}"));
+        }
+    }
+
+    /// The page a person with no phone sees: header title, steps, the code
+    /// in its panel with the wait, the install line with its copy button,
+    /// pairing by code, and the name phones see. The steps go when compact.
+    #[test]
+    fn the_welcome_page_has_its_parts() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            let stopped = welcome_page(&window, &daemon);
+            let body = window.imp().welcome_body.get();
+            let all = super::super::named_widgets(body.upcast_ref(), "");
+            let texts: Vec<String> = all
+                .iter()
+                .filter_map(|widget| {
+                    widget
+                        .downcast_ref::<gtk::Label>()
+                        .map(|label| label.label().to_string())
+                        .or_else(|| {
+                            widget
+                                .downcast_ref::<gtk::Button>()
+                                .and_then(|button| button.label())
+                                .map(|label| label.to_string())
+                        })
+                })
+                .collect();
+            for expected in [
+                "Pair a phone",
+                WELCOME_HELP,
+                "Scan this code",
+                "Waiting for a phone…",
+                INSTALL_ADDRESS,
+                "Pair with a code instead",
+                "Visible as",
+            ] {
+                assert!(texts.iter().any(|text| text == expected), "{expected}: {texts:?}");
+            }
+            assert_eq!(
+                super::super::named_widgets(body.upcast_ref(), "welcome-steps").len(),
+                1
+            );
+            let panel = all
+                .iter()
+                .find(|widget| widget.has_css_class("pair-panel"))
+                .expect("the code's panel");
+            assert!(panel.has_css_class("pair-panel") && !panel.has_css_class("qr-card"));
+            assert!(
+                all.iter().any(|widget| widget.has_css_class("qr-card")),
+                "the code's white square"
+            );
+            stop_welcome(&daemon, &stopped);
+            assert!(stopped.get());
+            window.close();
+        });
+    }
+
+    /// The code to compare reads left to right in every language and is
+    /// spoken digit by digit.
+    #[test]
+    fn the_verification_code_is_always_left_to_right_and_spoken_by_digit() {
+        crate::test_display::run(|| {
+            let label = pairing_code_label("482913");
+            assert_eq!(label.direction(), gtk::TextDirection::Ltr);
+            assert_eq!(label.label(), "482 913");
+            assert!(label.has_css_class("pairing-code"));
+        });
     }
 }
