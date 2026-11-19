@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.desklink.mobile.plugins.notes.NotesActivity
@@ -146,13 +147,14 @@ abstract class NotesTerminalsShots : ShotTest() {
             screenOf(24, 40, "\u001b[32mmanas@manas-82xf\u001b[0m \u001b[34m~/phone_connect\u001b[0m \$ cargo test\r\n   Compiling desklink v0.3.0\r\n    Finished test profile in 41.2s\r\nrunning 1981 tests\r\ntest webrtc::handover::resumes ... \u001b[32mok\u001b[0m\r\ntest file_lane::falls_back ... \u001b[32mok\u001b[0m\r\n\r\ntest result: \u001b[32mok\u001b[0m. 1981 passed; 0 failed\r\n\u001b[32mmanas@manas-82xf\u001b[0m \u001b[34m~/phone_connect\u001b[0m \$ ")
         }
         val state = TerminalClientState(link = if (reconnecting) TerminalLinkState.DISCONNECTED else TerminalLinkState.CONNECTED, listLoaded = true, sessions = sessions.take(3))
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0E0F11)).safeDrawingPadding()) {
+        // A phone-high screen, not the tall page the other shots use.
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().height(780.dp).background(androidx.compose.ui.graphics.Color(0xFF0E0F11))) {
             Column(Modifier.fillMaxSize()) {
                 TerminalHeader(
                     "Shell", listOf("~/phone_connect", desk, "9 ms"), if (ended) "Exited (1)" else if (reconnecting) "Reconnecting…" else null, "40×24", "Back to terminals", {},
                 ) {}
                 SessionChips(state, "s1", { it.cwd ?: it.title }, {}, {})
-                AndroidView(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp), factory = { c ->
+                AndroidView(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().background(androidx.compose.ui.graphics.Color(0xFF0E0F11)).padding(horizontal = 8.dp), factory = { c ->
                     TerminalView(c, object : TerminalView.Host {
                         override fun send(bytes: ByteArray) = Unit
                         override fun takeModifiers() = TerminalView.Modifiers(false, false)
