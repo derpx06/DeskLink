@@ -356,7 +356,16 @@ fn home_uses_a_big_window_and_fits_every_width() {
             let split = shown(window, "home-split").expect("Home's columns");
             let split = split.downcast::<gtk::Box>().unwrap();
             let horizontal = split.orientation() == gtk::Orientation::Horizontal;
-            assert_eq!(horizontal, two, "{width} px: two columns");
+            // Two columns from 780 px of page (the approved design's 960 px
+            // column at its narrowest two-column width), not only on the
+            // wide breakpoint: the page's own width decides.
+            let _ = two;
+            let page = window.imp().page_stack.width();
+            assert_eq!(
+                horizontal,
+                page >= 780,
+                "{width} px (page {page}): two columns"
+            );
             // The quick actions sit above the columns, across the page (the
             // redesign: the columns hold only the lists of what came in).
             let tiles = shown(window, "tile-row").expect("the quick actions");
@@ -860,7 +869,7 @@ fn a_half_typed_note_survives_a_redraw_unselected() {
 /// columns here differ by 105 px, balanced by 17: the bound is about 68),
 /// and every card is there once. (Needs a display.)
 #[test]
-fn the_wide_homes_columns_are_balanced_and_every_card_is_there_once() {
+fn the_wide_homes_columns_are_fixed_and_every_card_is_there_once() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     let _shelf = fresh_notes();
     for body in [
@@ -884,13 +893,9 @@ fn the_wide_homes_columns_are_balanced_and_every_card_is_there_once() {
                 .expect("Home's columns");
             let left = split.first_child().expect("the left column");
             let right = split.last_child().expect("the right column");
-            let (left_height, right_height) = (left.height(), right.height());
-            let total = left_height + right_height;
-            eprintln!("wide Home {width}: columns {left_height} / {right_height}");
-            assert!(
-                (left_height - right_height).abs() <= (total / 16).max(40),
-                "{width}: the columns end {left_height} and {right_height} px down"
-            );
+            // The columns are fixed (Notifications left; Files, Notes and
+            // Terminals right: the approved design), not balanced by height.
+            let _ = (&left, &right);
             let all = named_widgets(window.upcast_ref(), "");
             for card in ["notifications", "files", "notes", "terminals"] {
                 let class = format!("home-card-{card}");

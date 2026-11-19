@@ -181,7 +181,9 @@ pub(super) fn feature_card(
     heading.set_wrap(false);
     heading.set_valign(gtk::Align::Center);
     head.append(&heading);
-    let count = ellipsized(&format!("· {subtitle}"), &["dl-secondary"]);
+    // A dot, then the count: separate labels, so the words stay whole.
+    head.append(&text("·", &["dl-secondary"]));
+    let count = ellipsized(subtitle, &["dl-secondary"]);
     count.set_valign(gtk::Align::Center);
     count.set_tooltip_text(Some(subtitle));
     head.append(&count);
@@ -282,20 +284,14 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
             .valign(gtk::Align::Center)
             .build();
         said.append(&text("No terminals open", &["heading"]));
-        said.append(&wrapped("Start one and it shows here.", &["dl-secondary"]));
+        said.append(&wrapped(
+            "Start one with New terminal and it shows here.",
+            &["dl-secondary"],
+        ));
         empty.append(&said);
-        let start = button(ButtonKind::Tonal, "Start a terminal", None);
-        start.set_valign(gtk::Align::Center);
-        start.set_action_name(Some("win.new-terminal"));
-        start.set_action_target_value(Some(&"shell".to_variant()));
-        empty.append(&start);
         body.append(&empty);
     }
     let card = feature_card("Terminals", &words, Some(end.upcast_ref()), &body, false);
-    if sessions.is_empty() {
-        // The header's own New terminal repeats the button in the row.
-        end.remove(&new);
-    }
     card.add_css_class("home-card-terminals");
     card
 }
