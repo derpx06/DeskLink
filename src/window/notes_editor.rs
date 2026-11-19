@@ -28,6 +28,10 @@ const SAVE_AFTER: Duration = Duration::from_millis(800);
 const SLICE: Duration = Duration::from_millis(6);
 const TEXT_WIDTH: i32 = 720;
 
+type EventHandler = Rc<dyn Fn(Event)>;
+type Action = Box<dyn Fn(&Rc<Editor>)>;
+type When = fn(&glib::DateTime) -> Option<glib::DateTime>;
+
 /// What the editor tells the page.
 #[derive(Debug, Clone)]
 pub(super) enum Event {
@@ -85,7 +89,7 @@ pub(super) struct Editor {
     /// save of an untouched editor must not run: it would adopt the stored
     /// version (a phone's edit that landed) as the editor's own unseen.
     pub(super) dirty: Cell<bool>,
-    events: RefCell<Option<Rc<dyn Fn(Event)>>>,
+    events: RefCell<Option<EventHandler>>,
     // Styling.
     sigs: RefCell<Vec<u64>>,
     snapshot: RefCell<Option<(String, Vec<LineKind>)>>,
@@ -536,11 +540,11 @@ impl Editor {
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
             .build();
-        top.append(&title);
-        top.append(&meta_row);
-        top.append(&chips);
         top.append(&toolbar_scroll);
         top.append(&find_bar);
+        top.append(&meta_row);
+        top.append(&chips);
+        top.append(&title);
         let clamp = adw::Clamp::builder()
             .maximum_size(TEXT_WIDTH)
             .tightening_threshold(TEXT_WIDTH)
@@ -632,7 +636,7 @@ impl Editor {
         editor
     }
 
-    pub(super) fn set_events(&self, f: Rc<dyn Fn(Event)>) {
+    pub(super) fn set_events(&self, f: EventHandler) {
         self.events.replace(Some(f));
     }
 
@@ -1491,7 +1495,7 @@ impl Editor {
         menu.set_popover(Some(&popover));
         toolbar.append(&menu);
 
-        let add = |markup: &str, name: &str, act: Box<dyn Fn(&Rc<Editor>)>| {
+        let add = |markup: &str, name: &str, act: Action| {
             let button = tool(markup, name);
             wire(&button, self, act);
             toolbar.append(&button);
@@ -1561,7 +1565,7 @@ impl Editor {
     }
 
     fn build_floating(self: &Rc<Self>) {
-        let add = |markup: &str, name: &str, act: Box<dyn Fn(&Rc<Editor>)>| {
+        let add = |markup: &str, name: &str, act: Action| {
             let button = tool(markup, name);
             button.add_css_class("dl-float-btn");
             wire(&button, self, act);
@@ -2132,7 +2136,7 @@ impl Editor {
             editor.refresh_chips();
             editor.emit(Event::Changed);
         };
-        let presets: [(&str, fn(&glib::DateTime) -> Option<glib::DateTime>); 4] = [
+        let presets: [(&str, When); 4] = [
             ("In 1 hour", |now| now.add_hours(1).ok()),
             ("This evening, 18:00", |now| at_hour(now, 0, 18)),
             ("Tomorrow, 9:00", |now| at_hour(now, 1, 9)),
@@ -2353,6 +2357,18 @@ impl Editor {
         self.find.entry.set_text(query);
     }
 
+    /// Opens the "more" menu or the reminder popover.
+    pub(super) fn debug_popup(&self, which: &str) {
+        match which {
+            "more" => self.more.popup(),
+            "remind" => self.reminder_button.popup(),
+            _ => {
+                self.more.popdown();
+                self.reminder_button.popdown();
+            }
+        }
+    }
+
     /// "FROM-TO": selects those chars and shows the floating toolbar.
     pub(super) fn debug_select(&self, range: &str) {
         let buffer = self.body.buffer();
@@ -2361,7 +2377,7 @@ impl Editor {
             .and_then(|(a, b)| Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?)))
         {
             buffer.select_range(&buffer.iter_at_offset(a), &buffer.iter_at_offset(b));
-            self.force_float.set(true);
+            self.force_float.set(a != b);
             self.update_float_for(true);
         }
     }

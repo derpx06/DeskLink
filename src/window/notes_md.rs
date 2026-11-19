@@ -1047,20 +1047,6 @@ pub(super) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(u
     out
 }
 
-/// The text with every range replaced.
-pub(super) fn replace_ranges(text: &str, ranges: &[(usize, usize)], with: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = String::new();
-    let mut at = 0;
-    for (a, b) in ranges {
-        out.extend(&chars[at..*a]);
-        out.push_str(with);
-        at = *b;
-    }
-    out.extend(&chars[at..]);
-    out
-}
-
 // ── Search, switcher ───────────────────────────────────────────────────────
 
 /// A search: words that must all appear, and #tags that must all be there.
@@ -1268,7 +1254,6 @@ fn inline_html(line: &str) -> String {
     events.sort_by_key(|(pos, closing, len, _)| (*pos, !*closing, *len));
     let mut out = String::new();
     let mut at = 0;
-    let mut events = events.into_iter().peekable();
     let emit = |from: usize, to: usize, out: &mut String| {
         let mut piece = from;
         for (a, b) in skip.iter().copied().filter(|(a, b)| *a >= from && *b <= to) {
@@ -1277,7 +1262,7 @@ fn inline_html(line: &str) -> String {
         }
         out.push_str(&escape_html(&line[piece..to]));
     };
-    while let Some((pos, _, _, markup)) = events.next() {
+    for (pos, _, _, markup) in events {
         if pos > at {
             emit(at, pos, &mut out);
             at = pos;
@@ -1750,7 +1735,6 @@ mod tests {
         assert_eq!(find_all("Aa aA", "aa", true), vec![]);
         assert_eq!(find_all("aaaa", "aa", true), vec![(0, 2), (2, 4)]);
         assert_eq!(find_all("é x é", "é", true), vec![(0, 1), (4, 5)]);
-        assert_eq!(replace_ranges("é x é", &[(0, 1), (4, 5)], "e"), "e x e");
         assert_eq!(find_all("x", "", true), vec![]);
     }
 

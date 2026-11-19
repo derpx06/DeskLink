@@ -114,6 +114,9 @@ struct NoteIndex {
 /// A note is read for tags and tasks only up to this size.
 const INDEX_LIMIT: usize = 400_000;
 
+/// Shows another tab of the page the notes are in ("snippets", "clipboard").
+type TabSwitch = Rc<dyn Fn(&str)>;
+
 struct Inner {
     shell: gtk::Stack,
     split: adw::NavigationSplitView,
@@ -141,7 +144,7 @@ struct Inner {
     index: RefCell<HashMap<String, (i64, Rc<NoteIndex>)>>,
     item_text: RefCell<HashMap<String, String>>,
     tags_open: Cell<bool>,
-    tab: RefCell<Option<Rc<dyn Fn(&str)>>>,
+    tab: RefCell<Option<TabSwitch>>,
     clipboard_tab: Cell<bool>,
     shown: Cell<u64>,
     wide: Cell<bool>,
@@ -168,7 +171,7 @@ pub(in crate::window) fn plain_words(line: &str) -> String {
     md::plain_line(line)
 }
 
-fn body_lines<'a>(note: &'a Note) -> impl Iterator<Item = &'a str> {
+fn body_lines(note: &Note) -> impl Iterator<Item = &str> {
     let label = note.label();
     note.body
         .lines()
@@ -357,7 +360,7 @@ impl Inner {
     }
 
     /// Quick links: the views, the tags, the saved searches, the other tabs.
-    fn rebuild_links(&self, counts: &Counts) {
+    fn rebuild_links(self: &Rc<Self>, counts: &Counts) {
         while let Some(row) = self.quick.row_at_index(0) {
             self.quick.remove(&row);
         }
@@ -422,12 +425,31 @@ impl Inner {
         if !counts.saved.is_empty() {
             self.quick.append(&quick_header("Saved searches", None));
             for query in &counts.saved {
-                self.quick.append(&quick_row(
+                let row = quick_row(
                     &format!("saved:{query}"),
                     "desklink-search-symbolic",
                     query,
                     None,
-                ));
+                );
+                // A saved search can be taken away again.
+                if let Some(line) = row.child().and_downcast::<gtk::Box>() {
+                    let remove = ui_kit::icon_button(
+                        "desklink-close-symbolic",
+                        &format!("Remove saved search {query}"),
+                    );
+                    let (weak, query) = (Rc::downgrade(self), query.clone());
+                    remove.connect_clicked(move |_| {
+                        let Some(inner) = weak.upgrade() else { return };
+                        local::change(|l| l.remove_search(&query));
+                        if *inner.view.borrow() == View::Saved(query.clone()) {
+                            inner.view.replace(View::All);
+                        }
+                        // After this click: it removes the button's own row.
+                        glib::idle_add_local_once(move || inner.rebuild());
+                    });
+                    line.append(&remove);
+                }
+                self.quick.append(&row);
             }
         }
         self.quick.append(&quick_header("Other", None));
@@ -1117,8 +1139,8 @@ impl Page {
         template_list.append(&text("New from template", &["dl-section"]));
         let top = gtk::Box::builder()
             .spacing(6)
-            .margin_start(16)
-            .margin_end(12)
+            .margin_start(12)
+            .margin_end(10)
             .margin_top(10)
             .build();
         let title_plain = gtk::Label::builder()
@@ -1598,7 +1620,7 @@ impl Page {
 
     /// Where the Snippets and Clipboard quick links go (`clipboard`: there is
     /// a Clipboard tab).
-    pub(super) fn set_tabs(&self, go: Rc<dyn Fn(&str)>, clipboard: bool) {
+    pub(super) fn set_tabs(&self, go: TabSwitch, clipboard: bool) {
         self.inner.tab.replace(Some(go));
         self.inner.clipboard_tab.set(clipboard);
         self.inner.shown.set(u64::MAX);
@@ -1639,7 +1661,12 @@ impl Page {
         match what {
             "view" => inner.select_key(arg),
             "search" => inner.search.set_text(arg),
+            "save-search" => {
+                inner.search.set_text(arg);
+                pin_save_search(inner);
+            }
             "preview" => inner.editor.set_preview_button(arg == "on"),
+            "popup" => inner.editor.debug_popup(arg),
             "outline" => inner.editor.outline_toggle.set_active(arg == "on"),
             "find" => inner.editor.debug_find(arg),
             "select" => inner.editor.debug_select(arg),
