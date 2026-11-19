@@ -191,8 +191,14 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>, daemon: &DaemonHandle)
     let privacy = group(GROUPS[3]);
     privacy.add(&password_row(daemon, &settings));
     page.add(&privacy);
-    page.add(&updates_group(daemon, &settings));
-    page.add(&advanced_group());
+    let updates = updates_group(daemon, &settings);
+    let advanced = advanced_group();
+    page.add(&updates);
+    page.add(&advanced);
+    // The page's look: the same boxed lists.
+    for group in [&device, &privacy, &updates, &advanced] {
+        group.add_css_class("dl-settings-group");
+    }
     dialog.add(&page);
     dialog.present(Some(parent));
 }

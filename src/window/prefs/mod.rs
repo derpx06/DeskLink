@@ -643,8 +643,12 @@ fn build_view(
         .tag("list")
         .child(&root_content)
         .build();
+    // The first page added is the one the view starts on, and a page that is
+    // already in the stack cannot be pushed: so the stack is set to the list
+    // alone (before, "Connection", added first, sat under it and could not
+    // be opened).
     nav.add(&root_page);
-    nav.push(&root_page);
+    nav.replace(&[root_page.clone()]);
 
     // Go back to the subpage that was open before a rebuild, then remember
     // the one open from now on, and where each page was scrolled to: the

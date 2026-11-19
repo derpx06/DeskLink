@@ -982,15 +982,36 @@ fn deep_links_land_on_the_right_section() {
     });
 }
 
-/// A switch in Settings is drawn in the accent, never the green a theme
-/// might give it (the one token set: `@dl_accent`).
+/// A switch is drawn in the accent, never the green a theme might give it
+/// (the one token set: `@dl_accent`), in the page and in the dialog.
 #[test]
 fn settings_switches_use_the_accent_token() {
     let css = include_str!("../../wave-c.css");
     let rule = css
         .lines()
-        .find(|line| line.contains(".dl-settings-group switch:checked"))
+        .find(|line| line.starts_with("switch:checked {"))
         .expect("a rule for checked switches");
     assert!(rule.contains("background-color: @dl_accent"), "{rule}");
     assert!(!rule.contains("green") && !rule.contains("@mint"), "{rule}");
+}
+
+/// The first section opens from the list like the others: it is not
+/// already in the stack under the list (it was, as the first page added).
+#[test]
+fn the_first_section_opens_from_the_list() {
+    crate::test_display::run(|| {
+        OPEN.with(|slot| slot.set(None));
+        let (view, _daemon) = view_for_tests();
+        assert_eq!(view.root.navigation_stack().n_items(), 1, "the list alone");
+        debug_open("0", "");
+        assert_eq!(
+            view.root
+                .visible_page()
+                .and_then(|page| page.tag())
+                .as_deref(),
+            Some("page-0")
+        );
+        assert_eq!(view.root.navigation_stack().n_items(), 2);
+        OPEN.with(|slot| slot.set(None));
+    });
 }
