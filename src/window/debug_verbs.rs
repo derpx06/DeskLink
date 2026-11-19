@@ -98,6 +98,34 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 }
             }
         }
+        // "terminal-back": the open detail closes. "terminal-search WORDS":
+        // the Terminals search.
+        "terminal-back" => {
+            if let Some(page) = win.imp().terminals.borrow().as_ref() {
+                page.close_detail();
+            }
+            win.update_title();
+            win.refresh_soon();
+        }
+        "terminal-search" => {
+            if let Some(page) = win.imp().terminals.borrow().as_ref() {
+                page.debug_search(&format!("{id} {arg}").trim().replace('_', " "));
+            }
+        }
+        // "terminal-overlay ended|disconnected|couldnot": the open detail's
+        // ended state, as if that had happened.
+        #[cfg(feature = "vte")]
+        "terminal-overlay" => {
+            if let Some(terminal) = win
+                .imp()
+                .terminals
+                .borrow()
+                .as_ref()
+                .and_then(|page| page.live_terminal())
+            {
+                terminal.debug_show_ended(id);
+            }
+        }
         // "terminal-type WORDS": typed into the open detail's terminal, then Enter.
         #[cfg(feature = "vte")]
         "terminal-type" => {
@@ -271,11 +299,7 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         // New Terminal's menu, with its "Start in" folders.
         "open-new-terminal" => {
             if let Some(page) = win.imp().terminals.borrow().as_ref() {
-                for widget in named_widgets(&page.root, "new-terminal") {
-                    if let Some(button) = widget.downcast_ref::<adw::SplitButton>() {
-                        button.popup();
-                    }
-                }
+                page.open_new_menu();
             }
         }
         // "open-reply ID": notification ID's reply entry.
@@ -729,6 +753,20 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 page.notes.open_nth(id.parse().unwrap_or(0));
             }
         }
+        // "contacts-ask": Refresh pressed on the Contacts page (the asking state).
+        "contacts-ask" => {
+            if let Some(page) = win.imp().contacts.borrow().as_ref() {
+                page.debug_ask();
+            }
+        }
+        "contacts-search" => {
+            if let Some(page) = win.imp().contacts.borrow().as_ref() {
+                page.debug_search(&format!("{id} {arg}").trim().replace('_', " "));
+            }
+        }
+        // "fake-dial-recent NUMBER": a number dialled from here lately.
+        "fake-dial-recent" => crate::device_links::dial_recents::add(id),
+        "dial-pad" => win.show_dial_pad(),
         // "open-contact UID": the selected device's contact, as from search.
         "open-contact" => {
             if let Some(device) = win.selected_id() {

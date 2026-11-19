@@ -71,23 +71,6 @@ pub(super) fn icon_square(icon: &str, size: i32, class: &str) -> gtk::Box {
     square
 }
 
-/// A button with an icon and a label.
-pub(super) fn icon_button(icon: &str, label: &str, classes: &[&str]) -> gtk::Button {
-    let content = gtk::Box::builder()
-        .spacing(7)
-        .halign(gtk::Align::Center)
-        .build();
-    content.append(&gtk::Image::from_icon_name(icon));
-    content.append(&gtk::Label::new(Some(label)));
-    let button = gtk::Button::builder()
-        .child(&content)
-        .valign(gtk::Align::Center)
-        .css_classes(classes.to_vec())
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
-}
-
 /// "View All ›": an accent link to another page.
 pub(super) fn page_link(label: &str, page: &str) -> gtk::Button {
     let content = gtk::Box::builder().spacing(2).build();

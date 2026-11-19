@@ -355,8 +355,9 @@ impl DesklinkWindow {
         // the toggle away and closes the bar, which clears the filter.
         imp.content_search.set_visible(page != "actions");
         // Files puts its own actions in the header (it redraws them with
-        // the page), Notes its tab switcher and Notifications its Clear
-        // button (put there now, so the last page's never show); every
+        // the page), Notes its tab switcher, Notifications its Clear
+        // button, Terminals its New terminal and Contacts the Dial pad and
+        // Refresh (put there now, so the last page's never show); every
         // other page but All actions has none.
         match page.as_str() {
             "actions" | "files" => {}
@@ -368,6 +369,16 @@ impl DesklinkWindow {
             "notifications" => {
                 if let Some(notifications) = imp.notifications.borrow().as_ref() {
                     notifications.install_actions(self);
+                }
+            }
+            "terminals" => {
+                if let Some(terminals) = imp.terminals.borrow().as_ref() {
+                    terminals.install_actions(self);
+                }
+            }
+            "contacts" => {
+                if let Some(contacts) = imp.contacts.borrow().as_ref() {
+                    contacts.install_actions(self);
                 }
             }
             _ => {

@@ -709,23 +709,51 @@ impl DesklinkWindow {
                 // The Bucket's "modified" column goes on a narrow window.
                 "files-modified" => widget.set_visible(!narrow),
                 "settings-back" => widget.set_visible(!wide),
-                // Contacts: the chosen contact beside the list on a big window.
-                "contacts-pane" => widget.set_visible(wide),
+                // A terminal's row: the status pill beside the words, or under
+                // them (its words wrapping, never cut) when compact or large.
+                "term-body" => {
+                    if let Some(body) = widget.downcast_ref::<gtk::Box>() {
+                        let stacked = compact || large;
+                        body.set_orientation(if stacked {
+                            gtk::Orientation::Vertical
+                        } else {
+                            gtk::Orientation::Horizontal
+                        });
+                        if let Some(label) = body
+                            .last_child()
+                            .and_then(|pill| pill.last_child())
+                            .and_downcast::<gtk::Label>()
+                        {
+                            label.set_wrap(stacked);
+                        }
+                    }
+                }
+                // The open terminal's bar: one line on a wide window, the name
+                // over the actions (which wrap) otherwise.
+                "term-bar" => {
+                    if let Some(bar) = widget.downcast_ref::<gtk::Box>() {
+                        bar.set_orientation(if wide && !large {
+                            gtk::Orientation::Horizontal
+                        } else {
+                            gtk::Orientation::Vertical
+                        });
+                    }
+                }
+                // Contacts: the list and the chosen contact side by side, or one
+                // at a time (with Back) when the page is compact.
+                "contacts-split" => {
+                    if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
+                        split.set_collapsed(compact);
+                        split.set_max_sidebar_width(if wide { 400.0 } else { 340.0 });
+                        split.set_sidebar_width_fraction(if wide { 0.34 } else { 0.38 });
+                    }
+                }
                 "home-clamp" => {
                     if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
                         clamp.set_maximum_size(if wide {
                             overview::HOME_WIDE_WIDTH
                         } else {
                             overview::HOME_WIDTH
-                        });
-                    }
-                }
-                "terminal-grid" => {
-                    if let Some(grid) = widget.downcast_ref::<gtk::FlowBox>() {
-                        grid.set_max_children_per_line(match (narrow, wide) {
-                            (true, _) => 1,
-                            (_, true) => 4,
-                            _ => 3,
                         });
                     }
                 }

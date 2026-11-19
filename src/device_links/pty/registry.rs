@@ -50,6 +50,8 @@ pub(crate) struct SessionInfo {
     /// A terminal window at the desk is showing this session.
     pub(crate) desk_window: bool,
     pub(crate) phone_size: bool,
+    /// The device holding the size claim (when `phone_size`).
+    pub(crate) phone_holder: Option<String>,
     /// The foreground process's directory, `$HOME` written `~`.
     pub(crate) cwd: Option<String>,
     /// When it started, in Unix seconds.
@@ -266,6 +268,7 @@ fn describe(session: &PtySession) -> SessionInfo {
         exit_status: session.exit_status(),
         desk_window: session.has_desk_window(),
         phone_size: session.phone_sets_size(),
+        phone_holder: session.claim_holder(),
         cwd: session
             .cwd()
             .map(|cwd| tilde(&cwd))
@@ -407,6 +410,7 @@ mod tests {
             exit_status: None,
             desk_window: false,
             phone_size: false,
+            phone_holder: None,
             cwd: Some(cwd.into()),
             started_at: 0,
             shell: None,

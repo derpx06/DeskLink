@@ -1133,10 +1133,25 @@ fn ctrl_f_searches_the_page_on_screen() {
         no_palette_open(&window);
         for (page, label) in [
             ("notes", "Search notes"),
-            ("contacts", "Search contacts"),
+            ("contacts", "Search 3 contacts"),
             ("settings", "Search settings"),
             ("terminals", "Search terminals"),
         ] {
+            if page == "contacts" {
+                // Like Notes, the page's search exists once there is a contact
+                // to search (with none it is one empty state, and Ctrl+F does
+                // what it does on a page without a search).
+                let dir =
+                    std::env::temp_dir().join(format!("desklink-ctrlf-{}", std::process::id()));
+                let _ = std::fs::create_dir_all(&dir);
+                crate::device_links::contacts::install(dir);
+                assert!(super::super::debug_verbs::debug_ui_verb(
+                    &window,
+                    "fake-contacts",
+                    "3",
+                    ""
+                ));
+            }
             assert!(window.show_page(page), "{page}");
             spin();
             // Settings remembers an open subpage across windows (another
@@ -1190,6 +1205,21 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
         assert_eq!(title.label(), "Notifications");
         assert!(!in_header("tabs-switcher"), "Notifications: no switcher");
         assert!(window.header_has_actions(), "Notifications: Clear all");
+        assert!(window.show_page("terminals"));
+        spin();
+        assert_eq!(title.label(), "Terminals");
+        assert!(in_header("new-terminal"), "Terminals: New terminal");
+        assert!(window.show_page("contacts"));
+        spin();
+        assert_eq!(title.label(), "Contacts");
+        assert!(
+            !in_header("new-terminal"),
+            "Contacts: not the Terminals page's action"
+        );
+        assert!(
+            window.header_has_actions(),
+            "Contacts: Dial pad and Refresh"
+        );
         assert!(window.show_page("home"));
         spin();
         assert!(
@@ -1210,6 +1240,28 @@ fn ctrl_f_with_no_notes_opens_find_anything() {
         let window = home_window("paired", 1280);
         no_palette_open(&window);
         assert!(window.show_page("notes"));
+        spin();
+        assert!(!page_search_showing(&window));
+        ctrl_f(&window);
+        wait_until(super::super::palette::is_open);
+        assert!(
+            super::super::palette::is_open(),
+            "Ctrl+F opened Find anything"
+        );
+        gtk::prelude::ActionGroupExt::activate_action(&window, "palette", None);
+        spin();
+        window.close();
+    });
+}
+
+/// With no contacts the Contacts page is one empty state with no search, so
+/// Ctrl+F opens Find anything, as on Notes. (Needs a display.)
+#[test]
+fn ctrl_f_with_no_contacts_opens_find_anything() {
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        no_palette_open(&window);
+        assert!(window.show_page("contacts"));
         spin();
         assert!(!page_search_showing(&window));
         ctrl_f(&window);

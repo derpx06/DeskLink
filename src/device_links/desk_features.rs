@@ -1231,6 +1231,7 @@ mod tests {
             exit_status: None,
             desk_window: false,
             phone_size: false,
+            phone_holder: None,
             cwd: Some("~/api".into()),
             started_at: 0,
             shell: None,

@@ -83,20 +83,69 @@ menubutton.dl-note-more > button { color: @dl_text_dim; }
 .dl-reply-bar:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 
 /* ── Contacts ──────────────────────────────────────────────────────────── */
+/* Initials on one neutral tint (not a colour a name hashes to). */
+.dl-avatar { border-radius: 999px; background-color: alpha(@dl_text, 0.09); color: @dl_text_dim; font-weight: 600; }
+.dl-avatar-sm { font-size: 0.93em; }
+.dl-avatar-lg { font-size: 2em; }
+.dl-contact-list { background: none; }
+.dl-contact-list > row.dl-contact { border-radius: 8px; padding: 2px 4px; }
+.dl-contact-list > row.dl-contact:hover { background-color: alpha(@dl_text, 0.04); }
+.dl-contact-list > row.dl-contact:selected { background-color: alpha(@dl_text, 0.09); color: @dl_text; }
+.dl-contact-list > row.dl-contact:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+/* The row's Call: its room is always there; it shows with the pointer, the
+   keyboard focus or the selection. */
+.dl-contact-list .dl-row-call { opacity: 0; }
+.dl-contact-list > row.dl-contact:hover .dl-row-call,
+.dl-contact-list > row.dl-contact:focus-within .dl-row-call,
+.dl-contact-list > row.dl-contact:selected .dl-row-call { opacity: 1; }
+.dl-contact-why { font-size: 0.87em; }
+/* Skeleton rows while the phone is asked. */
+/* The dial pad: round keys, a big number, flat recent rows. */
+.dl-key { border-radius: 12px; font-size: 1.25em; font-weight: 500; background-color: alpha(@dl_text, 0.06); box-shadow: none; }
+.dl-key:hover { background-color: alpha(@dl_text, 0.11); }
+.dl-key:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+entry.dl-dial-entry { font-size: 1.2em; min-height: 44px; }
+button.dl-list-button { min-height: 44px; padding: 4px 8px; border-radius: 8px; background: none; box-shadow: none; border: none; font-weight: normal; }
+button.dl-list-button:hover { background-color: alpha(@dl_text, 0.05); }
+button.dl-list-button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.dl-skeleton { background-color: alpha(@dl_text, 0.08); border-radius: 6px; }
+.dl-skeleton-dot { border-radius: 999px; }
 .dl-letter { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; padding: 12px 12px 4px 12px; }
 .dl-number { font-family: "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; color: @dl_text_dim; }
 
 /* ── Terminals ─────────────────────────────────────────────────────────── */
-.terminal-tile .dl-ask {
-  margin: 4px -16px -12px -16px;
-  padding: 8px 16px;
-  border-radius: 0 0 16px 16px;
-  background-color: @dl_live_container;
-  color: @dl_live_text;
-  font-size: 0.87em;
-  font-weight: 600;
+/* Flat rows, 64 px at least: one button each, a hairline between; the pointer
+   and the focus tint one. Nothing in a row is hover-only. */
+.dl-term-list { margin-top: 4px; }
+button.dl-term-row {
+  min-height: 64px;
+  padding: 8px 8px;
+  border-radius: 8px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font-weight: normal;
+  color: @dl_text;
 }
-.terminal-tile:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+button.dl-term-row + button.dl-term-row { border-top: 1px solid @dl_hairline; border-top-left-radius: 0; border-top-right-radius: 0; }
+button.dl-term-row:hover { background-color: alpha(@dl_text, 0.04); }
+button.dl-term-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.dl-term-name { font-weight: 600; }
+.dl-term-preview { font-family: "JetBrains Mono", monospace; font-size: 0.87em; color: @dl_text_dim; }
+.dl-term-glyph, .dl-term-chevron { color: @dl_text_dim; }
+/* The header's New terminal: the one accent fill, like every primary button. */
+splitbutton.dl-split > button,
+splitbutton.dl-split > menubutton > button { background-color: @dl_accent; color: @dl_on_accent; background-image: none; box-shadow: none; font-weight: 600; }
+splitbutton.dl-split > button:hover,
+splitbutton.dl-split > menubutton > button:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
+splitbutton.dl-split > separator { background-color: alpha(@dl_on_accent, 0.35); }
+splitbutton.dl-split > button:focus-visible,
+splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+/* The terminal's own bar: slim, on the page, over the dark screen. */
+.dl-term-bar { min-height: 40px; }
+.dl-term-bar flowboxchild, .dl-contact-detail flowboxchild { padding: 0; }
+.dl-term-frame { background-color: @terminal_bg; border-radius: 12px; }
+.dl-term-frame > * { border-radius: 12px; }
 .dl-hint-line { font-size: 0.87em; color: @dl_hint; }
 
 /* ── Settings ──────────────────────────────────────────────────────────── */

@@ -464,7 +464,6 @@ impl PtySession {
     }
 
     /// The device holding the size claim, if any.
-    #[cfg(test)]
     pub(crate) fn claim_holder(&self) -> Option<String> {
         self.claim().clone()
     }
