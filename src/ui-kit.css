@@ -414,7 +414,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 
 /* A notification's avatar on Home: the app's icon, or its initial on a
  * stable colour of six. */
-.home-av { min-width: 36px; min-height: 36px; border-radius: 10px; color: @dl_av_text; font-weight: 600; font-size: 1.05em; }
+.home-av { min-width: 36px; min-height: 36px; border-radius: 10px; color: @dl_av_text; font-weight: 600; font-size: 1em; }
 .home-av-0 { background-color: @dl_av_0; }
 .home-av-1 { background-color: @dl_av_1; }
 .home-av-2 { background-color: @dl_av_2; }
