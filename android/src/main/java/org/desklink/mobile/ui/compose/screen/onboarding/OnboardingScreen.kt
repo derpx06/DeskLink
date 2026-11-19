@@ -172,20 +172,23 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            // On the first page too: it goes back to the glance.
-            val back = stringResource(R.string.ob_back)
-            SecondaryButton(back, { onPage(page - 1) }, Modifier.semantics { contentDescription = back }, tonal = true)
+        // Side by side; at a large font one under the other (the primary first), where two buttons broke "computer" in the middle.
+        val stacked = LocalDensity.current.fontScale > 1.3f
+        val back = stringResource(R.string.ob_back)
+        val primary: @Composable (Modifier) -> Unit = { m ->
             if (last) {
-                PrimaryButton(
-                    stringResource(if (paired) R.string.ob_done else R.string.welcome_pair),
-                    onFinish,
-                    Modifier.weight(1f),
-                    icon = if (paired) null else R.drawable.sym_qr_code_scanner,
-                )
+                PrimaryButton(stringResource(if (paired) R.string.ob_done else R.string.welcome_pair), onFinish, m, icon = if (paired) null else R.drawable.sym_qr_code_scanner)
             } else {
-                PrimaryButton(stringResource(R.string.ob_next), { onPage(page + 1) }, Modifier.weight(1f))
+                PrimaryButton(stringResource(R.string.ob_next), { onPage(page + 1) }, m)
             }
+        }
+        // On the first page too: Back goes to the glance.
+        val backButton: @Composable (Modifier) -> Unit = { m -> SecondaryButton(back, { onPage(page - 1) }, m.semantics { contentDescription = back }, tonal = true) }
+        val foot = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 12.dp)
+        if (stacked) {
+            Column(foot, verticalArrangement = Arrangement.spacedBy(8.dp)) { primary(Modifier.fillMaxWidth()); backButton(Modifier.fillMaxWidth()) }
+        } else {
+            Row(foot, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { backButton(Modifier); primary(Modifier.weight(1f)) }
         }
     }
     }
@@ -196,11 +199,23 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
 internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, onSkip: (() -> Unit)?) {
     val count = TourPages.size + 1
     val pageLabel = stringResource(R.string.ob_page_of, current + 1, count)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Skip beside the bars; at a large font it goes under them, so each bar keeps its 48 dp to touch.
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    val bars: @Composable (Modifier) -> Unit = { m ->
+        Row(m.semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f)) { onPage(i) } }
         }
-        if (onSkip != null) DeskTextButton(stringResource(R.string.ob_skip), onSkip, Modifier.padding(start = 4.dp))
+    }
+    if (stacked) {
+        Column(Modifier.fillMaxWidth()) {
+            bars(Modifier.fillMaxWidth())
+            if (onSkip != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { DeskTextButton(stringResource(R.string.ob_skip), onSkip) }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            bars(Modifier.weight(1f))
+            if (onSkip != null) DeskTextButton(stringResource(R.string.ob_skip), onSkip, Modifier.padding(start = 4.dp))
+        }
     }
 }
 
