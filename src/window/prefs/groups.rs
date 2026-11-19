@@ -27,13 +27,18 @@ pub(super) fn groups(
     approving: bool,
 ) -> Vec<Vec<adw::PreferencesGroup>> {
     let connection = group("Connection");
+    connection.set_description(Some(
+        "How this computer stays reachable, and how phones see it",
+    ));
     connection.add(&keep_awake_row(daemon, settings));
     connection.add(&phone_keep_awake_row(daemon, settings, device));
     connection.add(&start_at_login_row(daemon, settings));
     connection.add(&computer_name_row());
     connection.add(&pair_row());
     let appearance = group("Appearance");
+    appearance.set_description(Some("How DeskLink looks on this computer"));
     appearance.add(&appearance_row());
+    appearance.add(&accent_row());
     add_top_bar_rows(&appearance, daemon, settings);
 
     let notifications = group("Notifications");
@@ -48,6 +53,7 @@ pub(super) fn groups(
     phone_step_rows(&notifications, device, &["notifications", "dnd"]);
 
     let clipboard = group("Clipboard");
+    clipboard.set_description(Some("Copy on one device, paste on the other"));
     clipboard.add(&clipboard_row(daemon, settings));
     phone_step_rows(&clipboard, device, &["clipboard"]);
 
@@ -60,6 +66,7 @@ pub(super) fn groups(
     sound.set_title("Sound");
 
     let files = group("Files");
+    files.set_description(Some("Where files go, and how you send them"));
     files.add(&bucket_row(device));
     files.add(&downloads_row());
     files.add(&file_manager_row(daemon, settings));
@@ -186,6 +193,7 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>, daemon: &DaemonHandle)
     device.add(&computer_name_row());
     device.add(&pair_row());
     device.add(&appearance_row());
+    device.add(&accent_row());
     add_top_bar_rows(&device, daemon, &settings);
     page.add(&device);
     let privacy = group(GROUPS[3]);

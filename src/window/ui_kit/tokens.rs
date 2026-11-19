@@ -256,6 +256,25 @@ pub(crate) fn set_system_accent(hex: Option<String>) {
 
 /// The value of `name` in a style, high contrast included.
 pub(crate) fn value(name: &str, dark: bool, contrast: bool) -> Option<&'static str> {
+    value_with(&super::accent::choice(), name, dark, contrast)
+}
+
+/// [`value`] under the accent choice `choice` ([`super::accent`]): a swatch
+/// replaces the six accent tokens (and the system accent), except in high
+/// contrast, which keeps its own.
+pub(crate) fn value_with(
+    choice: &str,
+    name: &str,
+    dark: bool,
+    contrast: bool,
+) -> Option<&'static str> {
+    if !contrast {
+        if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
+            if let Some(set) = super::accent::tokens(choice, dark) {
+                return Some(set[at].as_str());
+            }
+        }
+    }
     if name == "dl_accent_fill" && !contrast {
         if let Some(accent) = *SYSTEM_ACCENT.lock().unwrap() {
             return Some(accent);
@@ -350,7 +369,8 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
 /// DeskLink's. High contrast keeps libadwaita's.
 pub(crate) fn accent_css(dark: bool, modern: bool, contrast: bool) -> String {
     // With a system accent (1.6+) libadwaita's own accent stays.
-    if contrast || (modern && SYSTEM_ACCENT.lock().unwrap().is_some()) {
+    let chosen = super::accent::choice() != "system";
+    if contrast || (modern && !chosen && SYSTEM_ACCENT.lock().unwrap().is_some()) {
         return String::new();
     }
     alias_css(ADW_ALIASES, is_accent, true, (dark, modern, contrast))
@@ -459,6 +479,32 @@ mod tests {
         }
         for i in 0..6 {
             check(&[("dl_av_text", &format!("dl_av_{i}")[..])], 4.5, 4.5);
+        }
+    }
+
+    /// A swatch replaces the accent tokens in light and dark, "system" and
+    /// high contrast keep the defaults, and the accent stylesheet is loaded
+    /// for a swatch even where the system reports an accent.
+    #[test]
+    fn a_swatch_replaces_the_accent_tokens_except_in_high_contrast() {
+        for dark in [false, true] {
+            assert_eq!(
+                value_with("system", "dl_accent", dark, false),
+                value("dl_accent", dark, false)
+            );
+            let red = value_with("red", "dl_accent", dark, false).unwrap();
+            assert_ne!(Some(red), value_with("system", "dl_accent", dark, false));
+            assert_eq!(red, super::super::accent::derive("#e62d42", dark)[0]);
+            assert_eq!(
+                value_with("red", "dl_accent", dark, true),
+                value_with("system", "dl_accent", dark, true),
+                "high contrast ignores the choice"
+            );
+            // Not an accent token: untouched.
+            assert_eq!(
+                value_with("red", "dl_bg", dark, false),
+                value_with("system", "dl_bg", dark, false)
+            );
         }
     }
 

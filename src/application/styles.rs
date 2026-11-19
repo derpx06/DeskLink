@@ -56,6 +56,21 @@ fn system_accent(manager: &adw::StyleManager) -> Option<String> {
     ))
 }
 
+thread_local! {
+    /// Repaints the palette and the accent: set by [`install_brand_styles`].
+    static RELOAD: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Loads the palette and the accent again, after the accent choice changed
+/// (`ui_kit::accent::set_choice`).
+pub(crate) fn reload_styles() {
+    RELOAD.with(|slot| {
+        if let Some(reload) = slot.borrow().as_ref() {
+            reload();
+        }
+    });
+}
+
 /// Loads the palette for the current style and keeps it in step: light,
 /// dark or high contrast, as the system or the Appearance setting changes.
 pub(super) fn install_brand_styles() {
@@ -94,8 +109,13 @@ pub(super) fn install_brand_styles() {
     };
     let manager = adw::StyleManager::default();
     manager.set_color_scheme(appearance_scheme(&load_appearance()));
+    crate::window::ui_kit::accent::set_choice(&crate::window::ui_kit::accent::load());
     update(&manager);
     let update = std::rc::Rc::new(update);
+    RELOAD.with(|slot| {
+        let update = update.clone();
+        *slot.borrow_mut() = Some(Box::new(move || update(&adw::StyleManager::default())));
+    });
     manager.connect_dark_notify({
         let update = update.clone();
         move |manager| update(manager)

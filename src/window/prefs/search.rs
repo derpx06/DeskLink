@@ -114,13 +114,14 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 
 /// Every setting, group by group: the same titles as
 /// `testdata/settings_rows.json` (a test keeps the two in step).
-pub(in crate::window) const ROWS: [SettingRow; 38] = [
+pub(in crate::window) const ROWS: [SettingRow; 39] = [
     row(0, "Keep this computer awake while a phone is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
     row(0, "Let this phone keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
     row(0, "This computer's name", false, "rename name computer name hostname what phones see"),
     row(0, "Pair another phone…", false, "pair add new phone connect second device qr code tablet"),
     row(0, "Style", false, "dark mode light theme night colours colors appearance"),
+    row(0, "Accent colour", false, "accent color colour theme highlight blue red green purple pink orange teal amber graphite swatch buttons links selection"),
     row(0, "Tray icon", false, "status icon top bar panel system tray indicator"),
     row(0, "GNOME extension", false, "top bar menu panel quick settings lock screen"),
     row(0, "Phone in the top bar", false, "top bar panel indicator icon"),

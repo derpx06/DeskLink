@@ -1082,6 +1082,10 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             "light" => adw::ColorScheme::ForceLight,
             _ => adw::ColorScheme::Default,
         }),
+        // "accent ID": the accent colour, as a swatch in Settings does.
+        "accent" => {
+            prefs::choose_accent(id);
+        }
         "open-pair" => win.show_discovery_dialog(true),
         // "phone-screen MODE": the Phone Screen window over a made-up
         // session (`connecting`, `live`, `viewonly`, `typing`, `stopped`, `denied`).

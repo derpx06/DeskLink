@@ -617,40 +617,6 @@ pub(super) fn add_top_bar_rows(
     group.add(&top_bar_pill_row(daemon, settings));
 }
 
-/// System, Light or Dark.
-/// A row with the menu as its suffix rather than an `AdwComboRow`, whose
-/// value label ellipsizes first: at large text it read "S…". Here the
-/// title and subtitle wrap and the choice keeps its full width.
-pub(super) fn appearance_row() -> adw::ActionRow {
-    use crate::application::{appearance_scheme, load_appearance, save_appearance};
-    let choices = ["system", "light", "dark"];
-    let row = adw::ActionRow::builder()
-        .title("Style")
-        .subtitle("Light, dark, or the same as your system")
-        .build();
-    with_icon(&row, "preferences-desktop-appearance-symbolic");
-    let menu = gtk::DropDown::from_strings(&["System", "Light", "Dark"]);
-    menu.set_valign(gtk::Align::Center);
-    menu.set_selected(
-        choices
-            .iter()
-            .position(|choice| *choice == load_appearance())
-            .unwrap_or(0) as u32,
-    );
-    menu.update_property(&[gtk::accessible::Property::Label("Style")]);
-    menu.connect_selected_notify(move |menu| {
-        let choice = choices
-            .get(menu.selected() as usize)
-            .copied()
-            .unwrap_or("system");
-        save_appearance(choice);
-        adw::StyleManager::default().set_color_scheme(appearance_scheme(choice));
-    });
-    row.add_suffix(&menu);
-    row.set_activatable_widget(Some(&menu));
-    row
-}
-
 /// With the relay compiled in (`relay_enabled`, i.e. `RELAY_ENABLED`): one
 /// read-only line, where the relay is and how it is doing. Never a switch,
 /// an address field or a TURN choice: the constant is the only control, and

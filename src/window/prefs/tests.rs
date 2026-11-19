@@ -145,7 +145,8 @@ fn the_contract_file_is_the_six_section_v2() {
         })
         .collect();
     let expected: Vec<(String, usize, usize)> = [
-        ("This device", 7, 2),
+        // 8: the Accent colour row joined This device (ui2 settings look).
+        ("This device", 8, 2),
         ("Sharing", 15, 0),
         ("Screen and control", 2, 0),
         ("Privacy and security", 5, 0),
@@ -495,7 +496,9 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
         search.emit_by_name::<()>("search-changed", &[]);
         for ((group, home), head) in groups.iter().zip(&homes).zip(&heads) {
             assert_eq!(&group.parent(), home);
-            assert!(group.is_visible());
+            // Its own flag: a part under an unchosen tab sits in a hidden box,
+            // which `is_visible` (the whole ancestry) would report.
+            assert!(group.get_visible());
             assert_eq!(&plain(&group.title()), head, "its own heading is back");
         }
         assert_eq!(heads[2], "Notifications");
@@ -666,6 +669,24 @@ fn every_contract_row_has_search_words_and_nothing_else_does() {
     assert!(fits("Style", "Style") && !fits("Style", "Styles"));
 }
 
+/// The first `dl-set-desc` label under a widget: the line a card row draws
+/// itself.
+fn own_line(widget: &gtk::Widget) -> Option<String> {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        if label.has_css_class("dl-set-desc") && !label.label().is_empty() {
+            return Some(label.label().to_string());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = own_line(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
 /// Every row of every page says what it does under its title, and the
 /// search finds each one by its title and by a word people use for it.
 /// (Needs a display.)
@@ -683,10 +704,12 @@ fn every_row_has_a_line_and_is_found_by_its_title_and_a_synonym() {
                 continue;
             }
             let title = plain(&row.title());
-            let line = row
-                .downcast_ref::<adw::ActionRow>()
-                .and_then(|row| row.subtitle())
-                .unwrap_or_default();
+            // The Style and Accent colour rows draw their own heading (the
+            // controls sit under it): their line is its `dl-set-desc` label.
+            let line = match row.downcast_ref::<adw::ActionRow>() {
+                Some(row) => row.subtitle().unwrap_or_default(),
+                None => own_line(row.upcast_ref()).unwrap_or_default().into(),
+            };
             assert!(!plain(&line).trim().is_empty(), "{title} has no line");
             titles.push(title);
         }
@@ -1081,11 +1104,27 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
                 .unwrap();
             let bounds = home.compute_bounds(&scroller).expect("laid out");
             assert!(
-                bounds.y() >= -1.0 && bounds.y() < 120.0,
+                // Under the title, the line and the tabs (about 160 px, more
+                // while a "to set up" line is on the page); in the 420 px window.
+                bounds.y() >= -1.0 && bounds.y() < 400.0,
                 "{part} heading is at y={} in the scroller",
                 bounds.y()
             );
-            assert!(scroller.vadjustment().value() > 0.0, "{part}: scrolled");
+            // The parts are tabs now: the part asked for is the one shown, at
+            // the top of the page (it needs no scrolling), and the rest are not.
+            // (Its own flag: whether the page is on screen depends on the window.)
+            assert!(home.get_visible(), "{part}: its tab is chosen");
+            let others = SECTION_PARTS[1].len() - 1;
+            let hidden = HOMES.with(|homes| {
+                homes
+                    .borrow()
+                    .iter()
+                    .filter(|(key, _)| key.0 == 1 && key.1 != index)
+                    .filter_map(|(_, home)| home.upgrade())
+                    .filter(|home| !home.get_visible())
+                    .count()
+            });
+            assert_eq!(hidden, others, "{part}: the other parts are not shown");
             // Back to the top for the next one.
             show_group(1);
             pump(300);

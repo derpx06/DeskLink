@@ -52,7 +52,9 @@ use styles::*;
 pub(crate) use styles::modern_css;
 #[cfg(test)]
 pub(crate) use styles::STYLESHEETS;
-pub(crate) use styles::{appearance_scheme, load_appearance, save_appearance, token_color};
+pub(crate) use styles::{
+    appearance_scheme, load_appearance, reload_styles, save_appearance, token_color,
+};
 
 /// The key bindings (detailed action, accelerator), besides the page keys of
 /// `window::PAGE_ACCELS`. The shortcuts dialog lists these; a test reads both.
