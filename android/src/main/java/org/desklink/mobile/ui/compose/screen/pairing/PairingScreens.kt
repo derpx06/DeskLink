@@ -246,7 +246,9 @@ fun ScanScreen(
             // Scrolls when large text or a short screen leaves no room; otherwise the nearby computers sit at the bottom.
             BoxWithConstraints(Modifier.weight(1f)) {
             Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
-            Brackets(Modifier.align(Alignment.CenterHorizontally).padding(top = 48.dp).width(232.dp).heightIn(min = 232.dp), camera, onAllowCamera, stopped, onRescan)
+            // At a large font the message and its button need more than a 232 dp square: the brackets then take the page's width.
+            val big = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.CROWDED + 0.15f
+            Brackets(Modifier.align(Alignment.CenterHorizontally).padding(top = 48.dp).then(if (big) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.width(232.dp)).heightIn(min = 232.dp), camera, onAllowCamera, stopped, onRescan)
             // After a failure the reason replaces the hint, as a live region so a screen reader says it.
             val reason = stopped?.message?.takeIf { it.isNotBlank() }
             Text(

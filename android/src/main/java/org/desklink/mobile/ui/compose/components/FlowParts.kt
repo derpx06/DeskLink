@@ -45,7 +45,8 @@ fun StepRow(number: Int, text: String, modifier: Modifier = Modifier) {
     val spoken = stringResource(R.string.ob_glance_step_number, number)
     Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(28.dp).background(t.accentContainer, CircleShape).clearAndSetSemantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
-            Text("$number", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.onAccentContainer)
+            // The number does not grow with the system font (the circle would turn into an egg); TalkBack hears it from the row.
+            Text("$number", fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 13.dp.toSp() }, fontWeight = FontWeight.SemiBold, color = t.onAccentContainer)
         }
         Text(text, style = DeskLinkType.rowSummary.copy(fontSize = 15.sp, lineHeight = 21.sp), color = t.text, modifier = Modifier.weight(1f))
     }

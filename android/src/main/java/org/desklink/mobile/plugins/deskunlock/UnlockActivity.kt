@@ -15,6 +15,8 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,15 +125,17 @@ class UnlockActivity : AppCompatActivity() {
 @Composable
 internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onDecline: () -> Unit) {
     val t = tokens
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(onClick = onDecline, onClickLabel = stringResource(R.string.unlock_decline))) {
+    // A tap on the dim page is "Not me" too, but it is not a control of its own: "Not me" below and Back already say so to a screen reader.
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).pointerInput(Unit) { detectTapGestures { onDecline() } }) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .background(t.surface2, org.desklink.mobile.ui.compose.DeskLinkShape.sheet)
-                .clickable(enabled = false) {}
-                .navigationBarsPadding()
+                // A tap on the sheet itself is not a tap on the dim page.
+                .pointerInput(Unit) { detectTapGestures { } }
+                                .navigationBarsPadding()
                 // Scrolls: at a large font or sideways the fingerprint button and Not me stay reachable.
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),

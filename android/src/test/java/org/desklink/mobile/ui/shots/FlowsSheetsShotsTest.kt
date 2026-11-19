@@ -61,11 +61,11 @@ import org.robolectric.annotation.GraphicsMode
 
 /** A sheet as the bottom-sheet window draws it (a window is not in the decor view the harness captures), over a dim page. */
 @Composable
-private fun Sheet(content: @Composable () -> Unit) {
+private fun Sheet(scrolls: Boolean = true, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(tokens.bg)) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
         Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(DeskLinkShape.sheet).background(tokens.surface2).verticalScroll(rememberScrollState()),
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(DeskLinkShape.sheet).background(tokens.surface2).then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.padding(top = 16.dp, bottom = 12.dp).height(4.dp).widthIn(min = 32.dp).background(tokens.hairlineStrong, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
@@ -111,7 +111,7 @@ abstract class FlowsSheetsShots : ShotTest() {
     private val state = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL), ComputerRow("d2", "office-desk", DeviceConnection.OFFLINE)))
     private val none = HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
-    @Test fun computers() = shoot("sh-computers") { Sheet { ComputersContent(state, {}, none) } }
+    @Test fun computers() = shoot("sh-computers") { Sheet(scrolls = false) { ComputersContent(state, {}, none) } }
     @Test fun installLink() = shoot("sh-install-link") { Sheet { InstallLinkContent() } }
     @Test fun unlock() = shoot("sh-unlock") { Box(Modifier.fillMaxSize().background(tokens.bg)) { UnlockSheet("arch-desk", UnlockOffer.REASON_BUTTON, {}, {}) } }
 

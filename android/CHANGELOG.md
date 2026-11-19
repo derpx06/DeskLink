@@ -8,6 +8,7 @@ which only ever goes up.
 
 - Needs Android 7.0 (API 24) or newer; Android 6.0 is no longer supported.
 - Settings in six sections, the same as on the computer: This device, Sharing, Screen and control, Privacy and security, Updates and Advanced, as flat rows; every setting is still there, the update controls moved from About to Updates, and the first section is called "This device" (not "This computer"; the computer app uses the same name).
+- Sheets, dialogs and first-run screens in the same flat style: the update sheet, computers, unlock, unpair, share and accessibility dialogs, the tour (four steps), welcome, setup and checklist (each permission has one Allow button or an On label), scan and pairing screens, the guide and About. Nothing was removed.
 - Update prompts. When you open DeskLink, a sheet tells you if a newer version is available, with what changed and the
   right way to update for how you installed it (Google Play, F-Droid, a GitHub download). Not now, skip a version, or turn
   it off in Settings > Updates. DeskLink checks once a day (on Wi-Fi by default) for one signed file and sends nothing about

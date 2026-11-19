@@ -96,7 +96,7 @@ private fun ShareCheck(checked: Boolean, label: String, modifier: Modifier = Mod
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
-        Text(label, style = DeskLinkType.rowSummary, color = tokens.text, modifier = Modifier.weight(1f))
+        Text(label, style = DeskLinkType.rowSummary, color = tokens.text, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
     }
 }
 
