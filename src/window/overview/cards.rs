@@ -99,6 +99,8 @@ pub(super) fn files_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box
     card.remove_css_class("feature-card");
     card.add_css_class("home-region");
     card.add_css_class("home-card-files");
+    card.add_css_class("home-panel");
+    card.add_css_class("wash-blue");
     // Headed like the other regions: the bucket's own icon and "Files"
     // title go (its summary line, the live bar and "Open"/"Set up" stay).
     if let Some(head) = card.first_child().and_downcast::<gtk::Box>() {
@@ -156,7 +158,7 @@ pub(super) fn feature_card(
     heading.set_wrap(false);
     heading.set_valign(gtk::Align::Center);
     head.append(&heading);
-    let count = ellipsized(subtitle, &["dl-secondary"]);
+    let count = ellipsized(&format!("· {subtitle}"), &["dl-secondary"]);
     count.set_valign(gtk::Align::Center);
     count.set_tooltip_text(Some(subtitle));
     head.append(&count);
@@ -245,10 +247,31 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
     let end = gtk::Box::builder().spacing(8).build();
     end.append(page_button("View all", "terminals").upcast_ref::<gtk::Widget>());
     end.append(&new);
+    if sessions.is_empty() {
+        // One calm row, one next step.
+        let empty = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["home-panel", "wash-purple"])
+            .build();
+        let said = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .hexpand(true)
+            .valign(gtk::Align::Center)
+            .build();
+        said.append(&text("No terminals open", &["heading"]));
+        said.append(&wrapped("Start one and it shows here.", &["dl-secondary"]));
+        empty.append(&said);
+        let start = button(ButtonKind::Tonal, "Start a terminal", None);
+        start.set_valign(gtk::Align::Center);
+        start.set_action_name(Some("win.new-terminal"));
+        start.set_action_target_value(Some(&"shell".to_variant()));
+        empty.append(&start);
+        body.append(&empty);
+    }
     let card = feature_card("Terminals", &words, Some(end.upcast_ref()), &body, false);
     if sessions.is_empty() {
-        // Only the header and its button: nothing to show below.
-        card.remove(&body);
+        // The header's own New terminal repeats the button in the row.
+        end.remove(&new);
     }
     card.add_css_class("home-card-terminals");
     card
@@ -290,13 +313,13 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
         .build();
     if shown && !device.notifications.is_empty() {
         for newest in device.notifications.iter().take(3) {
-            // The app's square at the top, then the heading, two lines of
+            // The app's avatar at the top, then the heading, two lines of
             // the words and Reply under them (never centred beside them).
             let row = gtk::Box::builder()
                 .spacing(12)
                 .css_classes(["dl-flat-row"])
                 .build();
-            row.append(&crate::window::notifications::app_square(newest));
+            row.append(&super::avatar::avatar(newest));
             let words = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(2)

@@ -19,7 +19,7 @@ use adw::subclass::prelude::*;
 use super::requirements::{blocker, Feature, Need, PhoneFacts};
 use super::ui_kit::banner::{banner, BannerKind};
 use super::ui_kit::{
-    button, card as kit_card, device_band, icon_button as kit_icon_button, quick_action,
+    button, card as kit_card, device_band, icon_button as kit_icon_button, quick_tile,
     section_header, ButtonKind, Tone,
 };
 use super::{
@@ -36,6 +36,7 @@ use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;
 use crate::link_glyph::{battery_ring, presence_dot, LinkState, Presentation};
 
+mod avatar;
 mod balance;
 mod cards;
 mod hero;
@@ -185,8 +186,6 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         let left = column();
         let right = column();
         balance::place(
-            win,
-            &device.id,
             &left,
             &right,
             vec![
@@ -198,7 +197,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         );
         let split = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(16)
+            .spacing(24)
             .homogeneous(false)
             .build();
         split.set_widget_name("home-split");
@@ -224,11 +223,11 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     show_round_trip(win, device);
 }
 
-/// Home's width in one column (the design's 960 px content column), and in
-/// two on a big window (each column then about half of it, with the band
-/// and its Now playing strip across both).
-pub(in crate::window) const HOME_WIDTH: i32 = 960;
-pub(in crate::window) const HOME_WIDE_WIDTH: i32 = 1120;
+/// Home's width: the design's 960 px content column plus its 32 px edges,
+/// in one column and in two (3fr/2fr, 34 px apart) alike.
+pub(in crate::window) const HOME_WIDTH: i32 = 1024;
+pub(in crate::window) const HOME_WIDE_WIDTH: i32 = HOME_WIDTH;
+pub(in crate::window) use balance::content_width;
 
 /// "Quick actions" with a link to the page that has every action, and the
 /// one row of buttons under it.
@@ -258,7 +257,7 @@ fn quick_actions(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
 fn column() -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
+        .spacing(24)
         .hexpand(true)
         .valign(gtk::Align::Start)
         .css_classes(["home-column"])

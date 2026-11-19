@@ -45,7 +45,7 @@ use model::*;
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use cards::{
     fill_preview, forget_pictures, glyph_tile, reveal_on_hover, size_and_time, size_cell,
-    thumb_tile,
+    square_tile, thumb_tile,
 };
 pub(super) use model::{fraction, glyph_for, when_words, Filter};
 
@@ -170,6 +170,8 @@ pub(super) struct Page {
     pub(super) content: gtk::Box,
     /// Everything but the Bucket's slot: hidden while the Bucket is open.
     pub(super) sections: gtk::Box,
+    /// Where the Bucket and the phone's photos go: under what moves.
+    pub(super) slot: gtk::Box,
     /// The header bar's two actions: Open Downloads, Send files.
     open_downloads: gtk::Button,
     choose: gtk::Button,
@@ -328,12 +330,19 @@ impl Page {
             .spacing(28)
             .build();
         sections.append(&failures.list);
-        sections.append(&moving_region);
         sections.append(&sent);
+        // What moves (only while something does), then the Bucket (`slot`,
+        // filled by `bucket::update`), then what failed and the history.
+        let slot = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(28)
+            .build();
         let page = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(28)
             .build();
+        page.append(&moving_region);
+        page.append(&slot);
         page.append(&sections);
 
         let device: Rc<RefCell<(String, String)>> = Rc::default();
@@ -371,6 +380,7 @@ impl Page {
         Self {
             content: page,
             sections,
+            slot,
             open_downloads,
             choose,
             history,
@@ -509,14 +519,18 @@ impl Page {
                 .map(|(entry, _)| entry.clone())
                 .collect(),
         );
+        let cards = grid();
+        cards.set_min_children_per_line(2);
+        cards.set_max_children_per_line(4);
         for (entry, file) in entries.iter().zip(files) {
-            let row: gtk::Widget = if file.exists {
+            let card: gtk::Widget = if file.exists {
                 file_row(&win, entry, file.key.as_deref(), &device, &viewable).upcast()
             } else {
                 missing_row(&win, entry, &device).upcast()
             };
-            self.history.append(&row);
+            add_card(&cards, &card);
         }
+        self.history.append(&cards);
     }
 }
 

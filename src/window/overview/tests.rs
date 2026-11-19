@@ -905,12 +905,13 @@ fn the_wide_homes_columns_are_balanced_and_every_card_is_there_once() {
     });
 }
 
-/// The Notes card changes column on a rebuild (the cards are placed by
-/// height): the quick-note entry that has the focus keeps it, with its text
-/// and cursor, and no other widget (a Reply button, New note) takes it.
+/// Home is rebuilt under the quick-note entry (the columns are fixed:
+/// Notifications left, Notes right): the entry that has the focus keeps it,
+/// with its text and cursor, and no other widget (a Reply button, New note)
+/// takes it.
 /// (Needs a display.)
 #[test]
-fn the_quick_note_entry_keeps_the_focus_when_its_card_changes_column() {
+fn the_quick_note_entry_keeps_the_focus_when_home_is_rebuilt() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     let _shelf = fresh_notes();
     crate::test_display::run(|| {
@@ -919,7 +920,6 @@ fn the_quick_note_entry_keeps_the_focus_when_its_card_changes_column() {
         imp.compact.set(false);
         imp.wide.set(true);
         window.show_page("home");
-        let id = imp.fake_devices.borrow()[0].id.clone();
         let rebuild = |note: &str| {
             crate::device_links::notes::new_note(note).unwrap();
             window.refresh_devices();
@@ -946,7 +946,6 @@ fn the_quick_note_entry_keeps_the_focus_when_its_card_changes_column() {
         let focused = |entry: &gtk::Entry| {
             gtk::prelude::RootExt::focus(&window).is_some_and(|focus| focus.is_ancestor(entry))
         };
-        super::balance::pin(&id, &["notifications", "files", "terminals"]);
         rebuild("first");
         let before = entry();
         let was_left = column(&before);
@@ -954,11 +953,14 @@ fn the_quick_note_entry_keeps_the_focus_when_its_card_changes_column() {
         before.set_text("half typed");
         before.set_position(4);
         assert!(focused(&before));
-        super::balance::pin(&id, &["notes", "notifications", "files"]);
         rebuild("second");
         let after = entry();
         assert_ne!(before, after, "Home was rebuilt");
-        assert_ne!(column(&after), was_left, "the Notes card changed column");
+        assert_eq!(
+            column(&after),
+            was_left,
+            "the Notes card stays in its column"
+        );
         // Wait for the condition, not for one pass of the main loop: the
         // focus change may land late, so the cursor must settle and then
         // stay (a late focus-in must not move it again).

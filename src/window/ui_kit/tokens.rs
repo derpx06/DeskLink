@@ -74,6 +74,29 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
         "rgba(168,67,0,0.25)",
         "rgba(255,163,72,0.30)",
     ),
+    // Soft tints for a tile's icon square (Home's quick actions): the fill
+    // and the glyph on it (>= 4.5:1; 7:1 in high contrast).
+    ("dl_tint_blue", "#dbe4ff", "#1f3566"),
+    ("dl_tint_blue_fg", "#2f55b8", "#7aa7ff"),
+    ("dl_tint_pink", "#ffdce9", "#4a2336"),
+    ("dl_tint_pink_fg", "#a8326a", "#f0a8c8"),
+    ("dl_tint_green", "#cdf2df", "#173d2e"),
+    ("dl_tint_green_fg", "#13744c", "#7ddab0"),
+    ("dl_tint_amber", "#ffe9b8", "#46361a"),
+    ("dl_tint_amber_fg", "#8a5a00", "#f2c46d"),
+    ("dl_tint_purple", "#e8dcff", "#35275a"),
+    ("dl_tint_purple_fg", "#6a43b8", "#c5a8ff"),
+    ("dl_tint_grey", "#e6e6ea", "#3a3a3e"),
+    ("dl_tint_grey_fg", "#3a3a40", "#f2f2f2"),
+    // An app's initial tile on a notification: six solid fills, white text
+    // on each (>= 4.5:1), the same in both styles.
+    ("dl_av_0", "#1f6f43", "#1f6f43"),
+    ("dl_av_1", "#2b5fd9", "#2b5fd9"),
+    ("dl_av_2", "#a8326a", "#a8326a"),
+    ("dl_av_3", "#6a43b8", "#6a43b8"),
+    ("dl_av_4", "#9a5200", "#9a5200"),
+    ("dl_av_5", "#4b4f58", "#4b4f58"),
+    ("dl_av_text", "#ffffff", "#ffffff"),
     // The edge of cards, tiles and fields: the hairline, a solid line in
     // high contrast (see HIGH_CONTRAST below).
     ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
@@ -197,6 +220,12 @@ pub(crate) const HIGH_CONTRAST: &[(&str, &str, &str)] = &[
     ("dl_live", "#8a2a18", "#ffb87a"),
     ("dl_live_text", "#8a2a18", "#ffb87a"),
     ("dl_on_live_container", "#8a2a18", "#ffb87a"),
+    ("dl_tint_blue_fg", "#123f99", "#b9d2ff"),
+    ("dl_tint_pink_fg", "#7e1f4d", "#ffc4dc"),
+    ("dl_tint_green_fg", "#00502f", "#a0f0c8"),
+    ("dl_tint_amber_fg", "#5e3d00", "#ffd98a"),
+    ("dl_tint_purple_fg", "#4a2a94", "#dccbff"),
+    ("dl_tint_grey_fg", "#000000", "#ffffff"),
     ("dl_live_edge", "#8a2a18", "#ffb87a"),
 ];
 
@@ -204,9 +233,9 @@ pub(crate) const HIGH_CONTRAST: &[(&str, &str, &str)] = &[
 /// on libadwaita 1.5): every card, tile, field and chip gets a solid 1.5 px
 /// edge, and tonal fills become outlines.
 pub(crate) const HIGH_CONTRAST_RULES: &str = "\
-.dl-card, .dl-tile, .dl-quick, .dl-band, .dl-chip-face, .dl-segmented, .dl-pill, .dl-btn-outline, .dl-btn-tonal, .dl-row-group {\
+.dl-card, .dl-tile, .dl-quick, .dl-quick-tile, .dl-band, .dl-chip-face, .dl-segmented, .dl-pill, .dl-btn-outline, .dl-btn-tonal, .dl-row-group {\
  box-shadow: 0 0 0 1.5px @dl_edge; }\n\
-.dl-tile, .dl-quick, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
+.dl-tile, .dl-quick, .dl-quick-tile, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
 .dl-tile.primary { background-color: @dl_accent; }\n\
 switch { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
 switch:checked { background-color: @dl_accent_fill; }\n\
@@ -412,6 +441,25 @@ mod tests {
         check(&[("dl_bg", "dl_accent_fill")], 0.0, 3.0);
         assert!(HIGH_CONTRAST_RULES.contains("switch:checked > slider"));
         assert!(css(false, true, true).contains("switch:checked"));
+    }
+
+    /// The six tints: the glyph is 4.5:1 on its square in every style (7:1
+    /// in high contrast); the initial tiles carry white at 4.5:1.
+    #[test]
+    fn tints_and_initial_tiles_read() {
+        let tints = ["blue", "pink", "green", "amber", "purple", "grey"];
+        for t in tints {
+            for (dark, contrast) in [(false, false), (true, false), (false, true), (true, true)] {
+                let (bg, fg) = (format!("dl_tint_{t}"), format!("dl_tint_{t}_fg"));
+                let ground = solid(&bg, dark, contrast, [0.0; 3]);
+                let r = ratio(solid(&fg, dark, contrast, ground), ground);
+                let wanted = if contrast { 7.0 } else { 4.5 };
+                assert!(r >= wanted, "{t} {dark} {contrast}: {r:.2}");
+            }
+        }
+        for i in 0..6 {
+            check(&[("dl_av_text", &format!("dl_av_{i}")[..])], 4.5, 4.5);
+        }
     }
 
     const GROUNDS: [&str; 4] = ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2"];

@@ -701,13 +701,23 @@ impl DesklinkWindow {
                 // Home: two columns side by side on a big window, else one.
                 "home-split" => {
                     if let Some(split) = widget.downcast_ref::<gtk::Box>() {
+                        // Two columns from 780 px of page (the design's
+                        // 960 px column at its narrowest two-column width).
+                        let page = self.imp().page_stack.width();
+                        let wide = !compact && !large && (page >= 780 || (page == 0 && wide));
                         split.set_orientation(if wide {
                             gtk::Orientation::Horizontal
                         } else {
                             gtk::Orientation::Vertical
                         });
-                        split.set_homogeneous(wide);
-                        split.set_spacing(if wide { 24 } else { 16 });
+                        split.set_homogeneous(false);
+                        split.set_spacing(if wide { 34 } else { 24 });
+                        // 3fr / 2fr: the right column is two fifths of the rest.
+                        if let Some(right) = split.last_child() {
+                            let total = (overview::content_width(self) - 64).max(300);
+                            right
+                                .set_size_request(if wide { (total - 34) * 2 / 5 } else { -1 }, -1);
+                        }
                     }
                 }
                 // Settings: the pages listed beside the open one on a big window.

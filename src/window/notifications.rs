@@ -712,17 +712,22 @@ pub(super) fn body_label(notification: &DeviceNotification, lines: i32) -> gtk::
     said
 }
 
-/// The app's square: the phone's icon for the app when it sent one, else
-/// the kit's glyph for its kind of app.
-pub(super) fn app_square(notification: &DeviceNotification) -> gtk::Widget {
-    let texture = notification
+/// The icon the phone sent for the notification's app, decoded.
+pub(super) fn app_texture(notification: &DeviceNotification) -> Option<gtk::gdk::Texture> {
+    notification
         .app_icon
         .as_deref()
         .and_then(crate::device_links::app_icons::png)
         .and_then(|png| {
             crate::image_limits::decode(&png, Some("png"), crate::image_limits::MAX_ART_PIXELS)
         })
-        .map(|pixbuf| gtk::gdk::Texture::for_pixbuf(&pixbuf));
+        .map(|pixbuf| gtk::gdk::Texture::for_pixbuf(&pixbuf))
+}
+
+/// The app's square: the phone's icon for the app when it sent one, else
+/// the kit's glyph for its kind of app.
+pub(super) fn app_square(notification: &DeviceNotification) -> gtk::Widget {
+    let texture = app_texture(notification);
     let square: gtk::Widget = match texture {
         Some(texture) => gtk::Image::builder()
             .paintable(&texture)

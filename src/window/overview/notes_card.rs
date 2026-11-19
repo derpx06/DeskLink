@@ -101,18 +101,18 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         words.append(&title);
         let preview = crate::window::notes::preview_of(note);
         let age = crate::window::notes::modified_words(note.modified);
-        let detail = ellipsized(
-            &if preview.is_empty() {
-                age
-            } else {
-                format!("{age} · {preview}")
-            },
-            &["dl-secondary"],
-        );
-        detail.set_xalign(0.0);
-        words.append(&detail);
+        if !preview.is_empty() {
+            let detail = ellipsized(&preview, &["dl-secondary"]);
+            detail.set_xalign(0.0);
+            words.append(&detail);
+        }
+        let line = gtk::Box::builder().spacing(12).build();
+        line.append(&words);
+        let when = text(&age, &["dl-secondary", "caption"]);
+        when.set_valign(gtk::Align::Start);
+        line.append(&when);
         let open = gtk::Button::builder()
-            .child(&words)
+            .child(&line)
             .css_classes(["home-note"])
             .build();
         open.update_property(&[gtk::accessible::Property::Label(&format!(
