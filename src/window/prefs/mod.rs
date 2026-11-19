@@ -340,12 +340,15 @@ thread_local! {
 /// A sub-group's box, by (section, part).
 type PartHome = ((usize, usize), glib::WeakRef<gtk::Box>);
 
+/// A tab's button, by (section, part).
+type TabButton = ((usize, usize), glib::WeakRef<gtk::ToggleButton>);
+
 thread_local! {
     /// The part chosen in each section of several, by section.
     static TAB: std::cell::RefCell<std::collections::HashMap<usize, usize>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
     /// The tab buttons by (section, part), for a deep link.
-    static TABS: std::cell::RefCell<Vec<((usize, usize), glib::WeakRef<gtk::ToggleButton>)>> =
+    static TABS: std::cell::RefCell<Vec<TabButton>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -902,6 +905,19 @@ pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> 
 pub(super) fn show_group(link: usize) {
     let index = section_of(link);
     PART.with(|slot| slot.set(part_of(link).map(|part| (index, part))));
+    if let Some(part) = part_of(link) {
+        // The tab at once, so the part is the one shown whenever the page is.
+        TAB.with(|slot| slot.borrow_mut().insert(index, part));
+        let tab = TABS.with(|tabs| {
+            tabs.borrow()
+                .iter()
+                .find(|(key, _)| *key == (index, part))
+                .and_then(|(_, tab)| tab.upgrade())
+        });
+        if let Some(tab) = tab {
+            tab.set_active(true);
+        }
+    }
     QUERY.with(|slot| slot.borrow_mut().clear());
     OPEN.with(|slot| slot.set(Some(index)));
     if let Some(search) = SEARCH.with(|slot| slot.borrow().upgrade()) {

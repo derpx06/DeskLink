@@ -1104,8 +1104,9 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
                 .unwrap();
             let bounds = home.compute_bounds(&scroller).expect("laid out");
             assert!(
-                // Under the title, the line and the tabs (about 160 px).
-                bounds.y() >= -1.0 && bounds.y() < 200.0,
+                // Under the title, the line and the tabs (about 160 px, more
+                // while a "to set up" line is on the page); in the 420 px window.
+                bounds.y() >= -1.0 && bounds.y() < 400.0,
                 "{part} heading is at y={} in the scroller",
                 bounds.y()
             );

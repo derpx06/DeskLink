@@ -14,9 +14,12 @@ use gtk::glib;
 use crate::application::{appearance_scheme, load_appearance, save_appearance};
 use crate::window::ui_kit::{self, accent, tokens, ButtonKind};
 
+/// A swatch's id and its button.
+type Pick = (&'static str, glib::WeakRef<gtk::CheckButton>);
+
 thread_local! {
     /// The accent swatches' buttons, by id (the debug verb chooses one).
-    static PICKS: RefCell<Vec<(&'static str, glib::WeakRef<gtk::CheckButton>)>> = const { RefCell::new(Vec::new()) };
+    static PICKS: RefCell<Vec<Pick>> = const { RefCell::new(Vec::new()) };
     /// What repaints when the style or the accent changes.
     static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
     /// The "high contrast ignores this" notes.
