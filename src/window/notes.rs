@@ -12,6 +12,8 @@ use gtk::glib;
 
 use super::ui_kit::{self, ButtonKind};
 use super::{clipboard, text, toast_from, DesklinkWindow};
+use crate::device_links::daemon::DaemonCommand;
+use crate::device_links::device::DeviceView;
 use crate::device_links::notes::{self, Note};
 
 /// Saved this long after the last keystroke.
@@ -20,12 +22,17 @@ const SAVE_AFTER: Duration = Duration::from_millis(800);
 #[derive(Debug)]
 pub(super) struct Page {
     pub(super) root: gtk::Widget,
+    /// The list and the note, or (no notes at all) one empty state.
+    shell: gtk::Stack,
     split: adw::NavigationSplitView,
     list: gtk::ListBox,
     search: gtk::SearchEntry,
     editor: Rc<Editor>,
     /// "Remove duplicate copies", shown while conflicted copies exist.
     tidy: gtk::Button,
+    /// "New note": the page's one filled action. The window puts it in the
+    /// header bar (the solo view in its own).
+    pub(super) add: gtk::Button,
     /// The notes generation the list shows.
     shown: Cell<u64>,
 }
@@ -36,6 +43,9 @@ struct Editor {
     body: gtk::TextView,
     pin: gtk::ToggleButton,
     delete: gtk::Button,
+    copy: gtk::Button,
+    /// "Send to phone": only with a phone to send to ([`Page::set_phone`]).
+    send: gtk::Button,
     /// "Saving…", "Saved": where the autosave stands.
     saved: gtk::Label,
     stack: gtk::Stack,
@@ -51,6 +61,27 @@ struct Editor {
     dirty: Cell<bool>,
 }
 
+/// A note as one text: the title, a blank line, the words (either may be
+/// missing).
+fn note_text(title: &str, body: &str) -> String {
+    let (title, body) = (title.trim(), body.trim());
+    match (title.is_empty(), body.is_empty()) {
+        (false, false) => format!("{title}\n\n{body}"),
+        (false, true) => title.to_string(),
+        _ => body.to_string(),
+    }
+}
+
+/// What the status line says about a note just opened: "Saved · 5 min ago".
+fn saved_words(modified: i64) -> String {
+    let when = modified_words(modified);
+    if when.is_empty() {
+        "Saved".to_string()
+    } else {
+        format!("Saved · {when}")
+    }
+}
+
 impl Editor {
     fn load(&self, note: Option<&Note>) {
         self.cancel_save();
@@ -59,6 +90,7 @@ impl Editor {
         self.loading.set(true);
         match note {
             Some(note) => {
+                self.saved.set_label(&saved_words(note.modified));
                 self.title.set_text(&note.title);
                 self.body.buffer().set_text(&note.body);
                 self.pin.set_active(note.pinned);
@@ -72,6 +104,15 @@ impl Editor {
         }
         style(&self.body.buffer());
         self.loading.set(false);
+    }
+
+    /// The note as text to copy or send: its title, a blank line, its words.
+    fn words(&self) -> String {
+        let buffer = self.body.buffer();
+        note_text(
+            &self.title.text(),
+            &buffer.text(&buffer.start_iter(), &buffer.end_iter(), false),
+        )
     }
 
     fn cancel_save(&self) {
@@ -281,38 +322,38 @@ fn note_row(note: &Note) -> gtk::ListBoxRow {
         .spacing(2)
         .hexpand(true)
         .build();
+    // The title, then the pin and the time (tabular) at the end.
+    let line = gtk::Box::builder().spacing(8).build();
     let title = super::ellipsized(&note.label(), &["heading"]);
     title.set_xalign(0.0);
-    words.append(&title);
-    let preview = preview_of(note);
-    let detail = super::ellipsized(
-        &if preview.is_empty() {
-            modified_words(note.modified)
-        } else {
-            format!("{} · {preview}", modified_words(note.modified))
-        },
-        &["dl-secondary"],
-    );
-    detail.set_xalign(0.0);
-    words.append(&detail);
-    let line = gtk::Box::builder()
-        .spacing(10)
-        .margin_top(8)
-        .margin_bottom(8)
-        .margin_start(8)
-        .margin_end(8)
-        .build();
-    line.append(&words);
+    title.set_hexpand(true);
+    line.append(&title);
     if note.pinned {
         line.append(
             &gtk::Image::builder()
                 .icon_name("desklink-keep-filled-symbolic")
+                .pixel_size(14)
                 .valign(gtk::Align::Center)
                 .tooltip_text("Pinned")
+                .css_classes(["dl-glyph"])
                 .build(),
         );
     }
-    let row = gtk::ListBoxRow::builder().child(&line).build();
+    line.append(
+        &gtk::Label::builder()
+            .label(modified_words(note.modified))
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-secondary", "dl-when"])
+            .build(),
+    );
+    words.append(&line);
+    let preview = preview_of(note);
+    if !preview.is_empty() {
+        let detail = super::ellipsized(&preview, &["dl-secondary"]);
+        detail.set_xalign(0.0);
+        words.append(&detail);
+    }
+    let row = gtk::ListBoxRow::builder().child(&words).build();
     row.set_widget_name(&note.id);
     row.update_property(&[gtk::accessible::Property::Label(&note.label())]);
     row
@@ -375,28 +416,38 @@ impl Page {
             .build();
         search.update_property(&[gtk::accessible::Property::Label("Search notes")]);
         super::find::register(&search);
-        let add = ui_kit::icon_button("desklink-add-symbolic", "New note");
-        add.update_property(&[gtk::accessible::Property::Label("New note")]);
+        let add = ui_kit::button(
+            ButtonKind::Primary,
+            "New note",
+            Some("desklink-add-symbolic"),
+        );
+        super::transfers::mark_compact(&add);
+        add.set_tooltip_text(Some("New note"));
         let top = gtk::Box::builder()
             .spacing(6)
             .margin_start(12)
-            .margin_end(8)
-            .margin_top(8)
+            .margin_end(12)
+            .margin_top(10)
             .margin_bottom(8)
             .build();
         top.append(&search);
-        top.append(&add);
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .css_classes(["dl-note-list"])
             .build();
         list.update_property(&[gtk::accessible::Property::Label("Notes")]);
-        // Collapsed (a narrow window) this list is all that shows: with no notes
-        // it says so and how to start one, instead of an empty pane.
+        // A search with no hits says so (no notes at all is the whole page's
+        // empty state, `blank`).
         let none = clipboard::empty_state(
+            "desklink-search-symbolic",
+            "No matching notes",
+            "Try other words.",
+        );
+        list.set_placeholder(Some(&none.root));
+        let blank = clipboard::empty_state(
             "desklink-edit-note-symbolic",
             "No notes yet",
-            "Notes you write here also appear on your phone.",
+            "Notes you write here also appear on your phone, and the other way round.",
         );
         let first = ui_kit::button(
             ButtonKind::Primary,
@@ -404,11 +455,11 @@ impl Page {
             Some("desklink-add-symbolic"),
         );
         first.set_halign(gtk::Align::Center);
-        none.root.append(&first);
-        list.set_placeholder(Some(&none.root));
+        blank.root.append(&first);
         list.set_vexpand(true);
         let sidebar_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
+            .css_classes(["dl-note-list-pane"])
             .build();
         sidebar_box.append(&top);
         let tidy = ui_kit::button(ButtonKind::Text, "Remove duplicate copies", None);
@@ -442,6 +493,17 @@ impl Page {
             .css_classes(["dl-icon-btn"])
             .build();
         pin.update_property(&[gtk::accessible::Property::Label("Pin to the top")]);
+        let copy = ui_kit::icon_button("desklink-content-copy-symbolic", "Copy note");
+        copy.set_valign(gtk::Align::Center);
+        let send = ui_kit::button(
+            ButtonKind::Text,
+            "Send to phone",
+            Some("desklink-upload-symbolic"),
+        );
+        send.set_valign(gtk::Align::Center);
+        send.set_visible(false);
+        super::transfers::mark_compact(&send);
+        send.set_tooltip_text(Some("Send to phone"));
         let delete = ui_kit::icon_button("desklink-delete-symbolic", "Delete note");
         delete.set_valign(gtk::Align::Center);
         // Back to the list, when only one of them fits.
@@ -450,18 +512,34 @@ impl Page {
         let saved = gtk::Label::builder()
             .css_classes(["dl-saved"])
             .valign(gtk::Align::Center)
+            .hexpand(true)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .accessible_role(gtk::AccessibleRole::Status)
             .build();
-        let head = gtk::Box::builder().spacing(6).build();
-        head.append(&back);
-        head.append(&title);
-        head.append(&saved);
-        head.append(&pin);
-        head.append(&delete);
+        // The status and the note's actions on one line, then the title and
+        // the words: the note first. Two lines (the status over the actions)
+        // when the page is compact (`responsive`).
+        let left = gtk::Box::builder().spacing(4).hexpand(true).build();
+        left.append(&back);
+        left.append(&saved);
+        let actions = gtk::Box::builder()
+            .spacing(4)
+            .halign(gtk::Align::End)
+            .build();
+        actions.append(&send);
+        actions.append(&pin);
+        actions.append(&copy);
+        actions.append(&delete);
+        let head = gtk::Box::builder().spacing(4).build();
+        head.set_widget_name("responsive");
+        head.append(&left);
+        head.append(&actions);
         let body = gtk::TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
             .top_margin(8)
             .bottom_margin(24)
-            .left_margin(4)
+            .left_margin(0)
             .right_margin(4)
             .vexpand(true)
             .css_classes(["note-body"])
@@ -470,11 +548,12 @@ impl Page {
         let editing = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
-            .margin_start(18)
-            .margin_end(18)
+            .margin_start(24)
+            .margin_end(24)
             .margin_top(8)
             .build();
         editing.append(&head);
+        editing.append(&title);
         editing.append(
             &gtk::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk::PolicyType::Never)
@@ -492,15 +571,8 @@ impl Page {
         let empty = clipboard::empty_state(
             "desklink-edit-note-symbolic",
             "No note selected",
-            "Pick a note on the left, or start a new one.",
+            "Pick a note on the left, or use New note.",
         );
-        let start = ui_kit::button(
-            ButtonKind::Primary,
-            "New note",
-            Some("desklink-add-symbolic"),
-        );
-        start.set_halign(gtk::Align::Center);
-        empty.root.append(&start);
         let stack = gtk::Stack::new();
         stack.add_named(&editing, Some("editor"));
         stack.add_named(&empty.root, Some("none"));
@@ -531,6 +603,8 @@ impl Page {
             body,
             pin,
             delete,
+            copy,
+            send,
             saved,
             stack,
             open: RefCell::new(None),
@@ -579,6 +653,28 @@ impl Page {
                 }
             });
         }
+        {
+            let weak = Rc::downgrade(&editor);
+            editor.copy.connect_clicked(move |button| {
+                if let Some(editor) = weak.upgrade() {
+                    button.clipboard().set_text(&editor.words());
+                    toast_from(button, "Note copied");
+                }
+            });
+            let weak = Rc::downgrade(&editor);
+            editor.send.connect_clicked(move |button| {
+                let Some(editor) = weak.upgrade() else {
+                    return;
+                };
+                let Some(window) = button.root().and_downcast::<DesklinkWindow>() else {
+                    return;
+                };
+                if let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) {
+                    daemon.send(DaemonCommand::SendShareText(id, editor.words()));
+                    toast_from(button, "Note sent to your phone");
+                }
+            });
+        }
         let terms = Rc::new(RefCell::new(String::new()));
         {
             let filter_terms = Rc::clone(&terms);
@@ -606,16 +702,21 @@ impl Page {
                 split.set_show_content(true);
             });
         }
+        let shell = gtk::Stack::new();
+        shell.add_named(&split, Some("notes"));
+        shell.add_named(&blank.root, Some("blank"));
         let page = Self {
-            root: split.clone().upcast(),
+            root: shell.clone().upcast(),
+            shell,
             split,
             list,
             search,
             editor,
             tidy,
+            add: add.clone(),
             shown: Cell::new(u64::MAX),
         };
-        for button in [add, first, start] {
+        for button in [add, first] {
             let win = win.downgrade();
             button.connect_clicked(move |_| {
                 if let Some(win) = win.upgrade() {
@@ -624,6 +725,20 @@ impl Page {
             });
         }
         page
+    }
+
+    /// With a phone to show the page for: "Send to phone" is there, and
+    /// works while the phone can be reached. (`None`: the solo view.)
+    pub(super) fn set_phone(&self, device: Option<&DeviceView>) {
+        let send = &self.editor.send;
+        send.set_visible(device.is_some());
+        if let Some(device) = device {
+            send.set_sensitive(device.feature_transport_ready);
+            send.set_tooltip_text(Some(
+                &super::unavailable_reason(device)
+                    .unwrap_or_else(|| format!("Send this note to {}", device.name)),
+            ));
+        }
     }
 
     /// Saves what is typed but not yet saved (the window is closing).
@@ -642,6 +757,11 @@ impl Page {
         }
         let (removable, kept) = notes::duplicate_copies_preview();
         self.tidy.set_visible(removable + kept > 0);
+        self.shell.set_visible_child_name(if notes::notes().is_empty() {
+            "blank"
+        } else {
+            "notes"
+        });
         let open = self.editor.open.borrow().clone();
         // Rows only: `first_child` can be the list's placeholder, and removing
         // that is how the empty pane lost its "No Notes Yet" prompt.
@@ -720,6 +840,15 @@ mod tests {
         assert_eq!(plain_words("## Plan"), "Plan");
     }
 
+    /// Copy and Send to phone give the title, a blank line and the words.
+    #[test]
+    fn a_note_as_text_is_its_title_then_its_words() {
+        assert_eq!(note_text("Quiz prep", "Chapters 4 to 7."), "Quiz prep\n\nChapters 4 to 7.");
+        assert_eq!(note_text("  Quiz prep ", "\n"), "Quiz prep");
+        assert_eq!(note_text("", "Just words\n"), "Just words");
+        assert_eq!(note_text("", ""), "");
+    }
+
     #[test]
     fn markdown_lite_marks_headings_lists_and_inline_styles() {
         assert_eq!(spans("# Title"), vec![((0, 7), Span::H1)]);
@@ -778,7 +907,7 @@ impl Solo {
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .child(
                     &adw::Clamp::builder()
-                        .maximum_size(760)
+                        .maximum_size(720)
                         .child(&snippets)
                         .build(),
                 )
@@ -809,6 +938,14 @@ impl Solo {
         switcher.set_widget_name("solo-switcher");
         let header = adw::HeaderBar::builder().title_widget(&switcher).build();
         header.pack_start(&back);
+        // New note is the notes tab's action only.
+        header.pack_end(&notes.add);
+        {
+            let add = notes.add.clone();
+            stack.connect_visible_child_name_notify(move |stack| {
+                add.set_visible(stack.visible_child_name().as_deref() == Some("notes"));
+            });
+        }
         let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
         bar.set_widget_name("solo-bar");
         let view = adw::ToolbarView::new();

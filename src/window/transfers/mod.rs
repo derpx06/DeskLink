@@ -551,6 +551,18 @@ pub(super) fn mark_narrow(button: &gtk::Button) {
     }
 }
 
+/// The same for a page whose header is fuller (Notes, Notifications): its
+/// words go as soon as the page is compact, not only when it is narrow.
+pub(super) fn mark_compact(button: &gtk::Button) {
+    if let Some(label) = button
+        .child()
+        .and_then(|content| content.last_child())
+        .and_downcast::<gtk::Label>()
+    {
+        label.set_widget_name("compact-hide");
+    }
+}
+
 /// "Open Downloads": the secondary header action.
 fn open_downloads_button() -> gtk::Button {
     let button = ui_kit::button(

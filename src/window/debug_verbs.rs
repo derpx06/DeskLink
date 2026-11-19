@@ -336,6 +336,44 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 }
             }
         }
+        // "notes-tab notes|snippets|clipboard": the Notes page's tab.
+        "notes-tab" => {
+            if let Some(page) = win.imp().notes.borrow().as_ref() {
+                page.show_tab(id);
+            }
+        }
+        // "clip-share on|off": the Share clipboard switch, as its handler does.
+        "clip-share" => {
+            if let Some(daemon) = win.daemon() {
+                daemon.send(DaemonCommand::SetClipboardSync(id == "on"));
+                win.refresh_soon();
+            }
+        }
+        // "fake-vault-block": the notes file could not be read (the banner).
+        "fake-vault-block" => crate::device_links::vault::debug_block("notes"),
+        // "fake-notifications clear|access-off": the selected fake phone has
+        // none (and, for access-off, never got the access).
+        "fake-notifications" => {
+            let selected = win.selected_id().unwrap_or_default();
+            let mut fakes = win.imp().fake_devices.borrow_mut();
+            if let Some(device) = fakes.iter_mut().find(|device| device.id == selected) {
+                device.notifications.clear();
+                if id == "access-off" {
+                    device.notification_access = Some(false);
+                }
+            }
+            drop(fakes);
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "notif-show on|off": Turn on / hide the selected phone's
+        // notifications here, as the page's button does.
+        "notif-show" => {
+            if let (Some(daemon), Some(device)) = (win.daemon(), win.selected_id()) {
+                daemon.send(DaemonCommand::SetShowNotifications(device, id == "on"));
+                win.refresh_soon();
+            }
+        }
         "open-reply" => {
             if let Some(page) = win.imp().notifications.borrow().as_ref() {
                 page.open_reply(id);
@@ -657,6 +695,20 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             );
             if let (Some(note), "pinned") = (id, verb_id) {
                 let _ = crate::device_links::notes::edit_note(&note, |note| note.pinned = true);
+            }
+            win.refresh_soon();
+        }
+        // "fake-titled-note TITLE|line|line": a note with a title of its own
+        // (underscores for spaces; the first part is the title, the rest the words).
+        "fake-titled-note" => {
+            let text = format!("{id} {arg}").replace('_', " ");
+            let (title, body) = text.trim().split_once('|').unwrap_or((text.trim(), ""));
+            if let Some(note) = crate::device_links::notes::new_note("") {
+                let (title, body) = (title.to_string(), body.replace('|', "\n"));
+                let _ = crate::device_links::notes::edit_note(&note, |note| {
+                    note.title = title;
+                    note.body = body;
+                });
             }
             win.refresh_soon();
         }

@@ -749,10 +749,17 @@ impl DesklinkWindow {
                     }
                 }
                 // Notes and Snippets with no phone: the switcher.
-                "solo-switcher" | "tabs-switcher" => widget.set_visible(!narrow),
-                "solo-bar" | "tabs-bar" => {
+                "solo-switcher" => widget.set_visible(!narrow),
+                "solo-bar" => {
                     if let Some(bar) = widget.downcast_ref::<adw::ViewSwitcherBar>() {
                         bar.set_reveal(narrow);
+                    }
+                }
+                // A notification row keeps room for Reply and Dismiss beside its
+                // time, except on a narrow window (the "..." menu serves there).
+                "note-end" => {
+                    if let Some(end) = widget.downcast_ref::<gtk::Stack>() {
+                        end.set_hhomogeneous(!narrow);
                     }
                 }
                 "hero-wrap" => widget.set_halign(if compact {

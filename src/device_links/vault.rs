@@ -74,6 +74,15 @@ pub(crate) fn start_fresh(path: &Path) {
     }
 }
 
+/// Debug builds (screenshots): pretends a file under `folder` could not be
+/// read, so the page shows its banner.
+#[cfg(debug_assertions)]
+pub(crate) fn debug_block(folder: &str) {
+    if let Ok(mut paths) = UNREADABLE.lock() {
+        paths.push(Path::new("/nonexistent").join(folder).join("fake.sealed"));
+    }
+}
+
 /// The sealed files under a folder named `folder` ("notes", "contacts")
 /// whose last read failed: what the page's banner is about.
 pub(crate) fn blocked_under(folder: &str) -> Vec<std::path::PathBuf> {

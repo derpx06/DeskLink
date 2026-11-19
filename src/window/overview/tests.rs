@@ -720,6 +720,15 @@ fn fresh_notes() -> std::sync::MutexGuard<'static, ()> {
     turn
 }
 
+/// The same, with one note in it: the Notes page has a search to focus only
+/// once there is a note to search (with none it is one empty state, and
+/// Ctrl+F does what it does on a page without a search).
+fn notes_with_one() -> std::sync::MutexGuard<'static, ()> {
+    let turn = fresh_notes();
+    assert!(crate::device_links::notes::new_note("A note to find").is_some());
+    turn
+}
+
 fn all_words(window: &super::super::DesklinkWindow) -> Vec<String> {
     words_and(window.upcast_ref(), "dl-secondary").0
 }
@@ -1118,7 +1127,7 @@ fn focused_search(window: &super::super::DesklinkWindow) -> Option<gtk::SearchEn
 #[test]
 fn ctrl_f_searches_the_page_on_screen() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
-    let _shelf = fresh_notes();
+    let _shelf = notes_with_one();
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
         no_palette_open(&window);
@@ -1150,6 +1159,29 @@ fn ctrl_f_searches_the_page_on_screen() {
             assert_eq!(entry.text(), "", "{page}: Escape clears");
         }
         let _ = window.imp();
+        window.close();
+    });
+}
+
+/// Notes puts its tab switcher in the header bar (and says "Notes" there so
+/// the title is never what is cut), and every other page none: the last
+/// page's actions never stay. (Needs a display.)
+#[test]
+fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    let _shelf = notes_with_one();
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        let header = window.imp().content_header.get();
+        let title = window.imp().header_title.borrow().clone().expect("the title");
+        let in_header = |name: &str| !named_widgets(header.upcast_ref(), name).is_empty();
+        assert!(window.show_page("notes"));
+        spin();
+        assert_eq!(title.label(), "Notes");
+        assert!(in_header("tabs-switcher"), "Notes: the switcher");
+        assert!(window.show_page("home"));
+        spin();
+        assert!(!window.header_has_actions(), "Home: nothing from the pages before");
         window.close();
     });
 }
@@ -1329,6 +1361,7 @@ fn ctrl_f_is_never_dead_on_a_narrow_window_or_a_settings_subpage() {
 /// window stays. An empty box does the same. (Needs a display.)
 #[test]
 fn escape_in_a_page_search_clears_it_and_leaves_without_closing_anything() {
+    let _shelf = notes_with_one();
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
         no_palette_open(&window);

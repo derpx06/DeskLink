@@ -344,21 +344,34 @@ impl DesklinkWindow {
                 .to_string()
         });
         imp.content_page.set_title(&title);
+        // Notes' header has the tab switcher and its action beside the title:
+        // it says "Notes" there (the sidebar and the page's name stay
+        // "Notes & clipboard"), so the title is never the part that is cut.
         if let Some(label) = imp.header_title.borrow().as_ref() {
-            label.set_label(&title);
+            label.set_label(if page == "notes" { "Notes" } else { &title });
         }
         // The All actions page has its own search (a toggle in the header
         // for the bar under it, put there when it draws); leaving it takes
         // the toggle away and closes the bar, which clears the filter.
         imp.content_search.set_visible(page != "actions");
         // Files puts its own actions in the header (it redraws them with
-        // the page); every other page but All actions has none.
-        if page != "actions" && page != "files" {
-            if let Some(bar) = self.actions_bar() {
-                bar.set_search_mode(false);
+        // the page), Notes its tab switcher and Notifications its Clear
+        // button (put there now, so the last page's never show); every
+        // other page but All actions has none.
+        match page.as_str() {
+            "actions" | "files" => {}
+            "notes" => {
+                if let Some(notes) = imp.notes.borrow().as_ref() {
+                    notes.install_actions(self);
+                }
             }
-            if self.header_has_actions() {
-                self.set_page_actions(&[]);
+            _ => {
+                if let Some(bar) = self.actions_bar() {
+                    bar.set_search_mode(false);
+                }
+                if self.header_has_actions() {
+                    self.set_page_actions(&[]);
+                }
             }
         }
     }
@@ -435,6 +448,35 @@ impl DesklinkWindow {
         let narrow = self.imp().narrow.get();
         for label in named_widgets(self.imp().content_header.upcast_ref(), "narrow-hide") {
             label.set_visible(!narrow);
+        }
+        // The page's own buttons that say their words in a wide window only.
+        let compact = narrow || self.imp().compact.get();
+        for label in named_widgets(self.imp().main_stack.upcast_ref(), "narrow-hide") {
+            label.set_visible(!narrow);
+        }
+        // Notes and Notifications have fuller headers: their words go when
+        // the page is compact, and Notes' tab switcher is in the header, or
+        // under it then.
+        let header: &gtk::Widget = self.imp().content_header.upcast_ref();
+        let pages: &gtk::Widget = self.imp().main_stack.upcast_ref();
+        for root in [header, pages] {
+            for label in named_widgets(root, "compact-hide") {
+                label.set_visible(!compact);
+            }
+        }
+        // The switcher also drops under the header when it would take more
+        // than 55 % of it (large text in a window that is not compact).
+        let width = self.imp().content_header.width();
+        let mut crowded = false;
+        for switcher in named_widgets(header, "tabs-switcher") {
+            // A hidden widget measures nothing: show it for the measure.
+            switcher.set_visible(true);
+            let wanted = switcher.measure(gtk::Orientation::Horizontal, -1).1;
+            crowded |= width > 0 && wanted * 100 > width * 55;
+            switcher.set_visible(!compact && !crowded);
+        }
+        for strip in named_widgets(pages, "tabs-strip") {
+            strip.set_visible(compact || crowded);
         }
     }
 }
