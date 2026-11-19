@@ -55,6 +55,8 @@ class AccessibilitySetupActivity : AppCompatActivity() {
                     )
                     Step.STEPS -> DeskDialog(
                         onDismissRequest = { finish() },
+                        // A stray tap outside must not end the setup; Back and Cancel still do.
+                        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
                         title = stringResource(R.string.accessibility_setup_title),
                         text = { Text(steps()) },
                         confirm = DialogAction(stringResource(R.string.accessibility_setup_open)) { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },

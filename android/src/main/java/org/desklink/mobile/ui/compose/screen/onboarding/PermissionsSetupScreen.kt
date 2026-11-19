@@ -186,7 +186,7 @@ internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () ->
             Column(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
                 SetupGroup(stringResource(R.string.setup_group_connect), connect)
                 SetupGroup(stringResource(R.string.setup_group_features), features)
-                SectionLabel(stringResource(R.string.setup_group_later), Modifier.padding(top = 12.dp))
+                SectionLabel(stringResource(R.string.setup_group_later), Modifier.padding(start = 8.dp, top = 12.dp))
                 SetupLater.forEachIndexed { i, item ->
                     GroupRow(stringResource(item.title), icon = item.icon, subtitle = stringResource(item.summary), plain = true, wide = true)
                     if (i < SetupLater.lastIndex) FlatDivider(start = 56.dp)
@@ -269,7 +269,7 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
 @Composable
 private fun SetupGroup(label: String, rows: List<PermissionRow>) {
     if (rows.isEmpty()) return
-    SectionLabel(label, Modifier.padding(top = 4.dp))
+    SectionLabel(label, Modifier.padding(start = 8.dp, top = 4.dp))
     rows.forEachIndexed { i, row ->
         ChecklistRow(
             icon = row.icon,

@@ -108,6 +108,15 @@ class PhoneUpdateShots : UpdateShots() {
         assertEquals(listOf("notnow"), log)
     }
 
+    @Test fun backOnARequiredSheetIsNotNowOnlyNeverSkip() {
+        val log = mutableListOf<String>()
+        compose.setContent { org.desklink.mobile.ui.compose.DeskLinkFixedTheme(compose.activity, false) { org.desklink.mobile.ui.compose.update.UpdatePromptHost(model(InstallSource.GOOGLE_PLAY, required = true), actions(log)) } }
+        compose.waitForIdle()
+        (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed()
+        compose.waitForIdle()
+        assertEquals(listOf("notnow"), log)
+    }
+
     @Test fun everyButtonCallsItsAction() {
         val log = mutableListOf<String>()
         compose.setContent { org.desklink.mobile.ui.compose.DeskLinkFixedTheme(compose.activity, false) { SheetFrame { UpdateSheetContent(model(InstallSource.GITHUB), actions(log)) } } }

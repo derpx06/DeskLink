@@ -48,6 +48,7 @@ class AccessibilityDisclosureTest {
 
     @Test
     fun agreeingRecordsConsentAndOnlyThenOffersTheSettings() {
+        compose.mainClock.advanceTimeBy(500) // Agree is armed after 400 ms
         compose.onNodeWithText(app.getString(R.string.accessibility_disclosure_agree)).performClick()
         compose.waitForIdle()
         assertTrue(AccessibilitySetupActivity.disclosureAccepted(app))

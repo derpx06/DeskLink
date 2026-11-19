@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -97,9 +99,14 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             title?.let { Text(it, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
             text?.let {
-                // Scrolls here, so the buttons below always stay on screen.
-                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 21.sp)) { it() }
+                // Scrolls here, so the buttons below always stay on screen. A fade and a chevron at an edge say there is more.
+                val scroll = rememberScrollState()
+                Box(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(scroll)) {
+                        androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 21.sp)) { it() }
+                    }
+                    if (scroll.canScrollBackward) ScrollCue(top = true, Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+                    if (scroll.canScrollForward) ScrollCue(top = false, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 }
             }
             if (confirm != null || dismiss != null || extra != null) {
@@ -170,4 +177,20 @@ fun DeskTextField(
             focusedContainerColor = t.surface, unfocusedContainerColor = t.surface, errorContainerColor = t.surface,
         ),
     )
+}
+
+/** A 36 dp fade into the card colour at the top or bottom of a scrolling body, with a chevron: "there is more this way". Decorative. */
+@Composable
+private fun ScrollCue(top: Boolean, modifier: Modifier) {
+    val t = tokens
+    val fade = listOf(t.surface2, t.surface2.copy(alpha = 0f))
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 36.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(if (top) fade else fade.reversed())).clearAndSetSemantics { },
+        contentAlignment = if (top) androidx.compose.ui.Alignment.TopCenter else androidx.compose.ui.Alignment.BottomCenter,
+    ) {
+        androidx.compose.material3.Icon(
+            androidx.compose.ui.res.painterResource(if (top) org.desklink.mobile.R.drawable.sym_expand_less else org.desklink.mobile.R.drawable.sym_expand_more),
+            contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp),
+        )
+    }
 }

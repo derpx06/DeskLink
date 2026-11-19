@@ -65,6 +65,14 @@ class UpdateOpenCoordinatorTest {
         repeat(3) { val st = open(c)!!; assertTrue(st is UpdateState.Required); c.notNow(st); c.skip(st) }
     }
 
+    @Test fun aRequiredSheetBackDoesNotSkipAndReturns() = LocalServer { LocalServer.Reply(500) }.use { s ->
+        val (_, c) = coordinator(s.url, required)
+        // Back, a swipe and a tap outside all arrive as notNow (the host maps them so): never a skip, never a snooze.
+        c.notNow(open(c)!!)
+        assertNull("nothing was marked skipped", store.skippedVersion)
+        assertTrue("the sheet is back on the next open", open(c) is UpdateState.Required)
+    }
+
     @Test fun nothingWhileTheScreenIsBusyAndTheOpenIsNotRetried() = LocalServer { LocalServer.Reply(500) }.use { s ->
         val (_, c) = coordinator(s.url, available)
         blocked = true; assertNull(open(c)); blocked = false

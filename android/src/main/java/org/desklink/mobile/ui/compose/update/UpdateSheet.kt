@@ -59,7 +59,9 @@ import org.desklink.mobile.update.InstallSource
  * The sheet's content (docs/UPDATES.md 6.3, owner-approved mock v4, restyled flat): a calm picture (hidden on a screen under
  * 480 dp tall), title and what you have, the first three notes as flat rows, the install source and ONE primary action for it, Not
  * now and Skip this version as text buttons, then the checksum disclosure on GitHub installs. A required update swaps the notes for
- * its sentence and offers the primary action only. The caller scrolls it (large text) inside the sheet.
+ * its sentence and offers the primary action only. DELIBERATE: a required sheet can still be left with Back, a swipe or a tap
+ * outside (DeskLink keeps working offline: notes, terminals, Bucket), but that never counts as Skip or Later: the coordinator ignores
+ * both for a Required state, so the sheet comes back on the next open (UpdateOpenCoordinatorTest, aRequiredSheetBackDoesNotSkipAndReturns). The caller scrolls it (large text) inside the sheet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -112,7 +114,6 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
 @Composable
 private fun Versions(model: UpdateSheetModel) {
     val t = tokens
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val spoken = stringResource(if (model.beta) R.string.update_versions_spoken_beta else R.string.update_versions_spoken, model.installed, model.version)
     FlowRow(
         Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
@@ -121,7 +122,7 @@ private fun Versions(model: UpdateSheetModel) {
         Text(stringResource(R.string.update_have, model.installed), style = DeskLinkType.rowSummary, color = t.textDim)
         // The arrow belongs to the new version: when the row wraps they go together, never an arrow left at a line's end.
         if (model.beta) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.sym_arrow_forward), contentDescription = null, tint = t.textDim, modifier = Modifier.size(16.dp).graphicsLayer { if (rtl) scaleX = -1f })
+            Icon(painterResource(R.drawable.sym_arrow_forward), contentDescription = null, tint = t.textDim, modifier = Modifier.size(16.dp)) // sym_arrow_forward is autoMirrored: it already points the right way in RTL
             Text(stringResource(R.string.update_new_beta, model.version), style = DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.accentText)
         }
     }

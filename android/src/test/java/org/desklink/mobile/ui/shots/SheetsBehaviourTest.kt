@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.components.AccessibilityDisclosureDialog
 import org.desklink.mobile.ui.compose.components.ConfirmSendDialog
@@ -74,6 +75,7 @@ class SheetsBehaviourTest {
         show { AccessibilityDisclosureDialog(onAgree = { log += "agree" }, onDeny = { log += "deny" }) }
         compose.onNodeWithText("Let DeskLink use Accessibility?").assertIsDisplayed()
         compose.onNodeWithText("No thanks").performClick()
+        compose.mainClock.advanceTimeBy(500) // Agree is armed after 400 ms
         compose.onNodeWithText("Agree").performClick()
         assertEquals(listOf("deny", "agree"), log)
     }
@@ -90,6 +92,39 @@ class SheetsBehaviourTest {
         compose.onNodeWithText("Send").performClick()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("send", "cancel"), log)
+    }
+
+    @Test fun agreeOnTheAccessibilityDisclosureIsDeadUntilTheRealDelayHasPassed() {
+        val log = mutableListOf<String>()
+        compose.mainClock.autoAdvance = false
+        show { AccessibilityDisclosureDialog(onAgree = { log += "agree" }, onDeny = { log += "deny" }) }
+        compose.onNodeWithText("Agree").performClick()
+        compose.mainClock.advanceTimeBy(org.desklink.mobile.ui.compose.components.SEND_TAP_DELAY_MS - 100)
+        compose.onNodeWithText("Agree").performClick()
+        assertEquals("a tap before 400 ms agrees to nothing", emptyList<String>(), log)
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Agree").performClick()
+        assertEquals(listOf("agree"), log)
+        compose.onNodeWithText("No thanks").performClick()
+        assertEquals(listOf("agree", "deny"), log)
+    }
+
+    @Test fun theSendDialogArmsItselfAfterTheRealDelay() {
+        val log = mutableListOf<String>()
+        compose.mainClock.autoAdvance = false
+        show { val armed = org.desklink.mobile.ui.compose.components.rememberArmed(); ConfirmSendDialog("arch-desk", "hi", armed, { log += "send" }, {}) }
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(emptyList<String>(), log)
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(listOf("send"), log)
+    }
+
+    @Test fun theReplaceConfirmReplacesAndOnlyThat() {
+        val log = mutableListOf<String>()
+        show { ReplacePairingDialog("arch-desk", onReplace = { log += "replace" }, onCancel = { log += "cancel" }) }
+        compose.onNodeWithText("Replace").performClick()
+        assertEquals(listOf("replace"), log)
     }
 
     @Test fun pickingAComputerSendsToThatOneOnly() {
@@ -118,5 +153,24 @@ class SheetsBehaviourTest {
     @Test fun theSelectedComputerIsMarkedSelectedForTalkBack() {
         show { ComputersContent(state, {}, actions(mutableListOf())) }
         compose.onNode(hasText("arch-desk", substring = true) and androidx.compose.ui.test.isSelected()).assertExists()
+    }
+}
+
+/** At the largest text the first-share dialog's second checkbox and its last line sit below the fold: they are reached by scrolling. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w412dp-h900dp-xxhdpi")
+class FirstShareHugeTextTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @org.junit.Before fun fontScale() = org.robolectric.RuntimeEnvironment.setFontScale(2.0f)
+
+    @Test fun theSecondCheckboxAndTheLastLineAreReachableByScrolling() {
+        val log = mutableListOf<String>()
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { FirstShareDialog("arch-desk", { c, n -> log += "c=$c n=$n" }, {}) } }
+        compose.onNodeWithText("Notifications:", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Files and links are always sent", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        assertEquals(listOf("c=false n=true"), log)
     }
 }

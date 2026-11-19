@@ -106,11 +106,15 @@ private fun ShareCheck(checked: Boolean, label: String, modifier: Modifier = Mod
  */
 @Composable
 fun AccessibilityDisclosureDialog(onAgree: () -> Unit, onDeny: () -> Unit) {
+    // A consent dialog: Agree records consent and opens Accessibility settings, so it is dead for the first moments and while another
+    // window covers the dialog. No thanks is never gated.
+    val armed = rememberArmed()
     DeskDialog(
         onDismissRequest = onDeny,
         title = stringResource(R.string.accessibility_disclosure_title),
+        protectTouches = true,
         text = { Text(stringResource(R.string.accessibility_disclosure_body)) },
-        confirm = DialogAction(stringResource(R.string.accessibility_disclosure_agree)) { onAgree() },
+        confirm = DialogAction(stringResource(R.string.accessibility_disclosure_agree), enabled = armed) { onAgree() },
         dismiss = DialogAction(stringResource(R.string.accessibility_disclosure_deny)) { onDeny() },
     )
 }
