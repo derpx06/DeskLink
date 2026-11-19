@@ -754,6 +754,32 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             }
             win.refresh_soon();
         }
+        // "notes-ui WHAT ARG": the Notes page's own state for shots (`view`, `search`,
+        // `preview`, `outline`, `find`, `select`, `colour`, `remind`, `switcher`).
+        "notes-ui" => {
+            let solo = win.imp().main_stack.visible_child_name().as_deref() == Some("solo");
+            if solo {
+                if let Some(solo) = win.imp().solo.borrow().as_ref() {
+                    solo.notes.debug(id, arg);
+                }
+            } else if let Some(page) = win.imp().notes.borrow().as_ref() {
+                page.notes.debug(id, arg);
+            }
+        }
+        // "fake-note-file PATH": a note from a file, its first line the title.
+        "fake-note-file" => {
+            if let Ok(text) = std::fs::read_to_string(id) {
+                let (title, body) = text.split_once('\n').unwrap_or((&text, ""));
+                if let Some(note) = crate::device_links::notes::new_note("") {
+                    let (title, body) = (title.to_string(), body.to_string());
+                    let _ = crate::device_links::notes::edit_note(&note, |note| {
+                        note.title = title;
+                        note.body = body;
+                    });
+                }
+                win.refresh_soon();
+            }
+        }
         // "open-note N": the Nth note in the list, as if clicked.
         "open-note" => {
             let solo = win.imp().main_stack.visible_child_name().as_deref() == Some("solo");
