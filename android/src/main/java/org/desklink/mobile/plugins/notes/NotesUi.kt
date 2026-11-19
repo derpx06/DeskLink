@@ -109,6 +109,10 @@ import org.desklink.mobile.plugins.notes.NotesActivity.Companion.NEW
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.copy
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.pinClipboard
 
+/** True when a paired computer has its WebRTC feature link up, so a saved note is on its way there. */
+internal fun computerSyncReady(): Boolean =
+    runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().devices.values.any { it.isPaired && it.hasActiveWebRtcFeatureTransport } }.getOrDefault(false)
+
 /** Saved-state saver for text: kept only up to [SAVED_STATE_CAP] chars; a longer one is not saved, so the caller's default (the store) applies. */
 internal const val SAVED_STATE_CAP = 20_000
 internal val CappedText: androidx.compose.runtime.saveable.Saver<String, Any> = androidx.compose.runtime.saveable.Saver(
@@ -125,6 +129,8 @@ class NotesUi(
     val editing: androidx.compose.runtime.MutableState<String?>,
     /** Shows [message] with an Undo that runs `undo`; null where there is no snackbar (the full-screen Notes activity). */
     private val undoable: ((message: String, undo: () -> Unit) -> Unit)? = null,
+    /** Whether notes can reach a computer right now: a paired one with its WebRTC feature link up (notes are feature traffic). */
+    private val syncReady: () -> Boolean = ::computerSyncReady,
 ) {
     /**
      * The notes. [externalQuery] is the Notes tab's own search field (it searches notes and snippets together); without one the
@@ -258,7 +264,7 @@ class NotesUi(
                             if (line.isNotEmpty()) Text(line, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
-                    trailing = { Text(noteWhen(note.modified), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
+                    trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified)), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
                 )
             }
             Hairline(Modifier.padding(horizontal = 16.dp))
@@ -286,7 +292,7 @@ class NotesUi(
                             Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         }
                     },
-                    trailing = { Text(stringResource(R.string.notes_checklist_progress, ticked, items.size), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
+                    trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.notes_checklist_progress, ticked, items.size)), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
                 )
             }
             Column(Modifier.padding(horizontal = 12.dp)) {
@@ -478,9 +484,8 @@ class NotesUi(
                 }
             }
             // Where the note is: "Saving…" while typing, then on the phone, and on both when a computer is connected.
-            val bothSides = remember(dirty) {
-                runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().devices.values.any { it.isPaired && it.isReachable } }.getOrDefault(false)
-            }
+            // Read from the live link every 2 s while the editor is open: a link that drops must stop saying "both".
+            val bothSides by androidx.compose.runtime.produceState(syncReady()) { while (true) { value = syncReady(); delay(2_000) } }
             val status = when {
                 tooLong -> null
                 dirty -> R.string.notes_saving

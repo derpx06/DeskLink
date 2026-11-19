@@ -264,7 +264,7 @@ abstract class ScreenShots : ShotTest() {
         ),
     )
 
-    /** The session cards sit side by side once two fit (a tablet), one column on a phone: the x of the first two cards says which. */
+    /** The session rows are one column on every width (was a grid on a tablet): the x of the first two rows says so. */
     @Test fun terminalSessionsFillTheWidthInColumns() {
         compose.setContent {
             org.desklink.mobile.ui.compose.DeskLinkFixedTheme(compose.activity, false) {
@@ -281,9 +281,8 @@ abstract class ScreenShots : ShotTest() {
         if (!shown("Claude Code") || !shown("Build")) return
         val left = { text: String -> compose.onAllNodesWithText(text, useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.x }
         val width = compose.activity.resources.configuration.screenWidthDp
-        val columns = if (width - 32 >= 2 * 270 + 12) 2 else 1
-        val apart = left("Claude Code") != left("Build")
-        check(apart == (columns == 2)) { "$form ($width dp): expected $columns column(s), the cards' left edges are ${left("Claude Code")} and ${left("Build")}" }
+        // Flat rows in one 720 dp column on every width (a tablet grid left the last session alone on its row): the left edges are equal.
+        check(left("Claude Code") == left("Build")) { "$form ($width dp): expected one column, the rows' left edges are ${left("Claude Code")} and ${left("Build")}" }
     }
 
     private val settingsRoute = androidx.compose.runtime.mutableStateOf<String?>(null)

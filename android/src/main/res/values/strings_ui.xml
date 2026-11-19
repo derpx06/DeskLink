@@ -291,7 +291,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_new_start">Start</string>
     <string name="terminal_open_session">open</string>
     <string name="terminal_new_start_button">Start terminal</string>
-    <string name="terminal_you_are_here">You\'re here</string>
     <string name="terminal_running_on">Running on %1$s</string>
     <string name="terminal_show_system_bars">Show the status bar</string>
     <string name="terminal_compose_hint">Type a command</string>
@@ -593,7 +592,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_pin_clipboard">Pin clipboard</string>
     <string name="snippets_empty_title">No snippets yet</string>
     <string name="snippets_empty_body">Copy text you paste often, then Pin clipboard. Snippets sync with your computer; tap one to copy it.</string>
-    <string name="snippets_copy">Copy</string>
     <string name="snippets_copied">Copied</string>
     <string name="snippets_delete">Delete snippet %1$s</string>
     <string name="snippets_pinned">Pinned as a snippet</string>
@@ -1174,9 +1172,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notes_checklist_more">+%1$d more</string>
     <string name="snippets_copy_named">Copy %1$s</string>
     <string name="notes_search_all">Search notes and snippets</string>
-    <string name="terminal_waiting_input">Waiting for your input</string>
     <string name="terminals_keep_running">Terminals keep running on %1$s after you close this screen.</string>
-    <string name="terminals_open_sessions">Open sessions</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_none">Nothing matches “%1$s”.</string>
     <!-- Settings search: words people look for that a row's title does not say (never shown) -->
@@ -1301,8 +1297,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notes_saved_both">Saved on both</string>
     <string name="notes_yesterday">Yesterday</string>
     <string name="snippets_copy_hint">Tap a snippet to copy it</string>
-    <string name="terminal_pill_here">Running here</string>
-    <string name="terminal_pill_phone">Running on phone</string>
+    <string name="terminal_pill_computer">Only on the computer</string>
+    <string name="terminal_pill_this_phone">Open on this phone</string>
     <string name="terminal_pill_waiting">Waiting for input</string>
     <string name="terminals_on_desk">on %1$s</string>
     <string name="terminal_new_choose">Choose where to start a terminal</string>

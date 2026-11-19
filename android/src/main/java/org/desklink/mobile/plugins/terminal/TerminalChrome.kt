@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
 import org.desklink.mobile.ui.compose.DarkTokens
+import org.desklink.mobile.ui.compose.tokens
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -83,24 +84,29 @@ import org.desklink.mobile.webrtc.terminal.TerminalSessionState
 
 // The terminal screen's own pieces (session tabs, snippet chips, compose bar, key bar), shared with the screenshot harness.
 
-// The terminal screen is dark in both themes (the design's terminal black): its colours are the dark tokens, never the theme's.
-internal val TermBg = DarkTokens.terminalBg
-internal val TermBar = DarkTokens.surface
-internal val TermKey = DarkTokens.surface2
-internal val TermEdge = DarkTokens.hairline
-internal val TermField = DarkTokens.surface
-internal val TermChip = DarkTokens.fill
-internal val TermChipOn = DarkTokens.accentContainer
-internal val TermChipOnText = DarkTokens.onAccentContainer
-internal val TermText = DarkTokens.terminalFg
-internal val TermIcon = DarkTokens.textFaint
+// The terminal screen is dark in both themes (the design's terminal black): its colours are the dark tokens, never the light theme's.
+// A dark theme's own tokens (the high-contrast dark palette) are used as they are, so its strong edges carry over.
+private val terminalTokens: org.desklink.mobile.ui.compose.DeskLinkColors
+    @Composable get() = tokens.takeIf { it.isDark } ?: DarkTokens
+internal val TermBg @Composable get() = terminalTokens.terminalBg
+internal val TermBar @Composable get() = terminalTokens.surface
+internal val TermKey @Composable get() = terminalTokens.surface2
+/** Key and chip edges: 4:1 or more against the terminal black (the hairline was 1.3:1). */
+internal val TermEdge @Composable get() = terminalTokens.hairlineStrong
+internal val TermField @Composable get() = terminalTokens.surface
+internal val TermChip @Composable get() = terminalTokens.fill
+internal val TermChipOn @Composable get() = terminalTokens.accentContainer
+internal val TermChipOnText @Composable get() = terminalTokens.onAccentContainer
+internal val TermText @Composable get() = terminalTokens.terminalFg
+internal val TermIcon @Composable get() = terminalTokens.textFaint
 /** 7:1 on the terminal black. */
-internal val TermDim = DarkTokens.textFaint
-internal val TermPrompt = DarkTokens.mint
-internal val TermAccent = DarkTokens.accent
-internal val TermOnAccent = DarkTokens.onAccent
-internal val TermCoral = DarkTokens.coral
-internal val TermCoralText = DarkTokens.coralText
+internal val TermDim @Composable get() = terminalTokens.textFaint
+internal val TermPrompt @Composable get() = terminalTokens.mint
+internal val TermAccent @Composable get() = terminalTokens.accent
+internal val TermOnAccent @Composable get() = terminalTokens.onAccent
+internal val TermCoral @Composable get() = terminalTokens.coral
+internal val TermCoralText @Composable get() = terminalTokens.coralText
+
 
 /** How much of a fade an edge shows: none at the edge of the content, full when [fadePx] or more of it lies beyond that edge. */
 internal fun scrollFade(distancePx: Int, fadePx: Float): Float = if (fadePx <= 0f) 0f else (distancePx / fadePx).coerceIn(0f, 1f)

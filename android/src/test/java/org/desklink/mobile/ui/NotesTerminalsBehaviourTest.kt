@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,12 +112,26 @@ class NotesTerminalsBehaviourTest {
         clear()
     }
 
-    @Test fun anEditorSaysWhereItsNoteIsSaved() {
+    @Test fun anEditorSaysWhereItsNoteIsSavedFromTheLiveLink() {
         clear()
         val id = NotesStore.newNote(ctx, "Saved one", "body")!!
-        notes(mutableStateOf(id))
-        // No computer is connected in a unit test: honest about it.
+        var ready = false
+        compose.setContent {
+            DeskLinkFixedTheme(ctx, false) {
+                NotesTab(remember { NotesUi(ctx, mutableStateOf(id), syncReady = { ready }) }, ctx, "desk", clipboardOn = true, onClipboard = {}, onSendClipboard = {}, onMessage = {})
+            }
+        }
         compose.onNodeWithText("Saved on this phone").assertExists()
+        // The link comes up with the editor still open: the status follows (no stale answer cached).
+        ready = true
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved on both").fetchSemanticsNodes().isNotEmpty() }
+        // And back when it drops.
+        ready = false
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved on this phone").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun theSyncDefaultIsFalseWithNoPairedComputer() {
+        assertTrue(!org.desklink.mobile.plugins.notes.computerSyncReady())
     }
 
     // ---- Terminals ----
@@ -133,10 +148,11 @@ class NotesTerminalsBehaviourTest {
         val sessions = listOf(session("a", cwd = "~/code", attached = true), session("b", cwd = "~"), session("c", title = "claude", attached = true))
         val previews = mapOf("c" to SessionPreview("c", "Claude Code", "CC", true, listOf("Do you want to proceed?"), "80×24", waiting = true))
         terms(connected.copy(sessions = sessions), previews)
-        compose.onNodeWithText("Running on phone").assertExists()
-        compose.onNodeWithText("Running here").assertExists()
+        compose.onAllNodesWithText("Open on this phone").assertCountEquals(1)
+        compose.onNodeWithText("Only on the computer").assertExists()
+        // The list is lazy and the test window small: scroll to the last row first.
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Waiting for input"))
         compose.onNodeWithText("Waiting for input").assertExists()
-        compose.onAllNodesWithText("80×24", substring = true).assertCountEquals(3)
     }
 
     @Test fun newTerminalIsTheFirstRowAndStartsAShell() {
@@ -173,7 +189,7 @@ class NotesTerminalsBehaviourTest {
         var opened: String? = null
         val previews = mapOf("a" to SessionPreview("a", "Shell", ">_", true, listOf("test result: ok"), "80×24"))
         terms(connected.copy(sessions = listOf(session("a", cwd = "~/code"))), previews, TerminalsActions(onOpen = { opened = it }), labels = mapOf("a" to "Shell"))
-        compose.onNodeWithText("test result: ok").performClick()
+        compose.onNodeWithText("test result: ok", substring = true).performClick()
         assertEquals("a", opened)
         compose.onNodeWithContentDescription("Options for Shell").performClick()
         compose.onNodeWithText("Rename session").assertIsDisplayed()

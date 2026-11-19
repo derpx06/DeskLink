@@ -169,8 +169,8 @@ fun sessionStatus(s: TerminalSessionState): SessionStatus? = when {
     else -> null
 }
 
-/** The words of a row's pill, the same as the computer's list: where the session runs, or what it waits for. */
-enum class SessionPill { ENDED, EXITED, WAITING, ON_PHONE, ELSEWHERE, HERE }
+/** The words of a row's pill, the same as the computer's list: who has the session open, or what it waits for (every session runs on the computer). */
+enum class SessionPill { ENDED, EXITED, WAITING, THIS_PHONE, ANOTHER_PHONE, COMPUTER_ONLY }
 
 /** [waiting]: the last lines on this phone's screen of the session ask something (a prompt); only a session this phone receives can say so. */
 fun sessionPill(s: TerminalSessionState, waiting: Boolean): SessionPill = when (sessionStatus(s)) {
@@ -178,9 +178,9 @@ fun sessionPill(s: TerminalSessionState, waiting: Boolean): SessionPill = when (
     is SessionStatus.Exited -> SessionPill.EXITED
     else -> when {
         waiting -> SessionPill.WAITING
-        s.attached -> SessionPill.ON_PHONE
-        s.attachedElsewhere -> SessionPill.ELSEWHERE
-        else -> SessionPill.HERE
+        s.attached -> SessionPill.THIS_PHONE
+        s.attachedElsewhere -> SessionPill.ANOTHER_PHONE
+        else -> SessionPill.COMPUTER_ONLY
     }
 }
 
@@ -461,10 +461,10 @@ fun TerminalsContent(
                     }
                 }
                 val shown = remember(state.sessions, query, names) { matchingSessions(state.sessions, query) { names[it.id].orEmpty() } }
-                // One column on a phone; side by side from two rows of 270 dp (a tablet, an unfolded phone from about 590 dp).
+                // One column of flat rows, also on a tablet (the 720 dp column above): a grid left the last session alone on its row.
                 val full: (LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 270.dp),
+                    columns = GridCells.Fixed(1),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
@@ -596,15 +596,15 @@ private fun SessionRow(
                                 }
                             }
                             if (preview != null) {
-                                Text(preview, style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = t.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                Text(org.desklink.mobile.ui.compose.ltrRun(preview), style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = t.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             } else {
                                 Text(stringResource(R.string.terminal_preview_open), fontSize = 12.sp, lineHeight = 16.sp, color = t.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            // At a large font the pill goes under the words (the name stays whole), not beside them.
-                            if (big) Box(Modifier.padding(top = 6.dp)) { PillLabel(pill, exitCode) }
+                            // The pill is always the last line, in the same place on every row.
+                            Box(Modifier.padding(top = 6.dp)) { PillLabel(pill, exitCode) }
                         }
                     },
-                    trailing = { if (!big) PillLabel(pill, exitCode) },
+                    trailing = {},
                 )
             }
             menu()
@@ -621,9 +621,9 @@ private fun PillLabel(pill: SessionPill, exitCode: Long?) {
         SessionPill.ENDED -> stringResource(R.string.terminal_chip_ended)
         SessionPill.EXITED -> stringResource(R.string.terminal_chip_exited, exitCode ?: 0)
         SessionPill.WAITING -> stringResource(R.string.terminal_pill_waiting)
-        SessionPill.ON_PHONE -> stringResource(R.string.terminal_pill_phone)
-        SessionPill.ELSEWHERE -> stringResource(R.string.terminal_open_elsewhere)
-        SessionPill.HERE -> stringResource(R.string.terminal_pill_here)
+        SessionPill.THIS_PHONE -> stringResource(R.string.terminal_pill_this_phone)
+        SessionPill.ANOTHER_PHONE -> stringResource(R.string.terminal_open_elsewhere)
+        SessionPill.COMPUTER_ONLY -> stringResource(R.string.terminal_pill_computer)
     }
     val warm = pill == SessionPill.WAITING
     Box(
