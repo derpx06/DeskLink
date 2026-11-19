@@ -147,7 +147,12 @@ abstract class ShotTest {
     /** Lays the screen out right to left (a qualifier alone does not reach Compose under Robolectric). */
     open val rtl: Boolean = false
 
-    fun shoot(name: String, content: @Composable () -> Unit) {
+    /** A screen that stays dark in both themes (the desk screen) is shot once, as `-dark`. */
+    fun shootDark(name: String, content: @Composable () -> Unit) = shootIn(name, true, content)
+
+    fun shoot(name: String, content: @Composable () -> Unit) = shootIn(name, false, content)
+
+    private fun shootIn(name: String, darkOnly: Boolean, content: @Composable () -> Unit) {
         // One composition, switched from light to dark in place (a rule can set its content only once).
         val dark = androidx.compose.runtime.mutableStateOf(false)
         compose.setContent {
@@ -158,7 +163,7 @@ abstract class ShotTest {
         }
         compose.waitForIdle()
         // The pictures first: a shot that fails a check below is still there to look at.
-        for (isDark in listOf(false, true)) {
+        for (isDark in if (darkOnly) listOf(true) else listOf(false, true)) {
             dark.value = isDark
             compose.waitForIdle()
             val view = compose.activity.window.decorView

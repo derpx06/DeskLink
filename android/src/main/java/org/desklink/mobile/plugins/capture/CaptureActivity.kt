@@ -272,7 +272,7 @@ class CaptureActivity : AppCompatActivity() {
                     Stage.CORNERS -> Corners()
                     Stage.PAGE -> PagePreview()
                     Stage.TEXT -> TextPreview()
-                    Stage.QR -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))) {
+                    Stage.QR -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) {
                         QrCamera(onError = { cancel("unsupported") }) { code -> text = code; stage = Stage.QR_RESULT }
                     }
                     Stage.QR_RESULT -> QrResult()
@@ -298,153 +298,33 @@ class CaptureActivity : AppCompatActivity() {
     }
 
     @Composable
-    private fun Picture(bitmap: Bitmap, description: String) {
-        Image(
-            bitmap.asImageBitmap(),
-            contentDescription = description,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(tokens.fill),
-        )
-    }
-
-    @Composable
     private fun PhotoPreview() {
-        photo?.let { Picture(it, stringResource(R.string.capture_photo_description)) }
+        photo?.let { CapturePicture(it, stringResource(R.string.capture_photo_description)) }
     }
 
-    /** The photo with the page's four corners: drag a handle to where the page's corner is. */
     @Composable
     private fun Corners() {
         val bitmap = photo ?: return
         val corners = quad ?: return
-        val t = tokens
-        val handle = with(LocalDensity.current) { 24.dp.toPx() }
-        val description = stringResource(R.string.capture_corners_description)
-        BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Color.Black)) {
-            val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-            // A handle's width of margin, so a corner at the photo's edge stays whole and grabbable.
-            val scale = minOf((w - 2 * handle) / bitmap.width, (h - 2 * handle) / bitmap.height)
-            val ox = (w - bitmap.width * scale) / 2; val oy = (h - bitmap.height * scale) / 2
-            fun toView(p: Pair<Float, Float>) = Offset(ox + p.first * scale, oy + p.second * scale)
-            val image = remember(bitmap) { bitmap.asImageBitmap() }
-            var dragging by remember { mutableStateOf(-1) }
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .semantics { contentDescription = description }
-                    .pointerInput(bitmap) {
-                        detectDragGestures(
-                            onDragStart = { at ->
-                                val points = quad?.points.orEmpty().map(::toView)
-                                dragging = points.indices.minByOrNull { hypot(points[it].x - at.x, points[it].y - at.y) }
-                                    ?.takeIf { hypot(points[it].x - at.x, points[it].y - at.y) < handle * 3 } ?: -1
-                            },
-                            onDragEnd = { dragging = -1 },
-                            onDragCancel = { dragging = -1 },
-                        ) { change, delta ->
-                            val index = dragging
-                            val current = quad ?: return@detectDragGestures
-                            if (index < 0) return@detectDragGestures
-                            change.consume()
-                            val (x, y) = current.points[index]
-                            val moved = (x + delta.x / scale).coerceIn(0f, bitmap.width.toFloat()) to (y + delta.y / scale).coerceIn(0f, bitmap.height.toFloat())
-                            quad = Quad(current.points.toMutableList().also { it[index] = moved })
-                        }
-                    },
-            ) {
-                drawImage(
-                    image,
-                    dstOffset = androidx.compose.ui.unit.IntOffset(ox.toInt(), oy.toInt()),
-                    dstSize = androidx.compose.ui.unit.IntSize((bitmap.width * scale).toInt(), (bitmap.height * scale).toInt()),
-                )
-                val points = corners.points.map(::toView)
-                val outline = Path().apply {
-                    moveTo(points[0].x, points[0].y)
-                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                    close()
-                }
-                drawPath(outline, t.accent.copy(alpha = 0.18f))
-                drawPath(outline, t.accent, style = Stroke(width = 2.dp.toPx()))
-                points.forEachIndexed { i, p ->
-                    drawCircle(Color.White, radius = if (i == dragging) handle * 0.9f else handle * 0.6f, center = p)
-                    drawCircle(t.accent, radius = if (i == dragging) handle * 0.9f else handle * 0.6f, center = p, style = Stroke(width = 3.dp.toPx()))
-                }
-            }
-        }
+        CropOverlay(bitmap, corners, onCorners = { quad = it })
     }
 
     @Composable
     private fun PagePreview() {
-        val t = tokens
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                page?.let { Picture(it, stringResource(R.string.capture_page_description, pages.size + 1)) }
+                page?.let { CapturePicture(it, stringResource(R.string.capture_page_description, pages.size + 1)) }
             }
-            // Colour, Greyscale, Black & white.
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(ScanFilter.COLOUR to R.string.capture_filter_colour, ScanFilter.GREY to R.string.capture_filter_grey, ScanFilter.BLACK_WHITE to R.string.capture_filter_bw)
-                    .forEach { (value, label) ->
-                        val selected = filter == value
-                        Box(
-                            Modifier
-                                .heightIn(min = 48.dp)
-                                .selectable(selected = selected, role = Role.RadioButton) { refilter(value) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                stringResource(label),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (selected) t.onAccent else t.text,
-                                modifier = Modifier
-                                    .background(if (selected) t.accent else t.fill, RoundedCornerShape(18.dp))
-                                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                            )
-                        }
-                    }
-            }
-            if (pages.isNotEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pages.forEachIndexed { i, p ->
-                        Image(
-                            p.asImageBitmap(),
-                            contentDescription = stringResource(R.string.capture_page_description, i + 1),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(48.dp, 64.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, t.hairline, RoundedCornerShape(8.dp)),
-                        )
-                    }
-                }
-            }
+            FilterBar(filter, ::refilter)
+            if (pages.isNotEmpty()) PageStrip(pages)
         }
     }
 
     @Composable
-    private fun TextPreview() {
-        val t = tokens
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.capture_text_hint), fontSize = 13.sp, color = t.textDim)
-            org.desklink.mobile.ui.compose.components.DeskTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                placeholder = if (!busy) stringResource(R.string.capture_text_none) else null,
-                name = stringResource(R.string.capture_text_hint),
-            )
-        }
-    }
+    private fun TextPreview() = TextCheck(text, { text = it }, busy)
 
     @Composable
-    private fun QrResult() {
-        val t = tokens
-        val wifi = text.startsWith("WIFI:", ignoreCase = true)
-        Column(
-            Modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(20.dp)).border(1.dp, t.hairline, RoundedCornerShape(20.dp)).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(stringResource(if (wifi) R.string.capture_qr_wifi else R.string.capture_qr_read), fontSize = 13.sp, color = t.textDim)
-            Text(text, fontSize = 16.sp, fontFamily = org.desklink.mobile.ui.compose.MonoFamily, maxLines = 8)
-        }
-    }
+    private fun QrResult() = QrResultCard(text)
 
     @Composable
     private fun Actions(desk: String) {
@@ -491,12 +371,12 @@ class CaptureActivity : AppCompatActivity() {
                 secondary = null
             }
         }
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            secondary?.let { (label, action) -> SecondaryButton(label, action, Modifier.weight(1f), enabled = !busy) }
-            primary?.let { (label, action) ->
-                PrimaryButton(label, action, Modifier.weight(1f), enabled = !busy && (stage != Stage.TEXT || text.isNotBlank()))
-            }
-        }
+        CaptureActions(
+            secondary?.let { CaptureAction(it.first, it.second) },
+            primary?.let { CaptureAction(it.first, it.second) },
+            enabled = !busy,
+            primaryEnabled = stage != Stage.TEXT || text.isNotBlank(),
+        )
     }
 
     @Composable

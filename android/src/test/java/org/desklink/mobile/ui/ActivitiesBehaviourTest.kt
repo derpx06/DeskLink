@@ -1,0 +1,321 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.ui
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import org.desklink.mobile.plugins.capture.CaptureAction
+import org.desklink.mobile.plugins.capture.CaptureActions
+import org.desklink.mobile.plugins.capture.CropOverlay
+import org.desklink.mobile.plugins.capture.FilterBar
+import org.desklink.mobile.plugins.capture.QrResultCard
+import org.desklink.mobile.plugins.capture.Quad
+import org.desklink.mobile.plugins.capture.ScanFilter
+import org.desklink.mobile.plugins.mousepad.ControlMode
+import org.desklink.mobile.plugins.mousepad.DeskControls
+import org.desklink.mobile.plugins.mousepad.StageStrip
+import org.desklink.mobile.plugins.mousepad.ViewerStatus
+import org.desklink.mobile.ui.compose.DeskLinkDarkTheme
+import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
+import org.desklink.mobile.ui.shots.A11y
+import org.desklink.mobile.ui.shots.MidWord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * The activity screens' pieces (the desk screen's toolbar and notices, the status card before the picture, the capture
+ * screen's crop, filters, text, QR card and bottom row) with real clicks and the words a person reads. Landscape, as the desk
+ * screen is; the large-text cases switch the font scale.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w800dp-h360dp-xxhdpi")
+class ActivitiesBehaviourTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val src = "src/main/java/org/desklink/mobile/plugins/"
+
+    private fun desk(
+        log: MutableList<String> = mutableListOf(),
+        granted: Boolean = true,
+        mode: ControlMode = ControlMode.Touch,
+        askAgain: Boolean = false,
+        asking: Boolean = true,
+        reason: String? = null,
+        display: String = "mirror",
+    ) = compose.setContent {
+        DeskLinkDarkTheme(compose.activity) {
+            DeskControls(
+                visible = true, deviceName = "arch-desk", rttMs = 12, live = true, controlEnabled = granted, mode = mode,
+                onMode = { log += "mode:$it" }, onBack = { log += "back" }, onEnd = { log += "end" }, onLeft = { log += "left" }, onRight = { log += "right" },
+                onKeyboard = { log += "keyboard" }, onMore = { log += "more" },
+                reason = reason, onAllowControl = if (askAgain) ({ log += "ask-again" }) else null, asking = asking,
+                onDismissNotice = { log += "dismiss" },
+                display = display, onDisplay = { log += "display:$it" },
+                onFill = { log += "fill" }, onSound = { log += "sound" },
+            )
+        }
+    }
+
+    @Test fun everyToolbarButtonDoesWhatItSays() {
+        val log = mutableListOf<String>()
+        desk(log)
+        compose.onNodeWithContentDescription("Left click").performClick()
+        compose.onNodeWithContentDescription("Right click").performClick()
+        compose.onNodeWithContentDescription("Keyboard").performClick()
+        compose.onNodeWithContentDescription("Edge to edge").performClick()
+        compose.onNodeWithContentDescription("Computer sound").performClick()
+        compose.onNodeWithContentDescription("Extra options").performClick()
+        compose.onNodeWithContentDescription("Close remote control").performClick()
+        compose.onNodeWithText("End").performClick()
+        assertEquals(listOf("left", "right", "keyboard", "fill", "sound", "more", "back", "end"), log)
+    }
+
+    @Test fun theModesAndTheDisplayAreChosenByTheirWords() {
+        val log = mutableListOf<String>()
+        desk(log)
+        compose.onNodeWithText("Touchpad").performClick()
+        compose.onNodeWithText("View").performClick()
+        compose.onNodeWithText("Extend").performClick()
+        compose.onNodeWithText("Mirror").performClick()
+        assertEquals(listOf("mode:Trackpad", "mode:View", "display:extend", "display:mirror"), log)
+    }
+
+    @Test fun extendHasNoModeSwitchAndNoFit() {
+        desk(display = "extend")
+        compose.onNodeWithText("Touchpad").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Edge to edge").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Computer sound").assertExists()
+    }
+
+    @Test fun watchOnlyDisablesEverythingThatSendsAndKeepsTheRest() {
+        desk(mode = ControlMode.View)
+        for (d in listOf("Left click", "Right click", "Keyboard")) compose.onNodeWithContentDescription(d).assertIsNotEnabled()
+        for (d in listOf("Edge to edge", "Computer sound", "Extra options", "Close remote control")) compose.onNodeWithContentDescription(d).assertIsEnabled()
+    }
+
+    @Test fun theWatchingNoticeSaysSoAndHasNoAskAgain() {
+        desk(mode = ControlMode.View)
+        compose.onNodeWithText("Watching only. Switch to Touch or Touchpad to control.").assertExists()
+        compose.onNodeWithText("Ask again").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Dismiss").assertExists()
+    }
+
+    @Test fun aRefusedControlNoticeHasOneActionAndAReason() {
+        val log = mutableListOf<String>()
+        desk(log, granted = false, askAgain = true, reason = "Allow remote interaction on arch-desk")
+        compose.onNodeWithText("View only on arch-desk").assertExists()
+        compose.onNodeWithText("Allow remote interaction on arch-desk").assertExists()
+        compose.onNodeWithText("Ask again").performClick()
+        compose.onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("ask-again", "dismiss"), log)
+    }
+
+    @Test fun aNoticeWhileAskingHasNoAction() {
+        desk(granted = false, askAgain = false, asking = true)
+        compose.onNodeWithText("Asking arch-desk for control…").assertExists()
+        compose.onNodeWithText("Ask again").assertDoesNotExist()
+    }
+
+    @Test fun aGrantedControlHasNoNotice() {
+        desk(granted = true, mode = ControlMode.Touch)
+        compose.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
+    }
+
+    @Test fun theNoticeIsOneLiveRegion() {
+        desk(granted = false, askAgain = true, reason = "Allow remote interaction on arch-desk")
+        val live = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes()
+        assertEquals(1, live.size)
+    }
+
+    @Test fun largeTextKeepsEveryTargetAndNeverBreaksAWord() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        desk(granted = false, askAgain = true, reason = "Allow remote interaction on arch-desk")
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), A11y.violations(compose))
+        assertEquals(emptyList<String>(), MidWord.breaks(compose))
+        // The name is whole, on its own row, and End keeps its name for a screen reader.
+        compose.onNodeWithText("arch-desk", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("End").assertExists()
+    }
+
+    @Test fun theStageStripIsALiveRegionWithItsWords() {
+        compose.setContent { DeskLinkDarkTheme(compose.activity) { StageStrip("Screen approved, waiting for the first picture…") } }
+        compose.onNodeWithText("Screen approved, waiting for the first picture…").assertExists()
+        assertEquals(1, compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().size)
+    }
+
+    private fun status(extend: Boolean, waiting: Boolean, stage: String, log: MutableList<String>) = compose.setContent {
+        DeskLinkDarkTheme(compose.activity) {
+            ViewerStatus(extend, "arch-desk", stage, waiting, onRetry = { log += "retry" }, onClose = { log += "close" })
+        }
+    }
+
+    @Test fun aMirrorThatFailedOffersTryAgainAndClose() {
+        val log = mutableListOf<String>()
+        status(extend = false, waiting = false, stage = "This computer is locked", log = log)
+        compose.onNodeWithText("Couldn't show arch-desk's screen").assertExists()
+        compose.onNodeWithText("Connecting to arch-desk…").assertDoesNotExist()
+        compose.onNodeWithText("Try again").performClick()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(listOf("retry", "close"), log)
+    }
+
+    @Test fun anExtendThatIsConnectingHasNoButtons() {
+        status(extend = true, waiting = true, stage = "Requesting live screen", log = mutableListOf())
+        compose.onNodeWithText("Adding a display on arch-desk…").assertExists()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test fun anExtendThatStoppedOffersTryAgain() {
+        val log = mutableListOf<String>()
+        status(extend = true, waiting = false, stage = "The link to arch-desk dropped.", log = log)
+        compose.onNodeWithText("Extend isn't running on arch-desk").assertExists()
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("retry"), log)
+    }
+
+    // ---- capture ------------------------------------------------------------------------------
+
+    private fun bitmap(size: Int = 200) = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFFCCCCCC.toInt()) }
+
+    @Test fun theFilterIsChosenByItsWords() {
+        val chosen = mutableListOf<ScanFilter>()
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { FilterBar(ScanFilter.COLOUR, { chosen += it }) } }
+        compose.onNodeWithText("Greyscale").performClick()
+        compose.onNodeWithText("Black & white").performClick()
+        compose.onNodeWithText("Colour").performClick()
+        assertEquals(listOf(ScanFilter.GREY, ScanFilter.BLACK_WHITE, ScanFilter.COLOUR), chosen)
+    }
+
+    @Test fun theBottomRowSendsAndRetakesAndBlocksWhileBusyOrEmpty() {
+        val log = mutableListOf<String>()
+        var busy by mutableStateOf(false)
+        var blank by mutableStateOf(false)
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) {
+                CaptureActions(CaptureAction("Retake") { log += "retake" }, CaptureAction("Send") { log += "send" }, enabled = !busy, primaryEnabled = !blank)
+            }
+        }
+        compose.onNodeWithText("Retake").performClick()
+        compose.onNodeWithText("Send").performClick()
+        assertEquals(listOf("retake", "send"), log)
+        blank = true
+        compose.onNodeWithText("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Retake").assertIsEnabled()
+        blank = false; busy = true
+        compose.onNodeWithText("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Retake").assertIsNotEnabled()
+    }
+
+    @Test fun theBottomRowStacksAtLargeTextWithBothLabelsWhole() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) {
+                CaptureActions(CaptureAction("Add page") {}, CaptureAction("Send 3 pages") {}, enabled = true)
+            }
+        }
+        compose.waitForIdle()
+        val primary = compose.onNodeWithText("Send 3 pages").fetchSemanticsNode().boundsInRoot
+        val secondary = compose.onNodeWithText("Add page").fetchSemanticsNode().boundsInRoot
+        assertTrue("the primary is above the quiet choice", primary.bottom <= secondary.top)
+        assertEquals(emptyList<String>(), A11y.violations(compose))
+        assertEquals(emptyList<String>(), MidWord.breaks(compose))
+    }
+
+    @Test fun aWifiCodeSaysTheComputerCanJoinIt() {
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { Box { QrResultCard("WIFI:S:Home;T:WPA;P:secret;;") } } }
+        compose.onNodeWithText("Wi-Fi network — the computer can join it").assertExists()
+        compose.onNodeWithText("QR code").assertDoesNotExist()
+    }
+
+    @Test fun anyOtherCodeIsJustACode() {
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { QrResultCard("https://example.org/a") } }
+        compose.onNodeWithText("QR code").assertExists()
+        compose.onNodeWithText("https://example.org/a").assertExists()
+    }
+
+    @Test fun draggingACornerMovesThatCornerOnly() {
+        val d = compose.activity.resources.displayMetrics.density
+        val photo = bitmap(200)
+        var quad by mutableStateOf(Quad(listOf(10f to 10f, 190f to 10f, 190f to 190f, 10f to 190f)))
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) { CropOverlay(photo, quad, { quad = it }, Modifier.size(300.dp)) }
+        }
+        val handle = 24 * d
+        val box = 300 * d
+        val scale = (box - 2 * handle) / 200f
+        val ox = (box - 200 * scale) / 2
+        val start = Offset(ox + 10 * scale, ox + 10 * scale)
+        compose.onNodeWithContentDescription("The photo with the page's four corners. Drag a corner to where the page's corner is.")
+            .performTouchInput { down(start); repeat(12) { moveBy(Offset(6f, 4f)) }; up() }
+        val moved = quad.points
+        assertEquals(190f to 10f, moved[1])
+        assertEquals(190f to 190f, moved[2])
+        assertEquals(10f to 190f, moved[3])
+        // Past the touch slop, the corner follows the finger: right and down, in the photo's pixels, by less than the whole path.
+        assertTrue(moved[0].toString(), moved[0].first > 10.5f && moved[0].second > 10.5f)
+        assertTrue(moved[0].toString(), moved[0].first <= 10f + 72f / scale && moved[0].second <= 10f + 48f / scale)
+    }
+
+    @Test fun aDragThatStartsFarFromEveryCornerMovesNothing() {
+        val d = compose.activity.resources.displayMetrics.density
+        val photo = bitmap(200)
+        val first = Quad(listOf(10f to 10f, 190f to 10f, 190f to 190f, 10f to 190f))
+        var quad by mutableStateOf(first)
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) { CropOverlay(photo, quad, { quad = it }, Modifier.size(300.dp)) }
+        }
+        val centre = 150 * d
+        compose.onNodeWithContentDescription("The photo with the page's four corners. Drag a corner to where the page's corner is.")
+            .performTouchInput { down(Offset(centre, centre)); moveBy(Offset(30f, 30f)); up() }
+        assertEquals(first, quad)
+    }
+
+    // ---- the words and the colours ------------------------------------------------------------
+
+    @Test fun theActivityChromeHasNoHandPickedColours() {
+        for (file in listOf("mousepad/DeskControls.kt", "mousepad/ViewerStatus.kt", "capture/CaptureChrome.kt", "capture/CaptureActivity.kt")) {
+            val text = File(src + file).readText()
+            val off = Regex("""Color\(0x|Color\.White|Color\.Red|Color\.Gray""").findAll(text).map { it.value }.toList()
+            assertEquals("$file", emptyList<String>(), off)
+        }
+    }
+
+    @Test fun theDeskScreenStaysDarkInBothThemes() {
+        assertTrue(File(src + "mousepad/MousePadActivity.kt").readText().contains("DeskLinkDarkTheme(this)"))
+    }
+
+    @Test fun onlyTheDeskScreenIsSecureAmongTheseActivities() {
+        for (file in listOf("capture/CaptureActivity.kt", "capture/CaptureChrome.kt", "folders/BucketActivity.kt", "share/ShareActivity.kt", "terminal/TerminalActivity.kt", "notes/NotesActivity.kt")) {
+            val f = File(src + file)
+            if (f.exists()) assertTrue("$file must not be FLAG_SECURE", !f.readText().contains("SecureWindows.enter") && !f.readText().contains("FLAG_SECURE"))
+        }
+        assertTrue(File(src + "mousepad/MousePadActivity.kt").readText().contains("SecureWindows.enter(this)"))
+    }
+}

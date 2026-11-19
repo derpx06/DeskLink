@@ -614,16 +614,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         ))
         if (live) {
             if (stage.isBlank()) return
-            Pill(modifier.padding(top = 80.dp, start = 24.dp, end = 24.dp).widthIn(max = 520.dp)) {
-                Text(
-                    stage,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    modifier = Modifier
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+            StageStrip(stage, modifier.padding(top = 80.dp, start = 24.dp, end = 24.dp).widthIn(max = 520.dp))
             return
         }
         ViewerStatus(
@@ -884,7 +875,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 },
             )
             if (!controlsVisible) {
-                Pill(
+                Bar(
                     Modifier
                         .align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.displayCutout)

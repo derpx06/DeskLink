@@ -17,12 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,12 +59,13 @@ fun ViewerStatus(
         MirrorStatus(deviceName, stage, waiting, onRetry, onClose, modifier)
         return
     }
+    val c = chrome()
     Surface(
         modifier = modifier.padding(horizontal = 24.dp, vertical = 12.dp).widthIn(max = 560.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = PillBg,
-        contentColor = PillText,
-        border = BorderStroke(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)),
+        shape = RoundedCornerShape(16.dp),
+        color = c.bar,
+        contentColor = c.ink,
+        border = BorderStroke(1.dp, c.edge),
     ) {
         Row(
             Modifier.padding(20.dp),
@@ -75,9 +74,9 @@ fun ViewerStatus(
         ) {
             // The second display, ringed by the spinner while it is being added.
             Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                if (waiting) CircularProgressIndicator(Modifier.size(64.dp), color = LiveDot, strokeWidth = 3.dp)
-                Box(Modifier.size(48.dp).background(ExtendTint, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = LiveDot, modifier = Modifier.size(24.dp))
+                if (waiting) CircularProgressIndicator(Modifier.size(64.dp), color = c.live, strokeWidth = 3.dp)
+                Box(Modifier.size(48.dp).background(c.extendTint, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = c.live, modifier = Modifier.size(24.dp))
                 }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -92,21 +91,21 @@ fun ViewerStatus(
                     ),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = PillText,
+                    color = c.ink,
                 )
                 if (stage.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         stage,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = PillText.copy(alpha = 0.72f),
+                        color = c.dim,
                         maxLines = 4,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 if (waiting) {
                     Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.remote_extend_hint), fontSize = 12.sp, color = PillText.copy(alpha = 0.6f))
+                    Text(stringResource(R.string.remote_extend_hint), fontSize = 12.sp, color = c.dim)
                 } else {
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,9 +150,9 @@ private fun MirrorStatus(deviceName: String, stage: String, waiting: Boolean, on
         }
         if (!waiting) {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = onRetry) { Text(stringResource(R.string.device_try_again)) }
-                TextButton(onClick = onClose) { Text(stringResource(R.string.remote_screen_close)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton(stringResource(R.string.device_try_again), onRetry, height = 48.dp, tonal = true)
+                DeskTextButton(stringResource(R.string.remote_screen_close), onClose)
             }
         }
     }
