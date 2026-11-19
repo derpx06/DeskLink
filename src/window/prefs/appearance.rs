@@ -15,6 +15,8 @@ use crate::application::{appearance_scheme, load_appearance, save_appearance};
 use crate::window::ui_kit::{self, accent, tokens, ButtonKind};
 
 thread_local! {
+    /// The accent swatches' buttons, by id (the debug verb chooses one).
+    static PICKS: RefCell<Vec<(&'static str, glib::WeakRef<gtk::CheckButton>)>> = const { RefCell::new(Vec::new()) };
     /// What repaints when the style or the accent changes.
     static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
     /// The "high contrast ignores this" notes.
@@ -43,6 +45,27 @@ pub(in crate::window) fn redraw_all() {
             None => false,
         })
     });
+}
+
+/// Chooses a swatch as a click does (the debug `accent` verb).
+#[cfg(debug_assertions)]
+pub(in crate::window) fn choose_accent(id: &str) {
+    let button = PICKS.with(|picks| {
+        picks
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(own, button)| *own == id && button.upgrade().is_some())
+            .and_then(|(_, button)| button.upgrade())
+    });
+    match button {
+        Some(button) => button.set_active(true),
+        None => {
+            accent::set_choice(id);
+            crate::application::reload_styles();
+            redraw_all();
+        }
+    }
 }
 
 fn follow_style() {
@@ -96,7 +119,7 @@ const CARD: (i32, i32) = (150, 92);
 /// A miniature window (sidebar and a page with a card and a button) in one
 /// style's palette and the accent in force.
 fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
-    let accent = colour("dl_accent_fill", dark);
+    let accent = colour("dl_accent", dark);
     fill_round(cr, (0.0, 0.0, w, h), 0.0, &colour("dl_bg", dark));
     let (pad, gap) = (7.0, 5.0);
     let side = ((w - 2.0 * pad - gap) * 0.3).round();
@@ -229,9 +252,31 @@ fn card_row(title: &str, content: &gtk::Box) -> adw::PreferencesRow {
         .build()
 }
 
+/// A row of choices that wraps in a narrow window; its children take no
+/// focus of their own (the choices do).
+fn flow(column_spacing: u32) -> gtk::FlowBox {
+    gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(false)
+        .column_spacing(column_spacing)
+        .row_spacing(6)
+        .max_children_per_line(12)
+        .halign(gtk::Align::Start)
+        .css_classes(["dl-choices"])
+        .build()
+}
+
+fn add_choice(flow: &gtk::FlowBox, choice: &impl IsA<gtk::Widget>) {
+    flow.append(choice);
+    if let Some(child) = flow.last_child() {
+        child.set_focusable(false);
+    }
+}
+
 /// Left and Right (mirrored in right-to-left) move to the neighbour and
 /// choose it, as a radio group or a tab list does.
-pub(super) fn arrows_choose(container: &gtk::Box) {
+pub(super) fn arrows_choose(container: &impl IsA<gtk::Widget>) {
+    let container = container.as_ref();
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let weak = container.downgrade();
@@ -261,7 +306,11 @@ pub(super) fn arrows_choose(container: &gtk::Box) {
         let mut child = container.first_child();
         while let Some(next) = child {
             child = next.next_sibling();
-            kids.push(next);
+            // A wrapping row keeps each choice in a FlowBoxChild.
+            match next.downcast_ref::<gtk::FlowBoxChild>() {
+                Some(holder) => kids.extend(holder.child()),
+                None => kids.push(next),
+            }
         }
         let Some(at) = kids.iter().position(|kid| kid.is_focus()) else {
             return glib::Propagation::Proceed;
@@ -284,11 +333,8 @@ pub(super) fn arrows_choose(container: &gtk::Box) {
 pub(super) fn appearance_row() -> adw::PreferencesRow {
     follow_style();
     let current = load_appearance();
-    let cards = gtk::Box::builder()
-        .spacing(14)
-        .margin_top(12)
-        .accessible_role(gtk::AccessibleRole::Group)
-        .build();
+    let cards = flow(14);
+    cards.set_margin_top(12);
     cards.update_property(&[gtk::accessible::Property::Label("Style")]);
     let mut first: Option<gtk::CheckButton> = None;
     for (id, name) in STYLES {
@@ -343,7 +389,7 @@ pub(super) fn appearance_row() -> adw::PreferencesRow {
                 adw::StyleManager::default().set_color_scheme(appearance_scheme(id));
             }
         });
-        cards.append(&card);
+        add_choice(&cards, &card);
     }
     arrows_choose(&cards);
     let body = gtk::Box::builder()
@@ -449,11 +495,8 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         "Used for buttons, selection and links",
         None,
     ));
-    let swatches = gtk::Box::builder()
-        .spacing(2)
-        .margin_top(8)
-        .accessible_role(gtk::AccessibleRole::Group)
-        .build();
+    let swatches = flow(2);
+    swatches.set_margin_top(8);
     swatches.update_property(&[gtk::accessible::Property::Label("Accent colour")]);
     let mut first: Option<gtk::CheckButton> = None;
     for swatch in accent::SWATCHES {
@@ -496,7 +539,8 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
                 }
             }
         });
-        swatches.append(&button);
+        PICKS.with(|picks| picks.borrow_mut().push((id, button.downgrade())));
+        add_choice(&swatches, &button);
     }
     arrows_choose(&swatches);
     body.append(&swatches);
@@ -522,29 +566,30 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         "Buttons, switches and chips in your accent",
         None,
     );
-    let controls = gtk::Box::builder()
-        .spacing(14)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::End)
-        .build();
-    controls.append(&ui_kit::button(ButtonKind::Primary, "Button", None));
+    let controls = flow(14);
+    controls.set_valign(gtk::Align::Center);
+    controls.set_halign(gtk::Align::End);
+    add_choice(
+        &controls,
+        &ui_kit::button(ButtonKind::Primary, "Button", None),
+    );
     let switch = gtk::Switch::builder()
         .active(true)
         .valign(gtk::Align::Center)
         .build();
     switch.update_property(&[gtk::accessible::Property::Label("Sample switch")]);
-    controls.append(&switch);
-    controls.append(&ui_kit::chip("Chip", None, true));
+    add_choice(&controls, &switch);
+    add_choice(&controls, &ui_kit::chip("Chip", None, true));
     let link = gtk::Label::builder()
         .use_markup(true)
         .label("<a href=\"https://example.invalid/\">Link</a>")
         .valign(gtk::Align::Center)
         .build();
     link.connect_activate_link(|_, _| glib::Propagation::Stop);
-    controls.append(&link);
+    add_choice(&controls, &link);
     let bar = ui_kit::progress(0.6);
     bar.set_width_request(96);
-    controls.append(&bar);
+    add_choice(&controls, &bar);
     // Wraps under the words in a narrow window.
     let wrap = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)

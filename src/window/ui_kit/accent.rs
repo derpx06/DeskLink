@@ -14,7 +14,6 @@
 //! The choice is a local preference, `appearance-accent` beside the theme's
 //! `appearance` file: never synced, never on the wire.
 
-use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 /// One swatch: its id (the stored value), its name and its brand colour.
@@ -165,7 +164,9 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
     let with_white = nearest(base, dark, |c| seen(c) && contrast(c, WHITE) >= 4.5);
     let with_dark = nearest(base, dark, |c| seen(c) && contrast(c, DARK_TEXT) >= 4.5);
     let shift = |c: Rgb| (0..3).map(|i| (c[i] - base[i]).abs()).sum::<f64>();
-    let (button, on_button) = if shift(with_white) <= shift(with_dark) + 0.02 {
+    let (button, on_button) = // White is the palette's text on an accent: kept unless it would pull
+    // the swatch well away from its colour (amber, yellow).
+    if shift(with_white) <= shift(with_dark) + 0.3 {
         (with_white, WHITE)
     } else {
         (with_dark, DARK_TEXT)
@@ -200,15 +201,13 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
 
 /// The tokens of swatch `id` in a style; `None` for "system" or an unknown id.
 pub(crate) fn tokens(id: &str, dark: bool) -> Option<&'static [String; 6]> {
-    static CACHE: OnceLock<Mutex<HashMap<(String, bool), &'static [String; 6]>>> = OnceLock::new();
-    let swatch = SWATCHES.iter().find(|s| s.id == id && !s.hex.is_empty())?;
-    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap();
-    // Leaked once per swatch and style: at most twenty small arrays.
-    Some(
-        cache
-            .entry((id.to_string(), dark))
-            .or_insert_with(|| Box::leak(Box::new(derive(swatch.hex, dark)))),
-    )
+    // One slot per swatch and style, filled on first use.
+    static CACHE: [[OnceLock<[String; 6]>; 2]; SWATCHES.len()] =
+        [const { [const { OnceLock::new() }; 2] }; SWATCHES.len()];
+    let at = SWATCHES
+        .iter()
+        .position(|s| s.id == id && !s.hex.is_empty())?;
+    Some(CACHE[at][usize::from(dark)].get_or_init(|| derive(SWATCHES[at].hex, dark)))
 }
 
 static CHOICE: Mutex<String> = Mutex::new(String::new());

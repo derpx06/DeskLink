@@ -496,7 +496,9 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
         search.emit_by_name::<()>("search-changed", &[]);
         for ((group, home), head) in groups.iter().zip(&homes).zip(&heads) {
             assert_eq!(&group.parent(), home);
-            assert!(group.is_visible());
+            // Its own flag: a part under an unchosen tab sits in a hidden box,
+            // which `is_visible` (the whole ancestry) would report.
+            assert!(group.get_visible());
             assert_eq!(&plain(&group.title()), head, "its own heading is back");
         }
         assert_eq!(heads[2], "Notifications");
@@ -667,6 +669,24 @@ fn every_contract_row_has_search_words_and_nothing_else_does() {
     assert!(fits("Style", "Style") && !fits("Style", "Styles"));
 }
 
+/// The first `dl-set-desc` label under a widget: the line a card row draws
+/// itself.
+fn own_line(widget: &gtk::Widget) -> Option<String> {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        if label.has_css_class("dl-set-desc") && !label.label().is_empty() {
+            return Some(label.label().to_string());
+        }
+    }
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Some(found) = own_line(&next) {
+            return Some(found);
+        }
+        child = next.next_sibling();
+    }
+    None
+}
+
 /// Every row of every page says what it does under its title, and the
 /// search finds each one by its title and by a word people use for it.
 /// (Needs a display.)
@@ -684,10 +704,12 @@ fn every_row_has_a_line_and_is_found_by_its_title_and_a_synonym() {
                 continue;
             }
             let title = plain(&row.title());
-            let line = row
-                .downcast_ref::<adw::ActionRow>()
-                .and_then(|row| row.subtitle())
-                .unwrap_or_default();
+            // The Style and Accent colour rows draw their own heading (the
+            // controls sit under it): their line is its `dl-set-desc` label.
+            let line = match row.downcast_ref::<adw::ActionRow>() {
+                Some(row) => row.subtitle().unwrap_or_default(),
+                None => own_line(row.upcast_ref()).unwrap_or_default().into(),
+            };
             assert!(!plain(&line).trim().is_empty(), "{title} has no line");
             titles.push(title);
         }
@@ -868,8 +890,6 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
         "This device",
         &[
             "Style",
-            // New in ui2 (settings look): the accent colour, right after Style.
-            "Accent colour",
             "Tray icon",
             "GNOME extension",
             "Phone in the top bar",
@@ -1084,7 +1104,8 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
                 .unwrap();
             let bounds = home.compute_bounds(&scroller).expect("laid out");
             assert!(
-                bounds.y() >= -1.0 && bounds.y() < 120.0,
+                // Under the title, the line and the tabs (about 160 px).
+                bounds.y() >= -1.0 && bounds.y() < 200.0,
                 "{part} heading is at y={} in the scroller",
                 bounds.y()
             );
