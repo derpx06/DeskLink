@@ -1155,7 +1155,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d file needs you</item>
         <item quantity="other">%1$d files need you</item>
     </plurals>
-    <string name="files_summary_busy">%1$s · %2$s</string>
     <string name="files_show_details">Show details</string>
     <string name="files_hide_details">Hide details</string>
     <string name="files_from_meta">From %1$s&#160;· %2$s</string>

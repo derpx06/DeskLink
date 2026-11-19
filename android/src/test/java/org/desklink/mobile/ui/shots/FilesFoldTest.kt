@@ -46,10 +46,11 @@ class FilesFoldTest {
                 )
             }
         }
-        compose.onNodeWithText("holiday.mp4 · 50% · 1 file needs you").assertExists()
+        compose.onNodeWithText("holiday.mp4").assertExists()
+        compose.onNodeWithText("50% · 1 file needs you").assertExists()
         compose.onAllNodesWithText("Cancel").assertCountEquals(0)
         compose.onAllNodesWithText("Send again").assertCountEquals(0)
-        compose.onNodeWithText("holiday.mp4 · 50% · 1 file needs you").performClick()
+        compose.onNodeWithText("50% · 1 file needs you").performClick()
         compose.onAllNodesWithText("Send again").assertCountEquals(1)
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(1, cancelled)

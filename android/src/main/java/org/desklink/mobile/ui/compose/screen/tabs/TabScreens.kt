@@ -135,8 +135,9 @@ fun FilesTab(
         val folds = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.HUGE && (live != null || attention > 0)
         var open by rememberSaveable { mutableStateOf(false) }
         if (folds) {
-            val summary = listOfNotNull(
-                live?.let { stringResource(R.string.files_summary_busy, it.name, it.progress?.let { p -> "${(p * 100).toInt()}%" } ?: it.label) },
+            // The name on its own line (a name without spaces is shortened in the middle, never broken), the state under it.
+            val detail = listOfNotNull(
+                live?.let { it.progress?.let { p -> "${(p * 100).toInt()}%" } ?: it.label },
                 if (attention > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.files_attention, attention, attention) else null,
             ).joinToString(" · ")
             val action = stringResource(if (open) R.string.files_hide_details else R.string.files_show_details)
@@ -147,7 +148,10 @@ fun FilesTab(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(summary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    live?.let { Text(it.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis) }
+                    Text(detail, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+                }
                 Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
             }
         }
