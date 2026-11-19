@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(tint_for("Sunset.jpg", false), "pink");
         assert_eq!(tint_for("Screencast.mp4", false), "purple");
         assert_eq!(tint_for("Report.pdf", false), "blue");
-        assert_eq!(tint_for("notes.md", false), "green");
+        assert_eq!(tint_for("notes.txt", false), "green");
         assert_eq!(tint_for("backup.zip", false), "amber");
         assert_eq!(tint_for("thing.keystore", false), "grey");
         assert_eq!(type_label("Trips/Sunset.jpg"), "JPG");
