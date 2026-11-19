@@ -998,6 +998,12 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             "light" => adw::ColorScheme::ForceLight,
             _ => adw::ColorScheme::Default,
         }),
+        // "accent ID": the accent colour, as a swatch in Settings does.
+        "accent" => {
+            ui_kit::accent::set_choice(id);
+            crate::application::reload_styles();
+            prefs::redraw_accent_widgets();
+        }
         "open-pair" => win.show_discovery_dialog(true),
         // "update-popup STATE [SOURCE]": the update popup with a made-up
         // offer (`available`, `required`, `guide`; `debian`, `arch`,

@@ -1,0 +1,364 @@
+//! The accent colour a person picks in Settings > This device > Accent
+//! colour: the swatches, the six accent tokens derived from each one for
+//! light and dark, and the local preference that keeps the choice.
+//!
+//! Every swatch is a brand colour; [`tokens`] shifts it (towards black or
+//! white, as little as it takes) until the pairs the app draws all read:
+//! text on a filled accent 4.5:1 (`dl_on_accent` is white or near black,
+//! whichever keeps the swatch closest to its colour), the fill and the
+//! button 3:1 on the page and the cards, accent text 4.5:1 on every ground
+//! and on the tinted container. "System" has no entry here: it is the
+//! default tokens (and the GNOME accent where libadwaita reports one).
+//! High contrast ignores the choice (its tokens are fixed at 7:1).
+//!
+//! The choice is a local preference, `appearance-accent` beside the theme's
+//! `appearance` file: never synced, never on the wire.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+/// One swatch: its id (the stored value), its name and its brand colour.
+pub(crate) struct Swatch {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) hex: &'static str,
+}
+
+/// The ten choices, in the order Settings and the phone show them. The first
+/// is "system": no override.
+pub(crate) const SWATCHES: &[Swatch] = &[
+    Swatch {
+        id: "system",
+        name: "System",
+        hex: "",
+    },
+    Swatch {
+        id: "blue",
+        name: "Blue",
+        hex: "#3584e4",
+    },
+    Swatch {
+        id: "teal",
+        name: "Teal",
+        hex: "#2190a4",
+    },
+    Swatch {
+        id: "green",
+        name: "Green",
+        hex: "#3a944a",
+    },
+    Swatch {
+        id: "amber",
+        name: "Amber",
+        hex: "#c88800",
+    },
+    Swatch {
+        id: "orange",
+        name: "Orange",
+        hex: "#ed5b00",
+    },
+    Swatch {
+        id: "red",
+        name: "Red",
+        hex: "#e62d42",
+    },
+    Swatch {
+        id: "pink",
+        name: "Pink",
+        hex: "#d56199",
+    },
+    Swatch {
+        id: "purple",
+        name: "Purple",
+        hex: "#9141ac",
+    },
+    Swatch {
+        id: "graphite",
+        name: "Graphite",
+        hex: "#6f8396",
+    },
+];
+
+/// The tokens a choice replaces, in the order [`tokens`] returns them.
+pub(crate) const NAMES: [&str; 6] = [
+    "dl_accent",
+    "dl_on_accent",
+    "dl_accent_text",
+    "dl_accent_fill",
+    "dl_accent_container",
+    "dl_on_accent_container",
+];
+
+type Rgb = [f64; 3];
+
+pub(crate) fn parse_hex(hex: &str) -> Rgb {
+    let channel =
+        |at: usize| f64::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or(0)) / 255.0;
+    [channel(1), channel(3), channel(5)]
+}
+
+pub(crate) fn to_hex(rgb: Rgb) -> String {
+    let c = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", c(rgb[0]), c(rgb[1]), c(rgb[2]))
+}
+
+fn luminance(rgb: Rgb) -> f64 {
+    let linear = |c: f64| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2])
+}
+
+/// WCAG contrast ratio of two opaque colours.
+pub(crate) fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+fn mix(from: Rgb, to: Rgb, t: f64) -> Rgb {
+    [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * t)
+}
+
+const WHITE: Rgb = [1.0; 3];
+const BLACK: Rgb = [0.0; 3];
+/// Text on a light accent (an amber button): the palette's own near black.
+const DARK_TEXT: Rgb = [0.11, 0.11, 0.11];
+
+/// A ground of the palette, as the tokens define it (never overridden).
+fn ground(name: &str, dark: bool) -> Rgb {
+    let (_, light, night) = *super::tokens::TOKENS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .unwrap_or_else(|| panic!("no token {name}"));
+    parse_hex(if dark { night } else { light })
+}
+
+/// The colour nearest `base` (shifted towards black or white by 2 % steps,
+/// the way of the style first) for which `ok` holds; the last step if none.
+fn nearest(base: Rgb, dark: bool, ok: impl Fn(Rgb) -> bool) -> Rgb {
+    let ways = if dark { [WHITE, BLACK] } else { [BLACK, WHITE] };
+    for step in 0..=50 {
+        for way in ways {
+            // Tested as the 8-bit colour that is shown.
+            let candidate = parse_hex(&to_hex(mix(base, way, f64::from(step) * 0.02)));
+            if ok(candidate) {
+                return candidate;
+            }
+        }
+    }
+    mix(base, ways[0], 1.0)
+}
+
+/// The six tokens of [`NAMES`] for a swatch's brand colour, as `#rrggbb`,
+/// in light or dark.
+pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
+    let base = parse_hex(brand);
+    let g = |name: &str| ground(name, dark);
+    let pages = [g("dl_bg"), g("dl_surface")];
+    // The button: the text on it 4.5:1 and the shape 3:1 on the page; of
+    // white and near-black text, the one that needs the smaller shift.
+    let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
+    let with_white = nearest(base, dark, |c| seen(c) && contrast(c, WHITE) >= 4.5);
+    let with_dark = nearest(base, dark, |c| seen(c) && contrast(c, DARK_TEXT) >= 4.5);
+    let shift = |c: Rgb| (0..3).map(|i| (c[i] - base[i]).abs()).sum::<f64>();
+    let (button, on_button) = if shift(with_white) <= shift(with_dark) + 0.02 {
+        (with_white, WHITE)
+    } else {
+        (with_dark, DARK_TEXT)
+    };
+    let fill = nearest(base, dark, seen);
+    // The tint behind chips and selected rows, and the text on it and on
+    // every ground.
+    let container = parse_hex(&to_hex(mix(
+        g("dl_surface"),
+        base,
+        if dark { 0.22 } else { 0.14 },
+    )));
+    let grounds = [
+        g("dl_bg"),
+        g("dl_sidebar"),
+        g("dl_surface"),
+        g("dl_surface_2"),
+        container,
+    ];
+    let text = nearest(base, dark, |c| {
+        grounds.iter().all(|b| contrast(c, *b) >= 4.5)
+    });
+    [
+        to_hex(button),
+        to_hex(on_button),
+        to_hex(text),
+        to_hex(fill),
+        to_hex(container),
+        to_hex(text),
+    ]
+}
+
+/// The tokens of swatch `id` in a style; `None` for "system" or an unknown id.
+pub(crate) fn tokens(id: &str, dark: bool) -> Option<&'static [String; 6]> {
+    static CACHE: OnceLock<Mutex<HashMap<(String, bool), &'static [String; 6]>>> = OnceLock::new();
+    let swatch = SWATCHES.iter().find(|s| s.id == id && !s.hex.is_empty())?;
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap();
+    // Leaked once per swatch and style: at most twenty small arrays.
+    Some(
+        cache
+            .entry((id.to_string(), dark))
+            .or_insert_with(|| Box::leak(Box::new(derive(swatch.hex, dark)))),
+    )
+}
+
+static CHOICE: Mutex<String> = Mutex::new(String::new());
+
+/// The swatch in force ("system" when none was chosen).
+pub(crate) fn choice() -> String {
+    let id = CHOICE.lock().unwrap().clone();
+    if id.is_empty() {
+        "system".into()
+    } else {
+        id
+    }
+}
+
+/// Puts a choice in force (an unknown id is "system"). Call
+/// `application::reload_styles` afterwards to repaint.
+pub(crate) fn set_choice(id: &str) {
+    let known = SWATCHES.iter().any(|s| s.id == id);
+    *CHOICE.lock().unwrap() = if known {
+        id.to_string()
+    } else {
+        "system".into()
+    };
+}
+
+fn path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("appearance-accent")
+}
+
+/// The stored choice in `dir` (DeskLink's config directory); "system" when
+/// there is none or it is not a swatch.
+pub(crate) fn load_from(dir: &std::path::Path) -> String {
+    let text = std::fs::read_to_string(path(dir)).unwrap_or_default();
+    let id = text.trim();
+    if SWATCHES.iter().any(|s| s.id == id) {
+        id.to_string()
+    } else {
+        "system".into()
+    }
+}
+
+pub(crate) fn save_to(dir: &std::path::Path, id: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(path(dir), id)
+}
+
+fn config_dir() -> Option<std::path::PathBuf> {
+    Some(dirs::config_dir()?.join("desklink"))
+}
+
+pub(crate) fn load() -> String {
+    config_dir().map_or_else(|| "system".into(), |dir| load_from(&dir))
+}
+
+pub(crate) fn save(id: &str) {
+    if let Some(dir) = config_dir() {
+        if let Err(error) = save_to(&dir, id) {
+            eprintln!("[UI] Could not save the accent colour: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rgb(name: &str, tokens: &[String; 6]) -> Rgb {
+        parse_hex(&tokens[NAMES.iter().position(|n| *n == name).unwrap()])
+    }
+
+    /// Every swatch, light and dark: text on the accent 4.5:1, the button
+    /// and the fill 3:1 on the page and the cards, accent text 4.5:1 on
+    /// every ground and on the tint, and the text on the tint too.
+    #[test]
+    fn every_swatch_keeps_its_contrast_in_light_and_dark() {
+        for swatch in SWATCHES.iter().filter(|s| !s.hex.is_empty()) {
+            for dark in [false, true] {
+                let t = derive(swatch.hex, dark);
+                let at =
+                    |m: &str| format!("{} {}", swatch.id, if dark { "dark" } else { "light" }) + m;
+                let g = |n: &str| ground(n, dark);
+                let r = contrast(rgb("dl_on_accent", &t), rgb("dl_accent", &t));
+                assert!(r >= 4.5, "{}: text on accent {r:.2}", at(""));
+                for page in ["dl_bg", "dl_surface"] {
+                    for token in ["dl_accent", "dl_accent_fill"] {
+                        let r = contrast(rgb(token, &t), g(page));
+                        assert!(r >= 3.0, "{}: {token} on {page} {r:.2}", at(""));
+                    }
+                }
+                let container = rgb("dl_accent_container", &t);
+                for token in ["dl_accent_text", "dl_on_accent_container"] {
+                    for (name, bg) in [
+                        ("dl_bg", g("dl_bg")),
+                        ("dl_sidebar", g("dl_sidebar")),
+                        ("dl_surface", g("dl_surface")),
+                        ("dl_surface_2", g("dl_surface_2")),
+                        ("container", container),
+                    ] {
+                        let r = contrast(rgb(token, &t), bg);
+                        assert!(r >= 4.5, "{}: {token} on {name} {r:.2}", at(""));
+                    }
+                }
+            }
+        }
+    }
+
+    /// A swatch is still recognisably its colour: the shift is small for the
+    /// strong ones and every swatch differs from the others.
+    #[test]
+    fn the_swatches_differ_and_stay_near_their_colour() {
+        let mut seen = std::collections::HashSet::new();
+        for swatch in SWATCHES.iter().filter(|s| !s.hex.is_empty()) {
+            for dark in [false, true] {
+                let button = derive(swatch.hex, dark)[0].clone();
+                assert!(seen.insert((button.clone(), dark)), "{} repeats", swatch.id);
+                let (a, b) = (parse_hex(swatch.hex), parse_hex(&button));
+                let drift = (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f64>();
+                assert!(drift < 1.2, "{} drifted {drift:.2} in {dark}", swatch.id);
+            }
+        }
+        assert_eq!(SWATCHES[0].id, "system");
+        assert_eq!(SWATCHES.len(), 10);
+    }
+
+    /// "System" and an unknown id replace nothing; a swatch replaces all six
+    /// tokens and not the next one.
+    #[test]
+    fn system_replaces_nothing_and_a_swatch_the_six_tokens() {
+        assert!(tokens("system", false).is_none() && tokens("plaid", true).is_none());
+        for name in NAMES {
+            assert!(super::super::tokens::TOKENS
+                .iter()
+                .any(|(n, _, _)| *n == name));
+        }
+        assert_eq!(tokens("red", true).unwrap()[0], derive("#e62d42", true)[0]);
+    }
+
+    #[test]
+    fn the_choice_is_kept_and_a_bad_file_means_system() {
+        let dir = std::env::temp_dir().join(format!("desklink-accent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(load_from(&dir), "system", "nothing stored");
+        for swatch in SWATCHES {
+            save_to(&dir, swatch.id).unwrap();
+            assert_eq!(load_from(&dir), swatch.id);
+        }
+        std::fs::write(path(&dir), "plaid\n").unwrap();
+        assert_eq!(load_from(&dir), "system");
+        std::fs::write(path(&dir), "purple\n").unwrap();
+        assert_eq!(load_from(&dir), "purple", "a trailing newline is fine");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

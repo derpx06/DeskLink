@@ -145,7 +145,8 @@ fn the_contract_file_is_the_six_section_v2() {
         })
         .collect();
     let expected: Vec<(String, usize, usize)> = [
-        ("This device", 7, 2),
+        // 8: the Accent colour row joined This device (ui2 settings look).
+        ("This device", 8, 2),
         ("Sharing", 15, 0),
         ("Screen and control", 2, 0),
         ("Privacy and security", 5, 0),
@@ -867,6 +868,8 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
         "This device",
         &[
             "Style",
+            // New in ui2 (settings look): the accent colour, right after Style.
+            "Accent colour",
             "Tray icon",
             "GNOME extension",
             "Phone in the top bar",
@@ -1085,7 +1088,10 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
                 "{part} heading is at y={} in the scroller",
                 bounds.y()
             );
-            assert!(scroller.vadjustment().value() > 0.0, "{part}: scrolled");
+            // The parts are tabs now: the part asked for is the one shown, at
+            // the top of the page (it needs no scrolling), and the rest are not.
+            assert!(home.is_visible(), "{part}: its tab is chosen");
+            assert!(home.is_mapped(), "{part}: shown");
             // Back to the top for the next one.
             show_group(1);
             pump(300);

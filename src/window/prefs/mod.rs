@@ -18,16 +18,21 @@ use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
 use crate::device_links::relay_link::RELAY_ENABLED;
 
+mod appearance;
 mod computer_rows;
 mod groups;
 mod phone_rows;
 mod search;
+use appearance::{accent_row, appearance_row, tabs};
 use computer_rows::*;
 use groups::*;
 use phone_rows::*;
 use search::*;
 
 // What the rest of the window uses (everything else stays inside).
+/// Repaints the style cards and swatches (the debug `accent` verb).
+#[cfg(debug_assertions)]
+pub(in crate::window) use appearance::redraw_all as redraw_accent_widgets;
 pub(crate) use groups::show_dialog;
 pub(super) use phone_rows::approve_remote_control;
 #[cfg(test)]
@@ -167,7 +172,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
 fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
-        .css_classes(["navigation-sidebar"])
+        .css_classes(["navigation-sidebar", "dl-settings-nav"])
         .build();
     list.update_property(&[gtk::accessible::Property::Label("Settings pages")]);
     // The row for the full list (Setup, quick switches, search results) comes
@@ -336,6 +341,15 @@ thread_local! {
 type PartHome = ((usize, usize), glib::WeakRef<gtk::Box>);
 
 thread_local! {
+    /// The part chosen in each section of several, by section.
+    static TAB: std::cell::RefCell<std::collections::HashMap<usize, usize>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    /// The tab buttons by (section, part), for a deep link.
+    static TABS: std::cell::RefCell<Vec<((usize, usize), glib::WeakRef<gtk::ToggleButton>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
     /// The part (a sub-group's place in its section) a deep link asked for:
     /// scrolled to once the page is laid out.
     static PART: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
@@ -384,6 +398,16 @@ fn scroll_to_part() {
     };
     glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
         PART.with(|slot| slot.set(None));
+        // The part's tab first: a part that is not shown cannot be scrolled to.
+        let tab = TABS.with(|tabs| {
+            tabs.borrow()
+                .iter()
+                .find(|(key, _)| *key == (section, part))
+                .and_then(|(_, tab)| tab.upgrade())
+        });
+        if let Some(tab) = tab {
+            tab.set_active(true);
+        }
         let home = HOMES.with(|homes| {
             homes
                 .borrow()
@@ -531,7 +555,7 @@ fn build_view(
             .label(GROUPS[index])
             .xalign(0.0)
             .wrap(true)
-            .css_classes(["dl-title"])
+            .css_classes(["dl-title", "dl-settings-title"])
             .accessible_role(gtk::AccessibleRole::Heading)
             .build();
         title.update_property(&[gtk::accessible::Property::Level(1)]);
@@ -596,12 +620,39 @@ fn build_view(
             });
             content.append(&setup);
         }
+        // A section of several parts shows one at a time under underlined
+        // tabs; the tab chosen is kept across a rebuild.
+        let shown = std::rc::Rc::new(std::cell::RefCell::new(Vec::<gtk::Box>::new()));
+        let chosen = TAB.with(|slot| slot.borrow().get(&index).copied().unwrap_or(0));
+        let chosen = chosen.min(parts.len() - 1);
+        if parts.len() > 1 {
+            let homes = shown.clone();
+            let (bar, buttons) = tabs(SECTION_PARTS[index], chosen, move |part| {
+                TAB.with(|slot| slot.borrow_mut().insert(index, part));
+                for (at, home) in homes.borrow().iter().enumerate() {
+                    home.set_visible(at == part);
+                }
+            });
+            TABS.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                slot.retain(|(_, tab)| tab.upgrade().is_some());
+                slot.extend(
+                    buttons
+                        .iter()
+                        .enumerate()
+                        .map(|(part, tab)| ((index, part), tab.downgrade())),
+                );
+            });
+            content.append(&bar);
+        }
         // One box per group: the search takes a group out and puts it back.
         let first = section_of.iter().position(|s| *s == index).unwrap_or(0);
         for (part, group) in parts.iter().enumerate() {
             let home = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
+                .visible(parts.len() == 1 || part == chosen)
                 .build();
+            shown.borrow_mut().push(home.clone());
             group.set_title(&own_titles[first + part]);
             group.add_css_class("dl-settings-group");
             home.append(group);

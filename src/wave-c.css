@@ -174,3 +174,47 @@ switch:checked > slider { background-color: @dl_on_accent; }
 .dl-send:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
 row.dl-contact label.subtitle { font-family: "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; }
 .dl-settings-group > box > label.description, .dl-settings-group .description { color: @dl_text_dim; opacity: 1; }
+
+/* ── Settings look (ui2): title, underlined tabs, cards, style and accent ── */
+.dl-settings-title { font-size: 24px; font-weight: 650; }
+/* The section list beside the page: soft rounded rows, the open one tinted. */
+.dl-settings-nav { background: none; }
+.dl-settings-nav > row { border-radius: 12px; min-height: 40px; margin: 1px 0; padding: 0 12px; }
+.dl-settings-nav > row:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-settings-nav > row:selected image, .dl-settings-nav > row:selected label { color: @dl_on_accent_container; }
+.dl-settings-nav > row:selected label { font-weight: 600; }
+/* Tabs: text with a 2 px line under the open one, on a hairline. */
+.dl-tabs { border-bottom: 1px solid @dl_hairline; margin-bottom: 6px; }
+.dl-tab {
+  min-height: 24px; padding: 10px 0 9px; border: none; border-radius: 0;
+  background: none; box-shadow: none; outline: none;
+  font-weight: 500; color: @dl_text_dim;
+}
+.dl-tab:hover { color: @dl_text; }
+.dl-tab:checked { color: @dl_accent_text; box-shadow: inset 0 -2px 0 @dl_accent_fill; }
+.dl-tab:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; border-radius: 6px; }
+/* A group: a bold title, a muted line, then the rounded card. */
+.dl-settings-group list.boxed-list { border-radius: 18px; }
+.dl-settings-group list.boxed-list > row:first-child { border-top-left-radius: 18px; border-top-right-radius: 18px; }
+.dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; }
+.dl-settings-group > box > box > label.heading, .dl-settings-group .heading { font-weight: 650; font-size: 1em; color: @dl_text; }
+.dl-set-title { font-weight: 650; }
+.dl-set-desc { font-size: 0.87em; color: @dl_text_dim; }
+/* Style: thumbnail cards with an accent ring and a check badge. */
+checkbutton.dl-theme-card, checkbutton.dl-swatch { padding: 0; margin: 3px; min-height: 0; min-width: 0; background: none; border-spacing: 0; }
+checkbutton.dl-theme-card > check, checkbutton.dl-swatch > check {
+  min-width: 0; min-height: 0; margin: 0; padding: 0; border: none; background: none; box-shadow: none; opacity: 0; -gtk-icon-size: 0;
+}
+checkbutton.dl-theme-card:hover, checkbutton.dl-swatch:hover { background: none; }
+.dl-theme-thumb { border-radius: 14px; box-shadow: 0 0 0 1px @dl_edge; }
+checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 2.5px @dl_accent_fill; }
+checkbutton.dl-theme-card:focus-visible .dl-theme-thumb { outline: 2px solid @dl_accent_text; outline-offset: 3px; }
+.dl-badge { min-width: 20px; min-height: 20px; border-radius: 999px; background-color: @dl_accent; color: @dl_on_accent; opacity: 0; }
+.dl-badge image { color: @dl_on_accent; }
+checkbutton.dl-theme-card:checked .dl-badge { opacity: 1; }
+.dl-theme-caption { font-size: 0.9em; font-weight: 500; }
+checkbutton.dl-theme-card:checked .dl-theme-caption { font-weight: 650; }
+checkbutton.dl-swatch { border-radius: 999px; }
+checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
+.dl-accent-sample { padding: 14px 16px; border-radius: 14px; background-color: @dl_surface_2; }
+.dl-accent-sample flowboxchild { padding: 0; }

@@ -1,0 +1,605 @@
+//! The Appearance rows of This device: the style chooser (three thumbnail
+//! cards, System, Light and Dark, drawn from the palette), the accent
+//! colour (round swatches, a live Preview) and the underlined tabs the
+//! parts of a section share. Cards and swatches are radio buttons: arrows
+//! move and choose, Space chooses.
+//!
+//! Sibling edges: `mod.rs` (`with_icon`, `group`), `ui_kit::{accent, tokens}`.
+
+use std::cell::RefCell;
+
+use adw::prelude::*;
+use gtk::glib;
+
+use crate::application::{appearance_scheme, load_appearance, save_appearance};
+use crate::window::ui_kit::{self, accent, tokens, ButtonKind};
+
+thread_local! {
+    /// What repaints when the style or the accent changes.
+    static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
+    /// The "high contrast ignores this" notes.
+    static NOTES: RefCell<Vec<glib::WeakRef<gtk::Label>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Repaints the cards and swatches and shows the high-contrast notes
+/// where they apply. Also run when the system style changes.
+pub(in crate::window) fn redraw_all() {
+    DRAWN.with(|list| {
+        list.borrow_mut().retain(|area| match area.upgrade() {
+            Some(area) => {
+                area.queue_draw();
+                true
+            }
+            None => false,
+        })
+    });
+    let contrast = adw::StyleManager::default().is_high_contrast();
+    NOTES.with(|list| {
+        list.borrow_mut().retain(|note| match note.upgrade() {
+            Some(note) => {
+                note.set_visible(contrast);
+                true
+            }
+            None => false,
+        })
+    });
+}
+
+fn follow_style() {
+    thread_local!(static ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if ONCE.with(|once| once.replace(true)) {
+        return;
+    }
+    let manager = adw::StyleManager::default();
+    manager.connect_dark_notify(|_| redraw_all());
+    manager.connect_high_contrast_notify(|_| redraw_all());
+}
+
+fn track(area: &gtk::DrawingArea) {
+    DRAWN.with(|list| list.borrow_mut().push(area.downgrade()));
+}
+
+/// A token as colour components in one style (opaque grey when unknown).
+fn colour(name: &str, dark: bool) -> gtk::gdk::RGBA {
+    tokens::value(name, dark, false)
+        .and_then(|value| gtk::gdk::RGBA::parse(value).ok())
+        .unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
+}
+
+fn paint(cr: &gtk::cairo::Context, colour: &gtk::gdk::RGBA) {
+    cr.set_source_rgba(
+        f64::from(colour.red()),
+        f64::from(colour.green()),
+        f64::from(colour.blue()),
+        f64::from(colour.alpha()),
+    );
+}
+
+fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -FRAC_PI_2, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, FRAC_PI_2);
+    cr.arc(x + r, y + h - r, r, FRAC_PI_2, PI);
+    cr.arc(x + r, y + r, r, PI, 3.0 * FRAC_PI_2);
+    cr.close_path();
+}
+
+fn fill_round(cr: &gtk::cairo::Context, rect: (f64, f64, f64, f64), r: f64, c: &gtk::gdk::RGBA) {
+    rounded(cr, rect.0, rect.1, rect.2, rect.3, r);
+    paint(cr, c);
+    let _ = cr.fill();
+}
+
+const CARD: (i32, i32) = (150, 92);
+
+/// A miniature window (sidebar and a page with a card and a button) in one
+/// style's palette and the accent in force.
+fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
+    let accent = colour("dl_accent_fill", dark);
+    fill_round(cr, (0.0, 0.0, w, h), 0.0, &colour("dl_bg", dark));
+    let (pad, gap) = (7.0, 5.0);
+    let side = ((w - 2.0 * pad - gap) * 0.3).round();
+    let (top, tall) = (pad, h - 2.0 * pad);
+    fill_round(cr, (pad, top, side, tall), 7.0, &colour("dl_sidebar", dark));
+    let page_x = pad + side + gap;
+    let page_w = w - pad - page_x;
+    fill_round(
+        cr,
+        (page_x, top, page_w, tall),
+        7.0,
+        &colour("dl_surface", dark),
+    );
+    let mut dim = colour("dl_text_dim", dark);
+    dim.set_alpha(0.35);
+    // The sidebar's rows, one of them selected.
+    fill_round(cr, (pad + 6.0, top + 9.0, side - 12.0, 7.0), 3.5, &accent);
+    for row in 0..3 {
+        let y = top + 23.0 + f64::from(row) * 11.0;
+        fill_round(
+            cr,
+            (pad + 6.0, y, side - 12.0 - f64::from(row) * 4.0, 5.0),
+            2.5,
+            &dim,
+        );
+    }
+    // The page: a title, a line of text and a filled button.
+    fill_round(
+        cr,
+        (page_x + 10.0, top + 10.0, page_w * 0.45, 7.0),
+        3.5,
+        &colour("dl_text", dark),
+    );
+    fill_round(
+        cr,
+        (page_x + 10.0, top + 25.0, page_w * 0.7, 5.0),
+        2.5,
+        &dim,
+    );
+    fill_round(
+        cr,
+        (page_x + 10.0, top + 35.0, page_w * 0.55, 5.0),
+        2.5,
+        &dim,
+    );
+    fill_round(
+        cr,
+        (page_x + 10.0, top + tall - 24.0, 34.0, 14.0),
+        7.0,
+        &accent,
+    );
+}
+
+/// The three cards: id, caption and how each is drawn.
+const STYLES: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
+
+fn draw_style(area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: i32, h: i32, id: &str) {
+    let size = (f64::from(w), f64::from(h));
+    match id {
+        "light" => mini_window(cr, size, false),
+        "dark" => mini_window(cr, size, true),
+        _ => {
+            // The left half in the light palette, the right in the dark one
+            // (mirrored in a right-to-left language, as the page is).
+            let rtl = area.direction() == gtk::TextDirection::Rtl;
+            let (light, dark) = if rtl {
+                (size.0 / 2.0, 0.0)
+            } else {
+                (0.0, size.0 / 2.0)
+            };
+            let _ = cr.save();
+            cr.rectangle(light, 0.0, size.0 / 2.0, size.1);
+            cr.clip();
+            mini_window(cr, size, false);
+            let _ = cr.restore();
+            cr.rectangle(dark, 0.0, size.0 / 2.0, size.1);
+            cr.clip();
+            mini_window(cr, size, true);
+        }
+    }
+}
+
+/// The heading of an appearance row: bold title, muted description, and
+/// optionally a control at the end (the Preview button).
+fn heading(title: &str, words: &str, end: Option<&gtk::Widget>) -> gtk::Box {
+    let line = gtk::Box::builder().spacing(12).build();
+    let text = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    text.append(
+        &gtk::Label::builder()
+            .label(title)
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["dl-set-title"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    text.append(
+        &gtk::Label::builder()
+            .label(words)
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["dl-set-desc"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    line.append(&text);
+    if let Some(end) = end {
+        line.append(end);
+    }
+    line
+}
+
+/// A row of the Appearance group that holds its own controls: the title is
+/// what the contract and the search list; nothing is drawn from it.
+fn card_row(title: &str, content: &gtk::Box) -> adw::PreferencesRow {
+    content.set_margin_top(14);
+    content.set_margin_bottom(16);
+    content.set_margin_start(16);
+    content.set_margin_end(16);
+    adw::PreferencesRow::builder()
+        .title(title)
+        .activatable(false)
+        .focusable(false)
+        .child(content)
+        .build()
+}
+
+/// Left and Right (mirrored in right-to-left) move to the neighbour and
+/// choose it, as a radio group or a tab list does.
+pub(super) fn arrows_choose(container: &gtk::Box) {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = container.downgrade();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let Some(container) = weak.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        let rtl = container.direction() == gtk::TextDirection::Rtl;
+        let step: isize = match key {
+            gtk::gdk::Key::Left | gtk::gdk::Key::KP_Left => {
+                if rtl {
+                    1
+                } else {
+                    -1
+                }
+            }
+            gtk::gdk::Key::Right | gtk::gdk::Key::KP_Right => {
+                if rtl {
+                    -1
+                } else {
+                    1
+                }
+            }
+            _ => return glib::Propagation::Proceed,
+        };
+        let mut kids = Vec::new();
+        let mut child = container.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            kids.push(next);
+        }
+        let Some(at) = kids.iter().position(|kid| kid.is_focus()) else {
+            return glib::Propagation::Proceed;
+        };
+        let to = (at as isize + step).clamp(0, kids.len() as isize - 1) as usize;
+        let target = &kids[to];
+        if let Some(button) = target.downcast_ref::<gtk::CheckButton>() {
+            button.set_active(true);
+        } else if let Some(button) = target.downcast_ref::<gtk::ToggleButton>() {
+            button.set_active(true);
+        }
+        target.grab_focus();
+        glib::Propagation::Stop
+    });
+    container.add_controller(keys);
+}
+
+/// "Style": System, Light and Dark as thumbnail cards. The choice applies
+/// at once, through `adw::StyleManager`, and is kept as before.
+pub(super) fn appearance_row() -> adw::PreferencesRow {
+    follow_style();
+    let current = load_appearance();
+    let cards = gtk::Box::builder()
+        .spacing(14)
+        .margin_top(12)
+        .accessible_role(gtk::AccessibleRole::Group)
+        .build();
+    cards.update_property(&[gtk::accessible::Property::Label("Style")]);
+    let mut first: Option<gtk::CheckButton> = None;
+    for (id, name) in STYLES {
+        let area = gtk::DrawingArea::builder()
+            .content_width(CARD.0)
+            .content_height(CARD.1)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        area.set_draw_func(move |area, cr, w, h| draw_style(area, cr, w, h, id));
+        track(&area);
+        let face = gtk::Box::builder()
+            .overflow(gtk::Overflow::Hidden)
+            .css_classes(["dl-theme-thumb"])
+            .build();
+        face.append(&area);
+        let badge = gtk::Box::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .margin_end(6)
+            .margin_bottom(6)
+            .css_classes(["dl-badge"])
+            .build();
+        badge.append(&ui_kit::icon("desklink-check-symbolic", 14));
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&face));
+        overlay.add_overlay(&badge);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        column.append(&overlay);
+        column.append(
+            &gtk::Label::builder()
+                .label(name)
+                .css_classes(["dl-theme-caption"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        let card = gtk::CheckButton::builder()
+            .css_classes(["dl-theme-card"])
+            .child(&column)
+            .active(id == current)
+            .build();
+        card.update_property(&[gtk::accessible::Property::Label(name)]);
+        match &first {
+            Some(first) => card.set_group(Some(first)),
+            None => first = Some(card.clone()),
+        }
+        card.connect_toggled(move |card| {
+            if card.is_active() && load_appearance() != id {
+                save_appearance(id);
+                adw::StyleManager::default().set_color_scheme(appearance_scheme(id));
+            }
+        });
+        cards.append(&card);
+    }
+    arrows_choose(&cards);
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    body.append(&heading(
+        "Style",
+        "Follow your system, or choose light or dark",
+        None,
+    ));
+    body.append(&cards);
+    card_row("Style", &body)
+}
+
+/// A swatch's disc and its mark in a style: the button colour and the text
+/// colour on it. "System" has none (it is drawn as every colour).
+fn swatch_colours(id: &str, dark: bool) -> Option<(gtk::gdk::RGBA, gtk::gdk::RGBA)> {
+    let set = accent::tokens(id, dark)?;
+    let parse = |hex: &str| gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::BLACK);
+    Some((parse(&set[0]), parse(&set[1])))
+}
+
+const DISC: f64 = 34.0;
+const RING: f64 = 5.0;
+
+fn draw_swatch(cr: &gtk::cairo::Context, w: i32, h: i32, id: &str, selected: bool) {
+    use std::f64::consts::TAU;
+    let dark = adw::StyleManager::default().is_dark();
+    let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
+    let r = DISC / 2.0;
+    let mark;
+    match swatch_colours(id, dark) {
+        Some((disc, on)) => {
+            paint(cr, &disc);
+            cr.arc(cx, cy, r, 0.0, TAU);
+            let _ = cr.fill();
+            mark = on;
+            if selected {
+                cr.set_line_width(2.0);
+                cr.arc(cx, cy, r + 3.0, 0.0, TAU);
+                paint(cr, &disc);
+                let _ = cr.stroke();
+            }
+        }
+        None => {
+            // System: every colour in turn, the way a colour wheel shows it.
+            let wedges: Vec<&accent::Swatch> = accent::SWATCHES
+                .iter()
+                .filter(|s| !s.hex.is_empty())
+                .collect();
+            let each = TAU / wedges.len() as f64;
+            for (n, swatch) in wedges.iter().enumerate() {
+                let c = gtk::gdk::RGBA::parse(swatch.hex).unwrap_or(gtk::gdk::RGBA::BLACK);
+                paint(cr, &c);
+                cr.move_to(cx, cy);
+                let from = n as f64 * each - TAU / 4.0;
+                cr.arc(cx, cy, r, from, from + each);
+                cr.close_path();
+                let _ = cr.fill();
+            }
+            mark = gtk::gdk::RGBA::WHITE;
+            if selected {
+                cr.set_line_width(2.0);
+                cr.arc(cx, cy, r + 3.0, 0.0, TAU);
+                paint(cr, &colour("dl_text", dark));
+                let _ = cr.stroke();
+            }
+        }
+    }
+    if selected {
+        // The check: two strokes in the colour for text on the swatch.
+        if id == "system" {
+            // White on a wheel needs an edge to read on yellow.
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.35);
+            cr.set_line_width(4.0);
+            cr.move_to(cx - 6.0, cy + 0.5);
+            cr.line_to(cx - 1.5, cy + 5.0);
+            cr.line_to(cx + 6.5, cy - 4.5);
+            cr.set_line_cap(gtk::cairo::LineCap::Round);
+            cr.set_line_join(gtk::cairo::LineJoin::Round);
+            let _ = cr.stroke();
+        }
+        paint(cr, &mark);
+        cr.set_line_width(2.2);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        cr.set_line_join(gtk::cairo::LineJoin::Round);
+        cr.move_to(cx - 6.0, cy + 0.5);
+        cr.line_to(cx - 1.5, cy + 5.0);
+        cr.line_to(cx + 6.5, cy - 4.5);
+        let _ = cr.stroke();
+    }
+}
+
+/// "Accent colour": the swatches, a note for high contrast and a Preview.
+pub(super) fn accent_row() -> adw::PreferencesRow {
+    follow_style();
+    let current = accent::choice();
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
+    body.append(&heading(
+        "Accent colour",
+        "Used for buttons, selection and links",
+        None,
+    ));
+    let swatches = gtk::Box::builder()
+        .spacing(2)
+        .margin_top(8)
+        .accessible_role(gtk::AccessibleRole::Group)
+        .build();
+    swatches.update_property(&[gtk::accessible::Property::Label("Accent colour")]);
+    let mut first: Option<gtk::CheckButton> = None;
+    for swatch in accent::SWATCHES {
+        let id = swatch.id;
+        let area = gtk::DrawingArea::builder()
+            .content_width((DISC + 2.0 * RING) as i32)
+            .content_height((DISC + 2.0 * RING) as i32)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        track(&area);
+        let button = gtk::CheckButton::builder()
+            .css_classes(["dl-swatch"])
+            .child(&area)
+            .active(id == current)
+            .tooltip_text(swatch.name)
+            .build();
+        button.update_property(&[gtk::accessible::Property::Label(swatch.name)]);
+        {
+            let button = button.downgrade();
+            area.set_draw_func(move |_, cr, w, h| {
+                let selected = button.upgrade().is_some_and(|button| button.is_active());
+                draw_swatch(cr, w, h, id, selected);
+            });
+        }
+        match &first {
+            Some(first) => button.set_group(Some(first)),
+            None => first = Some(button.clone()),
+        }
+        button.connect_toggled({
+            let area = area.downgrade();
+            move |button| {
+                if let Some(area) = area.upgrade() {
+                    area.queue_draw();
+                }
+                if button.is_active() && accent::choice() != id {
+                    accent::set_choice(id);
+                    accent::save(id);
+                    crate::application::reload_styles();
+                    redraw_all();
+                }
+            }
+        });
+        swatches.append(&button);
+    }
+    arrows_choose(&swatches);
+    body.append(&swatches);
+    let note = gtk::Label::builder()
+        .label("High contrast is on, so accent colours are not applied. Your choice is kept.")
+        .xalign(0.0)
+        .wrap(true)
+        .margin_top(4)
+        .css_classes(["dl-set-desc"])
+        .visible(adw::StyleManager::default().is_high_contrast())
+        .build();
+    NOTES.with(|list| list.borrow_mut().push(note.downgrade()));
+    body.append(&note);
+    // The sample is what the accent does to the controls, in the accent in
+    // force right now (the styles carry it: nothing here is coloured by hand).
+    let sample = gtk::Box::builder()
+        .spacing(12)
+        .margin_top(16)
+        .css_classes(["dl-accent-sample"])
+        .build();
+    let words = heading(
+        "Preview",
+        "Buttons, switches and chips in your accent",
+        None,
+    );
+    let controls = gtk::Box::builder()
+        .spacing(14)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::End)
+        .build();
+    controls.append(&ui_kit::button(ButtonKind::Primary, "Button", None));
+    let switch = gtk::Switch::builder()
+        .active(true)
+        .valign(gtk::Align::Center)
+        .build();
+    switch.update_property(&[gtk::accessible::Property::Label("Sample switch")]);
+    controls.append(&switch);
+    controls.append(&ui_kit::chip("Chip", None, true));
+    let link = gtk::Label::builder()
+        .use_markup(true)
+        .label("<a href=\"https://example.invalid/\">Link</a>")
+        .valign(gtk::Align::Center)
+        .build();
+    link.connect_activate_link(|_, _| glib::Propagation::Stop);
+    controls.append(&link);
+    let bar = ui_kit::progress(0.6);
+    bar.set_width_request(96);
+    controls.append(&bar);
+    // Wraps under the words in a narrow window.
+    let wrap = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .max_children_per_line(2)
+        .column_spacing(16)
+        .row_spacing(10)
+        .homogeneous(false)
+        .build();
+    wrap.append(&words);
+    wrap.append(&controls);
+    for at in 0..2 {
+        if let Some(child) = wrap.child_at_index(at) {
+            child.set_focusable(false);
+        }
+    }
+    sample.append(&wrap);
+    body.append(&sample);
+    card_row("Accent colour", &body)
+}
+
+/// Underlined tabs for the parts of a section: one is chosen, `on_change`
+/// gets its index. A tab list for screen readers; arrows move and choose.
+pub(super) fn tabs(
+    labels: &[&str],
+    selected: usize,
+    on_change: impl Fn(usize) + 'static,
+) -> (gtk::Box, Vec<gtk::ToggleButton>) {
+    let row = gtk::Box::builder()
+        .spacing(22)
+        .css_classes(["dl-tabs"])
+        .accessible_role(gtk::AccessibleRole::TabList)
+        .build();
+    let on_change = std::rc::Rc::new(on_change);
+    let mut buttons: Vec<gtk::ToggleButton> = Vec::new();
+    for (index, label) in labels.iter().enumerate() {
+        let tab = gtk::ToggleButton::builder()
+            .label(*label)
+            .css_classes(["dl-tab"])
+            .accessible_role(gtk::AccessibleRole::Tab)
+            .build();
+        if let Some(first) = buttons.first() {
+            tab.set_group(Some(first));
+        }
+        tab.set_active(index == selected);
+        tab.update_state(&[gtk::accessible::State::Selected(Some(index == selected))]);
+        let on_change = on_change.clone();
+        tab.connect_toggled(move |tab| {
+            tab.update_state(&[gtk::accessible::State::Selected(Some(tab.is_active()))]);
+            if tab.is_active() {
+                on_change(index);
+            }
+        });
+        row.append(&tab);
+        buttons.push(tab);
+    }
+    arrows_choose(&row);
+    (row, buttons)
+}
