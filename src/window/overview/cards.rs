@@ -124,6 +124,29 @@ pub(super) fn files_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box
         .build();
     head.append(&section_header("Files"));
     card.prepend(&head);
+    // The card's own line gets its tile, like the Bucket's.
+    if let Some(line) = card
+        .first_child()
+        .and_then(|w| w.next_sibling())
+        .and_downcast::<gtk::Box>()
+    {
+        let tile = gtk::Box::builder()
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Center)
+            .hexpand(false)
+            .width_request(40)
+            .height_request(40)
+            .css_classes(["dl-tint-square", "dl-tint-blue"])
+            .build();
+        tile.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-folder-symbolic")
+                .hexpand(true)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        line.prepend(&tile);
+    }
     if let Some(progress) = transfer_progress(daemon, device) {
         card.append(&progress);
     }

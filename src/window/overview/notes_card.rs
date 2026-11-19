@@ -85,10 +85,37 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         .spacing(8)
         .build();
     if all.is_empty() {
-        body.append(&wrapped(
+        let empty = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["home-panel", "wash-amber"])
+            .build();
+        let tile = gtk::Box::builder()
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Center)
+            .hexpand(false)
+            .width_request(40)
+            .height_request(40)
+            .css_classes(["dl-tint-square", "dl-tint-amber"])
+            .build();
+        tile.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-edit-note-symbolic")
+                .hexpand(true)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        empty.append(&tile);
+        let said = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        said.append(&text("No notes yet", &["heading"]));
+        said.append(&wrapped(
             "Type one below, or start a new note.",
             &["dl-secondary"],
         ));
+        empty.append(&said);
+        body.append(&empty);
     }
     for note in all.iter().take(SHOWN) {
         let words = gtk::Box::builder()

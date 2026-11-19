@@ -43,6 +43,7 @@ pub(super) fn avatar(notification: &DeviceNotification) -> gtk::Widget {
         None => {
             let tile = gtk::Box::builder()
                 .halign(gtk::Align::Start)
+                .hexpand(false)
                 .width_request(36)
                 .height_request(36)
                 .css_classes([
@@ -55,6 +56,7 @@ pub(super) fn avatar(notification: &DeviceNotification) -> gtk::Widget {
                 &gtk::Label::builder()
                     .label(initial(&notification.app_name, &notification.title))
                     .hexpand(true)
+                    .halign(gtk::Align::Center)
                     .build(),
             );
             tile.upcast()

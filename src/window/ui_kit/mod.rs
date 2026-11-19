@@ -517,6 +517,7 @@ pub(crate) fn quick_tile(icon_name: &str, label: &str, tint: &str) -> gtk::Butto
     let square = gtk::Box::builder()
         .halign(gtk::Align::Start)
         .valign(gtk::Align::Start)
+        .hexpand(false)
         .width_request(34)
         .height_request(34)
         .css_classes(["dl-tint-square", &format!("dl-tint-{tint}")])

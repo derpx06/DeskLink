@@ -154,9 +154,13 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         .spacing(14)
         .css_classes(["files-bucket", "home-panel", "wash-green"])
         .build();
+    // Stacked (the words, then the buttons) when the page is narrow.
     let head = gtk::Box::builder().spacing(14).build();
+    head.set_widget_name("responsive");
     let tile = gtk::Box::builder()
         .valign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
+        .hexpand(false)
         .width_request(44)
         .height_request(44)
         .css_classes(["dl-tint-square", "dl-tint-green"])

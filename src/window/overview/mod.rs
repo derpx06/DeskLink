@@ -131,7 +131,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .orientation(gtk::Orientation::Vertical)
         .spacing(24)
         .margin_top(16)
-        .margin_bottom(32)
+        .margin_bottom(48)
         .css_classes(["overview-page"])
         .build();
     if device.trusted {

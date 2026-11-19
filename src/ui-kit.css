@@ -426,3 +426,18 @@ image.home-av-icon { border-radius: 10px; }
 /* A header's actions on a narrow window: no 88 px floor, so a filled button
  * with only its icon does not push the title out. */
 .narrow .dl-header .dl-btn { min-width: 0; padding: 0 8px; }
+
+/* ── Premium polish: one corner language, soft depth, calm motion ──────── */
+/* Panels 14, tiles and rows 10-12, buttons and fields 8, chips round. Depth
+ * is the 1 px edge plus, on raised panels only, a very soft shadow. */
+.dl-band, .home-panel, .files-bucket {
+  box-shadow: inset 0 0 0 1px @dl_edge, 0 1px 3px alpha(black, 0.10);
+}
+.dl-quick-tile { transition: background-color 140ms ease-out, box-shadow 140ms ease-out; }
+.dl-quick-tile:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 2px 6px alpha(black, 0.12); }
+button.files-cardbtn { transition: background-color 140ms ease-out; }
+.files-strip-item { transition: background-color 140ms ease-out; }
+.navigation-sidebar > row { border-radius: 12px; transition: background-color 140ms ease-out; }
+menubutton.device-card > button { border-radius: 12px; }
+.dl-flat-row, .home-note { transition: background-color 140ms ease-out; }
+.numeric, .dl-mono { font-feature-settings: "tnum"; }
