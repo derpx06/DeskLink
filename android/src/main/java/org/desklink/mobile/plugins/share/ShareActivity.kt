@@ -198,6 +198,14 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
                     },
                     onRefresh = { refreshDevicesAction() }
                 )
+                confirming?.let { c ->
+                    val armed = org.desklink.mobile.ui.compose.components.rememberArmed()
+                    org.desklink.mobile.ui.compose.components.ConfirmSendDialog(
+                        c.device.name, c.what, armed,
+                        onSend = { confirming = null; deviceClicked(device = c.device, intentHasUrl = doesIntentContainUrl(c.intent), intent = c.intent) },
+                        onCancel = { finish() },
+                    )
+                }
             }
         }
     }
@@ -224,7 +232,9 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
         }
     }
 
-    private var confirming: androidx.appcompat.app.AlertDialog? = null
+    /** "Send to <desk>?" while it waits for the person's Send: the computer, what is sent, and the intent to send. */
+    private class Confirm(val device: Device, val what: String, val intent: Intent)
+    private var confirming by mutableStateOf<Confirm?>(null)
 
     /** "Send to <desk>?" with what is being sent; nothing leaves before Send. */
     private fun confirmShare(deviceId: String, intent: Intent) {
@@ -234,17 +244,8 @@ class ShareActivity : BaseActivity<ActivityShareBinding>() {
             ShareUris.fromOutside(this, streamUris(intent)),
             if (Intent.ACTION_SEND_MULTIPLE == intent.action) streamUris(intent).size else if (intent.hasExtra(Intent.EXTRA_STREAM)) 1 else 0,
         )
-        confirming = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.share_confirm_title, device.name))
-            .setMessage(what)
-            .setPositiveButton(R.string.share_confirm_send) { _, _ ->
-                deviceClicked(device = device, intentHasUrl = doesIntentContainUrl(intent), intent = intent)
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
-            .setOnCancelListener { finish() }
-            .show()
+        confirming = Confirm(device, what, intent)
     }
-
 
     override fun onStop() {
         DeskLinkApplication.getInstance().removeDeviceListChangedCallback(key = "ShareActivity")

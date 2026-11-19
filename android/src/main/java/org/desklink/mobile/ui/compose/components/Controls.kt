@@ -61,6 +61,9 @@ import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DarkTokens
 import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.TextScale
+import androidx.compose.ui.graphics.compositeOver
 import org.desklink.mobile.ui.compose.LightTokens
 import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.tokens
@@ -299,9 +302,10 @@ fun DeskProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color
 enum class ChecklistState { Todo, Done }
 
 /**
- * A row of the post-pairing checklist: a 22 dp glyph, a title and one line saying what it is for, and at the end a
- * 34 dp button ([actionLabel], "Allow") that turns into the mint [doneLabel] ("On") once done. A Done row stays tappable
- * only if [onClick] still does something (to turn it off); pass null otherwise.
+ * A row of a permission list (setup, the post-pairing checklist, Home's "Finish setting up", the guide): flat on the page, a 24 dp
+ * glyph, a title and one line saying what it is for, and ONE control at the end: a 48 dp "Allow" button ([actionLabel]) while
+ * it is to do, or the green "On" pill ([doneLabel], not a button) once done. Never a switch, so a list reads the same all
+ * the way down. A hairline closes it unless it is the [last] row. TalkBack hears "Allow Camera, button".
  */
 @Composable
 fun ChecklistRow(
@@ -313,13 +317,14 @@ fun ChecklistRow(
     doneLabel: String,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    last: Boolean = false,
 ) {
     val t = tokens
     val done = state == ChecklistState.Done
-    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > TextScale.CROWDED + 0.15f
     val buttonLabel = if (done) doneLabel else actionLabel
-    // 48 dp to touch, 34 dp to look at. TalkBack hears "Allow Camera, button", not "Allow" once per row.
-    val button: @Composable () -> Unit = {
+    // 48 dp to touch, 36 dp to look at; the "On" pill is a state, so it is not a button at all unless it still does something.
+    val control: @Composable () -> Unit = {
         Box(
             Modifier
                 .heightIn(min = 48.dp)
@@ -328,43 +333,41 @@ fun ChecklistRow(
                 .semantics(mergeDescendants = true) { contentDescription = "$buttonLabel $title" },
             contentAlignment = Alignment.Center,
         ) {
-            val shape = RoundedCornerShape(17.dp)
             Row(
                 Modifier
-                    .heightIn(min = 34.dp)
+                    .heightIn(min = 36.dp)
                     .widthIn(min = 64.dp)
-                    .clip(shape)
-                    .background(if (done) Color.Transparent else t.accentContainer)
-                    .border(1.dp, if (done) t.hairlineStrong else Color.Transparent, shape)
-                    .padding(horizontal = 14.dp),
+                    .clip(DeskLinkShape.stadium)
+                    .background(if (done) t.mint.copy(alpha = 0.16f).compositeOver(t.bg) else t.surface2)
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 if (done) {
-                    Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
+                    Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(buttonLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (done) t.mintText else t.onAccentContainer)
+                Text(buttonLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (done) t.mintText else t.text)
             }
         }
     }
     val text: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 16.sp, lineHeight = 21.sp, color = t.text)
-            Text(description, fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim)
+            Text(title, style = DeskLinkType.rowTitle, color = t.text)
+            Text(description, style = DeskLinkType.rowSummary, color = t.textDim)
         }
     }
-    // At a large font the button goes under the words, so a title keeps the whole row's width and is not split mid-word.
-    Column(
-        modifier.fillMaxWidth().background(t.surface).heightIn(min = 56.dp).padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(painterResource(icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
-            text(Modifier.weight(1f))
-            if (!stacked) button()
+    // At a large font the control goes under the words, so a title keeps the whole row's width and is not split mid-word.
+    Column(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (!stacked) Icon(painterResource(icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                text(Modifier.weight(1f))
+                if (!stacked) control()
+            }
+            if (stacked) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { control() }
         }
-        if (stacked) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { button() }
+        if (!last) Box(Modifier.fillMaxWidth().padding(start = if (stacked) 16.dp else 56.dp, end = 16.dp).height(1.dp).background(t.hairline))
     }
 }
 

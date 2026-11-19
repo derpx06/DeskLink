@@ -48,7 +48,12 @@ class SendSelectedTest {
         assertEquals(2000, SendSelected.MAX_CHARS)
         assertEquals(true, SendSelected.TAP_DELAY_MS in 300..600)
         val source = java.io.File("src/main/java/org/desklink/mobile/plugins/clipboard/SendSelectedTextActivity.kt").readText()
-        assertEquals("the sheet filters touches while obscured", true, source.contains("filterTouchesWhenObscured = true"))
+        val dialogs = java.io.File("src/main/java/org/desklink/mobile/ui/compose/components/SheetDialogs.kt").readText()
+        val shell = java.io.File("src/main/java/org/desklink/mobile/ui/compose/components/Dialogs.kt").readText()
+        // The sheet is the shared Compose dialog: both of its variants ask for the touch filter, and the dialog turns it on.
+        assertEquals("both send dialogs filter touches while obscured", 2, Regex("protectTouches = true").findAll(dialogs).count())
+        assertEquals("the dialog sets the platform flag", true, shell.contains("filterTouchesWhenObscured = true"))
+        assertEquals("the activity waits its own delay before arming", true, source.contains("rememberArmed(SendSelected.TAP_DELAY_MS)"))
         assertEquals("the whole text is on the sheet, not a cut of it", false, source.contains(".take("))
     }
 
@@ -74,6 +79,6 @@ class SendSelectedTest {
         val source = java.io.File("src/main/java/org/desklink/mobile/plugins/clipboard/SendSelectedTextActivity.kt").readText()
         assertEquals(false, source.contains("DIRECT") || source.contains("sendsWithoutAsking") || source.contains("KEY_DIRECT"))
         for (computers in 1..3) assertEquals(true, SendSelected.plan("a", computers) in setOf(SendSelected.Plan.ONE, SendSelected.Plan.CHOOSE))
-        assertEquals("the whole text can be scrolled to, not cut at a number of lines", false, source.contains("maxLines"))
+        assertEquals("the whole text can be scrolled to, not cut at a number of lines", false, source.contains("maxLines") || java.io.File("src/main/java/org/desklink/mobile/ui/compose/components/SheetDialogs.kt").readText().contains("maxLines"))
     }
 }

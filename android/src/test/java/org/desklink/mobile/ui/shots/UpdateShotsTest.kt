@@ -61,10 +61,10 @@ private fun actions(log: MutableList<String> = mutableListOf()) = UpdateSheetAct
 private fun SheetFrame(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0xCC1B1B1F)), contentAlignment = Alignment.BottomCenter) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(tokens.surface2)
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(org.desklink.mobile.ui.compose.DeskLinkShape.sheet).background(tokens.surface2)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp).height(4.dp).widthIn(min = 38.dp).background(tokens.hairlineStrong, RoundedCornerShape(2.dp)))
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp).height(4.dp).widthIn(min = 32.dp).background(tokens.hairlineStrong, RoundedCornerShape(2.dp)))
             content()
         }
     }

@@ -27,6 +27,9 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.desksettings.AskBook
 import org.desklink.mobile.plugins.desksettings.Asks
 import org.desklink.mobile.ui.compose.PrimaryButton
+import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.tokens
 
@@ -83,16 +86,18 @@ fun IncomingAsksBanner(asks: List<Asks.Incoming>, onAllow: (Asks.Incoming) -> Un
     val t = tokens
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         asks.forEach { ask ->
+            // One raised container, its words flat inside it; Not now is a text button, Allow the one filled action.
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.accentContainer).padding(16.dp)
+                Modifier.fillMaxWidth().clip(DeskLinkShape.card).background(t.surface2).padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(stringResource(R.string.ask_prompt, ask.deskName, stringResource(ask.feature.phrase)), fontSize = 16.sp, lineHeight = 22.sp, color = t.text)
-                Text(stringResource(R.string.ask_prompt_text), fontSize = 13.sp, color = t.textDim)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton(stringResource(R.string.ask_not_now), { onNotNow(ask) }, Modifier.weight(1f), height = 48.dp)
-                    PrimaryButton(stringResource(R.string.ask_allow), { onAllow(ask) }, Modifier.weight(1f), height = 48.dp)
+                Text(stringResource(R.string.ask_prompt, ask.deskName, stringResource(ask.feature.phrase)), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.padding(end = 8.dp))
+                Text(stringResource(R.string.ask_prompt_text), style = DeskLinkType.rowSummary, color = t.textDim, modifier = Modifier.padding(end = 8.dp))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    DeskTextButton(stringResource(R.string.ask_not_now), { onNotNow(ask) })
+                    PrimaryButton(stringResource(R.string.ask_allow), { onAllow(ask) }, height = 48.dp)
                 }
             }
         }

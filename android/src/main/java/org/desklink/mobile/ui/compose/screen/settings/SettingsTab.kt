@@ -1106,13 +1106,7 @@ private fun UnpairRow(desk: DeskSettings?, actions: SettingsActions) {
         onClick = { confirmUnpair = true },
     )
     if (confirmUnpair) {
-        DeskDialog(
-            onDismissRequest = { confirmUnpair = false },
-            title = stringResource(R.string.device_unpair_title, desk.name),
-            text = { Text(stringResource(R.string.device_unpair_message)) },
-            confirm = DialogAction(stringResource(R.string.device_menu_unpair), destructive = true) { confirmUnpair = false; actions.onUnpair() },
-            dismiss = DialogAction(stringResource(R.string.cancel)) { confirmUnpair = false },
-        )
+        org.desklink.mobile.ui.compose.components.UnpairDialog(desk.name, onUnpair = { confirmUnpair = false; actions.onUnpair() }, onDismiss = { confirmUnpair = false })
     }
 }
 

@@ -1,0 +1,159 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.ui.compose.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.StadiumButton
+import org.desklink.mobile.ui.compose.DeskButtonStyle
+import org.desklink.mobile.ui.compose.tokens
+
+/*
+ * The small dialogs of the pairing, setup and share flows, each a plain composable over [DeskDialog] so a test can click its
+ * buttons and a screenshot can draw it. A confirm that unpairs or replaces is the coral one and never the default focus.
+ */
+
+/** "Unpair arch-desk?": nothing is removed before the coral Unpair; Cancel and back keep the pairing. */
+@Composable
+fun UnpairDialog(deskName: String, onUnpair: () -> Unit, onDismiss: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.device_unpair_title, deskName),
+        text = { Text(stringResource(R.string.device_unpair_message)) },
+        confirm = DialogAction(stringResource(R.string.device_menu_unpair), destructive = true) { onUnpair() },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onDismiss() },
+    )
+}
+
+/** A scanned code that would replace the pairing with [deskName]: the coral confirm replaces, Cancel leaves it as it was. */
+@Composable
+fun ReplacePairingDialog(deskName: String, onReplace: () -> Unit, onCancel: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(R.string.qr_replace_pairing_title, deskName),
+        text = { Text(stringResource(R.string.qr_replace_pairing_message)) },
+        confirm = DialogAction(stringResource(R.string.qr_replace_pairing_confirm), destructive = true) { onReplace() },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },
+    )
+}
+
+/**
+ * The first share: what DeskLink should share with [deskName]. Two unticked boxes (nothing is shared until the person says so);
+ * Done hands both answers over, back or a tap outside hands nothing ([onDone] is not called).
+ */
+@Composable
+fun FirstShareDialog(deskName: String, onDone: (clipboard: Boolean, notifications: Boolean) -> Unit, onDismiss: () -> Unit) {
+    val t = tokens
+    var clipboard by rememberSaveable { mutableStateOf(false) }
+    var notifications by rememberSaveable { mutableStateOf(false) }
+    DeskDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.first_share_title, deskName),
+        text = {
+            Column {
+                Text(stringResource(R.string.first_share_body, deskName))
+                ShareCheck(clipboard, stringResource(R.string.first_share_clipboard), Modifier.padding(top = 8.dp)) { clipboard = it }
+                ShareCheck(notifications, stringResource(R.string.first_share_notifications, deskName)) { notifications = it }
+                Text(stringResource(R.string.first_share_later), Modifier.padding(top = 4.dp), style = DeskLinkType.rowSummary, color = t.textDim)
+            }
+        },
+        confirm = DialogAction(stringResource(R.string.first_share_done)) { onDone(clipboard, notifications) },
+    )
+}
+
+@Composable
+private fun ShareCheck(checked: Boolean, label: String, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(label, style = DeskLinkType.rowSummary, color = tokens.text, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * Before Android's Accessibility page: what the service can see and do, in the owner's honest words (payment apps may refuse to
+ * run while it is on; DeskLink turns it off when it is not in use). Agree goes on; No thanks and back go nowhere.
+ */
+@Composable
+fun AccessibilityDisclosureDialog(onAgree: () -> Unit, onDeny: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = onDeny,
+        title = stringResource(R.string.accessibility_disclosure_title),
+        text = { Text(stringResource(R.string.accessibility_disclosure_body)) },
+        confirm = DialogAction(stringResource(R.string.accessibility_disclosure_agree)) { onAgree() },
+        dismiss = DialogAction(stringResource(R.string.accessibility_disclosure_deny)) { onDeny() },
+    )
+}
+
+/** How long a dialog that sends on a tap ignores taps after it appears (a tap placed under it by a caller). */
+const val SEND_TAP_DELAY_MS = 400L
+
+/** True once [SEND_TAP_DELAY_MS] has passed since this composition began: the Send buttons are dead until then. */
+@Composable
+fun rememberArmed(delayMs: Long = SEND_TAP_DELAY_MS): Boolean {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(delayMs); armed = true }
+    return armed
+}
+
+/**
+ * "Send to arch-desk?" with exactly what is sent ([what], scrollable), Send and Cancel. Nothing leaves before Send; Send is dead
+ * for the first moments and while another window covers the dialog ([armed], and the dialog's own touch filter).
+ */
+@Composable
+fun ConfirmSendDialog(deskName: String, what: String, armed: Boolean, onSend: () -> Unit, onCancel: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(R.string.share_confirm_title, deskName),
+        protectTouches = true,
+        text = { Text(what) },
+        confirm = DialogAction(stringResource(R.string.share_confirm_send), enabled = armed) { onSend() },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },
+    )
+}
+
+/** "Send to which computer?": the whole [what] on top, one button per computer; Cancel and back send nothing. */
+@Composable
+fun PickComputerDialog(what: String, computers: List<String>, armed: Boolean, onPick: (Int) -> Unit, onCancel: () -> Unit) {
+    DeskDialog(
+        onDismissRequest = onCancel,
+        title = stringResource(R.string.send_selected_pick),
+        protectTouches = true,
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(what, Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()))
+                computers.forEachIndexed { i, name ->
+                    StadiumButton(name, { onPick(i) }, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp, enabled = armed)
+                }
+            }
+        },
+        dismiss = DialogAction(stringResource(R.string.cancel)) { onCancel() },
+    )
+}

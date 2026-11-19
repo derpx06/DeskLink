@@ -757,33 +757,16 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         var gone by androidx.compose.runtime.remember(id) { mutableStateOf(false) }
         if (!needed || gone) return
-        var clipboard by androidx.compose.runtime.remember { mutableStateOf(false) }
-        var notifications by androidx.compose.runtime.remember { mutableStateOf(false) }
-        fun finish(apply: Boolean) {
+        fun finish(clipboard: Boolean, notifications: Boolean, apply: Boolean) {
             gone = true
             CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch { org.desklink.mobile.helpers.FirstShare.markDone(this@MainActivity, id) }
             if (apply && clipboard) setPluginEnabled(device, HomeModel.clipboardKey, true)
             if (apply && notifications) setPluginEnabled(device, Plugin.getPluginKey(NotificationsPlugin::class.java), true)
         }
-        DeskDialog(
-            onDismissRequest = { finish(apply = false) },
-            title = stringResource(R.string.first_share_title, device.name),
-            text = {
-                androidx.compose.foundation.layout.Column {
-                    Text(stringResource(R.string.first_share_body, device.name))
-                    androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().toggleable(value = clipboard, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { clipboard = it }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(checked = clipboard, onCheckedChange = null)
-                        Text(stringResource(R.string.first_share_clipboard), Modifier.padding(start = 8.dp))
-                    }
-                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().toggleable(value = notifications, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { notifications = it }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(checked = notifications, onCheckedChange = null)
-                        Text(stringResource(R.string.first_share_notifications, device.name), Modifier.padding(start = 8.dp))
-                    }
-                    Text(stringResource(R.string.first_share_later), Modifier.padding(top = 8.dp), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                }
-            },
-            confirm = DialogAction(stringResource(R.string.first_share_done)) { finish(apply = true) },
+        org.desklink.mobile.ui.compose.components.FirstShareDialog(
+            device.name,
+            onDone = { clipboard, notifications -> finish(clipboard, notifications, apply = true) },
+            onDismiss = { finish(clipboard = false, notifications = false, apply = false) },
         )
     }
 
@@ -1217,12 +1200,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         )
         QrProgress()
         qrConflict?.let { (code, name) ->
-            DeskDialog(
-                onDismissRequest = { qrConflict = null; pop() },
-                title = stringResource(R.string.qr_replace_pairing_title, name),
-                text = { Text(stringResource(R.string.qr_replace_pairing_message)) },
-                confirm = DialogAction(stringResource(R.string.qr_replace_pairing_confirm), destructive = true) { qrConflict = null; startQrPairing(code, replaceExisting = true) },
-                dismiss = DialogAction(stringResource(R.string.cancel)) { qrConflict = null; pop() },
+            org.desklink.mobile.ui.compose.components.ReplacePairingDialog(
+                name,
+                onReplace = { qrConflict = null; startQrPairing(code, replaceExisting = true) },
+                onCancel = { qrConflict = null; pop() },
             )
         }
     }

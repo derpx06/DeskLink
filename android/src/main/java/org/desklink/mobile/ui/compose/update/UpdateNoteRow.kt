@@ -26,22 +26,20 @@ import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.update.Note
 
-/** One "what's new" row: a 38 dp glyph tile, a bold line and one grey line. Plain text only: never markup from the manifest. */
+/** One "what's new" row, flat on the sheet: a 24 dp monochrome glyph, a medium line and one dim line. Plain text only: never markup from the manifest. */
 @Composable
 internal fun UpdateNoteRow(note: Note, modifier: Modifier = Modifier) {
     val t = tokens
     Row(
-        modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 9.dp)
+        modifier.fillMaxWidth().padding(vertical = 6.dp)
             .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(note.title, note.detail).joinToString(". ") },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(38.dp).background(t.accentContainer, RoundedCornerShape(12.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-            Icon(painterResource(glyphRes(note.glyph)), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(20.dp))
-        }
+        Icon(painterResource(glyphRes(note.glyph)), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = 1.dp).size(24.dp).clearAndSetSemantics { })
         Column(Modifier.weight(1f)) {
-            Text(note.title, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight(650), color = t.text)
-            note.detail?.let { Text(it, fontSize = 12.5.sp, lineHeight = 17.sp, color = t.textDim) }
+            Text(note.title, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = t.text)
+            note.detail?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim) }
         }
     }
 }

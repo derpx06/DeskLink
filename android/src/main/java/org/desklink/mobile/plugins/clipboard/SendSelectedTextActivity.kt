@@ -4,7 +4,14 @@ package org.desklink.mobile.plugins.clipboard
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.desklink.mobile.ui.compose.DeskLinkTheme
+import org.desklink.mobile.ui.compose.components.ConfirmSendDialog
+import org.desklink.mobile.ui.compose.components.PickComputerDialog
+import org.desklink.mobile.ui.compose.components.rememberArmed
 import androidx.appcompat.app.AppCompatActivity
 import org.desklink.mobile.Device
 import org.desklink.mobile.DeskLinkApplication
@@ -21,58 +28,35 @@ import org.desklink.mobile.plugins.Plugin
  * and nothing is returned to the calling app.
  */
 class SendSelectedTextActivity : AppCompatActivity() {
-    private var dialog: AlertDialog? = null
+    /** What the dialog shows now: the whole selected text and the computers that can take it. Null until it is known. */
+    private class Pending(val text: String, val targets: List<Device>)
+    private var pending by mutableStateOf<Pending?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val text = SendSelected.textOf(intent)
         val targets = SendSelected.targets()
         when (SendSelected.plan(text, targets.size)) {
-            SendSelected.Plan.NO_TEXT -> end(R.string.send_selected_nothing)
-            SendSelected.Plan.TOO_LONG -> end(R.string.send_selected_too_long)
-            SendSelected.Plan.NO_COMPUTER -> end(R.string.send_selected_no_computer)
-            // The whole text is on the sheet (it is capped), with its length: what is shown is what is sent.
-            SendSelected.Plan.ONE -> show(
-                AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.share_confirm_title, targets[0].name))
-                    .setMessage(text!! + "\n\n" + resources.getQuantityString(R.plurals.send_selected_length, text.length, text.length))
-                    .setPositiveButton(R.string.share_confirm_send) { _, _ -> send(text, targets[0]) },
-            )
-            SendSelected.Plan.CHOOSE -> {
-                val column = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
-                // The whole text, scrollable from its first line: blank lines at the top must not hide what follows.
-                column.addView(
-                    android.widget.ScrollView(this).apply {
-                        addView(android.widget.TextView(this@SendSelectedTextActivity).apply {
-                            this.text = text + "\n" + resources.getQuantityString(R.plurals.send_selected_length, text!!.length, text.length)
-                        })
-                        layoutParams = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (240 * resources.displayMetrics.density).toInt())
-                    },
-                )
-                targets.forEach { device ->
-                    column.addView(android.widget.Button(this).apply { this.text = device.name; setOnClickListener { send(text!!, device) } })
+            SendSelected.Plan.NO_TEXT -> return end(R.string.send_selected_nothing)
+            SendSelected.Plan.TOO_LONG -> return end(R.string.send_selected_too_long)
+            SendSelected.Plan.NO_COMPUTER -> return end(R.string.send_selected_no_computer)
+            // The whole text is on the dialog (it is capped), with its length: what is shown is what is sent.
+            SendSelected.Plan.ONE, SendSelected.Plan.CHOOSE -> pending = Pending(text!!, targets)
+        }
+        setContent {
+            DeskLinkTheme(this) {
+                val p = pending ?: return@DeskLinkTheme
+                // The dialog ignores taps while another window covers it and for a moment after it appears (a tap placed under it by a caller).
+                val armed = rememberArmed(SendSelected.TAP_DELAY_MS)
+                val length = resources.getQuantityString(R.plurals.send_selected_length, p.text.length, p.text.length)
+                if (p.targets.size == 1) {
+                    ConfirmSendDialog(p.targets[0].name, p.text + "\n\n" + length, armed, onSend = { send(p.text, p.targets[0]) }, onCancel = ::finish)
+                } else {
+                    PickComputerDialog(p.text + "\n" + length, p.targets.map { it.name }, armed, onPick = { send(p.text, p.targets[it]) }, onCancel = ::finish)
                 }
-                show(AlertDialog.Builder(this).setTitle(R.string.send_selected_pick).setView(column))
             }
         }
     }
-
-    /** The sheet ignores taps while another window covers it and for a moment after it appears (a tap placed under it by a caller). */
-    private fun show(builder: AlertDialog.Builder) {
-        val shown = builder.setNegativeButton(android.R.string.cancel) { _, _ -> finish() }.setOnCancelListener { finish() }.create()
-        shown.setOnShowListener {
-            val views = listOfNotNull(shown.getButton(AlertDialog.BUTTON_POSITIVE), shown.getButton(AlertDialog.BUTTON_NEGATIVE)) + clickables(shown.window?.decorView)
-            views.forEach { it.filterTouchesWhenObscured = true }
-            val taps = views.filter { it !== shown.getButton(AlertDialog.BUTTON_NEGATIVE) }
-            taps.forEach { it.isEnabled = false }
-            shown.window?.decorView?.postDelayed({ taps.forEach { it.isEnabled = true } }, SendSelected.TAP_DELAY_MS)
-        }
-        shown.show()
-        dialog = shown
-    }
-
-    private fun clickables(root: android.view.View?): List<android.widget.Button> =
-        if (root is android.widget.Button) listOf(root) else (root as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { clickables(g.getChildAt(it)) } }.orEmpty()
 
     private fun send(text: String, device: Device) {
         val plugin = device.getPlugin(ClipboardPlugin::class.java) ?: return end(R.string.send_selected_no_computer)
@@ -87,10 +71,6 @@ class SendSelectedTextActivity : AppCompatActivity() {
         finish()
     }
 
-    override fun onDestroy() {
-        dialog?.dismiss()
-        super.onDestroy()
-    }
 }
 
 /** What "Send to computer" does with the selection and the computers that can take it (pure parts are tested). */

@@ -54,16 +54,31 @@ fun DeskDialog(
     title: String? = null,
     confirm: DialogAction? = null,
     dismiss: DialogAction? = null,
+    /** A third, quiet choice (text only) before the other two: "App info" beside Open and Cancel. */
+    extra: DialogAction? = null,
     properties: DialogProperties = DialogProperties(),
+    /** Taps are dropped while another window covers this one (a dialog that sends or approves something on a tap). */
+    protectTouches: Boolean = false,
     text: (@Composable () -> Unit)? = null,
 ) {
-    Dialog(onDismissRequest = onDismissRequest, properties = properties) { DeskDialogCard(title, confirm, dismiss, text) }
+    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+        if (protectTouches) {
+            val view = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect { view.filterTouchesWhenObscured = true }
+        }
+        DeskDialogCardWith(title, confirm, dismiss, extra, text)
+    }
 }
 
 /** The dialog's card on its own (the window around it is the system's), so a screenshot test can draw it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DeskDialogCard(title: String?, confirm: DialogAction?, dismiss: DialogAction?, text: (@Composable () -> Unit)?) {
+internal fun DeskDialogCard(title: String?, confirm: DialogAction?, dismiss: DialogAction?, text: (@Composable () -> Unit)?) = DeskDialogCardWith(title, confirm, dismiss, null, text)
+
+/** [DeskDialogCard] with a third, quiet [extra] choice before the other two. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss: DialogAction?, extra: DialogAction?, text: (@Composable () -> Unit)?) {
     val t = tokens
     Surface(shape = DeskLinkShape.hero, color = t.surface2, contentColor = t.text, tonalElevation = 0.dp, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 560.dp)) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -74,8 +89,9 @@ internal fun DeskDialogCard(title: String?, confirm: DialogAction?, dismiss: Dia
                     androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 21.sp)) { it() }
                 }
             }
-            if (confirm != null || dismiss != null) {
+            if (confirm != null || dismiss != null || extra != null) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    extra?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     dismiss?.let { StadiumButton(it.label, it.onClick, style = DeskButtonStyle.Outlined, height = 48.dp, enabled = it.enabled) }
                     confirm?.let {
                         StadiumButton(it.label, it.onClick, style = if (it.destructive) DeskButtonStyle.Danger else DeskButtonStyle.Primary, height = 48.dp, enabled = it.enabled)

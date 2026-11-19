@@ -77,6 +77,7 @@ import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.previewKind
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.PrimaryButton
@@ -777,59 +778,51 @@ private fun ComputersSheet(state: HomeState, onDismiss: () -> Unit, actions: Hom
     DeskBottomSheet(onDismiss) { ComputersContent(state, onDismiss, actions) }
 }
 
-/** The sheet's rows; a screenshot test draws them without the window a real sheet lives in. */
+/**
+ * The sheet's rows, flat: "Your computers", one 64 dp row per computer (glyph, name, how it is reached, a check on the selected
+ * one) and "Pair another computer" last. A screenshot test draws them without the window a real sheet lives in.
+ */
 @Composable
 internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: HomeActions) {
     val t = tokens
-    run {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(R.string.home_your_computers),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = t.textDim,
-                modifier = Modifier.padding(start = 8.dp, bottom = 6.dp).semantics { heading() },
-            )
-            state.computers.forEach { computer ->
-                val selected = computer.id == state.deviceId
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(DeskLinkShape.card)
-                        .background(if (selected) t.accentContainer else t.surface)
-                        .clickable(role = Role.Button) { onDismiss(); actions.onSelectComputer(computer.id) }
-                        .semantics(mergeDescendants = true) { this.selected = selected }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    val fg = if (selected) t.onAccentContainer else t.text
-                    Box(
-                        Modifier.size(40.dp).background(if (selected) t.surface else t.fill, DeskLinkShape.small),
-                        contentAlignment = Alignment.Center,
-                    ) { LaptopGlyph(if (selected) t.text else t.textDim) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(computer.name, fontFamily = MonoFamily, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(connectionShort(computer.connection, computer.path), fontSize = 12.sp, lineHeight = 16.sp, color = if (selected) fg else t.textDim)
-                    }
-                    if (selected) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
-                }
-            }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp, top = 6.dp)) {
+        Text(
+            stringResource(R.string.home_your_computers),
+            fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, color = t.text,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() },
+        )
+        state.computers.forEach { computer ->
+            val selected = computer.id == state.deviceId
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(DeskLinkShape.card)
-                    .clickable(role = Role.Button) { onDismiss(); actions.onPairAnother() }
-                    .padding(14.dp),
+                    .heightIn(min = 64.dp)
+                    .clickable(role = Role.Button) { onDismiss(); actions.onSelectComputer(computer.id) }
+                    .semantics(mergeDescendants = true) { this.selected = selected }
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Box(Modifier.size(40.dp).border(1.dp, t.hairlineStrong, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.sym_add), contentDescription = null, tint = t.accentText, modifier = Modifier.size(22.dp))
+                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(if (selected) t.accentText else t.textDim) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(computer.name, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(connectionShort(computer.connection, computer.path), style = DeskLinkType.rowSummary, color = t.textDim)
                 }
-                Text(stringResource(R.string.home_pair_another), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = t.accentText)
+                if (selected) Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
             }
+        }
+        FlatDivider(Modifier.padding(vertical = 4.dp), start = 24.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(role = Role.Button) { onDismiss(); actions.onPairAnother() }
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(painterResource(R.drawable.sym_add), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
+            Text(stringResource(R.string.home_pair_another), style = DeskLinkType.rowTitle, color = t.accentText)
         }
     }
 }

@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import androidx.compose.ui.text.withStyle
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.PrimaryButton
@@ -53,9 +56,10 @@ import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.update.InstallSource
 
 /**
- * The sheet's content (docs/UPDATES.md 6.3, owner-approved mock v4): picture, title, version chips, the first three notes, the
- * install source and ONE primary action for it, the checksum on GitHub installs, then Not now and Skip. A required update
- * swaps the notes for its sentence and shows the primary action only. The caller scrolls it (large text) inside the sheet.
+ * The sheet's content (docs/UPDATES.md 6.3, owner-approved mock v4, restyled flat): a calm picture (hidden on a screen under
+ * 480 dp tall), title and what you have, the first three notes as flat rows, the install source and ONE primary action for it, Not
+ * now and Skip this version as text buttons, then the checksum disclosure on GitHub installs. A required update swaps the notes for
+ * its sentence and offers the primary action only. The caller scrolls it (large text) inside the sheet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -64,32 +68,28 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
     val title = stringResource(if (model.required) R.string.update_required_title else R.string.update_title, model.version)
     val focus = remember { FocusRequester() }
     Column(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 22.dp).semantics { paneTitle = title },
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp).semantics { paneTitle = title },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // A landscape phone has no height to spare: the picture goes, the words and buttons keep the room.
         if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 480) UpdateIllustrationCard(warning = model.required)
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                title, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, color = t.text,
+                title, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = t.text,
                 modifier = Modifier.semantics { heading() },
             )
-            VersionChips(model)
+            Versions(model)
         }
         if (model.required) {
             Text(
                 model.requiredReason ?: stringResource(R.string.update_required_body, model.requiredMajorMinor),
-                fontSize = 15.sp, lineHeight = 21.sp, color = t.text,
-                modifier = Modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                fontSize = 15.sp, lineHeight = 22.sp, color = t.text,
             )
         } else if (model.notes.isNotEmpty()) {
             val shown = model.notes.take(3)
-            Column(
-                Modifier.semantics { collectionInfo = CollectionInfo(rowCount = shown.size, columnCount = 1) },
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) { shown.forEach { UpdateNoteRow(it) } }
+            Column(Modifier.semantics { collectionInfo = CollectionInfo(rowCount = shown.size, columnCount = 1) }) { shown.forEach { UpdateNoteRow(it) } }
         }
-        SourceRow(model)
+        SourceLine(model)
         PrimaryButton(
             primaryLabel(model.source), actions.onPrimary, icon = R.drawable.sym_arrow_downward,
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
@@ -97,8 +97,8 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
         androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         if (!model.required) {
             // Side by side; under 320 dp, or when a label would wrap mid-word at a large font, one under the other.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                SecondaryButton(stringResource(R.string.update_not_now), actions.onNotNow, tonal = true, height = 48.dp, modifier = Modifier.weight(1f))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxWidth()) {
+                DeskTextButton(stringResource(R.string.update_not_now), actions.onNotNow, modifier = Modifier.weight(1f))
                 DeskTextButton(stringResource(R.string.update_skip), actions.onSkip, modifier = Modifier.weight(1f))
             }
         }
@@ -107,34 +107,29 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
     }
 }
 
+/** "You have 0.3.0", and on the beta channel "0.4.0 · beta" after it; one line of words, not pills. TalkBack hears both versions in one go. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun VersionChips(model: UpdateSheetModel) {
+private fun Versions(model: UpdateSheetModel) {
     val t = tokens
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val spoken = stringResource(if (model.beta) R.string.update_versions_spoken_beta else R.string.update_versions_spoken, model.installed, model.version)
     FlowRow(
         Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            stringResource(R.string.update_have, model.installed), fontSize = 13.sp, color = t.text,
-            modifier = Modifier.border(1.dp, t.hairlineStrong, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
-        )
+        Text(stringResource(R.string.update_have, model.installed), style = DeskLinkType.rowSummary, color = t.textDim)
         // The arrow belongs to the new version: when the row wraps they go together, never an arrow left at a line's end.
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(R.drawable.sym_arrow_forward), contentDescription = null, tint = t.textDim, modifier = Modifier.size(18.dp).graphicsLayer { if (rtl) scaleX = -1f })
-            Text(
-                stringResource(if (model.beta) R.string.update_new_beta else R.string.update_new, model.version), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = t.onAccent,
-                modifier = Modifier.background(t.accent, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+        if (model.beta) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(painterResource(R.drawable.sym_arrow_forward), contentDescription = null, tint = t.textDim, modifier = Modifier.size(16.dp).graphicsLayer { if (rtl) scaleX = -1f })
+            Text(stringResource(R.string.update_new_beta, model.version), style = DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.accentText)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Where the update comes from, in one line: "GitHub download · APK · 24 MB · opens in your browser". */
 @Composable
-private fun SourceRow(model: UpdateSheetModel) {
+private fun SourceLine(model: UpdateSheetModel) {
     val t = tokens
     val (chip, line) = when (model.source) {
         InstallSource.GOOGLE_PLAY -> R.string.update_source_play to stringResource(R.string.update_source_play_line)
@@ -143,13 +138,14 @@ private fun SourceRow(model: UpdateSheetModel) {
             (model.sizeText?.let { stringResource(R.string.update_source_github_line, it) } ?: stringResource(R.string.update_source_github_line_nosize))
         InstallSource.OTHER_STORE -> R.string.update_source_release to stringResource(R.string.update_source_release_line)
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(chip), fontSize = 13.sp, color = t.text,
-            modifier = Modifier.border(1.dp, t.hairlineStrong, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-        Text(line, fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim)
-    }
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Medium, color = t.text)) { append(stringResource(chip)) }
+            append(" · ")
+            append(line)
+        },
+        fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim,
+    )
 }
 
 @Composable
@@ -162,29 +158,30 @@ internal fun primaryLabel(source: InstallSource): String = stringResource(
     },
 )
 
-/** "Verify the download": a disclosure holding the full SHA-256 and a Copy button. */
+/** "Verify the download": a flat disclosure row holding the full SHA-256 and a Copy button, under a hairline. */
 @Composable
 private fun VerifyDownload(sha: String?, onCopy: (String) -> Unit, startOpen: Boolean) {
     val t = tokens
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val toggle = { open = !open }
-    Column(Modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))) {
+    Column(Modifier.fillMaxWidth()) {
+        FlatDivider(start = 0.dp)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .semantics { if (open) collapse { toggle(); true } else expand { toggle(); true } }
-                .clickable(onClick = toggle).padding(horizontal = 14.dp),
+                .clickable(onClick = toggle),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(stringResource(R.string.update_verify), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = t.accentText, modifier = Modifier.weight(1f))
-            Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
+            Text(stringResource(R.string.update_verify), style = DeskLinkType.rowTitle.copy(fontSize = 14.sp), color = t.accentText, modifier = Modifier.weight(1f))
+            Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         }
         if (open) {
             // The hash is shown eight characters at a time: it wraps between groups, never inside one. Copy gives it whole.
-            if (sha != null) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (sha != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.update_checksum, sha.chunked(8).joinToString(" ")), fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, color = t.text, textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
                 DeskTextButton(stringResource(R.string.update_copy), { onCopy(sha) })
             }
-            Text(stringResource(R.string.update_signature_note), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
+            Text(stringResource(R.string.update_signature_note), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, modifier = Modifier.padding(bottom = 8.dp))
         }
     }
 }

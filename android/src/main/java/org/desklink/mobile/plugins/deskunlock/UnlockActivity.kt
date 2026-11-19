@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -117,26 +119,31 @@ class UnlockActivity : AppCompatActivity() {
     }
 }
 
+/** The sheet over whatever is on screen: the desk's name, why it asks, the fingerprint button and a coral "Not me". Tapping outside is "Not me" too. */
 @Composable
-private fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onDecline: () -> Unit) {
+internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onDecline: () -> Unit) {
     val t = tokens
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(onClick = onDecline, onClickLabel = stringResource(R.string.unlock_decline))) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(onClick = onDecline, onClickLabel = stringResource(R.string.unlock_decline))) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .background(t.surface2, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(t.surface2, org.desklink.mobile.ui.compose.DeskLinkShape.sheet)
                 .clickable(enabled = false) {}
                 .navigationBarsPadding()
+                // Scrolls: at a large font or sideways the fingerprint button and Not me stay reachable.
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.size(32.dp, 4.dp).background(t.hairlineStrong, RoundedCornerShape(2.dp)))
+            Box(Modifier.size(32.dp, 4.dp).background(t.hairlineStrong, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
             Text(
                 stringResource(R.string.unlock_title, desk),
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp).semantics { heading() },
             )

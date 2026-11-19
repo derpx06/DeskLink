@@ -29,9 +29,9 @@ internal fun UpdatePromptHost(model: UpdateSheetModel?, actions: UpdateSheetActi
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // A tablet: centred, no wider than 560 dp.
         sheetMaxWidth = 560.dp,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = org.desklink.mobile.ui.compose.DeskLinkShape.sheet,
         containerColor = t.surface2,
-        dragHandle = { BottomSheetDefaults.DragHandle(width = 38.dp, height = 4.dp, color = t.hairlineStrong) },
+        dragHandle = { BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
     ) {
         UpdateSheetContent(model, actions, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
     }
