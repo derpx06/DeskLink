@@ -548,7 +548,7 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 dir: false,
                 path: path.into(),
                 size,
-                mtime: 1_761_130_000_000 - ago * 60_000,
+                mtime: glib::real_time() / 1000 - ago * 60_000,
                 from,
                 state,
             };
@@ -613,6 +613,59 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     ItemState::Synced,
                 ),
             ];
+            let mut items = items;
+            // A file that was moved away outside DeskLink: no file on disk.
+            items.push(item(
+                "Old tickets.pdf",
+                54_000,
+                700,
+                Side::Phone,
+                ItemState::Synced,
+            ));
+            // "fake-bucket many": a long list, for scrolling and sorting.
+            if id == "many" {
+                for n in 0..70u64 {
+                    items.push(item(
+                        &format!("Scan {n:03}.jpg"),
+                        40_000 + n * 9_000,
+                        1_000 + n as i64 * 90,
+                        Side::Phone,
+                        ItemState::Synced,
+                    ));
+                }
+            }
+            // Real (sparse) files, so the page has pictures and sizes to read;
+            // the samples' pictures stand in for photos.
+            let samples = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
+            for item in items
+                .iter()
+                .filter(|item| item.state != ItemState::Receiving && item.path != "Old tickets.pdf")
+            {
+                let path = root.join(&item.path);
+                if item.dir {
+                    let _ = std::fs::create_dir_all(&path);
+                    continue;
+                }
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let sample = samples.as_ref().and_then(|dir| {
+                    let from = if item.path.ends_with(".jpg") {
+                        dir.join("plasma.jpg")
+                    } else {
+                        dir.join("photo.png")
+                    };
+                    (item.path.ends_with(".jpg") || item.path.ends_with(".png")).then_some(from)
+                });
+                match sample {
+                    Some(from) if std::fs::copy(&from, &path).is_ok() => {}
+                    _ => {
+                        if let Ok(file) = std::fs::File::create(&path) {
+                            let _ = file.set_len(item.size.min(50_000_000));
+                        }
+                    }
+                }
+            }
             let bytes = items.iter().map(|item| item.size).sum();
             let items: Vec<Item> = if id == "empty" { Vec::new() } else { items };
             folders::debug_show(
@@ -702,6 +755,11 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         // "bucket-open Trips/Rome": the Bucket page inside that folder ("top"
         // for the top); "bucket-select a|b": those items, selecting.
         "bucket-open" => bucket::debug_open(win, if id == "top" { "" } else { id }),
+        // "bucket-find TEXT", "bucket-sort name|modified|size asc|desc",
+        // "bucket-mode list|grid": the open Bucket's search, sort and view.
+        "bucket-find" | "bucket-sort" | "bucket-mode" => {
+            bucket::debug_view(verb, format!("{id} {arg}").trim())
+        }
         "bucket-select" => bucket::debug_select(id.split('|').map(str::to_string).collect()),
         "bucket-on" => {
             if let Some(device) = win.selected_id() {

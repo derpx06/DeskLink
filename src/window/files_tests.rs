@@ -207,6 +207,14 @@ fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
 fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
     crate::test_display::run(|| {
         let (window, _commands, id) = files_window();
+        // The items must exist in the root (temp dir), or a row whose file
+        // is gone shows "Remove from list" instead of its menu.
+        let (folder, file) = (
+            std::env::temp_dir().join("Trips"),
+            std::env::temp_dir().join("notes.md"),
+        );
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&file, "x").unwrap();
         let sections = || {
             window
                 .imp()
@@ -221,18 +229,6 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 .into_iter()
                 .find(|(_, found)| found == words)
                 .map(|(button, _)| button)
-        };
-        let narrow_visible = || {
-            let slot = window.imp().header_actions.borrow().clone().unwrap();
-            buttons(slot.upcast_ref())
-                .into_iter()
-                // The bar's buttons, not the menu's items of the same words.
-                .filter(|(button, words)| {
-                    (words == "New folder" || words == "Select")
-                        && button.ancestor(gtk::Popover::static_type()).is_none()
-                })
-                .map(|(button, _)| button.is_visible())
-                .collect::<Vec<_>>()
         };
         let step = || -> Result<(), String> {
             // From the overview, with the Bucket there.
@@ -272,33 +268,23 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             }
             let mut opacities = Vec::new();
             menus(window.imp().page_stack.upcast_ref(), &mut opacities);
-            opacities.sort_by(f64::total_cmp);
-            if opacities != [0.0, 1.0] {
+            // Tiles keep their menu in view and a conflict's row always shows
+            // its own; the one plain row (Trips) shows its menu on hover only.
+            let hidden = opacities.iter().filter(|opacity| **opacity == 0.0).count();
+            if hidden != 1 {
                 return Err(format!(
-                    "only a conflict's menu is always shown: {opacities:?}"
+                    "only the plain row's menu waits for hover: {opacities:?}"
                 ));
             }
+            // The page has its own toolbar; the header keeps the menu only.
+            for words in ["Add files", "New folder"] {
+                if find(words).is_none() {
+                    return Err(format!("the Bucket's toolbar has {words}"));
+                }
+            }
             let header = header_words(&window);
-            if !header.iter().any(|words| words == "Add files…")
-                || header.iter().any(|words| words == "Send files")
-            {
+            if header.iter().any(|words| words == "Send files") {
                 return Err(format!("the Bucket's own actions: {header:?}"));
-            }
-            // On a narrow window the bar keeps Add files and the menu: New
-            // folder and Select are in the menu (no room for them in the bar).
-            // Not narrow whatever a test before did to the display's settings.
-            window.imp().narrow.set(false);
-            window.apply_layout();
-            if narrow_visible() != [true, true] {
-                return Err(format!("wide: in the bar: {:?}", narrow_visible()));
-            }
-            window.imp().narrow.set(true);
-            window.apply_layout();
-            let narrowed = narrow_visible();
-            window.imp().narrow.set(false);
-            window.apply_layout();
-            if narrowed != [false, false] {
-                return Err(format!("narrow: in the menu: {narrowed:?}"));
             }
             let back = find("Files").ok_or("a breadcrumb that starts at Files")?;
             back.emit_clicked();
@@ -311,7 +297,10 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             }
             Ok(())
         };
-        step().unwrap();
+        let result = step();
+        let _ = std::fs::remove_dir(&folder);
+        let _ = std::fs::remove_file(&file);
+        result.unwrap();
         window.close();
     });
 }

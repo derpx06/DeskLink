@@ -86,7 +86,7 @@ button.files-crumb:focus-visible { outline: 2px solid @dl_accent_text; outline-o
 }
 .files-check > image { margin: 2px; }
 .files-check.on { background-color: @dl_accent; box-shadow: none; color: @dl_on_accent; }
-button.files-li.selected { background-color: alpha(@dl_text, 0.09); }
+button.files-li.selected { background-color: alpha(@dl_accent, 0.12); }
 .bucket-drop-hover { background-color: alpha(@dl_accent_container, 0.5); border-radius: 8px; box-shadow: inset 0 0 0 2px @dl_accent_text; }
 .bucket-menu { min-width: 32px; min-height: 32px; border-radius: 999px; color: @dl_text_dim; }
 .dl-icon-btn.bucket-menu:hover { background-color: alpha(currentColor, 0.08); }
@@ -187,3 +187,96 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
 
 /* ── Connection history (dialog, and the same list inside Settings) ────── */
 .history-row-time { color: @dl_hint; font-size: 0.8em; }
+
+/* ── The open Bucket as a file manager (search, toolbar, tiles, table) ──── */
+/* Panels 14, tiles 10-12, fields and buttons round, spacing 4/8/12/16/24. */
+.bucket-search {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background-color: @dl_surface_2;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.bucket-search:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.bucket-tools { margin: 4px 0 0 0; }
+menubutton.bucket-sort > button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background-color: @dl_surface_2;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  font-weight: 500;
+}
+menubutton.bucket-sort > button:hover { background-color: mix(@dl_surface_2, @dl_text, 0.06); }
+menubutton.bucket-sort > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+button.bucket-sort-item { min-width: 180px; }
+.bucket-seg { border-radius: 12px; box-shadow: inset 0 0 0 1px @dl_edge; background-color: @dl_surface_2; }
+.bucket-seg > button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  color: @dl_text_dim;
+}
+.bucket-seg > button:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.bucket-seg > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.bucket-section { margin-top: 4px; }
+.bucket-section-title { font-size: 1.07em; font-weight: 600; }
+.bucket-shelf { padding: 2px 2px 6px 2px; }
+.bucket-panel {
+  padding: 0 8px 4px 8px;
+  border-radius: 14px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.bucket-head { padding: 6px 8px; border-bottom: 1px solid @dl_hairline; }
+button.bucket-col {
+  min-height: 28px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: @dl_text_dim;
+  font-size: 0.93em;
+  font-weight: 500;
+}
+button.bucket-col:hover, button.bucket-col.sorted { color: @dl_text; }
+button.bucket-col:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
+.bucket-panel .files-list.compact button.files-li { padding: 4px 8px; min-height: 44px; }
+.bucket-panel .files-list > .files-item + .files-item { border-top: 1px solid @dl_hairline; }
+.bucket-ico { border-radius: 9px; min-width: 28px; min-height: 28px; }
+.files-check.some { background-color: transparent; box-shadow: inset 0 0 0 2px @dl_accent; color: @dl_accent; }
+.files-check.on { box-shadow: none; }
+.files-item.missing .files-name,
+.files-item.missing .bucket-ico { opacity: 0.55; }
+button.bucket-remove-gone { min-height: 32px; margin: 0 8px; padding: 0 12px; }
+/* Tiles: Recently used, and the grid. */
+button.bucket-tile { padding: 8px; border-radius: 14px; }
+button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.bucket-tile-preview { border-radius: 10px; }
+.bucket-tile-preview .files-thumb { background-color: transparent; }
+.bucket-tile-preview .files-glyph { color: inherit; }
+.bucket-tile-preview .type-label { font-size: 0; }
+.bucket-tile-name { font-size: 0.93em; }
+.bucket-tile-box .bucket-menu {
+  min-width: 28px;
+  min-height: 28px;
+  background-color: alpha(@dl_surface, 0.8);
+}
+.bucket-tile-box .bucket-menu:hover { background-color: @dl_surface; }
+.tile-check { background-color: @dl_surface; }
+.tile-check.on { background-color: @dl_accent; }
+/* Bulk actions while rows are chosen. */
+.bucket-bulk {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1.5px @dl_accent_text;
+}
+.bucket-bulk-count { font-weight: 600; }

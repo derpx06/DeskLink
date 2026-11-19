@@ -1,15 +1,17 @@
 //! The Bucket (F8b): one shared space per phone. Any file put in it —
 //! dropped, pasted, sent from Files, saved into the folder — shows up on the
-//! phone too. On the Files page it is a region under the history: its state
-//! and the first few items, with Open; open, it is a list like a file
-//! manager's (icon, name, size, modified) with a breadcrumb, and a selection
-//! mode (Done in the header, a toolbar of what to do with the selection).
+//! phone too. On the Files page it is a card with its state and the newest
+//! items, with Open; open, it is a file manager (`manager`): search, Add
+//! files and New folder, Sort by, grid or list, "Recently used" tiles and
+//! "All files" as a table with a checkbox column, a breadcrumb, and a bulk
+//! bar (Move, Copy, Remove) while rows are chosen.
 //!
 //! Layout: this file builds the region and the open Bucket (update, the
-//! offer and waiting states, rubber-band selection, the Home card); `browse`
-//! keeps where the page is and what is selected, `live` the progress that
-//! updates in place, `toolbar` the breadcrumb, header actions, summary,
-//! banners and empty state, `tiles` the list, and `adding` choosing,
+//! offer and waiting states, rubber-band selection, the Home card); `arrange`
+//! the pure order and filter, `browse` where the page is and what is
+//! selected, `live` the progress that updates in place, `manager` the search,
+//! toolbar and results, `toolbar` the breadcrumb, header actions, summary,
+//! banners and bulk bar, `tiles` the rows and tiles, and `adding` choosing,
 //! dropping and pasting. No cycles between the parts.
 
 use std::collections::BTreeSet;
@@ -27,13 +29,17 @@ use crate::device_links::folders::{self, Item, ItemState, PairView, Phase, Side,
 use crate::device_links::transfer_log::LoggedFile;
 
 mod adding;
+mod arrange;
 mod browse;
 mod live;
+mod manager;
 mod tiles;
 mod toolbar;
 use adding::*;
+use arrange::*;
 use browse::*;
 use live::*;
+use manager::*;
 use tiles::*;
 use toolbar::*;
 
@@ -41,6 +47,8 @@ use toolbar::*;
 pub(super) use browse::{browsing, keep_selection_title};
 #[cfg(debug_assertions)]
 pub(super) use browse::{debug_open, debug_select};
+#[cfg(debug_assertions)]
+pub(super) use manager::debug_view;
 pub(super) use toolbar::install_actions;
 
 /// This phone's Bucket, if it is on (or being turned on).
@@ -437,59 +445,29 @@ fn fill(win: &DesklinkWindow, page: &gtk::Box, view: &PairView, device: &DeviceV
         BROWSE.with(|browse| browse.borrow_mut().current.clear());
     }
     let here = current();
-    // This folder's items, folders first.
-    let mut level: Vec<Item> = view
-        .items
-        .iter()
-        .filter(|item| folders::parent_of(&item.path) == here)
-        .cloned()
-        .collect();
-    level.sort_by_key(|item| !item.dir);
-    BROWSE.with(|browse| {
-        let mut browse = browse.borrow_mut();
-        browse.show_level(level.iter().map(|item| item.path.as_str()));
-    });
+    // What Select All reaches is set when the results are drawn.
+    BROWSE.with(|browse| browse.borrow_mut().show_level(std::iter::empty()));
     page.append(&breadcrumb(win));
     page.append(&summary(view, device));
     if let Some(banner) = problem_banner(view) {
         page.append(&banner);
     }
-    page.append(&selection_bar(win, view, device));
-    if level.is_empty() && here.is_empty() {
+    if view.items.is_empty() && here.is_empty() {
+        // Nothing yet: how to put things in, and the one button.
+        let tools = gtk::Box::builder().spacing(8).build();
+        tools.append(&add_button_primary(&device.id));
+        page.append(&tools);
         page.append(&empty_zone(device));
-    } else if level.is_empty() {
-        let hint = text(
-            "This folder is empty. Drop files here to add them.",
-            &["dl-secondary"],
-        );
-        hint.set_margin_top(40);
-        hint.set_margin_bottom(40);
-        hint.set_halign(gtk::Align::Center);
-        hint.set_wrap(true);
-        hint.set_justify(gtk::Justification::Center);
-        page.append(&hint);
     } else {
-        page.append(&list(win, &level, view, device, true));
-        if let Some(note) = more_note(level.len()) {
-            let note = text(&note, &["dl-secondary"]);
-            note.set_wrap(true);
-            note.set_halign(gtk::Align::Center);
-            page.append(&note);
-        }
-        let hint = text(
-            "Drop files or folders anywhere here, or press Ctrl+V to paste.",
-            &["dl-caption"],
-        );
-        hint.set_halign(gtk::Align::Center);
-        hint.set_wrap(true);
-        hint.set_justify(gtk::Justification::Center);
-        page.append(&hint);
+        let bar = selection_bar(win, view, device);
+        manager::body(win, page, view, device, bar);
     }
     if !view.skipped.is_empty() {
         page.append(&not_synced(&view.skipped));
     }
     accept_drops(page, &device.id, None);
     rubber_band(page);
+    install_keys(page);
     header_actions(win, view, device);
     refresh_selection();
 }
@@ -654,16 +632,7 @@ pub(super) fn overview_card(device: &DeviceView) -> gtk::Box {
     for item in recent.into_iter().take(3) {
         let row = gtk::Box::builder().spacing(10).build();
         let kind = gio::content_type_guess(Some(&item.path), &[]).0;
-        let tint = match kind.split('/').next().unwrap_or_default() {
-            "image" => "pink",
-            "video" | "audio" => "purple",
-            "text" => "green",
-            _ if kind.contains("pdf") => "blue",
-            _ if kind.contains("zip") || kind.contains("tar") || kind.contains("compressed") => {
-                "amber"
-            }
-            _ => "grey",
-        };
+        let tint = tint_for(&item.path, item.dir);
         let tile = gtk::Box::builder()
             .valign(gtk::Align::Center)
             .css_classes(["home-file-tile".to_string(), format!("dl-tint-{tint}")])

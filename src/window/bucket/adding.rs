@@ -2,7 +2,7 @@
 //! drops and paste.
 //!
 //! Sibling edges: `browse` (the folder being shown, and its selection:
-//! `selecting`, `set_selecting`, `select_all`).
+//! `selecting`, `clear_selection`, `select_all`).
 
 use super::*;
 
@@ -143,7 +143,7 @@ pub(super) fn install_paste(win: &DesklinkWindow) {
         gtk::ShortcutTrigger::parse_string("Escape"),
         Some(gtk::CallbackAction::new(move |widget, _| {
             if on_bucket(widget) && selecting() {
-                set_selecting(false);
+                clear_selection();
                 glib::Propagation::Stop
             } else {
                 glib::Propagation::Proceed
