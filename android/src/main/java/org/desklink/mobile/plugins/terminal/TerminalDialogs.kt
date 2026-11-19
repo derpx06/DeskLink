@@ -64,55 +64,61 @@ fun NewTerminalSheet(
     onStart: (launcher: String?, cwd: String?) -> Unit,
 ) {
     val t = tokens
-    // "Start in": the desk's folders ("~" first), the first one picked. An older desk sends none.
-    var folder by rememberSaveable { mutableIntStateOf(0) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = t.surface2,
         // The stock handle: TalkBack names it and it expands or collapses the sheet.
         dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
-    ) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.terminal_new_terminal), fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.terminal_new_runs_on, deskName), fontSize = 14.sp, color = t.textDim)
-            }
-            if (folders.isNotEmpty()) {
-                Text(stringResource(R.string.terminal_new_start_in), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.textDim)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
-                    folders.forEachIndexed { index, path ->
-                        val selected = index == folder
-                        Box(
-                            Modifier
-                                .heightIn(min = 48.dp)
-                                .selectable(selected = selected, role = Role.RadioButton) { folder = index },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                path,
-                                fontFamily = MonoFamily,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.MiddleEllipsis,
-                                color = if (selected) t.onAccentContainer else t.text,
-                                modifier = Modifier
-                                    .widthIn(max = 220.dp)
-                                    .background(if (selected) t.accentContainer else Color.Transparent, RoundedCornerShape(18.dp))
-                                    .border(1.dp, if (selected) Color.Transparent else t.hairlineStrong, RoundedCornerShape(18.dp))
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            )
-                        }
+    ) { NewTerminalSheetBody(deskName, folders, onStart) }
+}
+
+/** What the New terminal sheet holds (the screenshot harness draws it without the sheet window). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onStart: (launcher: String?, cwd: String?) -> Unit) {
+    val t = tokens
+    // "Start in": the desk's folders ("~" first), the first one picked. An older desk sends none.
+    var folder by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.terminal_new_terminal), fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.terminal_new_runs_on, deskName), fontSize = 14.sp, color = t.textDim)
+        }
+        if (folders.isNotEmpty()) {
+            Text(stringResource(R.string.terminal_new_start_in), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.textDim)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+                folders.forEachIndexed { index, path ->
+                    val selected = index == folder
+                    Box(
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = selected, role = Role.RadioButton) { folder = index },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            path,
+                            fontFamily = MonoFamily,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                            color = if (selected) t.onAccentContainer else t.text,
+                            modifier = Modifier
+                                .widthIn(max = 220.dp)
+                                .background(if (selected) t.accentContainer else Color.Transparent, RoundedCornerShape(18.dp))
+                                .border(1.dp, if (selected) Color.Transparent else t.hairlineStrong, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
                     }
                 }
             }
-            PrimaryButton(
-                stringResource(R.string.terminal_new_start_button),
-                { onStart(null, folders.getOrNull(folder)) },
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                icon = R.drawable.sym_terminal,
-            )
         }
+        PrimaryButton(
+            stringResource(R.string.terminal_new_start_button),
+            { onStart(null, folders.getOrNull(folder)) },
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            icon = R.drawable.sym_terminal,
+        )
     }
 }
 

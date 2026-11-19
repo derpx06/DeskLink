@@ -157,6 +157,16 @@ abstract class ShotTest {
             }
         }
         compose.waitForIdle()
+        // The pictures first: a shot that fails a check below is still there to look at.
+        for (isDark in listOf(false, true)) {
+            dark.value = isDark
+            compose.waitForIdle()
+            val view = compose.activity.window.decorView
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            val out = File(ShotDir.dir, "$form-$name-${if (isDark) "dark" else "light"}.png")
+            FileOutputStream(out).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
         val texts = compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap { root ->
             fun walk(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =
                 n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text } +
@@ -173,14 +183,5 @@ abstract class ShotTest {
         broken.forEach { File(ShotDir.dir, "midword.txt").appendText("$form-$name: $it\n") }
         val unexpected = broken.filter { "$form-$name: $it" !in MidWord.ACCEPTED }
         check(unexpected.isEmpty()) { "$form $name breaks a word in the middle:\n" + unexpected.joinToString("\n") }
-        for (isDark in listOf(false, true)) {
-            dark.value = isDark
-            compose.waitForIdle()
-            val view = compose.activity.window.decorView
-            val bitmap = android.graphics.Bitmap.createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
-            view.draw(android.graphics.Canvas(bitmap))
-            val out = File(ShotDir.dir, "$form-$name-${if (isDark) "dark" else "light"}.png")
-            FileOutputStream(out).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        }
     }
 }
