@@ -1,4 +1,4 @@
-//! The cards of transfers moving now: their widgets, the quarter-second
+//! The rows of transfers moving now: their widgets, the quarter-second
 //! timer that follows them only while something moves or the page shows, the
 //! refresh, and the menu of a transfer waiting for a slot.
 //!
@@ -74,7 +74,10 @@ fn needs_timer(
     daemon: &DaemonHandle,
     rows: &RefCell<HashMap<String, RowWidgets>>,
 ) -> bool {
-    grid.parent().is_some_and(|page| page.is_mapped())
+    // The page shows: its scroller is mapped (the region around the list is
+    // hidden while nothing moves, so it cannot say).
+    grid.ancestor(gtk::ScrolledWindow::static_type())
+        .is_some_and(|page| page.is_mapped())
         || !rows.borrow().is_empty()
         || !crate::window::transfers::rows(daemon).is_empty()
 }
@@ -158,7 +161,12 @@ fn refresh(
             }
         }
     }
+    // The region around the list (its head and the list) shows only while
+    // something moves.
     grid.set_visible(!rows.is_empty());
+    if let Some(region) = grid.parent() {
+        region.set_visible(!rows.is_empty());
+    }
 }
 
 /// The aggregate "N files waiting for <phone>" card's button: a list of
@@ -244,15 +252,19 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
         .spacing(12)
         .css_classes(["files-row", "moving"])
         .build();
-    card.append(&ui_kit::icon_square(glyph_for(&row.name), Tone::Accent));
+    let glyph = ui_kit::icon(glyph_for(&row.name), 20);
+    glyph.add_css_class("files-glyph");
+    glyph.set_valign(gtk::Align::Start);
+    glyph.set_margin_top(2);
+    card.append(&glyph);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
+        .spacing(4)
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
     let top = gtk::Box::builder().spacing(12).build();
-    let name = ellipsized(&row.name, &["dl-mono", "files-name"]);
+    let name = ellipsized(&row.name, &["files-name"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     name.set_hexpand(true);
     top.append(&name);
@@ -284,8 +296,11 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
     }
     // A file still being copied has no transfer to cancel yet.
     if !row.preparing {
-        let cancel = ui_kit::icon_button("desklink-close-symbolic", "Cancel this transfer");
+        let cancel = ui_kit::button(ButtonKind::Text, "Cancel", None);
+        cancel.set_tooltip_text(Some("Cancel this transfer"));
         cancel.set_valign(gtk::Align::Center);
+        // The words end where the list does, not at the button's padding.
+        cancel.add_css_class("dl-end-link");
         cancel.update_property(&[gtk::accessible::Property::Label(&format!(
             "Cancel {} {}",
             if row.incoming { "receiving" } else { "sending" },

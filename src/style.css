@@ -481,34 +481,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .send-button { min-width: 32px; min-height: 32px; }
 
 /* ── Transfers ─────────────────────────────────────────────────────────── */
-.drop-zone {
-  padding: 8px 16px;
-  border-radius: 16px;
-  border: 1.5px dashed @hairline_strong;
-}
-.received-list { background: none; }
-.received-list > row {
-  padding: 8px 0;
-  border-top: 1px solid @hairline;
-  border-radius: 6px;
-}
-
-/* File cards: a preview on top, the name, size and time, and which way. */
-.file-card {
-  padding: 0;
-  border-radius: 14px;
-  background-color: @card_bg_color;
-  box-shadow: 0 0 0 1px @card_edge, 0 1px 3px @card_shadow_near;
-  font-weight: normal;
-}
-button.file-card:hover { background-color: mix(@card_bg_color, @surface_2, 0.6); }
-button.file-card:hover .file-preview { background-color: alpha(currentColor, 0.09); }
-.file-preview-clip { border-radius: 14px 14px 0 0; }
-.file-preview { background-color: @surface_2; }
-.file-card-words { padding: 10px 12px 12px 12px; }
-.file-name { font-weight: 600; font-size: 0.93em; }
-.type-label { font-weight: 700; letter-spacing: 0.06em; color: @text_dim; }
-.file-card.missing .file-name { color: @text_dim; }
+/* (The Files page's rows are in files-ui.css.) */
 .remove-button { min-height: 28px; font-size: 0.86em; font-weight: 600; }
 /* Loading: a soft pulse where the thumbnail will be. */
 .skeleton {
@@ -570,17 +543,15 @@ button.file-card:hover .file-preview { background-color: alpha(currentColor, 0.0
   font-weight: 600;
   letter-spacing: 0.12em;
 }
-/* A file dragged over the window: a dashed edge and the words for it. */
-.drop-over {
-  outline: 2px dashed @dl_accent;
-  outline-offset: -8px;
-  background-color: alpha(@dl_accent_container, 0.4);
-}
+/* A file dragged over the window: a scrim over all of it, an accent edge and
+ * the words for it in the middle. Nothing in it takes the pointer. */
 .drop-hint {
-  padding: 12px 20px;
-  border-radius: 999px;
-  background-color: @dl_accent;
-  color: @dl_on_accent;
+  margin: 8px;
+  border-radius: 14px;
+  background-color: alpha(@dl_bg, 0.92);
+  box-shadow: inset 0 0 0 2px @dl_accent_text;
+  color: @dl_accent_text;
+  font-size: 1.43em;
   font-weight: 600;
 }
 
@@ -638,59 +609,6 @@ button.file-card:hover .file-preview { background-color: alpha(currentColor, 0.0
 }
 .glide-slot { min-width: 40px; min-height: 40px; }
 .glide-slot:checked { background-color: @coral; color: @window_bg_color; }
-
-/* ── Bucket (F8b) ──────────────────────────────────────────────────────── */
-.bucket-hero { padding: 36px 28px 30px 28px; }
-.bucket-art {
-  border-radius: 20px;
-  background-color: alpha(@accent_color, 0.12);
-  color: @accent_color;
-  -gtk-icon-size: 30px;
-}
-.bucket-title { font-weight: 700; font-size: 1.29em; }
-.bucket-heading { font-weight: 800; font-size: 1.57em; letter-spacing: -0.01em; }
-.bucket-drop {
-  border-radius: 20px;
-  background-color: alpha(@accent_color, 0.035);
-}
-.bucket-drop-hover .bucket-drop,
-.bucket-drop.bucket-drop-hover,
-.bucket-drop-hover.file-card {
-  border-color: @accent_color;
-  background-color: alpha(@accent_color, 0.10);
-}
-.bucket-drop-hover { box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.55); border-radius: 18px; }
-.bucket-badge {
-  min-width: 24px;
-  min-height: 24px;
-  border-radius: 12px;
-  padding: 2px;
-  -gtk-icon-size: 14px;
-  background-color: alpha(@window_bg_color, 0.92);
-  box-shadow: 0 1px 3px @card_shadow_near;
-}
-.bucket-badge > image, .bucket-badge > spinner { margin: 3px; }
-.bucket-badge.synced { color: @mint; }
-.bucket-badge.moving { color: @accent_color; }
-.bucket-badge.waiting { color: @text_dim; }
-.bucket-badge.conflict { background-color: @coral; color: @window_bg_color; }
-.bucket-words { padding-right: 38px; }
-.bucket-folder-icon { -gtk-icon-size: 56px; }
-.bucket-crumb { padding: 0 6px; font-weight: 700; font-size: 1.25em; }
-.file-card.selected {
-  outline: 2px solid @accent_color;
-  outline-offset: -2px;
-  background-color: alpha(@accent_color, 0.10);
-}
-.bucket-check { color: @text_dim; }
-.bucket-check.on { background-color: @accent_color; color: @accent_fg_color; }
-.selection-bar { padding: 8px 12px; }
-.bucket-menu { min-width: 28px; min-height: 28px; }
-.bucket-recent {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background-color: @surface_2;
-}
 
 /* ── Welcome tour (window/onboarding/) ────────────────────────────────── */
 .ob-segments { margin: 0 24px; }

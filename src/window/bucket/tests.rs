@@ -264,3 +264,31 @@ fn a_rebuilt_pages_menu_is_freed() {
         assert_eq!(leaked, 0, "{leaked} of 20 menus outlived their page");
     });
 }
+
+/// The header says how many are chosen while selecting.
+#[test]
+fn the_selection_title_counts() {
+    assert_eq!(selection_title(0), "Select items");
+    assert_eq!(selection_title(1), "1 selected");
+    assert_eq!(selection_title(12), "12 selected");
+}
+
+/// Ctrl+A selects what the open Bucket draws, and does nothing on the Files
+/// overview, where it would make the rows stop opening.
+#[test]
+fn select_all_acts_only_in_the_open_bucket() {
+    BROWSE.with(|browse| {
+        *browse.borrow_mut() = Browse {
+            order: vec!["a".into(), "b".into()],
+            ..Browse::default()
+        };
+    });
+    select_all();
+    assert!(!selecting(), "the overview is not selecting");
+    assert!(selected_paths().is_empty());
+    BROWSE.with(|browse| browse.borrow_mut().open = true);
+    select_all();
+    assert!(selecting());
+    assert_eq!(selected_paths(), ["a", "b"]);
+    BROWSE.with(|browse| *browse.borrow_mut() = Browse::default());
+}

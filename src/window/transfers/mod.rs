@@ -1,8 +1,8 @@
-//! The Transfers page: a drop zone and Choose Files… to send to the phone,
-//! then cards — what is moving right now, with a way to stop it, and the
-//! files received or sent in the last 30 days, each with a preview (a
-//! thumbnail, a video's poster frame, or a typed icon) that opens in the
-//! viewer.
+//! The Files page's transfers: what is moving right now (only while
+//! something does, with a way to stop it), what failed and how to put it
+//! right, and a flat list of the files received or sent in the last 30
+//! days, each a row that opens in the viewer. Sending is the header bar's
+//! Send files and a drop anywhere in the window.
 //!
 //! What a moving card says is decided by [`subtitle`] and [`fraction`],
 //! which have no GTK in them and are unit-tested. Moving cards are updated
@@ -12,8 +12,8 @@
 //!
 //! Layout: this file holds the rows the page reads, the debug rows, the grid
 //! helpers and the [`Page`]; `model` is what a card says (no widgets), `live` the
-//! moving cards and their timer, `failures` the failed transfers, `cards` the
-//! received and sent files with previews. No cycles.
+//! moving rows and their timer, `failures` the failed transfers, `cards` the
+//! received and sent rows with previews. No cycles.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -25,7 +25,7 @@ use gtk::{gio, glib};
 
 use adw::subclass::prelude::*;
 
-use super::ui_kit::{self, ButtonKind, Status, Tone};
+use super::ui_kit::{self, ButtonKind, Status};
 use super::{ellipsized, text, DesklinkWindow};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
@@ -43,8 +43,11 @@ use live::*;
 use model::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
-pub(super) use cards::{fill_preview, forget_pictures, size_and_time, type_icon};
-pub(super) use model::{fraction, glyph_for, Filter};
+pub(super) use cards::{
+    fill_preview, forget_pictures, glyph_tile, reveal_on_hover, size_and_time, size_cell,
+    thumb_tile,
+};
+pub(super) use model::{fraction, glyph_for, when_words, Filter};
 
 /// Often enough that a progress bar looks alive, rarely enough to cost nothing.
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -161,17 +164,22 @@ struct Pending {
 
 #[derive(Debug)]
 pub(super) struct Page {
-    /// The transfers part of the Files page: Send files, what moves now, what
-    /// failed and the history. Not scrolled: Files scrolls it with the Bucket
-    /// above it.
+    /// The Files page below the header bar: `sections` (failures, what
+    /// moves, the history) and, at the end, the slot the Bucket and the
+    /// phone's photos fill (`bucket::update`). Not scrolled: Files scrolls it.
     pub(super) content: gtk::Box,
-    hint: gtk::Label,
+    /// Everything but the Bucket's slot: hidden while the Bucket is open.
+    pub(super) sections: gtk::Box,
+    /// The header bar's two actions: Open Downloads, Send files.
+    open_downloads: gtk::Button,
     choose: gtk::Button,
-    /// The day groups, each a heading and a grid of cards.
+    /// The rows of the history.
     history: gtk::Box,
     empty: gtk::Box,
     empty_title: gtk::Label,
     empty_body: gtk::Label,
+    /// The chips and the list's region (nothing to filter while it is empty).
+    chips: gtk::ScrolledWindow,
     filter: Rc<Cell<Filter>>,
     history_key: RefCell<String>,
     /// The presence check asked for last; a reply to an older one is
@@ -247,21 +255,15 @@ impl Page {
         WINDOW.with(|window| window.replace(win.downgrade()));
         let filter = Rc::new(Cell::new(Filter::All));
 
-        // Title, Send files and the page's one overflow.
-        let head = gtk::Box::builder().spacing(8).build();
-        let title = ui_kit::section_header("Sent and received");
-        title.set_hexpand(true);
-        title.set_valign(gtk::Align::Center);
-        head.append(&title);
+        // The header bar's actions: Open Downloads (secondary), Send files
+        // (the one filled button). Their words go to icons on a narrow window.
+        let open_downloads = open_downloads_button();
         let choose = ui_kit::button(
             ButtonKind::Primary,
-            "Send files…",
+            "Send files",
             Some("desklink-upload-file-symbolic"),
         );
-        choose.set_valign(gtk::Align::Center);
-        head.append(&choose);
-        head.append(&more_menu());
-        let hint = super::wrapped("", &["dl-secondary"]);
+        mark_narrow(&choose);
 
         let failures = Failures::new();
         let moving = grid();
@@ -270,8 +272,11 @@ impl Page {
         // One a line at any width: not one of the card grids.
         moving.set_widget_name("moving");
         moving.set_homogeneous(false);
-        moving.set_row_spacing(8);
+        moving.set_row_spacing(0);
+        moving.add_css_class("files-list");
         moving.update_property(&[gtk::accessible::Property::Label("Moving now")]);
+        let moving_region = region("Moving now", &moving);
+        moving_region.set_visible(false);
 
         // Filter chips: one choice, scrolling sideways when they do not fit.
         let chips = gtk::Box::builder().spacing(8).build();
@@ -302,27 +307,34 @@ impl Page {
 
         let history = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(16)
+            .css_classes(["files-list"])
             .build();
         history.update_property(&[gtk::accessible::Property::Label("Recent transfers")]);
         let kit_empty = ui_kit::banner::empty_state("desklink-folder-symbolic", "No files yet", "");
         let (empty, empty_title, empty_body) = (kit_empty.root, kit_empty.title, kit_empty.body);
-        empty.set_margin_top(24);
-        empty.set_margin_bottom(24);
+        empty.set_margin_top(8);
+        empty.set_margin_bottom(8);
+        let sent_body = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .build();
+        sent_body.append(&chips);
+        sent_body.append(&history);
+        sent_body.append(&empty);
+        let sent = region("Sent and received", &sent_body);
 
+        let sections = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(28)
+            .build();
+        sections.append(&failures.list);
+        sections.append(&moving_region);
+        sections.append(&sent);
         let page = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .margin_start(16)
-            .margin_end(16)
+            .spacing(28)
             .build();
-        page.append(&head);
-        page.append(&hint);
-        page.append(&failures.list);
-        page.append(&moving);
-        page.append(&chips);
-        page.append(&history);
-        page.append(&empty);
+        page.append(&sections);
 
         let device: Rc<RefCell<(String, String)>> = Rc::default();
         {
@@ -355,14 +367,17 @@ impl Page {
                 }
             });
         }
+        open_downloads.connect_clicked(open_downloads_folder);
         Self {
             content: page,
-            hint,
+            sections,
+            open_downloads,
             choose,
             history,
             empty,
             empty_title,
             empty_body,
+            chips,
             filter,
             history_key: RefCell::default(),
             generation: Cell::new(0),
@@ -384,24 +399,16 @@ impl Page {
         self.kick.run();
     }
 
-    /// Makes `widget` (the whole Files page) take dropped files to send to
-    /// the selected phone, once it is connected. The Bucket section has its
-    /// own drop target above this one, so drops over it go to the Bucket.
-    pub(super) fn accept_drops_on(&self, widget: &impl IsA<gtk::Widget>) {
-        let (window, device) = (self.window.clone(), Rc::clone(&self.device));
-        super::accept_dropped_files(widget, move || {
-            let window = window.upgrade()?;
-            let daemon = window.daemon()?;
-            let id = device.borrow().0.clone();
-            let ready = window
-                .known_devices(&daemon)
-                .into_iter()
-                .any(|known| known.id == id && known.feature_transport_ready);
-            ready.then_some((daemon, id))
-        });
+    /// Puts the page's actions in the header bar: Open Downloads, then
+    /// Send files.
+    pub(super) fn install_actions(&self, win: &DesklinkWindow) {
+        win.set_page_actions(&[
+            self.open_downloads.clone().upcast(),
+            self.choose.clone().upcast(),
+        ]);
     }
 
-    /// Empties the history cards (and their pictures); the next update
+    /// Empties the history rows (and their pictures); the next update
     /// draws them again.
     pub(super) fn release_cards(&self) {
         while let Some(child) = self.history.first_child() {
@@ -424,10 +431,6 @@ impl Page {
         self.device
             .replace((device.id.clone(), device.name.clone()));
         self.kick();
-        self.hint.set_label(&format!(
-            "Or drop files here to send them to {}. They land in Downloads on the phone.",
-            device.name
-        ));
         self.choose.set_sensitive(device.feature_transport_ready);
         self.choose
             .set_tooltip_text(super::unavailable_reason(device).as_deref());
@@ -492,6 +495,8 @@ impl Page {
             self.history.remove(&child);
         }
         self.empty.set_visible(entries.is_empty());
+        // Nothing to filter on a page with no files at all.
+        self.chips.set_visible(any);
         let (title, body) = empty_words(filter, any, &device);
         self.empty_title.set_label(&title);
         self.empty_body.set_label(&body);
@@ -504,76 +509,83 @@ impl Page {
                 .map(|(entry, _)| entry.clone())
                 .collect(),
         );
-        let Ok(now) = glib::DateTime::now_local() else {
-            return;
-        };
-        let cards = entries.iter().zip(files);
-        for (day, members) in day_groups(cards.map(|(entry, file)| (entry.ts, (entry, file))), &now)
-        {
-            let group = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(8)
-                .build();
-            group.append(&ui_kit::section_header(&day));
-            let cards = grid();
-            cards.set_max_children_per_line(win.card_columns(5));
-            cards.update_property(&[gtk::accessible::Property::Label(&day)]);
-            for (entry, file) in members {
-                let card: gtk::Widget = if file.exists {
-                    file_card(&win, entry, file.key.as_deref(), &device, &viewable).upcast()
-                } else {
-                    missing_card(&win, entry, &device).upcast()
-                };
-                add_card(&cards, &card);
-            }
-            group.append(&cards);
-            self.history.append(&group);
+        for (entry, file) in entries.iter().zip(files) {
+            let row: gtk::Widget = if file.exists {
+                file_row(&win, entry, file.key.as_deref(), &device, &viewable).upcast()
+            } else {
+                missing_row(&win, entry, &device).upcast()
+            };
+            self.history.append(&row);
         }
     }
 }
 
-/// The page's overflow: Open Downloads.
-fn more_menu() -> gtk::MenuButton {
-    let menu = gtk::Box::builder()
+/// A region of the page: its head (the title; "Sent and received", "Moving
+/// now") and `body` under it, no card around.
+fn region(title: &str, body: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let region = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .margin_top(6)
-        .margin_bottom(6)
-        .margin_start(6)
-        .margin_end(6)
+        .spacing(8)
         .build();
-    let popover = gtk::Popover::builder().child(&menu).build();
-    let open = ui_kit::button(ButtonKind::Text, "Open Downloads", None);
-    open.set_halign(gtk::Align::Start);
+    let head = gtk::Box::builder()
+        .css_classes(["home-region-head"])
+        .build();
+    let heading = ui_kit::section_header(title);
+    heading.set_wrap(false);
+    heading.set_valign(gtk::Align::Center);
+    head.append(&heading);
+    region.append(&head);
+    region.append(body);
+    region
+}
+
+/// A header-bar action that shows only its icon on a narrow window: its
+/// words are named for the layout pass (`hide_for_narrow`).
+pub(super) fn mark_narrow(button: &gtk::Button) {
+    if let Some(label) = button
+        .child()
+        .and_then(|content| content.last_child())
+        .and_downcast::<gtk::Label>()
     {
-        let popover = popover.downgrade();
-        open.connect_clicked(move |button| {
-            if let Some(popover) = popover.upgrade() {
-                popover.popdown();
-            }
-            let Some(dir) = crate::device_links::transfer_log::downloads_dir() else {
-                return;
-            };
-            gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
-                button.root().and_downcast_ref::<gtk::Window>(),
-                gio::Cancellable::NONE,
-                |result| {
-                    if let Err(error) = result {
-                        eprintln!("[UI] Could not open Downloads: {error}");
-                    }
-                },
-            );
-        });
+        label.set_widget_name("narrow-hide");
     }
-    menu.append(&open);
-    let button = gtk::MenuButton::builder()
-        .icon_name("desklink-more-vert-symbolic")
-        .popover(&popover)
-        .valign(gtk::Align::Center)
-        .css_classes(["dl-icon-btn"])
-        .tooltip_text("More")
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label("More about files")]);
+}
+
+/// "Open Downloads": the secondary header action.
+fn open_downloads_button() -> gtk::Button {
+    let button = ui_kit::button(
+        ButtonKind::Text,
+        "Open Downloads",
+        Some("desklink-folder-symbolic"),
+    );
+    button.set_tooltip_text(Some("Open the Downloads folder"));
+    mark_narrow(&button);
     button
+}
+
+fn open_downloads_folder(button: &gtk::Button) {
+    let Some(dir) = crate::device_links::transfer_log::downloads_dir() else {
+        return;
+    };
+    gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
+        button.root().and_downcast_ref::<gtk::Window>(),
+        gio::Cancellable::NONE,
+        |result| {
+            if let Err(error) = result {
+                eprintln!("[UI] Could not open Downloads: {error}");
+            }
+        },
+    );
+}
+
+/// A history row, as the page draws it (for the tests of the whole page).
+#[cfg(test)]
+pub(super) fn file_row_for_tests(
+    win: &DesklinkWindow,
+    entry: &LoggedFile,
+    viewable: &Rc<Vec<LoggedFile>>,
+) -> gtk::Overlay {
+    file_row(win, entry, None, "Pixel 9", viewable)
 }
 
 #[cfg(test)]

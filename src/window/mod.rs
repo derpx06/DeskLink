@@ -164,11 +164,10 @@ fn device_to_show(
 /// How long the page takes to fade in when the window first shows.
 const FIRST_FADE_MS: u32 = 180;
 
-/// The Files page's width (the Bucket and the transfers), and on a big
-/// window: more cards a line, each the same size.
-const FILES_WIDTH: i32 = 1000;
-/// Eight Bucket tiles (about 222 px and a 12 px gap each) need 1860 px.
-const FILES_WIDE_WIDTH: i32 = 1900;
+/// The Files page's column (the transfers, the Bucket and the photos are
+/// flat lists: they read best at one width, however big the window is).
+const FILES_WIDTH: i32 = 960;
+const FILES_WIDE_WIDTH: i32 = 960;
 
 const PAGES: &[(&str, &str, &str)] = &[
     ("home", "Home", "desklink-home-symbolic"),
@@ -618,6 +617,8 @@ pub(crate) fn crowded_start(layout: &str) -> bool {
 
 #[cfg(test)]
 mod decoration_tests;
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod jargon_tests;
 #[cfg(test)]

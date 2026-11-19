@@ -179,17 +179,10 @@ pub(super) fn pick_and_send_files(daemon: &DaemonHandle, id: &str, widget: &impl
 }
 
 /// Lets files be dropped on `target`, sent to the device `resolve` names
-/// (with the daemon), or refused with a word why when it names none.
-/// Folders are refused too: only files travel.
-pub(super) fn accept_dropped_files(
-    target: &impl IsA<gtk::Widget>,
-    resolve: impl Fn() -> Option<(DaemonHandle, String)> + 'static,
-) {
-    accept_dropped_files_hover(target, resolve, |_| {});
-}
-
-/// [`accept_dropped_files`], and `hover(true)` while files are dragged over
-/// `target` and a phone can take them, `hover(false)` when they leave or drop.
+/// (with the daemon), or refused with a word why when it names none. Folders
+/// are refused too: only files travel. `hover(true)` while files are dragged
+/// over `target` and a phone can take them, `hover(false)` when they leave
+/// or drop.
 pub(super) fn accept_dropped_files_hover(
     target: &impl IsA<gtk::Widget>,
     resolve: impl Fn() -> Option<(DaemonHandle, String)> + 'static,

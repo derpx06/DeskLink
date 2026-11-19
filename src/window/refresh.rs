@@ -520,6 +520,13 @@ impl DesklinkWindow {
                 bucket::update(self, device);
                 if let Some(transfers) = imp.transfers.borrow().as_ref() {
                     transfers.update(self, daemon, device);
+                    // The header's actions: the open Bucket's, or the page's.
+                    if bucket::browsing() {
+                        bucket::install_actions(self);
+                        bucket::keep_selection_title();
+                    } else {
+                        transfers.install_actions(self);
+                    }
                 }
             }
             "home" => overview::update(self, daemon, device),
@@ -659,6 +666,7 @@ impl DesklinkWindow {
         } else {
             self.remove_css_class("narrow");
         }
+        self.hide_for_narrow();
         let mut stack = vec![self.imp().main_stack.get().upcast::<gtk::Widget>()];
         while let Some(widget) = stack.pop() {
             match widget.widget_name().as_str() {
@@ -685,6 +693,8 @@ impl DesklinkWindow {
                 }
                 // Settings: the pages listed beside the open one on a big window.
                 "settings-side" => widget.set_visible(wide),
+                // The Bucket's "modified" column goes on a narrow window.
+                "files-modified" => widget.set_visible(!narrow),
                 "settings-back" => widget.set_visible(!wide),
                 // Contacts: the chosen contact beside the list on a big window.
                 "contacts-pane" => widget.set_visible(wide),

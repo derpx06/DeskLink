@@ -223,8 +223,8 @@ window/ (GTK pages)  ──DaemonCommand──►  daemon/  ──►  features 
 | `platform/` | types, report store, API, bus names | `rules` (`evaluate`, pure), `probe` (the only I/O) |
 | `window/` | page table, window type, shared helpers | `imp`, `navigation`/`refresh`/`notices` (one window type), `words`, `blocks`, `debug_verbs`, one module per page |
 | `window/prefs/` | live switches, pages, navigation | `groups`, `computer_rows`, `phone_rows`, `search` |
-| `window/bucket/` | page build, cards | `browse`, `live`, `toolbar`, `tiles`, `adding` |
-| `window/transfers/` | rows, debug rows, grid helpers, `Page` | `model` (no widgets), `live`, `failures`, `cards` |
+| `window/bucket/` | the Bucket region and the open Bucket (list), offer and waiting states | `browse`, `live`, `toolbar`, `tiles` (list rows), `adding` |
+| `window/transfers/` | rows, debug rows, `Page` (what fails and moves, the history list) | `model` (no widgets), `live`, `failures`, `cards` (history rows, thumbnail tiles, hover actions) |
 | `window/onboarding/` | the `Onboarding` widget | `steps` (words and rules), `scenes` |
 | `window/overview/` | Home: update, clock, activities, refresh | `hero`, `tiles`, `links`, `media`, `cards` |
 | `application/` | GObject `imp` (inline), core, close/call rules | `actions`, `indicator` (one application type), `styles` |

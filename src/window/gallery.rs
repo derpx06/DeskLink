@@ -1,5 +1,5 @@
 //! "From your phone" (W12): the latest photos and screenshots a phone sent on
-//! its own, at the top of the Files page. Each has Copy, Open, Save and Remove.
+//! its own, the last region of the Files page. Each has Copy, Open, Save and Remove.
 
 use std::path::{Path, PathBuf};
 
@@ -54,8 +54,24 @@ fn build(
     if !on || items.is_empty() {
         return None;
     }
-    let card = ui_kit::card(Some(&format!("From your phone · {}", device.name)));
-    card.set_spacing(12);
+    // A region like the others: its head, then the strip, no card around.
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let head = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["home-region-head"])
+        .build();
+    let heading = ui_kit::section_header("From your phone");
+    heading.set_wrap(false);
+    heading.set_valign(gtk::Align::Center);
+    head.append(&heading);
+    let note = super::ellipsized("New photos and screenshots", &["dl-secondary"]);
+    note.set_valign(gtk::Align::Center);
+    note.set_tooltip_text(Some(&format!("Sent by {}", device.name)));
+    head.append(&note);
+    card.append(&head);
     let row = gtk::Box::builder().spacing(12).build();
     for item in items {
         row.append(&tile(item, downloads.clone()));

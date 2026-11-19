@@ -25,7 +25,8 @@ use super::*;
 ///   `open-switcher`, `no-needs on|off`, `window-size W H`, `color-scheme dark|light|default`,
 ///   `open-pair`, `open-codes`, `nav content|sidebar`, `text-scale F`,
 ///   `fake-transfer NAME DONE/TOTAL` (a leading `-` on DONE makes it
-///   incoming; TOTAL 0 is still preparing).
+///   incoming; TOTAL 0 is still preparing), `fake-file N in|out AGO BYTES NAME`
+///   (a file in the history, AGO minutes ago), `drop-hint NAME|off`.
 #[cfg(debug_assertions)]
 pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &str) -> bool {
     match verb {
@@ -602,6 +603,22 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 glib::ControlFlow::Continue
             });
         }
+        // "fake-bucket-offer": the selected phone asks for a Bucket ("Turn on
+        // the Bucket?").
+        "fake-bucket-offer" => {
+            if let Some(device) = win.selected_id() {
+                crate::device_links::folders::debug_show(
+                    Vec::new(),
+                    vec![crate::device_links::folders::Offer {
+                        device,
+                        id: crate::device_links::folders::BUCKET_ID.into(),
+                        name: "DeskLink Bucket".into(),
+                        bucket: true,
+                    }],
+                );
+                win.refresh_soon();
+            }
+        }
         // "bucket-open Trips/Rome": the Bucket page inside that folder ("top"
         // for the top); "bucket-select a|b": those items, selecting.
         "bucket-open" => bucket::debug_open(win, if id == "top" { "" } else { id }),
@@ -707,6 +724,48 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 }
             }
         }
+        // "fake-file N in|out MINUTES_AGO BYTES NAME": a file of that name
+        // (made empty in the temp folder when it is not there) in the history
+        // of fake device N, as it was MINUTES_AGO minutes ago.
+        "fake-file" => {
+            let device = id
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| win.imp().fake_devices.borrow().get(index).cloned());
+            let mut words = arg.split_whitespace();
+            let (way, ago, bytes, name) = (
+                words.next().unwrap_or("in"),
+                words.next().and_then(|n| n.parse().ok()).unwrap_or(0),
+                words.next().and_then(|n| n.parse().ok()).unwrap_or(0),
+                words.next().unwrap_or("file.txt"),
+            );
+            let path = std::env::temp_dir().join(name);
+            if !path.exists() {
+                let _ = std::fs::write(&path, b"");
+            }
+            if let Some(device) = device {
+                crate::device_links::transfer_log::record_ago(
+                    &device.id,
+                    name,
+                    &path,
+                    bytes,
+                    way == "in",
+                    ago,
+                );
+            }
+        }
+        // "drop-hint [NAME]": the words shown over the window while files are
+        // dragged over it (`drop-hint off` hides them).
+        "drop-hint" => {
+            let imp = win.imp();
+            let on = id != "off";
+            imp.drop_hint.set_label(&sidebar::drop_words(&if on {
+                id.replace('_', " ")
+            } else {
+                String::new()
+            }));
+            imp.drop_hint.set_visible(on);
+        }
         // "click TEXT": clicks the visible button whose tooltip starts with
         // TEXT (underscores for spaces), e.g. to open the Camera popover.
         "click" => {
@@ -786,11 +845,24 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         any
                     };
                     if !wide_child {
+                        let mut parts = Vec::new();
+                        let mut child = widget.first_child();
+                        while let Some(next) = child {
+                            if next.is_visible() {
+                                parts.push(format!(
+                                    "{}:{}",
+                                    next.type_().name(),
+                                    next.measure(gtk::Orientation::Horizontal, -1).0
+                                ));
+                            }
+                            child = next.next_sibling();
+                        }
                         found.push(format!(
-                            "{min}px {} {:?} {:?}",
+                            "{min}px {} {:?} {:?} [{}]",
                             widget.type_().name(),
                             widget.widget_name(),
-                            widget.css_classes()
+                            widget.css_classes(),
+                            parts.join(" ")
                         ));
                     }
                 }
@@ -849,6 +921,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         "fake-error" => win.report_error(&format!("{id} {arg}").trim().replace('_', " "), false),
         "open-codes" => win.show_discovery_dialog(false),
         // "fake-transfer NAME DONE/TOTAL": a transfer row.
+        // "fake-transfer-clear": the fake moving and failed rows go.
+        "fake-transfer-clear" => transfers::FAKE_ROWS.with(|rows| rows.borrow_mut().clear()),
         "fake-transfer" => {
             let (done, total) = arg.split_once('/').unwrap_or(("0", "0"));
             transfers::FAKE_ROWS.with(|rows| {

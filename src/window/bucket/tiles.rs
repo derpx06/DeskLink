@@ -1,4 +1,4 @@
-//! The Bucket grid: which items are drawn, each tile with its state, badge and
+//! The Bucket's list: which items are drawn, each row with its state and
 //! menu, renaming and opening an item.
 //!
 //! Sibling edges: `browse` (selection, tiles drawn), `live` (progress).
@@ -16,19 +16,21 @@ pub(super) fn more_note(count: usize) -> Option<String> {
     })
 }
 
-pub(super) fn grid(
+/// The Bucket's items as a flat list, like a file manager's list view: an
+/// icon or thumbnail, the name, the size and when it changed.
+pub(super) fn list(
     win: &DesklinkWindow,
     items: &[Item],
     view: &PairView,
     device: &DeviceView,
-) -> gtk::FlowBox {
-    let grid = crate::window::transfers::grid();
-    grid.set_column_spacing(12);
-    grid.set_row_spacing(12);
-    grid.set_max_children_per_line(win.card_columns(6));
-    // Eight on a big window (`apply_layout`).
-    grid.set_widget_name("bucket-grid");
-    grid.update_property(&[gtk::accessible::Property::Label("Bucket items")]);
+    selectable: bool,
+) -> gtk::Box {
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["files-list", "compact"])
+        .build();
+    list.set_widget_name("bucket-list");
+    list.update_property(&[gtk::accessible::Property::Label("Bucket items")]);
     let root = view.pair.root.clone();
     // What the viewer can page through: this level's files.
     let files: Rc<Vec<LoggedFile>> = Rc::new(
@@ -47,9 +49,9 @@ pub(super) fn grid(
             .collect(),
     );
     for item in items.iter().take(MAX_TILES) {
-        crate::window::transfers::add_card(&grid, &tile(win, item, &root, device, &files, view));
+        list.append(&row(win, item, &root, device, &files, view, selectable));
     }
-    grid
+    list
 }
 
 /// "From Pixel 9" / "From this computer".
@@ -65,15 +67,27 @@ fn leaf(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// One item: its picture, name, size and origin, its state, its menu. A
-/// folder shows what it holds and opens on a click.
-fn tile(
+/// "Yesterday 18:32": when an item changed.
+fn modified_words(item: &Item) -> String {
+    glib::DateTime::from_unix_local(item.mtime / 1000)
+        .ok()
+        .zip(glib::DateTime::now_local().ok())
+        .map(|(when, now)| crate::window::transfers::when_words(&now, &when))
+        .unwrap_or_default()
+}
+
+/// One item as a row: its icon or thumbnail, name, size and date, and under
+/// the name what it is doing when it is not simply on both. A folder shows
+/// what it holds and opens on a click; the selection mark is at the start
+/// while selecting; the menu shows on hover or focus.
+fn row(
     win: &DesklinkWindow,
     item: &Item,
     root: &Path,
     device: &DeviceView,
     files: &Rc<Vec<LoggedFile>>,
     view: &PairView,
+    selectable: bool,
 ) -> gtk::Overlay {
     let path = root.join(&item.path);
     let item = &{
@@ -90,33 +104,22 @@ fn tile(
         }
         shown
     };
-    let card = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
+    let content = gtk::Box::builder().spacing(12).build();
+    // The selection mark, at the start, while selecting.
+    let check = gtk::Box::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["files-check"])
+        .visible(false)
+        .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    let base = gtk::Box::builder()
-        .width_request(150)
-        .height_request(112)
-        .css_classes(["file-preview"])
-        .build();
-    let preview = gtk::Overlay::builder()
-        .child(&base)
-        .overflow(gtk::Overflow::Hidden)
-        .css_classes(["file-preview-clip"])
-        .build();
-    if item.dir {
-        preview.add_overlay(
-            &gtk::Image::builder()
-                .icon_name("desklink-folder-symbolic")
-                .pixel_size(56)
-                .halign(gtk::Align::Center)
-                .valign(gtk::Align::Center)
-                .css_classes(["bucket-folder-icon"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
+    check.append(&gtk::Image::from_icon_name("desklink-check-symbolic"));
+    content.append(&check);
+    let tile = if item.dir {
+        crate::window::transfers::glyph_tile("desklink-folder-symbolic")
     } else if item.state == ItemState::Receiving {
-        preview.add_overlay(&crate::window::transfers::type_icon(&item.path));
+        crate::window::transfers::glyph_tile(crate::window::transfers::glyph_for(&item.path))
     } else {
+        let tile = crate::window::transfers::thumb_tile();
         let kind = crate::thumbnails::kind_of(&path);
         let key = std::fs::metadata(&path).ok().and_then(|metadata| {
             Some(crate::thumbnails::cache_key(
@@ -125,73 +128,62 @@ fn tile(
                 metadata.len(),
             ))
         });
-        crate::window::transfers::fill_preview(&preview, key.as_deref(), &path, &item.path, kind);
+        crate::window::transfers::fill_preview(&tile, key.as_deref(), &path, &item.path, kind);
+        tile
+    };
+    if item.dir {
+        tile.add_css_class("folder");
     }
-    if let Some(badge) = badge(item, device) {
-        preview.add_overlay(&badge);
-    }
-    // The selection mark, top left, while selecting.
-    let check = gtk::Box::builder()
-        .halign(gtk::Align::Start)
-        .valign(gtk::Align::Start)
-        .margin_top(8)
-        .margin_start(8)
-        .css_classes(["bucket-badge", "bucket-check"])
-        .visible(false)
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    check.append(&gtk::Image::from_icon_name("desklink-check-symbolic"));
-    preview.add_overlay(&check);
-    card.append(&preview);
+    content.append(&tile);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .css_classes(["file-card-words", "bucket-words"])
+        .spacing(1)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
-    let name = ellipsized(leaf(&item.path), &["file-name"]);
+    let name = ellipsized(leaf(&item.path), &["files-name"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    name.set_max_width_chars(14);
     words.append(&name);
-    let meta = if item.dir {
+    let (count_words, bytes) = if item.dir {
         let (count, bytes) = folders::totals(&view.items, &item.path);
-        format!(
-            "{} · {}",
+        (
             match count {
                 1 => "1 item".to_string(),
                 count => format!("{count} items"),
             },
-            crate::bucket_progress::size_words(bytes)
+            bytes,
         )
     } else {
-        format!(
-            "{} · {}",
-            crate::bucket_progress::size_words(item.size),
-            from_words(item, device)
-        )
+        (String::new(), item.size)
     };
+    let size = if item.dir {
+        count_words.clone()
+    } else {
+        crate::bucket_progress::size_words(bytes)
+    };
+    // What it is doing, under the name, only when that is news.
     if item.dir {
-        // Everything moving inside it, added up.
-        let line = ellipsized(&meta, &["dl-secondary", "numeric"]);
-        line.set_max_width_chars(18);
+        // Everything moving inside it, added up; nothing said when idle.
+        let line = ellipsized("", &["dl-secondary", "numeric"]);
+        line.set_visible(false);
         words.append(&line);
         let bar = thin_bar(&format!("Progress of {}", leaf(&item.path)));
-        bar.set_margin_top(4);
+        bar.set_margin_top(2);
         bar.set_visible(false);
         words.append(&bar);
         watch(Live::Folder {
             device: device.id.clone(),
             prefix: item.path.clone(),
-            idle: meta.clone(),
+            idle: String::new(),
             line: line.downgrade(),
             bar: bar.downgrade(),
         });
     } else if matches!(item.state, ItemState::Sending | ItemState::Receiving) {
         // "340 MB of 1.2 GiB · 2 min left" and a bar, kept current.
         let line = ellipsized("Waiting…", &["dl-secondary", "numeric"]);
-        line.set_max_width_chars(18);
         words.append(&line);
         let bar = thin_bar(&format!("Progress of {}", leaf(&item.path)));
-        bar.set_margin_top(4);
+        bar.set_margin_top(2);
         words.append(&bar);
         watch(Live::Tile {
             device: device.id.clone(),
@@ -200,15 +192,33 @@ fn tile(
             line: line.downgrade(),
             bar: bar.downgrade(),
         });
-    } else {
-        let line = ellipsized(&meta, &["dl-secondary"]);
-        line.set_max_width_chars(18);
+    } else if matches!(item.state, ItemState::Waiting | ItemState::Conflict) {
+        let line = ellipsized(&state_words(item, device), &["dl-secondary"]);
+        if item.state == ItemState::Conflict {
+            line.add_css_class("files-conflict");
+        }
         words.append(&line);
     }
-    card.append(&words);
+    content.append(&words);
+    content.append(&crate::window::transfers::size_cell(&size));
+    let modified = crate::window::transfers::size_cell(&modified_words(item));
+    modified.set_width_chars(10);
+    modified.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    modified.add_css_class("files-modified");
+    // The layout pass hides it on a narrow window.
+    modified.set_widget_name("files-modified");
+    content.append(&modified);
+    let meta = if item.dir {
+        format!(
+            "{count_words}, {}",
+            crate::bucket_progress::size_words(bytes)
+        )
+    } else {
+        format!("{size}, {}", from_words(item, device))
+    };
     let button = gtk::Button::builder()
-        .child(&card)
-        .css_classes(["file-card"])
+        .child(&content)
+        .css_classes(["files-li"])
         .tooltip_text(&item.path)
         .build();
     button.update_property(&[gtk::accessible::Property::Label(&format!(
@@ -218,13 +228,16 @@ fn tile(
         meta,
         state_words(item, device)
     ))]);
-    BROWSE.with(|browse| {
-        browse.borrow_mut().tiles.push(TileRef {
-            path: item.path.clone(),
-            button: button.downgrade(),
-            check: check.downgrade(),
+    // Selection is the open Bucket's: the overview's rows only open.
+    if selectable {
+        BROWSE.with(|browse| {
+            browse.borrow_mut().tiles.push(TileRef {
+                path: item.path.clone(),
+                button: button.downgrade(),
+                check: check.downgrade(),
+            });
         });
-    });
+    }
     {
         let (item, win) = (item.clone(), win.downgrade());
         let (files, device_name, path) = (Rc::clone(files), device.name.clone(), path.clone());
@@ -234,7 +247,7 @@ fn tile(
             };
             // While selecting a click only selects (the capture-phase click
             // below claims the press, but the button's own `clicked` still
-            // fires on release): it never opens the card or enters a folder.
+            // fires on release): it never opens the file or enters a folder.
             if !opens_on_click(selecting()) {
                 return;
             }
@@ -247,7 +260,7 @@ fn tile(
         });
     }
     // Ctrl-click and Shift-click select; so does any click while selecting.
-    {
+    if selectable {
         let click = gtk::GestureClick::builder()
             .button(1)
             .propagation_phase(gtk::PropagationPhase::Capture)
@@ -266,10 +279,14 @@ fn tile(
         });
         button.add_controller(click);
     }
-    let overlay = gtk::Overlay::builder().child(&button).build();
+    let overlay = gtk::Overlay::builder()
+        .child(&button)
+        .css_classes(["files-item"])
+        .build();
     if item.state != ItemState::Receiving {
         let menu = item_menu(item, &path, device, view);
         overlay.add_overlay(&menu);
+        crate::window::transfers::reveal_on_hover(&overlay, &menu);
         // Right-click opens the same menu.
         let click = gtk::GestureClick::builder().button(3).build();
         let weak = menu.downgrade();
@@ -291,46 +308,6 @@ fn state_words(item: &Item, device: &DeviceView) -> String {
         ItemState::Waiting => format!("waiting for {}", device.name),
         ItemState::Conflict => "changed on both, needs a choice".to_string(),
     }
-}
-
-/// The state, top right on the picture.
-fn badge(item: &Item, device: &DeviceView) -> Option<gtk::Widget> {
-    let holder = gtk::Box::builder()
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Start)
-        .margin_top(8)
-        .margin_end(8)
-        .css_classes(["bucket-badge"])
-        .tooltip_text(state_words(item, device))
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    match item.state {
-        ItemState::Synced => {
-            holder.add_css_class("synced");
-            holder.append(&gtk::Image::from_icon_name("desklink-check-symbolic"));
-        }
-        ItemState::Sending => {
-            holder.add_css_class("moving");
-            holder.append(&gtk::Image::from_icon_name(
-                "desklink-arrow-upward-symbolic",
-            ));
-        }
-        ItemState::Receiving => {
-            holder.add_css_class("moving");
-            holder.append(&gtk::Image::from_icon_name(
-                "desklink-arrow-downward-symbolic",
-            ));
-        }
-        ItemState::Waiting => {
-            holder.add_css_class("waiting");
-            holder.append(&gtk::Image::from_icon_name("desklink-schedule-symbolic"));
-        }
-        ItemState::Conflict => {
-            holder.add_css_class("conflict");
-            holder.append(&gtk::Image::from_icon_name("desklink-warning-symbolic"));
-        }
-    }
-    Some(holder.upcast())
 }
 
 /// The tile's "⋯": Open, Show in Folder, Copy, Rename, Remove from Both,
@@ -462,9 +439,8 @@ pub(super) fn item_menu(
         .icon_name("desklink-more-vert-symbolic")
         .popover(&popover)
         .halign(gtk::Align::End)
-        .valign(gtk::Align::End)
+        .valign(gtk::Align::Center)
         .margin_end(4)
-        .margin_bottom(4)
         .css_classes(["dl-icon-btn", "bucket-menu"])
         .tooltip_text("More")
         .build();

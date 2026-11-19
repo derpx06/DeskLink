@@ -23,9 +23,16 @@ pub(super) struct Browse {
     /// Items in this folder that are not drawn.
     pub(super) hidden: usize,
     pub(super) tiles: Vec<TileRef>,
+    /// Whether the Bucket is open (its list, breadcrumb and toolbar) rather
+    /// than shown as a region of the Files page.
+    pub(super) open: bool,
+    pub(super) win: Option<glib::WeakRef<DesklinkWindow>>,
+    /// The toolbar of what can be done to the selection, shown while selecting.
     pub(super) bar: Option<glib::WeakRef<gtk::Box>>,
-    pub(super) count: Option<glib::WeakRef<gtk::Label>>,
     pub(super) toggle: Option<glib::WeakRef<gtk::ToggleButton>>,
+    /// The header's actions: those of browsing, and Done while selecting.
+    pub(super) browsing_actions: Option<glib::WeakRef<gtk::Box>>,
+    pub(super) done: Option<glib::WeakRef<gtk::Button>>,
 }
 
 pub(super) struct TileRef {
@@ -60,10 +67,31 @@ pub(super) fn selected_paths() -> Vec<String> {
     BROWSE.with(|browse| browse.borrow().selected.iter().cloned().collect())
 }
 
-/// Shows the folder `path` ("" the top); selection ends.
+/// Whether the Bucket is open on the Files page.
+pub(in crate::window) fn browsing() -> bool {
+    BROWSE.with(|browse| browse.borrow().open)
+}
+
+/// Opens the Bucket (`open`) or goes back to the Files page's overview; the
+/// folder shown is the top either way, and selection ends.
+pub(super) fn set_open(win: &DesklinkWindow, open: bool) {
+    BROWSE.with(|browse| {
+        let mut browse = browse.borrow_mut();
+        browse.open = open;
+        browse.current.clear();
+        browse.selecting = false;
+        browse.selected.clear();
+        browse.anchor = None;
+    });
+    win.refresh_soon();
+}
+
+/// Shows the folder `path` ("" the top), opening the Bucket if it was not;
+/// selection ends.
 pub(super) fn go_to(win: &DesklinkWindow, path: &str) {
     BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
+        browse.open = true;
         browse.current = path.to_string();
         browse.selecting = false;
         browse.selected.clear();
@@ -122,8 +150,16 @@ pub(super) fn range_to(path: &str) {
     refresh_selection();
 }
 
+/// Ctrl+A: everything drawn, but only in the open Bucket. On the overview it
+/// would leave the page "selecting" with nothing to select, and a click on a
+/// row would then no longer open it.
 pub(super) fn select_all() {
-    BROWSE.with(|browse| browse.borrow_mut().select_all());
+    BROWSE.with(|browse| {
+        let mut browse = browse.borrow_mut();
+        if browse.open {
+            browse.select_all();
+        }
+    });
     refresh_selection();
 }
 
@@ -145,6 +181,23 @@ impl Browse {
     }
 }
 
+/// Says the selection again when the page is shown once more (the header's
+/// title was reset on the way).
+pub(in crate::window) fn keep_selection_title() {
+    if selecting() {
+        refresh_selection();
+    }
+}
+
+/// The header's title while selecting: how many are chosen.
+pub(super) fn selection_title(selected: usize) -> String {
+    match selected {
+        0 => "Select items".to_string(),
+        1 => "1 selected".to_string(),
+        count => format!("{count} selected"),
+    }
+}
+
 /// Makes the widgets say what the selection is (outside the borrow:
 /// setting the toggle runs its handler).
 pub(super) fn refresh_selection() {
@@ -152,11 +205,15 @@ pub(super) fn refresh_selection() {
         bool,
         Vec<(bool, glib::WeakRef<gtk::Button>, glib::WeakRef<gtk::Box>)>,
         Option<glib::WeakRef<gtk::Box>>,
-        Option<glib::WeakRef<gtk::Label>>,
         Option<glib::WeakRef<gtk::ToggleButton>>,
         usize,
+        Option<glib::WeakRef<DesklinkWindow>>,
+        (
+            Option<glib::WeakRef<gtk::Box>>,
+            Option<glib::WeakRef<gtk::Button>>,
+        ),
     );
-    let (on, tiles, bar, count, toggle, selected): Shown = BROWSE.with(|browse| {
+    let (on, tiles, bar, toggle, selected, win, (browsing, done)): Shown = BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
         browse.tiles.retain(|tile| tile.button.upgrade().is_some());
         (
@@ -173,9 +230,10 @@ pub(super) fn refresh_selection() {
                 })
                 .collect(),
             browse.bar.clone(),
-            browse.count.clone(),
             browse.toggle.clone(),
             browse.selected.len(),
+            browse.win.clone(),
+            (browse.browsing_actions.clone(), browse.done.clone()),
         )
     });
     for (chosen, button, check) in tiles {
@@ -198,12 +256,22 @@ pub(super) fn refresh_selection() {
     if let Some(bar) = bar.and_then(|bar| bar.upgrade()) {
         bar.set_visible(on);
     }
-    if let Some(label) = count.and_then(|label| label.upgrade()) {
-        label.set_label(&match selected {
-            0 => "Select items".to_string(),
-            1 => "1 selected".to_string(),
-            count => format!("{count} selected"),
-        });
+    // While selecting the header says how many, and offers Done in place of
+    // the browsing actions.
+    if let Some(actions) = browsing.and_then(|actions| actions.upgrade()) {
+        actions.set_visible(!on);
+    }
+    if let Some(done) = done.and_then(|done| done.upgrade()) {
+        done.set_visible(on);
+    }
+    if let Some(win) = win.and_then(|win| win.upgrade()) {
+        if on {
+            if let Some(label) = win.imp().header_title.borrow().as_ref() {
+                label.set_label(&selection_title(selected));
+            }
+        } else {
+            win.update_title();
+        }
     }
     if let Some(toggle) = toggle.and_then(|toggle| toggle.upgrade()) {
         if toggle.is_active() != on {

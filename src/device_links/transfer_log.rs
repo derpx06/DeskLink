@@ -73,9 +73,40 @@ pub fn record_sent(device_id: &str, name: &str, path: &std::path::Path, size: u6
     record(device_id, name, path, size, false);
 }
 
+/// Debug builds, for screenshots: a file in the list as it was `minutes_ago`.
+#[cfg(debug_assertions)]
+pub fn record_ago(
+    device_id: &str,
+    name: &str,
+    path: &std::path::Path,
+    size: u64,
+    incoming: bool,
+    minutes_ago: u64,
+) {
+    record_at(
+        device_id,
+        name,
+        path,
+        size,
+        incoming,
+        now().saturating_sub(minutes_ago * 60),
+    );
+}
+
 fn record(device_id: &str, name: &str, path: &std::path::Path, size: u64, incoming: bool) {
+    record_at(device_id, name, path, size, incoming, now());
+}
+
+fn record_at(
+    device_id: &str,
+    name: &str,
+    path: &std::path::Path,
+    size: u64,
+    incoming: bool,
+    ts: u64,
+) {
     let entry = LoggedFile {
-        ts: now(),
+        ts,
         device_id: device_id.to_string(),
         device_name: name_of(device_id),
         name: name.to_string(),

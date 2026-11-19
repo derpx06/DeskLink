@@ -8,124 +8,92 @@
  * font or the kit's scales (shape 8/12/16/999, spacing 4/8/12/16/24).
  */
 
-/* ── Transfer rows (moving now, failed) ────────────────────────────────── */
-.files-row {
-  padding: 12px 16px;
-  border-radius: 16px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-}
-.files-row .files-name { font-weight: 600; }
-.files-row.failed { background-color: @dl_error_container; box-shadow: none; }
-.files-row.failed .files-name,
-.files-row.failed .dl-secondary { color: @dl_on_error_container; }
-
-/* ── File cards: preview on top, then name, size and time, direction ───── */
-.file-card {
-  padding: 0;
-  border-radius: 16px;
-  background-color: @dl_surface;
-  background-image: none;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-}
-button.file-card:hover {
-  background-color: @dl_surface;
-  background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06));
-}
-button.file-card:hover .file-preview { background-color: @dl_surface_2; }
-button.file-card:focus-visible {
-  outline: 2px solid @dl_accent_text;
-  outline-offset: 2px;
-}
-.file-preview-clip { border-radius: 16px 16px 0 0; }
-.file-preview { background-color: @dl_surface_2; }
-.file-card-words { padding: 12px 16px 16px 16px; }
-.file-name { font-size: 0.93em; font-weight: 600; }
-.type-label { font-size: 0.8em; font-weight: 600; letter-spacing: 0.06em; color: @dl_text_dim; }
-.files-glyph { color: @dl_text_dim; }
-.files-direction { color: @dl_hint; }
-.file-card.missing .file-name { color: @dl_text_dim; }
-.dl-skeleton { background-color: @dl_surface_2; background-image: none; }
-.duration-chip { font-size: 0.8em; }
-.file-card.selected {
-  outline: 2px solid @dl_accent_text;
-  outline-offset: -2px;
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
-}
-
-/* ── Banners on this page (problems, waiting, selection actions) ───────── */
-.state-banner.files-banner {
-  padding: 12px 16px;
-  border-radius: 16px;
-  background-color: @dl_surface_2;
-  color: @dl_text;
-}
-.state-banner.files-banner.warn { background-color: @dl_warn_container; color: @dl_on_warn_container; }
-.state-banner.files-banner.error { background-color: @dl_error_container; color: @dl_on_error_container; }
-.state-banner.files-banner.selection-bar {
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
-}
-.files-banner .dl-secondary { color: inherit; }
-.files-banner-title { font-weight: 600; }
-
-/* ── The Bucket: card (off, asked), header, tiles, drop zone ───────────── */
-.files-bucket-card { padding: 16px; }
-.files-bucket-title { font-size: 1.07em; font-weight: 600; }
-.bucket-heading { font-size: 1.47em; font-weight: 600; letter-spacing: 0; }
-.bucket-crumb {
+/* ── The Files page: flat rows, one hairline between ───────────────────── */
+/* The column's own edges: 24 px, 12 when the window is narrow. */
+.files-page { padding: 8px 24px 28px 24px; }
+.narrow .files-page { padding: 8px 12px 24px 12px; }
+.files-list > .files-item + .files-item,
+.files-list > flowboxchild + flowboxchild { border-top: 1px solid @dl_hairline; }
+/* Rows are 52 px (a 40 px tile and 6 above and below); the open Bucket's are
+ * 44 (a file manager's list). Text sits on the column's edges, the hover
+ * and selection tint is the row's. */
+button.files-li {
   min-height: 40px;
-  padding: 0 8px;
+  padding: 6px 0;
+  border: none;
   border-radius: 8px;
-  font-size: 0.93em;
-  font-weight: 600;
+  background: none;
+  box-shadow: none;
+  font-weight: normal;
+}
+button.files-li:hover { background-color: alpha(@dl_text, 0.05); }
+button.files-li:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+box.files-li { min-height: 40px; padding: 6px 0; }
+.files-list.compact button.files-li { padding: 2px 0; }
+.files-name { font-size: 1em; font-weight: 500; }
+.files-size { min-width: 72px; }
+.files-modified { min-width: 84px; }
+.files-glyph, .bucket-folder-icon { color: @dl_text_dim; }
+.files-thumb { background-color: @dl_surface_2; }
+.files-thumb-clip { border-radius: 8px; }
+.files-thumb-clip.folder { background-color: transparent; }
+.files-thumb-clip.folder .files-thumb { background-color: transparent; }
+.dl-skeleton { background-color: @dl_surface_2; background-image: none; }
+.files-item.missing .files-name { color: @dl_text_dim; }
+.files-conflict { color: @dl_warn_text; }
+
+/* What is moving: the same rows, a thin bar under the name. */
+.files-row.moving { padding: 8px 0; }
+.files-row.moving .files-glyph { min-width: 40px; }
+.files-list > flowboxchild { padding: 0; }
+.files-row .files-name { font-weight: 500; }
+
+/* Notices: flat, a tint and no edge (failed transfers, waiting, problems). */
+.files-notice { border-radius: 10px; }
+
+/* Turn on the Bucket?: a flat panel with a hairline edge. */
+.files-offer {
+  padding: 16px 18px;
+  border-radius: 12px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_hairline;
+}
+.files-bucket-title { font-size: 1.07em; font-weight: 600; }
+.bucket-empty { padding: 24px; }
+
+/* The open Bucket: breadcrumb, selection toolbar, check marks. */
+.files-crumbs { min-height: 36px; margin-left: -8px; }
+.files-crumbs:dir(rtl) { margin-left: 0; margin-right: -8px; }
+button.files-crumb {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-weight: 500;
   color: @dl_accent_text;
 }
-.bucket-crumb:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.bucket-last-crumb { font-size: 1.07em; font-weight: 700; }
-.bucket-drop {
-  border-radius: 16px;
-  border: none;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
+button.files-crumb:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
+.files-crumb-here { padding: 0 8px; font-weight: 600; }
+.files-crumb-sep { color: @dl_text_dim; }
+.files-toolbar { margin-left: -12px; }
+.files-toolbar:dir(rtl) { margin-left: 0; margin-right: -12px; }
+.files-check {
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px @dl_outline;
+  color: transparent;
+  -gtk-icon-size: 14px;
 }
-.bucket-drop-hover .bucket-drop,
-.bucket-drop.bucket-drop-hover,
-.bucket-drop-hover.file-card {
-  background-color: alpha(@dl_accent_container, 0.5);
-}
-.bucket-drop-hover { box-shadow: inset 0 0 0 2px @dl_accent_text; border-radius: 16px; }
-.bucket-badge {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-  -gtk-icon-size: 16px;
-}
-.bucket-badge > image, .bucket-badge > spinner { margin: 6px; }
-.bucket-badge.synced { color: @dl_success_text; }
-.bucket-badge.moving { color: @dl_accent_text; }
-.bucket-badge.waiting { color: @dl_text_dim; }
-.bucket-badge.conflict { background-color: @dl_warn_container; color: @dl_on_warn_container; }
-.bucket-check { color: @dl_text_dim; }
-.bucket-check.on { background-color: @dl_accent; color: @dl_on_accent; }
-.bucket-words { padding-right: 44px; }
-.bucket-words:dir(rtl) { padding-right: 16px; padding-left: 44px; }
-.bucket-menu { min-width: 40px; min-height: 40px; border-radius: 999px; color: @dl_text_dim; }
-.bucket-folder-icon { color: @dl_text_dim; }
-.bucket-recent {
-  padding: 12px 16px;
-  border-radius: 12px;
-  background-color: @dl_surface_2;
-}
-.bucket-sync-state { color: @dl_text_dim; }
+.files-check > image { margin: 2px; }
+.files-check.on { background-color: @dl_accent; box-shadow: none; color: @dl_on_accent; }
+button.files-li.selected { background-color: alpha(@dl_text, 0.09); }
+.bucket-drop-hover { background-color: alpha(@dl_accent_container, 0.5); border-radius: 8px; box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.bucket-menu { min-width: 32px; min-height: 32px; border-radius: 999px; color: @dl_text_dim; }
+.dl-icon-btn.bucket-menu:hover { background-color: alpha(currentColor, 0.08); }
 /* A MenuButton wears the class on its wrapper; its inner button is the flat one. */
 menubutton.dl-icon-btn > button {
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
   border: none;
   border-radius: 999px;
@@ -139,7 +107,8 @@ menubutton.dl-icon-btn > button:hover {
 menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 /* The Select toggle: on is the accent container. */
 .dl-icon-btn:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
-.dl-icon-btn.bucket-menu:hover { background-color: alpha(currentColor, 0.08); }
+.type-label { font-size: 0.8em; font-weight: 600; letter-spacing: 0.06em; color: @dl_text_dim; }
+.duration-chip { font-size: 0.8em; }
 
 /* ── Gallery strip ("From your phone") ─────────────────────────────────── */
 .files-gallery-tile .file-preview { border-radius: 8px; }

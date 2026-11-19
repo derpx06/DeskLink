@@ -373,13 +373,15 @@
                         </property>
                       </object>
                     </property>
-                    <!-- "Drop to send to Pixel 9": shown while files are dragged over the window. -->
+                    <!-- "Drop to send to Pixel 9": a scrim over the whole window while files are dragged over it. -->
                     <child type="overlay">
                       <object class="GtkLabel" id="drop_hint">
                         <property name="visible">False</property>
-                        <property name="halign">center</property>
-                        <property name="valign">end</property>
-                        <property name="margin-bottom">32</property>
+                        <property name="halign">fill</property>
+                        <property name="valign">fill</property>
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                        <property name="justify">center</property>
                         <property name="can-target">False</property>
                         <style>
                           <class name="drop-hint"/>

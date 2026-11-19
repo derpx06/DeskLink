@@ -304,33 +304,27 @@ impl ObjectImpl for DesklinkWindow {
                     root
                 }
                 "files" => {
-                    // The Bucket above, the send zone and the recent
-                    // transfers below, in one scrolling page. The Bucket
-                    // fills its own slot like any simple page's body.
+                    // What fails and moves, then the history, then the
+                    // Bucket and the phone's photos (the slot at the end),
+                    // in one scrolling column. The whole window takes
+                    // drops (`sidebar::install_window_drop`).
                     let transfers = transfers::Page::new(&obj);
                     let slot = gtk::Box::builder()
                         .orientation(gtk::Orientation::Vertical)
+                        .spacing(28)
                         .build();
-                    let body = gtk::Box::builder()
-                        .orientation(gtk::Orientation::Vertical)
-                        .spacing(18)
-                        .margin_top(8)
-                        .margin_bottom(28)
-                        .build();
-                    body.append(&slot);
-                    // Wider on a big window: more cards a line (`apply_layout`).
+                    transfers.content.append(&slot);
                     let clamp = adw::Clamp::builder()
                         .maximum_size(FILES_WIDTH)
                         .child(&transfers.content)
+                        .css_classes(["files-page"])
                         .build();
                     clamp.set_widget_name("files-clamp");
-                    body.append(&clamp);
                     let scroll = gtk::ScrolledWindow::builder()
                         .hscrollbar_policy(gtk::PolicyType::Never)
                         .vexpand(true)
-                        .child(&body)
+                        .child(&clamp)
                         .build();
-                    transfers.accept_drops_on(&scroll);
                     self.bodies
                         .borrow_mut()
                         .insert("bucket".to_string(), (scroll.clone(), slot));

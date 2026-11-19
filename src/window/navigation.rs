@@ -351,7 +351,9 @@ impl DesklinkWindow {
         // for the bar under it, put there when it draws); leaving it takes
         // the toggle away and closes the bar, which clears the filter.
         imp.content_search.set_visible(page != "actions");
-        if page != "actions" {
+        // Files puts its own actions in the header (it redraws them with
+        // the page); every other page but All actions has none.
+        if page != "actions" && page != "files" {
             if let Some(bar) = self.actions_bar() {
                 bar.set_search_mode(false);
             }
@@ -402,17 +404,37 @@ impl DesklinkWindow {
     }
 
     /// Puts `actions` (page actions, the primary one last) in the header,
-    /// in place of the last page's.
+    /// in place of the last page's. The same widgets again change nothing, so
+    /// a page may ask on every redraw without losing the focus in them.
     pub(super) fn set_page_actions(&self, actions: &[gtk::Widget]) {
         let imp = self.imp();
         let slot = imp.header_actions.borrow().clone();
         if let Some(slot) = slot {
-            while let Some(child) = slot.first_child() {
-                slot.remove(&child);
+            let mut current = Vec::new();
+            let mut child = slot.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                current.push(widget);
+            }
+            if current.as_slice() == actions {
+                return;
+            }
+            for widget in &current {
+                slot.remove(widget);
             }
             for action in actions {
                 slot.append(action);
             }
+        }
+        self.hide_for_narrow();
+    }
+
+    /// The words of header actions marked `narrow-hide` go on a narrow
+    /// window, leaving the icon (the tooltip and the accessible name stay).
+    pub(super) fn hide_for_narrow(&self) {
+        let narrow = self.imp().narrow.get();
+        for label in named_widgets(self.imp().content_header.upcast_ref(), "narrow-hide") {
+            label.set_visible(!narrow);
         }
     }
 }

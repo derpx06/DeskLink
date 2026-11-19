@@ -1,13 +1,16 @@
-//! The Bucket page (F8b): one shared space per phone. Any file put in it —
+//! The Bucket (F8b): one shared space per phone. Any file put in it —
 //! dropped, pasted, sent from Files, saved into the folder — shows up on the
-//! phone too. A thumbnail grid, newest first, each with its state and menu.
-//! Files only for now: folders are refused, out loud.
+//! phone too. On the Files page it is a region under the history: its state
+//! and the first few items, with Open; open, it is a list like a file
+//! manager's (icon, name, size, modified) with a breadcrumb, and a selection
+//! mode (Done in the header, a toolbar of what to do with the selection).
 //!
-//! Layout: this file builds the page (update, the off and waiting cards, the
-//! filled page, rubber-band selection, the Home card); `browse` keeps where
-//! the page is and what is selected, `live` the progress that updates in
-//! place, `toolbar` the bars, header and banners, `tiles` the grid, and
-//! `adding` choosing, dropping and pasting. No cycles between the parts.
+//! Layout: this file builds the region and the open Bucket (update, the
+//! offer and waiting states, rubber-band selection, the Home card); `browse`
+//! keeps where the page is and what is selected, `live` the progress that
+//! updates in place, `toolbar` the breadcrumb, header actions, summary,
+//! banners and empty state, `tiles` the list, and `adding` choosing,
+//! dropping and pasting. No cycles between the parts.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -17,7 +20,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 
-use super::ui_kit::{self, ButtonKind, Status, Tone};
+use super::ui_kit::{self, ButtonKind, Status};
 use super::{ellipsized, icon_square, text, toast_from, DesklinkWindow};
 use crate::device_links::device::DeviceView;
 use crate::device_links::folders::{self, Item, ItemState, PairView, Phase, Side, BUCKET_ID};
@@ -35,8 +38,10 @@ use tiles::*;
 use toolbar::*;
 
 // What the rest of the window uses (everything else stays inside).
+pub(super) use browse::{browsing, keep_selection_title};
 #[cfg(debug_assertions)]
 pub(super) use browse::{debug_open, debug_select};
+pub(super) use toolbar::install_actions;
 
 /// This phone's Bucket, if it is on (or being turned on).
 pub(super) fn bucket_of(device: &str) -> Option<PairView> {
@@ -56,9 +61,26 @@ pub(super) fn update(win: &DesklinkWindow, device: &DeviceView) {
             };
         }
     });
+    // An open Bucket that is gone (turned off, or the phone's offer is back
+    // to a question) is the overview again.
+    let view = bucket_of(&device.id).filter(|view| view.phase != Phase::Offered);
+    if view.is_none() && browsing() {
+        BROWSE.with(|browse| {
+            let mut browse = browse.borrow_mut();
+            browse.open = false;
+            browse.selecting = false;
+            browse.selected.clear();
+        });
+    }
+    let open = browsing();
+    // The history and what moves are the overview's; the open Bucket has
+    // the page to itself.
+    if let Some(transfers) = win.imp().transfers.borrow().as_ref() {
+        transfers.sections.set_visible(!open);
+    }
     let photos = crate::device_links::config::app_settings().accepts_gallery_from(&device.id);
     let key = format!(
-        "{}\n{}\n{:?}\n{}\n{}\n{}",
+        "{}\n{}\n{:?}\n{}\n{}\n{}\n{open}",
         current(),
         folders::generation(),
         (photos, crate::device_links::gallery::generation()),
@@ -71,36 +93,113 @@ pub(super) fn update(win: &DesklinkWindow, device: &DeviceView) {
     }
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
-        .margin_top(8)
-        .margin_bottom(28)
-        .margin_start(16)
-        .margin_end(16)
+        .spacing(if open { 12 } else { 28 })
         .build();
-    // W12: the phone's own screenshots and photos, above the Bucket.
-    if let Some(strip) = super::gallery::strip(device) {
-        page.append(&strip);
-    }
     let offer = folders::offers()
         .into_iter()
         .find(|offer| offer.device == device.id && offer.bucket);
-    match bucket_of(&device.id) {
-        Some(view) if view.phase == Phase::Offered => {
-            page.append(&waiting_card(&view, device));
-            page.append(&empty_zone(device));
-            accept_drops(&page, &device.id, Some(""));
+    match (&view, open) {
+        (Some(view), true) => fill(win, &page, view, device),
+        (Some(view), false) => {
+            page.append(&overview_region(win, view, device));
+            // W12: the phone's own screenshots and photos.
+            if let Some(strip) = super::gallery::strip(device) {
+                page.append(&strip);
+            }
         }
-        Some(view) => fill(win, &page, &view, device),
-        None => page.append(&off_card(device, offer.is_some())),
+        (None, _) => {
+            match bucket_of(&device.id) {
+                // Turned on here; the phone has to pick its side.
+                Some(view) => {
+                    let region = region("Bucket");
+                    region.append(&waiting_card(&view, device));
+                    accept_drops(&region, &device.id, Some(""));
+                    page.append(&region);
+                }
+                None => page.append(&off_card(device, offer.is_some())),
+            }
+            if let Some(strip) = super::gallery::strip(device) {
+                page.append(&strip);
+            }
+        }
     }
-    let clamp = adw::Clamp::builder()
-        .maximum_size(super::FILES_WIDTH)
-        .child(&page)
-        .build();
-    // Wider on a big window, like the transfers under it (`apply_layout`).
-    clamp.set_widget_name("files-clamp");
-    win.replace_body("bucket", &clamp);
+    win.replace_body("bucket", &page);
 }
+
+/// A region of the Files page with its head: "Bucket".
+fn region(title: &str) -> gtk::Box {
+    let region = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let head = gtk::Box::builder()
+        .css_classes(["home-region-head"])
+        .build();
+    let heading = ui_kit::section_header(title);
+    heading.set_wrap(false);
+    heading.set_valign(gtk::Align::Center);
+    head.append(&heading);
+    region.append(&head);
+    region
+}
+
+/// The Bucket among the Files page's regions: its head with Open, how it is
+/// doing, what needs a look, and its first items as a list. A drop on it
+/// goes in the Bucket (a drop anywhere else on the page goes to the phone).
+fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -> gtk::Box {
+    let region = region("Bucket");
+    if let Some(head) = region.first_child().and_downcast::<gtk::Box>() {
+        head.append(&gtk::Box::builder().hexpand(true).build());
+        let open = ui_kit::button(ButtonKind::Text, "Open", None);
+        open.set_tooltip_text(Some(&shown_path(&view.pair.root)));
+        open.update_property(&[gtk::accessible::Property::Label("Open the Bucket")]);
+        open.add_css_class("dl-end-link");
+        let win = win.downgrade();
+        open.connect_clicked(move |_| {
+            if let Some(win) = win.upgrade() {
+                set_open(&win, true);
+            }
+        });
+        head.append(&open);
+    }
+    region.append(&summary(view, device));
+    if let Some(banner) = problem_banner(view) {
+        region.append(&banner);
+    }
+    let mut level: Vec<Item> = view
+        .items
+        .iter()
+        .filter(|item| folders::parent_of(&item.path).is_empty())
+        .cloned()
+        .collect();
+    level.sort_by_key(|item| !item.dir);
+    if level.is_empty() {
+        let hint = text(
+            "Nothing in it yet. Drop files on this part of the page, or press Ctrl+V.",
+            &["dl-secondary"],
+        );
+        hint.set_wrap(true);
+        hint.set_xalign(0.0);
+        hint.set_margin_top(4);
+        region.append(&hint);
+    } else {
+        let shown: Vec<Item> = level.iter().take(OVERVIEW_ITEMS).cloned().collect();
+        region.append(&list(win, &shown, view, device, false));
+        if level.len() > shown.len() {
+            let more = text(
+                &format!("{} more in the Bucket.", level.len() - shown.len()),
+                &["dl-secondary"],
+            );
+            more.set_xalign(0.0);
+            region.append(&more);
+        }
+    }
+    accept_drops(&region, &device.id, Some(""));
+    region
+}
+
+/// Items of the Bucket the Files page lists before Open.
+const OVERVIEW_ITEMS: usize = 5;
 
 /// Whether `device_id`'s phone has asked for a Bucket that is not on yet: the
 /// question "Turn on the Bucket?" waits for an answer.
@@ -117,15 +216,19 @@ fn one_liner(device: &str) -> String {
     format!("A folder that is the same on this computer and {device}.")
 }
 
-/// Before the Bucket is on: what it is, one button.
+/// Before the Bucket is on: what it is, one button. A flat panel, the
+/// buttons at its end (under the words on a narrow window).
 fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
-    let card = ui_kit::card(None);
-    card.add_css_class("files-bucket-card");
-    let head = gtk::Box::builder().spacing(12).build();
-    head.append(&ui_kit::icon_square(
-        "desklink-inventory-symbolic",
-        Tone::Accent,
-    ));
+    let card = gtk::Box::builder()
+        .spacing(16)
+        .css_classes(["files-offer"])
+        .build();
+    card.set_widget_name("responsive");
+    let lead = gtk::Box::builder().spacing(14).hexpand(true).build();
+    let glyph = ui_kit::icon("desklink-directory-sync-symbolic", 24);
+    glyph.add_css_class("files-glyph");
+    glyph.set_valign(gtk::Align::Start);
+    lead.append(&glyph);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -155,37 +258,12 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
         &["dl-secondary"],
     ));
     words.append(&super::wrapped(
-        "It is “DeskLink Bucket” in your Home folder and the Files sidebar.",
+        "It is \u{201c}DeskLink Bucket\u{201d} in your Home folder and the Files sidebar.",
         &["dl-caption"],
     ));
-    head.append(&words);
-    card.append(&head);
-    let buttons = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(false)
-        .max_children_per_line(2)
-        .column_spacing(8)
-        .row_spacing(8)
-        .halign(gtk::Align::End)
-        .build();
-    if asked {
-        let later = ui_kit::button(ButtonKind::Text, "Not now", None);
-        let id = device.id.clone();
-        later.connect_clicked(move |_| folders::decline(&id, BUCKET_ID));
-        super::transfers::add_card(&buttons, &later);
-    }
-    let on = ui_kit::button(
-        ButtonKind::Primary,
-        "Turn on the Bucket",
-        Some("desklink-directory-sync-symbolic"),
-    );
-    let id = device.id.clone();
-    on.connect_clicked(move |_| folders::turn_on_bucket(&id));
-    super::transfers::add_card(&buttons, &on);
-    card.append(&buttons);
     let dropped = folders::dropped_pairs();
     if dropped > 0 {
-        card.append(&super::wrapped(
+        words.append(&super::wrapped(
             &format!(
                 "The Bucket replaces folder pairs. {} you set up before stopped syncing; \
                  their files are still where they were.",
@@ -198,43 +276,48 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
             &["dl-secondary"],
         ));
     }
+    lead.append(&words);
+    card.append(&lead);
+    let buttons = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
+        .build();
+    if asked {
+        let later = ui_kit::button(ButtonKind::Text, "Not now", None);
+        let id = device.id.clone();
+        later.connect_clicked(move |_| folders::decline(&id, BUCKET_ID));
+        buttons.append(&later);
+    }
+    let on = ui_kit::button(
+        ButtonKind::Primary,
+        "Turn on the Bucket",
+        Some("desklink-directory-sync-symbolic"),
+    );
+    let id = device.id.clone();
+    on.connect_clicked(move |_| folders::turn_on_bucket(&id));
+    buttons.append(&on);
+    card.append(&buttons);
     card
 }
 
 /// Turned on here; the phone has to pick its side.
 fn waiting_card(view: &PairView, device: &DeviceView) -> gtk::Box {
-    let bar = gtk::Box::builder()
-        .spacing(14)
-        .css_classes(["state-banner", "files-banner", "tall"])
-        .build();
-    let spinner = gtk::Spinner::builder()
-        .spinning(true)
-        .valign(gtk::Align::Center)
-        .build();
-    bar.append(&spinner);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    words.append(&ellipsized(
+    let notice = ui_kit::banner::banner(
+        ui_kit::banner::BannerKind::Info,
+        "desklink-directory-sync-symbolic",
         &format!("Waiting for {}", device.name),
-        &["files-banner-title"],
-    ));
-    let detail = text(
-        "Open DeskLink on the phone and choose where its Bucket goes. You can add things here \
-         already.",
-        &["dl-secondary"],
+        Some(
+            "Open DeskLink on the phone and choose where its Bucket goes. You can add things \
+             here already.",
+        ),
     );
-    detail.set_wrap(true);
-    words.append(&detail);
-    bar.append(&words);
+    notice.root.add_css_class("files-notice");
     let cancel = ui_kit::button(ButtonKind::Text, "Cancel", None);
-    cancel.set_valign(gtk::Align::Center);
     let (id, pair) = (view.pair.device.clone(), view.pair.id.clone());
     cancel.connect_clicked(move |_| folders::remove(&id, &pair));
-    bar.append(&cancel);
-    bar
+    notice.add_action(&cancel);
+    notice.root
 }
 
 /// "Last synced 2 min ago".
@@ -272,17 +355,18 @@ fn fill(win: &DesklinkWindow, page: &gtk::Box, view: &PairView, device: &DeviceV
         let mut browse = browse.borrow_mut();
         browse.show_level(level.iter().map(|item| item.path.as_str()));
     });
-    page.append(&header(win, view, device));
-    page.append(&selection_bar(win, view, device));
+    page.append(&breadcrumb(win));
+    page.append(&summary(view, device));
     if let Some(banner) = problem_banner(view) {
         page.append(&banner);
     }
+    page.append(&selection_bar(win, view, device));
     if level.is_empty() && here.is_empty() {
         page.append(&empty_zone(device));
     } else if level.is_empty() {
         let hint = text(
             "This folder is empty. Drop files here to add them.",
-            &["files-bucket-title"],
+            &["dl-secondary"],
         );
         hint.set_margin_top(40);
         hint.set_margin_bottom(40);
@@ -291,7 +375,7 @@ fn fill(win: &DesklinkWindow, page: &gtk::Box, view: &PairView, device: &DeviceV
         hint.set_justify(gtk::Justification::Center);
         page.append(&hint);
     } else {
-        page.append(&grid(win, &level, view, device));
+        page.append(&list(win, &level, view, device, true));
         if let Some(note) = more_note(level.len()) {
             let note = text(&note, &["dl-secondary"]);
             note.set_wrap(true);
@@ -312,6 +396,7 @@ fn fill(win: &DesklinkWindow, page: &gtk::Box, view: &PairView, device: &DeviceV
     }
     accept_drops(page, &device.id, None);
     rubber_band(page);
+    header_actions(win, view, device);
     refresh_selection();
 }
 
