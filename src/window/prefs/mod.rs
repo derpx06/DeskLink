@@ -405,7 +405,8 @@ fn scroll_to_part() {
         let tab = TABS.with(|tabs| {
             tabs.borrow()
                 .iter()
-                .find(|(key, _)| *key == (section, part))
+                .rev()
+                .find(|(key, tab)| *key == (section, part) && tab.upgrade().is_some())
                 .and_then(|(_, tab)| tab.upgrade())
         });
         if let Some(tab) = tab {
@@ -911,7 +912,8 @@ pub(super) fn show_group(link: usize) {
         let tab = TABS.with(|tabs| {
             tabs.borrow()
                 .iter()
-                .find(|(key, _)| *key == (index, part))
+                .rev()
+                .find(|(key, tab)| *key == (index, part) && tab.upgrade().is_some())
                 .and_then(|(_, tab)| tab.upgrade())
         });
         if let Some(tab) = tab {
