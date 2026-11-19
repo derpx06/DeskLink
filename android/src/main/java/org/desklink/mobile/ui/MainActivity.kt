@@ -568,6 +568,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 holder.SaveableStateProvider(route) { Screen(route, paired) }
             }
             org.desklink.mobile.ui.compose.update.UpdatePromptHost(updateUi.sheetModel, updateUi.sheetActions)
+            legacyDialog?.let { LegacyDialogHost(it) { legacyDialog = null } }
             // A computer's ask waiting for the person: on top of every screen, with the notification's own Allow / Not now.
             org.desklink.mobile.ui.compose.components.IncomingAsksBanner(
                 org.desklink.mobile.plugins.desksettings.Asks.waiting(),
@@ -1590,15 +1591,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun setContactsShared(device: Device, on: Boolean) {
         val key = Plugin.getPluginKey(org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java)
         if (!on) return setPluginEnabled(device, key, false)
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(getString(R.string.contacts_share_title, device.name))
-            .setMessage(getString(R.string.contacts_share_text, device.name))
-            .setPositiveButton(R.string.contacts_share_confirm) { _, _ ->
-                setPluginEnabled(device, key, true)
-                requestMissing(listOf(Manifest.permission.READ_CONTACTS))
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        legacyDialog = LegacyDialog.Contacts(device.name) {
+            setPluginEnabled(device, key, true)
+            requestMissing(listOf(Manifest.permission.READ_CONTACTS))
+        }
     }
 
     /** F1: "Play <desk>'s sound here" — remembered, and asked for (or stopped) on the live link now. */
@@ -1609,40 +1605,57 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     private fun showEncryptionInfo(device: Device) {
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.device_encryption)
-            .setPositiveButton(R.string.ok) { dialog, _ -> dialog.dismiss() }
-            .setMessage(
-                "${getString(R.string.my_device_fingerprint)}\n${SslHelper.getCertificateHash(SslHelper.certificate)}\n\n" +
-                    "${getString(R.string.remote_device_fingerprint)}\n${SslHelper.getCertificateHash(device.certificate)}\n\n" +
-                    "${getString(R.string.protocol_version)} ${device.protocolVersion}",
-            )
-            .show()
+        legacyDialog = LegacyDialog.Encryption(
+            "${getString(R.string.my_device_fingerprint)}\n${SslHelper.getCertificateHash(SslHelper.certificate)}\n\n" +
+                "${getString(R.string.remote_device_fingerprint)}\n${SslHelper.getCertificateHash(device.certificate)}\n\n" +
+                "${getString(R.string.protocol_version)} ${device.protocolVersion}",
+        )
+    }
+
+    /** The dialog on top of the screens now (consent, fingerprints, tile picker): one at a time, kept over a rotation by the activity's state. */
+    private sealed interface LegacyDialog {
+        class Contacts(val desk: String, val onShare: () -> Unit) : LegacyDialog
+        class Encryption(val text: String) : LegacyDialog
+        object Tiles : LegacyDialog
+    }
+
+    private var legacyDialog by mutableStateOf<LegacyDialog?>(null)
+
+    @Composable
+    private fun LegacyDialogHost(dialog: LegacyDialog, close: () -> Unit) {
+        when (dialog) {
+            is LegacyDialog.Contacts -> org.desklink.mobile.ui.compose.components.ShareContactsDialog(dialog.desk, onShare = { close(); dialog.onShare() }, onCancel = close)
+            is LegacyDialog.Encryption -> org.desklink.mobile.ui.compose.components.EncryptionDialog(dialog.text, close)
+            LegacyDialog.Tiles -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val tiles = tileChoices()
+                org.desklink.mobile.ui.compose.components.TilePickerDialog(tiles.map { getString(it.second) }, onPick = { close(); addTile(tiles[it]) }, onCancel = close)
+            }
+        }
+    }
+
+    private fun tileChoices() = listOf(
+        Triple(org.desklink.mobile.ui.surfaces.LockDeskTileService::class.java, R.string.tile_lock_desk, R.drawable.sym_lock),
+        Triple(org.desklink.mobile.ui.surfaces.KeepAwakeTileService::class.java, R.string.tile_keep_awake, R.drawable.sym_coffee),
+        Triple(org.desklink.mobile.ui.surfaces.RingDeskTileService::class.java, R.string.tile_ring_desk, R.drawable.sym_vibration),
+        Triple(org.desklink.mobile.plugins.clipboard.ClipboardTileService::class.java, R.string.send_clipboard, R.drawable.sym_content_paste),
+    )
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun addTile(tile: Triple<Class<out android.service.quicksettings.TileService>, Int, Int>) {
+        val (cls, label, icon) = tile
+        getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
+            android.content.ComponentName(this, cls),
+            getString(label),
+            android.graphics.drawable.Icon.createWithResource(this, icon),
+            mainExecutor,
+        ) { result ->
+            if (result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) showMessage(getString(R.string.surfaces_tile_added))
+        }
     }
 
     /** Picks one of DeskLink's Quick Settings tiles and asks the system to add it (API 33+). */
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun offerTiles() {
-        val tiles = listOf(
-            Triple(org.desklink.mobile.ui.surfaces.LockDeskTileService::class.java, R.string.tile_lock_desk, R.drawable.sym_lock),
-            Triple(org.desklink.mobile.ui.surfaces.KeepAwakeTileService::class.java, R.string.tile_keep_awake, R.drawable.sym_coffee),
-            Triple(org.desklink.mobile.ui.surfaces.RingDeskTileService::class.java, R.string.tile_ring_desk, R.drawable.sym_vibration),
-            Triple(org.desklink.mobile.plugins.clipboard.ClipboardTileService::class.java, R.string.send_clipboard, R.drawable.sym_content_paste),
-        )
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.surfaces_add_tiles)
-            .setItems(tiles.map { getString(it.second) }.toTypedArray()) { _, which ->
-                val (cls, label, icon) = tiles[which]
-                getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
-                    android.content.ComponentName(this, cls),
-                    getString(label),
-                    android.graphics.drawable.Icon.createWithResource(this, icon),
-                    mainExecutor,
-                ) { result ->
-                    if (result == android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) showMessage(getString(R.string.surfaces_tile_added))
-                }
-            }
-            .show()
+        legacyDialog = LegacyDialog.Tiles
     }
 
     @Composable

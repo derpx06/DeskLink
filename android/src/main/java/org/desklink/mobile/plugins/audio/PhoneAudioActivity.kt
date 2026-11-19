@@ -1,12 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.audio
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.Manifest
 import org.desklink.mobile.helpers.DeskNames
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
+import org.desklink.mobile.ui.compose.DeskLinkTheme
+import org.desklink.mobile.ui.compose.components.DeskDialog
+import org.desklink.mobile.ui.compose.components.DialogAction
+import org.desklink.mobile.ui.compose.components.rememberArmed
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.desklink.mobile.DeskLinkApplication
@@ -48,18 +54,27 @@ class PhoneAudioActivity : AppCompatActivity() {
         if (remembers && PhoneAudio.consented(this, deviceId)) { PhoneAudio.answered = true; return allowed() }
         val desk = DeskNames.of(deviceId)
         val mic = request.source == "mic"
-        AlertDialog.Builder(this)
-            .setTitle(getString(if (mic) R.string.audio_consent_mic else R.string.audio_consent_sound, desk))
-            .setMessage(getString(if (mic) R.string.audio_consent_mic_text else R.string.audio_consent_sound_text, desk))
-            .setPositiveButton(R.string.audio_allow) { _, _ ->
-                answered = true
-                PhoneAudio.answered = true
-                if (remembers) PhoneAudio.rememberConsent(this, deviceId)
-                allowed()
+        val title = getString(if (mic) R.string.audio_consent_mic else R.string.audio_consent_sound, desk)
+        val message = getString(if (mic) R.string.audio_consent_mic_text else R.string.audio_consent_sound_text, desk)
+        setContent {
+            DeskLinkTheme(this) {
+                // Allow is dead for a moment and while another window covers the dialog: it opens the microphone or the screen capture.
+                val armed = rememberArmed()
+                DeskDialog(
+                    onDismissRequest = { deny("declined") },
+                    title = title,
+                    protectTouches = true,
+                    text = { Text(message) },
+                    confirm = DialogAction(getString(R.string.audio_allow), enabled = armed) {
+                        answered = true
+                        PhoneAudio.answered = true
+                        if (remembers) PhoneAudio.rememberConsent(this@PhoneAudioActivity, deviceId)
+                        allowed()
+                    },
+                    dismiss = DialogAction(getString(R.string.audio_deny)) { deny("declined") },
+                )
             }
-            .setNegativeButton(R.string.audio_deny) { _, _ -> deny("declined") }
-            .setOnCancelListener { deny("declined") }
-            .show()
+        }
     }
 
     private var answered = false
@@ -98,7 +113,7 @@ class PhoneAudioActivity : AppCompatActivity() {
 
     private fun deny(reason: String) {
         // Plain words here too: the person who just saw a screen close should know why nothing is playing.
-        PhoneAudio.reasonText(this, reason)?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
+        PhoneAudio.reasonText(this, reason)?.let { DeskToast.system(this, it, true) }
         PhoneAudio.pending = null
         DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.denyAudio(reason)
         finish()
