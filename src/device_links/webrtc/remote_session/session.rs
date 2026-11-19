@@ -476,6 +476,26 @@ impl RemoteSession {
         self.state = state;
     }
 
+    /// Debug e2e (the `phone-screen` verb): a session in `state` as if the phone
+    /// had said so, with the control denial, the typing refusal and the
+    /// reason the view ended it would have reported.
+    #[cfg(debug_assertions)]
+    pub fn debug_set(
+        &mut self,
+        state: SessionState,
+        denial: Option<&str>,
+        typing: Option<&str>,
+        ended: Option<&str>,
+    ) {
+        self.set_state(state);
+        self.remote_session_id = Some("debug".into());
+        self.direction = Some(ScreenDirection::PhoneToDesktop);
+        self.control_denial = denial.map(str::to_string);
+        self.typing_refusal = typing.map(|code| (code.to_string(), Instant::now()));
+        self.ended_reason = ended.map(str::to_string);
+        self.phone_screen = Some((1080, 2400));
+    }
+
     /// Ends a request the other side never answered, returning the state it was
     /// stuck in.
     ///

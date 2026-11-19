@@ -528,18 +528,50 @@ progressbar.thin > trough { background-color: @surface_2; }
   font-weight: 600;
 }
 
-/* ── Phone screen viewer ───────────────────────────────────────────────── */
-.remote-window,
-.remote-window .phone-screen {
-  background-color: black;
-  color: white;
-}
+/* ── Phone screen window: the viewers' dark stage, flat ────────────────── */
+.remote-window { background-color: @dl_stage; color: @dl_on_stage; }
+.remote-window .phone-screen { background-color: black; color: white; }
 .remote-window headerbar {
-  background-color: black;
-  color: white;
-  box-shadow: none;
+  background-color: @dl_stage;
+  color: @dl_on_stage;
+  box-shadow: inset 0 -1px 0 alpha(@dl_on_stage, 0.12);
 }
-.floating-toolbar { margin: 18px; }
+.remote-window headerbar windowtitle .subtitle { color: @dl_on_stage_dim; }
+.remote-window headerbar .dim-label,
+.remote-window headerbar image { color: @dl_on_stage_dim; }
+.remote-window headerbar button { color: @dl_on_stage; }
+.remote-window headerbar button:hover { background-color: alpha(@dl_on_stage, 0.12); }
+.remote-window headerbar button:checked { background-color: alpha(@dl_on_stage, 0.2); }
+.remote-window headerbar button:focus-visible,
+.remote-window .floating-toolbar button:focus-visible {
+  outline: 2px solid @dl_stage_ring;
+  outline-offset: 2px;
+}
+/* The phone's Back, Home and Recent: a flat pill under the picture. */
+.remote-window .floating-toolbar {
+  margin: 14px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background-color: alpha(@dl_stage_raised, 0.92);
+  color: @dl_on_stage;
+  box-shadow: inset 0 0 0 1px alpha(@dl_on_stage, 0.16);
+}
+.remote-window .floating-toolbar button {
+  background: none;
+  box-shadow: none;
+  color: @dl_on_stage;
+}
+.remote-window .floating-toolbar button:hover { background-color: alpha(@dl_on_stage, 0.12); }
+.remote-window .floating-toolbar button:disabled { opacity: 0.4; }
+.remote-window .floating-toolbar .dim-label { color: @dl_on_stage_dim; }
+/* The strip above the picture ("View only: …", "Waiting for …"). */
+.remote-window banner > revealer > widget {
+  background-color: @dl_stage_raised;
+  color: @dl_on_stage;
+  box-shadow: inset 0 -1px 0 alpha(@dl_on_stage, 0.12);
+}
+.remote-window banner button { color: @dl_on_stage; box-shadow: inset 0 0 0 1px alpha(@dl_on_stage, 0.4); }
+.remote-window .dim-label { color: @dl_on_stage_dim; }
 
 /* ── Calls ─────────────────────────────────────────────────────────────── */
 /* The phone's call: a card on its overview, the same card as a bar over the

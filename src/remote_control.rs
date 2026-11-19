@@ -204,7 +204,10 @@ pub fn show_remote_control_dialog(
     window.set_application(parent.as_ref().application().as_ref());
 
     let toolbar = adw::ToolbarView::new();
-    let header = adw::HeaderBar::new();
+    // Room for the phone's name and its line: only Close beside the buttons.
+    let header = adw::HeaderBar::builder()
+        .decoration_layout(":close")
+        .build();
     let drops = Rc::new(RefCell::new(PacedCount::every(
         std::time::Duration::from_secs(3),
     )));
@@ -232,6 +235,11 @@ pub fn show_remote_control_dialog(
     // Some phones (ColorOS) black out the status bar in any screen capture, so
     // its essentials — time, battery, charging — are shown here instead.
     let title = adw::WindowTitle::new("Phone Screen", "");
+    #[cfg(debug_assertions)]
+    if let Some((name, line)) = debug_name() {
+        title.set_title(&name);
+        title.set_subtitle(&line);
+    }
     header.set_title_widget(Some(&title));
     // How the phone is connected: local network, direct, or relayed.
     let route = gtk::Label::builder()
@@ -239,6 +247,11 @@ pub fn show_remote_control_dialog(
         .valign(gtk::Align::Center)
         .visible(false)
         .build();
+    #[cfg(debug_assertions)]
+    if debug_name().is_some() {
+        route.set_label("Wi-Fi \u{b7} 14 ms");
+        route.set_visible(true);
+    }
     // Which kind of device this is: phone, tablet, …
     let kind = gtk::Image::builder()
         .icon_name("desklink-device-phone-symbolic")
@@ -296,15 +309,15 @@ pub fn show_remote_control_dialog(
         keys.append(&button);
         nav_buttons.push((button, tooltip));
     }
-    keys.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    // The phone's sound here while its screen shows (F1).
+    // The phone's sound here while its screen shows (F1): in the header, with
+    // Full screen, beside the window's own buttons.
     let speaker = gtk::ToggleButton::builder()
         .icon_name("audio-volume-muted-symbolic")
-        .tooltip_text("Play the phone's sound on this computer")
-        .css_classes(["circular"])
+        .tooltip_text("Play the phone\u{2019}s sound here")
+        .css_classes(["flat"])
         .build();
     speaker.update_property(&[gtk::accessible::Property::Label(
-        "Play the Phone's Sound Here",
+        "Play the phone\u{2019}s sound here",
     )]);
     {
         let (daemon, device) = (daemon.clone(), Rc::clone(&device));
@@ -322,11 +335,10 @@ pub fn show_remote_control_dialog(
             ));
         });
     }
-    keys.append(&speaker);
     let fullscreen = gtk::Button::builder()
         .icon_name("view-fullscreen-symbolic")
         .tooltip_text("Full screen")
-        .css_classes(["circular"])
+        .css_classes(["flat"])
         .build();
     fullscreen.update_property(&[gtk::accessible::Property::Label("Full screen")]);
     {
@@ -341,7 +353,8 @@ pub fn show_remote_control_dialog(
             }
         });
     }
-    keys.append(&fullscreen);
+    header.pack_end(&fullscreen);
+    header.pack_end(&speaker);
     toolbar.add_bottom_bar(&keys);
     {
         let (toolbar, fullscreen) = (toolbar.downgrade(), fullscreen.downgrade());
@@ -555,6 +568,8 @@ pub fn show_remote_control_dialog(
             }
             let paintable = crate::device_links::webrtc::screen::stream_for(device.as_str())
                 .and_then(|stream| stream.paintable());
+            #[cfg(debug_assertions)]
+            let paintable = debug_picture().or(paintable);
             if picture.paintable() != paintable {
                 picture.set_paintable(paintable.as_ref());
                 paint_watch.replace(None);
@@ -1447,9 +1462,121 @@ impl Restarter {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static DEBUG_PICTURE: RefCell<Option<gdk::Paintable>> = const { RefCell::new(None) };
+    static DEBUG_NAME: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+}
+
+#[cfg(debug_assertions)]
+fn debug_picture() -> Option<gdk::Paintable> {
+    DEBUG_PICTURE.with(|picture| picture.borrow().clone())
+}
+
+#[cfg(debug_assertions)]
+fn debug_name() -> Option<(String, String)> {
+    DEBUG_NAME.with(|name| name.borrow().clone())
+}
+
+/// Debug e2e, `phone-screen MODE`: the window over a made-up session
+/// (`connecting`, `live`, `viewonly`, `typing`, `stopped`, `denied`), named
+/// "Pixel 9", with a drawn lock screen as the picture where there is one.
+#[cfg(debug_assertions)]
+pub(crate) fn debug_show(
+    daemon: DaemonHandle,
+    device: String,
+    parent: &impl IsA<gtk::Window>,
+    mode: &str,
+) {
+    use crate::device_links::webrtc::remote_session::{sessions, RemoteSession};
+    if mode == "close" {
+        let open: Vec<_> = OPEN_WINDOWS.with(|open| open.borrow().values().cloned().collect());
+        for window in open.iter().filter_map(|window| window.upgrade()) {
+            window.close();
+        }
+        return;
+    }
+    let (state, denial, typing, ended, picture) = match mode {
+        "live" => (SessionState::Viewing, None, None, None, true),
+        "viewonly" => (
+            SessionState::Viewing,
+            Some("DeskLink's accessibility service is off"),
+            None,
+            None,
+            true,
+        ),
+        "typing" => (SessionState::Viewing, None, Some("no-field"), None, true),
+        "stopped" => (SessionState::Stopped, None, None, Some("stopped"), false),
+        "denied" => (SessionState::Stopped, None, None, Some("not-now"), false),
+        _ => (SessionState::RequestingView, None, None, None, false),
+    };
+    if let Ok(mut all) = sessions().lock() {
+        let mut session = RemoteSession::new();
+        session.debug_set(state, denial, typing, ended);
+        all.insert(device.clone(), session);
+    }
+    DEBUG_NAME.with(|name| {
+        name.replace(Some(("Pixel 9".into(), "12:41 \u{b7} Battery 82%".into())));
+    });
+    DEBUG_PICTURE.with(|slot| {
+        slot.replace(picture.then(|| lock_screen().upcast()));
+    });
+    show_remote_control_dialog(daemon, device, parent);
+}
+
+/// A drawn lock screen: a dark gradient, the time and the date.
+#[cfg(debug_assertions)]
+fn lock_screen() -> gdk::MemoryTexture {
+    let (w, h) = (360, 780);
+    let mut surface =
+        gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, w, h).expect("surface");
+    {
+        let cr = gtk::cairo::Context::new(&surface).expect("context");
+        let gradient = gtk::cairo::LinearGradient::new(0.0, 0.0, 0.0, f64::from(h));
+        gradient.add_color_stop_rgb(0.0, 0.1, 0.14, 0.34);
+        gradient.add_color_stop_rgb(1.0, 0.03, 0.05, 0.12);
+        let _ = cr.set_source(&gradient);
+        let _ = cr.paint();
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.set_font_size(72.0);
+        cr.move_to(90.0, 250.0);
+        let _ = cr.show_text("12:41");
+        cr.set_font_size(18.0);
+        cr.move_to(88.0, 290.0);
+        let _ = cr.show_text("Wednesday, 19 November");
+    }
+    let stride = surface.stride() as usize;
+    let bytes = surface.data().map(|d| d.to_vec()).unwrap_or_default();
+    gdk::MemoryTexture::new(
+        w,
+        h,
+        gdk::MemoryFormat::B8g8r8a8Premultiplied,
+        &glib::Bytes::from_owned(bytes),
+        stride,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sound switch and Full screen are in the header (with the window's
+    /// Close), the phone's own keys alone in the floating pill under the
+    /// picture, which is flat and in the stage's colours.
+    #[test]
+    fn the_header_holds_sound_and_full_screen_and_the_pill_only_the_phone_keys() {
+        let production = crate::source_scan::production(include_str!("remote_control.rs"));
+        assert!(production.contains("header.pack_end(&fullscreen);"));
+        assert!(production.contains("header.pack_end(&speaker);"));
+        assert!(!production.contains("keys.append(&speaker);"));
+        assert!(!production.contains("keys.append(&fullscreen);"));
+        assert!(production.contains(".decoration_layout(\":close\")"));
+        let css = include_str!("style.css");
+        assert!(css.contains(".remote-window .floating-toolbar {"));
+        assert!(css.contains("background-color: alpha(@dl_stage_raised, 0.92);"));
+        // The names of the two buttons, in the one apostrophe the app uses.
+        assert!(production.contains("Play the phone\\u{2019}s sound here"));
+    }
 
     /// (A COPY-2 pin for this window's own buttons; the rest of the desk is
     /// covered by the palette and notification tests.)
