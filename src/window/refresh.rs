@@ -660,6 +660,9 @@ impl DesklinkWindow {
         let narrow = self.imp().narrow.get();
         let compact = narrow || self.imp().compact.get();
         let wide = !compact && self.imp().wide.get();
+        // Large text in a window that is not compact (a big font, not a text
+        // scale): rows that would be cut stack their parts.
+        let large = large_text();
         // Tighter page edges, for `style.css`.
         if narrow {
             self.add_css_class("narrow");
@@ -672,7 +675,17 @@ impl DesklinkWindow {
             match widget.widget_name().as_str() {
                 "responsive" => {
                     if let Some(row) = widget.downcast_ref::<gtk::Box>() {
-                        row.set_orientation(if compact {
+                        row.set_orientation(if compact || large {
+                            gtk::Orientation::Vertical
+                        } else {
+                            gtk::Orientation::Horizontal
+                        });
+                    }
+                }
+                // Notes list rows: the time under the title when the text is large.
+                "note-line" => {
+                    if let Some(line) = widget.downcast_ref::<gtk::Box>() {
+                        line.set_orientation(if large {
                             gtk::Orientation::Vertical
                         } else {
                             gtk::Orientation::Horizontal
@@ -856,4 +869,17 @@ impl DesklinkWindow {
             });
         });
     }
+}
+
+/// Whether the UI font is large (over 19 px: the default is about 15).
+fn large_text() -> bool {
+    let Some(settings) = gtk::Settings::default() else {
+        return false;
+    };
+    let Some(name) = settings.gtk_font_name() else {
+        return false;
+    };
+    let points =
+        gtk::pango::FontDescription::from_string(&name).size() as f64 / gtk::pango::SCALE as f64;
+    points * f64::from(settings.gtk_xft_dpi()) / 1024.0 / 72.0 > 19.0
 }

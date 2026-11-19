@@ -1048,16 +1048,17 @@ fn build_card(
             }
         })
     };
-    // Dismiss: once.
+    // Dismiss: as often as asked (a notification the phone kept can be
+    // dismissed again; the daemon drops a repeat).
     let dismiss: Rc<dyn Fn()> = {
         let (daemon, device_id, id) = (
             daemon.clone(),
             device_id.to_string(),
             notification.id.clone(),
         );
-        let (done, ready) = (Rc::new(Cell::new(false)), Rc::clone(&ready));
+        let ready = Rc::clone(&ready);
         Rc::new(move || {
-            if ready.get() && !done.replace(true) {
+            if ready.get() {
                 daemon.send(DaemonCommand::DismissNotification(
                     device_id.clone(),
                     id.clone(),
@@ -1569,6 +1570,79 @@ mod tests {
             assert_eq!(end.visible_child_name().as_deref(), Some("keys"));
             motion.emit_by_name::<()>("leave", &[]);
             assert_eq!(end.visible_child_name().as_deref(), Some("time"));
+        });
+    }
+
+    /// Dismiss can be asked again (a phone that kept the notification does
+    /// not leave the row dead). (Needs a display.)
+    #[test]
+    fn dismiss_works_again_when_the_phone_kept_the_notification() {
+        crate::test_display::run(|| {
+            let (daemon, commands) = DaemonHandle::detached();
+            let card = build_card(&daemon, "phone", &whatsapp(), "k".into());
+            let dismiss = descendants(card.widget.upcast_ref())
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .find(|b| b.tooltip_text().as_deref() == Some("Dismiss (E)"))
+                .unwrap();
+            dismiss.emit_clicked();
+            dismiss.emit_clicked();
+            let mut sent = 0;
+            while let Ok(DaemonCommand::DismissNotification(_, id)) = commands.try_recv() {
+                assert_eq!(id, "4");
+                sent += 1;
+            }
+            assert_eq!(sent, 2);
+        });
+    }
+
+    /// Letters and Backspace typed in the reply entry (or on a button) are
+    /// text, not commands: only the row itself has the keys. (Needs a display.)
+    #[test]
+    fn keys_typed_in_the_reply_entry_do_not_dismiss_or_reply() {
+        use gtk::gdk::{Key, ModifierType};
+        crate::test_display::run(|| {
+            let (daemon, commands) = DaemonHandle::detached();
+            let card = build_card(&daemon, "phone", &whatsapp(), "k".into());
+            let window = gtk::Window::new();
+            window.set_child(Some(&card.widget));
+            window.present();
+            let controller = card
+                .widget
+                .observe_controllers()
+                .into_iter()
+                .filter_map(|c| c.ok())
+                .find_map(|c| c.downcast::<gtk::EventControllerKey>().ok())
+                .expect("the row's key controller");
+            let press = |key: Key| {
+                controller
+                    .emit_by_name::<bool>("key-pressed", &[&key, &0u32, &ModifierType::empty()])
+            };
+            // On the row: E dismisses.
+            card.widget.grab_focus();
+            assert!(card.widget.is_focus());
+            assert!(press(Key::e));
+            assert!(matches!(
+                commands.try_recv(),
+                Ok(DaemonCommand::DismissNotification(..))
+            ));
+            // In the entry: nothing is handled, nothing is sent.
+            card.revealer.set_reveal_child(true);
+            card.entry.grab_focus();
+            assert!(!card.widget.is_focus());
+            for key in [
+                Key::BackSpace,
+                Key::Delete,
+                Key::e,
+                Key::E,
+                Key::r,
+                Key::R,
+                Key::Return,
+            ] {
+                assert!(!press(key), "{key:?} is the entry's");
+            }
+            assert!(commands.try_recv().is_err());
+            window.destroy();
         });
     }
 

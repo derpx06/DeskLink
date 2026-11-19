@@ -46,6 +46,10 @@ struct Editor {
     copy: gtk::Button,
     /// "Send to phone": only with a phone to send to ([`Page::set_phone`]).
     send: gtk::Button,
+    /// Why Send to phone is off while the phone is away, as words.
+    away: gtk::Label,
+    /// The phone can be reached.
+    phone_ready: Cell<bool>,
     /// "Saving…", "Saved": where the autosave stands.
     saved: gtk::Label,
     stack: gtk::Stack,
@@ -104,6 +108,7 @@ impl Editor {
         }
         style(&self.body.buffer());
         self.loading.set(false);
+        self.sync_share();
     }
 
     /// The note as text to copy or send: its title, a blank line, its words.
@@ -113,6 +118,14 @@ impl Editor {
             &self.title.text(),
             &buffer.text(&buffer.start_iter(), &buffer.end_iter(), false),
         )
+    }
+
+    /// Copy and Send to phone are for a note with words; Send also needs the
+    /// phone.
+    fn sync_share(&self) {
+        let empty = self.words().is_empty();
+        self.copy.set_sensitive(!empty);
+        self.send.set_sensitive(!empty && self.phone_ready.get());
     }
 
     fn cancel_save(&self) {
@@ -167,6 +180,7 @@ impl Editor {
         }
         self.cancel_save();
         self.dirty.set(true);
+        self.sync_share();
         self.saved.set_label("Saving…");
         let editor = Rc::downgrade(self);
         let source = glib::timeout_add_local_once(SAVE_AFTER, move || {
@@ -324,6 +338,8 @@ fn note_row(note: &Note) -> gtk::ListBoxRow {
         .build();
     // The title, then the pin and the time (tabular) at the end.
     let line = gtk::Box::builder().spacing(8).build();
+    // The time goes under the title when the text is large (`apply_layout`).
+    line.set_widget_name("note-line");
     let title = super::ellipsized(&note.label(), &["heading"]);
     title.set_xalign(0.0);
     title.set_hexpand(true);
@@ -342,6 +358,7 @@ fn note_row(note: &Note) -> gtk::ListBoxRow {
     line.append(
         &gtk::Label::builder()
             .label(modified_words(note.modified))
+            .xalign(0.0)
             .valign(gtk::Align::Center)
             .css_classes(["dl-secondary", "dl-when"])
             .build(),
@@ -552,7 +569,14 @@ impl Page {
             .margin_end(24)
             .margin_top(8)
             .build();
+        let away = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .visible(false)
+            .css_classes(["dl-secondary"])
+            .build();
         editing.append(&head);
+        editing.append(&away);
         editing.append(&title);
         editing.append(
             &gtk::ScrolledWindow::builder()
@@ -605,6 +629,8 @@ impl Page {
             delete,
             copy,
             send,
+            away,
+            phone_ready: Cell::new(false),
             saved,
             stack,
             open: RefCell::new(None),
@@ -669,9 +695,15 @@ impl Page {
                 let Some(window) = button.root().and_downcast::<DesklinkWindow>() else {
                     return;
                 };
+                let words = editor.words();
+                if words.is_empty() {
+                    return;
+                }
+                // Fire and forget: the phone's answer is not waited for, so
+                // it says it is sending, not that it was sent.
                 if let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) {
-                    daemon.send(DaemonCommand::SendShareText(id, editor.words()));
-                    toast_from(button, "Note sent to your phone");
+                    daemon.send(DaemonCommand::SendShareText(id, words));
+                    toast_from(button, "Sending your note to the phone");
                 }
             });
         }
@@ -730,15 +762,24 @@ impl Page {
     /// With a phone to show the page for: "Send to phone" is there, and
     /// works while the phone can be reached. (`None`: the solo view.)
     pub(super) fn set_phone(&self, device: Option<&DeviceView>) {
-        let send = &self.editor.send;
+        let (send, away) = (&self.editor.send, &self.editor.away);
         send.set_visible(device.is_some());
+        let reason = device.and_then(super::unavailable_reason);
+        self.editor
+            .phone_ready
+            .set(device.is_some() && reason.is_none());
         if let Some(device) = device {
-            send.set_sensitive(device.feature_transport_ready);
-            send.set_tooltip_text(Some(
-                &super::unavailable_reason(device)
-                    .unwrap_or_else(|| format!("Send this note to {}", device.name)),
-            ));
+            let words = match &reason {
+                Some(reason) => format!("{reason}. Send to phone works again once it is back."),
+                None => format!("Send this note to {}", device.name),
+            };
+            send.set_tooltip_text(Some(&words));
+            send.update_property(&[gtk::accessible::Property::Description(&words)]);
+            away.set_label(&words);
         }
+        // The reason is on the page, not only in a tooltip.
+        away.set_visible(reason.is_some());
+        self.editor.sync_share();
     }
 
     /// Saves what is typed but not yet saved (the window is closing).
@@ -839,6 +880,42 @@ mod tests {
         assert_eq!(plain_words("- [x] contract"), "contract");
         assert_eq!(plain_words("- `cargo test` green"), "cargo test green");
         assert_eq!(plain_words("## Plan"), "Plan");
+    }
+
+    /// An empty note has nothing to copy or send; with words, Copy works and
+    /// Send needs the phone, and says why while it is away, in words on the
+    /// page. (Needs a display.)
+    #[test]
+    fn copy_and_send_need_words_and_send_needs_the_phone() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = DesklinkWindow::new(&app);
+            let page = Page::new(&window);
+            let editor = &page.editor;
+            let away = super::super::debug_fake_device("unreachable", "Pixel 9");
+            let here = super::super::debug_fake_device("paired", "Pixel 9");
+            page.set_phone(Some(&here));
+            editor.load(None);
+            assert!(!editor.copy.is_sensitive() && !editor.send.is_sensitive());
+            editor.body.buffer().set_text("Chapters 4 to 7");
+            editor.sync_share();
+            assert!(editor.copy.is_sensitive() && editor.send.is_sensitive());
+            assert!(!editor.away.is_visible());
+            page.set_phone(Some(&away));
+            assert!(editor.copy.is_sensitive() && !editor.send.is_sensitive());
+            assert!(editor.away.is_visible());
+            assert_eq!(
+                editor.away.label(),
+                "Pixel 9 is offline. Send to phone works again once it is back."
+            );
+            editor.body.buffer().set_text("  \n");
+            editor.sync_share();
+            assert!(!editor.copy.is_sensitive());
+        });
     }
 
     /// Copy and Send to phone give the title, a blank line and the words.

@@ -1200,6 +1200,30 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
     });
 }
 
+/// With no notes the Notes page is one empty state with no search, so Ctrl+F
+/// does what it does on a page without one: it opens Find anything (never
+/// dead). (Needs a display.)
+#[test]
+fn ctrl_f_with_no_notes_opens_find_anything() {
+    let _shelf = fresh_notes();
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        no_palette_open(&window);
+        assert!(window.show_page("notes"));
+        spin();
+        assert!(!page_search_showing(&window));
+        ctrl_f(&window);
+        wait_until(super::super::palette::is_open);
+        assert!(
+            super::super::palette::is_open(),
+            "Ctrl+F opened Find anything"
+        );
+        gtk::prelude::ActionGroupExt::activate_action(&window, "palette", None);
+        spin();
+        window.close();
+    });
+}
+
 /// All actions keeps its search in a bar under the header, closed until asked:
 /// Ctrl+F opens it and focuses the entry (not the global search), what is
 /// typed filters the list, and Escape clears it and closes the bar.

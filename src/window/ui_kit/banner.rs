@@ -214,6 +214,9 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
         .wrap(true)
         .max_width_chars(36)
         .justify(gtk::Justification::Center)
+        .xalign(0.5)
+        .margin_start(6)
+        .margin_end(6)
         .css_classes(["dl-empty-body"])
         .build();
     let words = gtk::Box::builder()

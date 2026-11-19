@@ -494,8 +494,12 @@ mod tests {
             let list = clipboard::history_rows(items, true, None, Rc::new(|| {}));
             let mut titles = Vec::new();
             let mut tooltips = Vec::new();
-            let mut stack = vec![list.upcast::<gtk::Widget>()];
-            while let Some(widget) = stack.pop() {
+            // Tree order, as drawn: first row at the top.
+            fn walk(
+                widget: &gtk::Widget,
+                titles: &mut Vec<(String, String)>,
+                tooltips: &mut Vec<String>,
+            ) {
                 if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
                     titles.push((row.title().to_string(), row.subtitle().unwrap().to_string()));
                 }
@@ -505,10 +509,10 @@ mod tests {
                 let mut child = widget.first_child();
                 while let Some(next) = child {
                     child = next.next_sibling();
-                    stack.push(next);
+                    walk(&next, titles, tooltips);
                 }
             }
-            titles.sort();
+            walk(list.upcast_ref(), &mut titles, &mut tooltips);
             assert_eq!(
                 titles,
                 [
@@ -520,7 +524,8 @@ mod tests {
                         "cargo test".to_string(),
                         "From this computer · 3 h ago".to_string()
                     ),
-                ]
+                ],
+                "newest first, as drawn"
             );
             tooltips.sort();
             assert_eq!(
