@@ -114,8 +114,8 @@ class SettingsBehaviourTest {
 
     @Test fun updatesShowsTheVersionAndWhetherChecksAreAutomatic() {
         show(null)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("automatic checks", substring = true))
-        compose.onNode(hasText("Version ", substring = true) and hasText("automatic checks on", substring = true)).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("checks daily", substring = true))
+        compose.onNode(hasText("Version ", substring = true) and hasText("checks daily", substring = true)).assertIsDisplayed()
     }
 
     @Test fun anOldPageNameLandsOnItsSection() {
