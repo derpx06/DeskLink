@@ -149,6 +149,13 @@ Access Framework. `MANAGE_EXTERNAL_STORAGE` is not in the manifest.
 - Removed: SMS, MMS, call log, `QUERY_ALL_PACKAGES`, `REQUEST_INSTALL_PACKAGES`,
   `USE_FULL_SCREEN_INTENT`, background location, all files access. None of the SMS / Call Log
   policy declarations apply.
+- No permission was added for the permission primer (an in-app sheet before Android's own prompt) or the call-style ring
+  screen. The ring screen does **not** use a full-screen intent (`USE_FULL_SCREEN_INTENT` stays removed): with another app
+  in front or the screen off, Find my phone is a heads-up alarm notification with a Stop button. Offering the full-screen
+  intent only to sideloaded (GitHub) builds needs a separate non-Play manifest or flavour, which the project does not have;
+  if one is added, declare it there only (never in `src/main`; `ManifestPermissionsTest` pins that) and show the Android 14
+  "Full-screen notifications" special-access hint (`Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`) only when
+  `InstallSource` is not Google Play.
 
 ## App content
 

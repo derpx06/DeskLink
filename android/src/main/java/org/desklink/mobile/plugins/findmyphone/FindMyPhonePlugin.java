@@ -29,6 +29,7 @@ import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.desklink.mobile.helpers.DeskNames;
 import org.desklink.mobile.helpers.DeviceHelper;
 import org.desklink.mobile.helpers.LifecycleHelper;
 import org.desklink.mobile.helpers.NotificationHelper;
@@ -96,14 +97,13 @@ public class FindMyPhonePlugin extends Plugin {
 
     @Override
     public boolean onPacketReceived(@NonNull NetworkPacket np) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || LifecycleHelper.isInForeground()) {
-            Intent intent = new Intent(context, FindMyPhoneActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            intent.putExtra(FindMyPhoneActivity.EXTRA_DEVICE_ID, getDevice().getDeviceId());
-            context.startActivity(intent);
+        RingState.begin(getDevice().getDeviceId());
+        if (RingRules.INSTANCE.display(Build.VERSION.SDK_INT, LifecycleHelper.isInForeground()) == RingRules.Display.ACTIVITY) {
+            context.startActivity(FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()));
         } else {
             // Ring from here, screen on or off: a full-screen intent would need
-            // USE_FULL_SCREEN_INTENT, which Play grants only to calling and alarm apps.
+            // USE_FULL_SCREEN_INTENT, which Play grants only to calling and alarm apps. A heads-up alarm notification instead:
+            // Stop silences it, a tap opens the ring screen.
             startPlaying();
             startFlashing();
             showBroadcastNotification();
@@ -118,21 +118,24 @@ public class FindMyPhonePlugin extends Plugin {
         intent.setAction(FindMyPhoneReceiver.ACTION_FOUND_IT);
         intent.putExtra(FindMyPhoneReceiver.EXTRA_DEVICE_ID, getDevice().getDeviceId());
 
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(context, 1, FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        createNotification(pendingIntent);
+        createNotification(open, stop);
     }
 
-    private void createNotification(PendingIntent pendingIntent) {
+    private void createNotification(PendingIntent open, PendingIntent stop) {
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context, NotificationHelper.Channels.FIND_PHONE);
         notification
                 .setSmallIcon(R.drawable.ic_notification)
                 .setOngoing(false)
-                .setContentIntent(pendingIntent)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
+                .setContentIntent(open)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
-                .setContentTitle(context.getString(R.string.findmyphone_found));
+                .setContentTitle(context.getString(R.string.ring_from, DeskNames.INSTANCE.of(getDevice().getDeviceId())))
+                .addAction(0, context.getString(R.string.ring_stop), stop);
         notification.setGroup("BackgroundService");
 
         notificationManager.notify(notificationId, notification.build());
@@ -146,6 +149,7 @@ public class FindMyPhonePlugin extends Plugin {
         if (mediaPlayer == null) {
             silent = true;
             startVibrating();
+            scheduleRingLimit(); // a silent ring ends after the minute too
             return;
         }
         // Make sure we are heard even when the phone is silent, restore original volume later
@@ -221,6 +225,7 @@ public class FindMyPhonePlugin extends Plugin {
     }
 
     void stopPlaying() {
+        RingState.end(getDevice() == null ? null : getDevice().getDeviceId());
         if (audioManager == null) {
             // The Plugin was destroyed (probably the device disconnected)
             return;
