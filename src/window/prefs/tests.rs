@@ -1112,8 +1112,19 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
             );
             // The parts are tabs now: the part asked for is the one shown, at
             // the top of the page (it needs no scrolling), and the rest are not.
-            assert!(home.is_visible(), "{part}: its tab is chosen");
-            assert!(home.is_mapped(), "{part}: shown");
+            // (Its own flag: whether the page is on screen depends on the window.)
+            assert!(home.get_visible(), "{part}: its tab is chosen");
+            let others = SECTION_PARTS[1].len() - 1;
+            let hidden = HOMES.with(|homes| {
+                homes
+                    .borrow()
+                    .iter()
+                    .filter(|(key, _)| key.0 == 1 && key.1 != index)
+                    .filter_map(|(_, home)| home.upgrade())
+                    .filter(|home| !home.get_visible())
+                    .count()
+            });
+            assert_eq!(hidden, others, "{part}: the other parts are not shown");
             // Back to the top for the next one.
             show_group(1);
             pump(300);
