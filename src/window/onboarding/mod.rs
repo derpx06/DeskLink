@@ -85,9 +85,8 @@ pub(super) struct Onboarding {
     pub next: gtk::Button,
     pub skip: gtk::Button,
     scenes: Vec<gtk::Box>,
-    /// The progress in the header bar, and the name beside the app icon:
-    /// both give way in a tight window.
-    segments_row: gtk::Box,
+    /// The name beside the app icon in the header bar: it gives way in a
+    /// tight window.
     brand_name: gtk::Label,
     /// The window is too narrow for a scene at full size: it is drawn smaller.
     tight: Cell<bool>,
@@ -109,10 +108,6 @@ const TIGHT_SCALE: f32 = 0.7;
 /// Two columns need 2 x 408 px for the scene's card + 40 + the margins: one
 /// column below this many px, or this many sp (the words grow with the text).
 const NARROW_WIDTH: f64 = 920.0;
-
-/// The progress bars' width in the header bar, and in a tight window.
-const SEGMENTS_WIDTH: i32 = 260;
-const SEGMENTS_TIGHT: i32 = 96;
 
 /// A tour scene in a holder that can draw it smaller: a fixed canvas cannot
 /// shrink, but a transformed child of a `gtk::Fixed` is measured at its drawn
@@ -334,7 +329,6 @@ impl Onboarding {
             .css_classes(["ob-brand"])
             .build();
         brand.append(&name);
-        segments_row.set_width_request(SEGMENTS_WIDTH);
         content.append(&scroller);
         content.append(&adw::Clamp::builder().maximum_size(960).child(&bar).build());
         let bin = adw::BreakpointBin::builder()
@@ -345,8 +339,15 @@ impl Onboarding {
         bin.add_breakpoint(narrow);
         bin.add_breakpoint(tight.clone());
 
+        // As wide as the header leaves (to 300 px), no wider: its minimum is
+        // the bars' own, so a narrow window is not held wide by the header.
+        let progress = adw::Clamp::builder()
+            .maximum_size(300)
+            .hexpand(true)
+            .child(&segments_row)
+            .build();
         let header = adw::HeaderBar::builder()
-            .title_widget(&segments_row)
+            .title_widget(&progress)
             .css_classes(["flat"])
             .build();
         header.pack_start(&brand);
@@ -368,7 +369,6 @@ impl Onboarding {
             skip,
             scenes,
             tight: Cell::new(false),
-            segments_row: segments_row.clone(),
             brand_name: name.clone(),
             setup_body,
             daemon: daemon.clone(),
@@ -435,8 +435,6 @@ impl Onboarding {
             let redraw = move |_: &adw::Breakpoint| {
                 if let Some(this) = weak.upgrade() {
                     this.tight.set(applied);
-                    this.segments_row
-                        .set_width_request(if applied { SEGMENTS_TIGHT } else { SEGMENTS_WIDTH });
                     this.brand_name.set_visible(!applied);
                     this.fit_scene();
                 }

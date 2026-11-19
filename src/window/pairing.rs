@@ -180,8 +180,17 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
     });
     side.append(&codes);
 
-    let layout = gtk::Box::builder()
-        .spacing(48)
+    // Side by side while both fit, one over the other when not (a narrow
+    // window, large text): a flow box wraps by its own width, so its
+    // minimum is the wider of the two and the window can still be made
+    // narrow (a row of boxes held the window wide, and so never "compact").
+    let layout = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(false)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .column_spacing(48)
+        .row_spacing(24)
         .margin_top(16)
         .margin_bottom(16)
         .margin_start(24)
@@ -189,10 +198,8 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .vexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    // Side by side on a wide window, one over the other when compact.
-    layout.set_widget_name("responsive");
-    layout.append(&words);
-    layout.append(&side);
+    super::transfers::add_card(&layout, &words);
+    super::transfers::add_card(&layout, &side);
     // Scrolls, rather than clipping, in a short window.
     body.append(
         &gtk::ScrolledWindow::builder()
