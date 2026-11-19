@@ -185,7 +185,13 @@ fn replace_anyway_is_offered_only_after_a_trash_refusal() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let labels = || -> Vec<String> {
-            let button = item_menu(&item, Path::new("/tmp/c.txt"), &device, &view);
+            let button = item_menu(
+                &glib::WeakRef::new(),
+                &item,
+                Path::new("/tmp/c.txt"),
+                &device,
+                &view,
+            );
             let popover = button.popover().and_downcast::<gtk::Popover>().unwrap();
             let menu = popover.child().unwrap();
             let mut labels = Vec::new();
@@ -318,4 +324,51 @@ fn a_drop_on_the_bucket_is_never_passed_on_to_the_window() {
         );
         assert!(drop.emit_by_name::<bool>("drop", &[&some, &1.0f64, &1.0f64]));
     });
+}
+
+/// A row's checkbox: the last one unchecked ends selecting (the bulk bar
+/// goes), and Shift-click ranges still start from the last one clicked.
+#[test]
+fn unchecking_the_last_row_ends_selecting() {
+    let mut browse = Browse::default();
+    browse.show_level(["a", "b", "c", "d"].into_iter());
+    browse.toggle("b");
+    assert!(browse.selecting);
+    assert_eq!(browse.selected.iter().collect::<Vec<_>>(), ["b"]);
+    assert_eq!(browse.anchor.as_deref(), Some("b"));
+    browse.toggle("d");
+    assert_eq!(browse.selected.len(), 2);
+    browse.toggle("b");
+    browse.toggle("d");
+    assert!(browse.selected.is_empty());
+    assert!(!browse.selecting, "nothing chosen is not selecting");
+}
+
+/// A level is arranged by the page's sort, and Select All reaches exactly
+/// the rows in that order (a filter hides rows from it too).
+#[test]
+fn select_all_follows_the_filtered_order() {
+    use crate::device_links::folders::Side;
+    let item = |path: &str, mtime: i64| Item {
+        dir: false,
+        path: path.into(),
+        size: 1,
+        mtime,
+        from: Side::Desk,
+        state: ItemState::Synced,
+    };
+    let items = [item("a.txt", 1), item("b.png", 3), item("c.txt", 2)];
+    let shown = arrange(&items, ".txt", Sort::default());
+    let mut browse = Browse::default();
+    browse.show_level(shown.iter().map(|item| item.path.as_str()));
+    browse.select_all();
+    assert_eq!(browse.order, ["c.txt", "a.txt"]);
+    assert_eq!(
+        browse
+            .selected
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["a.txt", "c.txt"]
+    );
 }

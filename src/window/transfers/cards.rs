@@ -36,25 +36,6 @@ pub(super) fn row_line(entry: &LoggedFile, device: &str) -> String {
     )
 }
 
-/// The thumbnail tile at the start of a row: 40 px, rounded. It is what
-/// `fill_preview` and `deliver` fill, and they draw a small glyph in it
-/// (no extension label, no play badge) because of its name.
-pub(in crate::window) fn thumb_tile() -> gtk::Overlay {
-    let base = gtk::Box::builder()
-        .width_request(40)
-        .height_request(40)
-        .css_classes(["files-thumb"])
-        .build();
-    let overlay = gtk::Overlay::builder()
-        .child(&base)
-        .overflow(gtk::Overflow::Hidden)
-        .valign(gtk::Align::Center)
-        .css_classes(["files-thumb-clip"])
-        .build();
-    overlay.set_widget_name(TILE);
-    overlay
-}
-
 /// A card's picture: full width, 104 px high, rounded. Named apart from
 /// [`thumb_tile`] so a video's play badge and length show on it.
 pub(in crate::window) fn card_tile() -> gtk::Overlay {
@@ -84,13 +65,6 @@ pub(in crate::window) fn square_tile(size: i32) -> gtk::Overlay {
 
 /// What names a [`thumb_tile`].
 const TILE: &str = "files-thumb";
-
-/// A tile for `name` with its kind's glyph, no picture asked for.
-pub(in crate::window) fn glyph_tile(glyph: &str) -> gtk::Overlay {
-    let tile = thumb_tile();
-    tile.add_overlay(&small_glyph(glyph));
-    tile
-}
 
 fn small_glyph(glyph: &str) -> gtk::Image {
     gtk::Image::builder()

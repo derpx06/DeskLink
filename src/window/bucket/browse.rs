@@ -29,10 +29,14 @@ pub(super) struct Browse {
     pub(super) win: Option<glib::WeakRef<DesklinkWindow>>,
     /// The toolbar of what can be done to the selection, shown while selecting.
     pub(super) bar: Option<glib::WeakRef<gtk::Box>>,
-    pub(super) toggle: Option<glib::WeakRef<gtk::ToggleButton>>,
-    /// The header's actions: those of browsing, and Done while selecting.
-    pub(super) browsing_actions: Option<glib::WeakRef<gtk::Box>>,
-    pub(super) done: Option<glib::WeakRef<gtk::Button>>,
+    /// The page's own toolbar, which the bulk bar replaces while selecting.
+    pub(super) tools: Option<glib::WeakRef<gtk::Box>>,
+    /// "3 selected" on that toolbar.
+    pub(super) count: Option<glib::WeakRef<gtk::Label>>,
+    /// The table head's checkbox: none, some or all of the rows.
+    pub(super) head_check: Option<glib::WeakRef<gtk::Box>>,
+    /// What the live filter field holds.
+    pub(super) query: String,
 }
 
 pub(super) struct TileRef {
@@ -79,6 +83,7 @@ pub(super) fn set_open(win: &DesklinkWindow, open: bool) {
         let mut browse = browse.borrow_mut();
         browse.open = open;
         browse.current.clear();
+        browse.query.clear();
         browse.selecting = false;
         browse.selected.clear();
         browse.anchor = None;
@@ -93,6 +98,7 @@ pub(super) fn go_to(win: &DesklinkWindow, path: &str) {
         let mut browse = browse.borrow_mut();
         browse.open = true;
         browse.current = path.to_string();
+        browse.query.clear();
         browse.selecting = false;
         browse.selected.clear();
         browse.anchor = None;
@@ -100,14 +106,13 @@ pub(super) fn go_to(win: &DesklinkWindow, path: &str) {
     win.refresh_soon();
 }
 
-pub(super) fn set_selecting(on: bool) {
+/// Ends the selection (Clear, or after an action on it).
+pub(super) fn clear_selection() {
     BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
-        browse.selecting = on;
-        if !on {
-            browse.selected.clear();
-            browse.anchor = None;
-        }
+        browse.selecting = false;
+        browse.selected.clear();
+        browse.anchor = None;
     });
     refresh_selection();
 }
@@ -119,14 +124,7 @@ pub(super) fn opens_on_click(selecting: bool) -> bool {
 
 /// Ctrl-click: one more in or out of the selection.
 pub(super) fn toggle_item(path: &str) {
-    BROWSE.with(|browse| {
-        let mut browse = browse.borrow_mut();
-        browse.selecting = true;
-        if !browse.selected.remove(path) {
-            browse.selected.insert(path.to_string());
-        }
-        browse.anchor = Some(path.to_string());
-    });
+    BROWSE.with(|browse| browse.borrow_mut().toggle(path));
     refresh_selection();
 }
 
@@ -164,6 +162,16 @@ pub(super) fn select_all() {
 }
 
 impl Browse {
+    /// One more in or out of the selection; selecting lasts while anything
+    /// is chosen (the last one unchecked ends it).
+    pub(super) fn toggle(&mut self, path: &str) {
+        if !self.selected.remove(path) {
+            self.selected.insert(path.to_string());
+        }
+        self.selecting = !self.selected.is_empty();
+        self.anchor = Some(path.to_string());
+    }
+
     /// A level of the Bucket is drawn: what Select All and Shift-click reach
     /// is the part that got a tile, and a selection keeps only what is drawn.
     pub(super) fn show_level<'a>(&mut self, paths: impl Iterator<Item = &'a str>) {
@@ -198,27 +206,26 @@ pub(super) fn selection_title(selected: usize) -> String {
     }
 }
 
-/// Makes the widgets say what the selection is (outside the borrow:
-/// setting the toggle runs its handler).
+/// Makes the widgets say what the selection is (outside the borrow).
 pub(super) fn refresh_selection() {
-    type Shown = (
-        bool,
-        Vec<(bool, glib::WeakRef<gtk::Button>, glib::WeakRef<gtk::Box>)>,
-        Option<glib::WeakRef<gtk::Box>>,
-        Option<glib::WeakRef<gtk::ToggleButton>>,
-        usize,
-        Option<glib::WeakRef<DesklinkWindow>>,
-        (
-            Option<glib::WeakRef<gtk::Box>>,
-            Option<glib::WeakRef<gtk::Button>>,
-        ),
-    );
-    let (on, tiles, bar, toggle, selected, win, (browsing, done)): Shown = BROWSE.with(|browse| {
+    type Row = (bool, glib::WeakRef<gtk::Button>, glib::WeakRef<gtk::Box>);
+    struct Shown {
+        on: bool,
+        tiles: Vec<Row>,
+        bar: Option<glib::WeakRef<gtk::Box>>,
+        tools: Option<glib::WeakRef<gtk::Box>>,
+        count: Option<glib::WeakRef<gtk::Label>>,
+        head: Option<glib::WeakRef<gtk::Box>>,
+        selected: usize,
+        drawn: usize,
+        win: Option<glib::WeakRef<DesklinkWindow>>,
+    }
+    let shown = BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
         browse.tiles.retain(|tile| tile.button.upgrade().is_some());
-        (
-            browse.selecting,
-            browse
+        Shown {
+            on: browse.selecting && !browse.selected.is_empty(),
+            tiles: browse
                 .tiles
                 .iter()
                 .map(|tile| {
@@ -229,14 +236,17 @@ pub(super) fn refresh_selection() {
                     )
                 })
                 .collect(),
-            browse.bar.clone(),
-            browse.toggle.clone(),
-            browse.selected.len(),
-            browse.win.clone(),
-            (browse.browsing_actions.clone(), browse.done.clone()),
-        )
+            bar: browse.bar.clone(),
+            tools: browse.tools.clone(),
+            count: browse.count.clone(),
+            head: browse.head_check.clone(),
+            selected: browse.selected.len(),
+            drawn: browse.order.len(),
+            win: browse.win.clone(),
+        }
     });
-    for (chosen, button, check) in tiles {
+    let on = shown.on;
+    for (chosen, button, check) in shown.tiles {
         if let (Some(button), Some(check)) = (button.upgrade(), check.upgrade()) {
             if chosen {
                 button.add_css_class("selected");
@@ -245,37 +255,39 @@ pub(super) fn refresh_selection() {
                 button.remove_css_class("selected");
                 check.remove_css_class("on");
             }
-            check.set_visible(on);
-            button.update_state(&[gtk::accessible::State::Selected(if on {
-                Some(chosen)
-            } else {
-                None
-            })]);
+            button.update_state(&[gtk::accessible::State::Selected(Some(chosen))]);
         }
     }
-    if let Some(bar) = bar.and_then(|bar| bar.upgrade()) {
+    if let Some(bar) = shown.bar.and_then(|bar| bar.upgrade()) {
         bar.set_visible(on);
     }
-    // While selecting the header says how many, and offers Done in place of
-    // the browsing actions.
-    if let Some(actions) = browsing.and_then(|actions| actions.upgrade()) {
-        actions.set_visible(!on);
+    if let Some(tools) = shown.tools.and_then(|tools| tools.upgrade()) {
+        tools.set_visible(!on);
     }
-    if let Some(done) = done.and_then(|done| done.upgrade()) {
-        done.set_visible(on);
+    if let Some(count) = shown.count.and_then(|count| count.upgrade()) {
+        count.set_label(&selection_title(shown.selected));
     }
-    if let Some(win) = win.and_then(|win| win.upgrade()) {
+    if let Some(head) = shown.head.and_then(|head| head.upgrade()) {
+        let state = chosen_of(shown.selected, shown.drawn);
+        for (class, wanted) in [
+            ("on", state == Chosen::All),
+            ("some", state == Chosen::Some),
+        ] {
+            if wanted {
+                head.add_css_class(class);
+            } else {
+                head.remove_css_class(class);
+            }
+        }
+    }
+    // While selecting the header says how many.
+    if let Some(win) = shown.win.and_then(|win| win.upgrade()) {
         if on {
             if let Some(label) = win.imp().header_title.borrow().as_ref() {
-                label.set_label(&selection_title(selected));
+                label.set_label(&selection_title(shown.selected));
             }
         } else {
             win.update_title();
-        }
-    }
-    if let Some(toggle) = toggle.and_then(|toggle| toggle.upgrade()) {
-        if toggle.is_active() != on {
-            toggle.set_active(on);
         }
     }
 }

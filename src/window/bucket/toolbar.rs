@@ -6,19 +6,23 @@
 
 use super::*;
 
-/// What can be done to the selection, in a flat row under the breadcrumb:
-/// shown while selecting (the header says how many and has Done).
+/// What can be done to the selection: a bar under the toolbar, shown while
+/// anything is chosen (Move, Copy, Remove, Clear).
 pub(super) fn selection_bar(
     win: &DesklinkWindow,
     view: &PairView,
     device: &DeviceView,
 ) -> gtk::Box {
     let bar = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .css_classes(["files-toolbar"])
+        .spacing(12)
+        .css_classes(["bucket-bulk"])
         .visible(false)
         .build();
     bar.update_property(&[gtk::accessible::Property::Label("Selection actions")]);
+    let count = text(&selection_title(0), &["bucket-bulk-count", "numeric"]);
+    count.set_valign(gtk::Align::Center);
+    count.set_accessible_role(gtk::AccessibleRole::Status);
+    bar.append(&count);
     // The actions wrap on a narrow window.
     let actions = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -26,20 +30,12 @@ pub(super) fn selection_bar(
         .column_spacing(4)
         .row_spacing(0)
         .homogeneous(false)
-        .halign(gtk::Align::Start)
+        .hexpand(true)
+        .halign(gtk::Align::End)
         .build();
     let add = |button: &gtk::Button| {
         actions.append(button);
     };
-    // With more items than are drawn it says so, and reaches only those drawn.
-    let hidden = BROWSE.with(|browse| browse.borrow().hidden);
-    let all = menu_item(&if hidden > 0 {
-        format!("Select all {MAX_TILES} shown")
-    } else {
-        "Select all".to_string()
-    });
-    all.connect_clicked(|_| select_all());
-    add(&all);
     let move_to = menu_item("Move to folder…");
     {
         let (id, view) = (device.id.clone(), view.clone());
@@ -74,31 +70,62 @@ pub(super) fn selection_bar(
     let remove = menu_item("Remove from both…");
     mark_danger(&remove);
     {
-        let (id, phone) = (device.id.clone(), device.name.clone());
+        let (id, phone, view) = (device.id.clone(), device.name.clone(), view.clone());
         remove.connect_clicked(move |button| {
             let paths = selected_paths();
-            let count = paths.len();
-            if count == 0 {
-                return;
+            if !paths.is_empty() {
+                ask_remove(button, &id, &phone, paths, &view);
             }
-            let id = id.clone();
-            crate::window::confirm(
-                button,
-                &remove_heading(count),
-                &format!("They go to the trash here and on {phone}."),
-                "Remove",
-                move || {
-                    folders::remove_items(&id, paths.clone());
-                    set_selecting(false);
-                },
-            );
         });
     }
     add(&remove);
+    let clear = menu_item("Clear");
+    clear.connect_clicked(|_| clear_selection());
+    add(&clear);
     bar.append(&actions);
     let _ = win;
-    BROWSE.with(|browse| browse.borrow_mut().bar = Some(bar.downgrade()));
+    BROWSE.with(|browse| {
+        let mut browse = browse.borrow_mut();
+        browse.bar = Some(bar.downgrade());
+        browse.count = Some(count.downgrade());
+    });
     bar
+}
+
+/// Asks before removing `paths` from the Bucket here and on the phone.
+pub(super) fn ask_remove(
+    anchor: &impl IsA<gtk::Widget>,
+    device: &str,
+    phone: &str,
+    paths: Vec<String>,
+    view: &PairView,
+) {
+    let count = paths.len();
+    let folder = paths
+        .iter()
+        .any(|path| view.items.iter().any(|item| item.dir && item.path == *path));
+    let heading = match paths.as_slice() {
+        [one] => format!("Remove “{}”?", leaf(one)),
+        _ => remove_heading(count),
+    };
+    let detail = format!(
+        "{} the trash here and on {phone}.{}",
+        if count == 1 {
+            "It goes to"
+        } else {
+            "They go to"
+        },
+        if folder {
+            " A folder takes what is inside it."
+        } else {
+            ""
+        }
+    );
+    let id = device.to_string();
+    crate::window::confirm(anchor, &heading, &detail, "Remove", move || {
+        folders::remove_items(&id, paths.clone());
+        clear_selection();
+    });
 }
 
 /// "Remove 1 item?" / "Remove 3 items?".
@@ -110,7 +137,12 @@ pub(super) fn remove_heading(count: usize) -> String {
 }
 
 /// "Move to Folder…": pick the Bucket or one of its folders.
-fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &PairView) {
+pub(super) fn move_dialog(
+    anchor: &impl IsA<gtk::Widget>,
+    device: &str,
+    paths: Vec<String>,
+    view: &PairView,
+) {
     let mut places = vec![String::new()];
     places.extend(
         view.items
@@ -181,7 +213,7 @@ fn pick_folder_dialog(
         let index = list.selected_row().map_or(0, |row| row.index()) as usize;
         if let Some(dest) = places.get(index) {
             folders::move_items(&device, paths.clone(), dest);
-            set_selecting(false);
+            clear_selection();
         }
     });
 }
@@ -296,54 +328,13 @@ pub(in crate::window) fn install_actions(win: &DesklinkWindow) {
     win.set_page_actions(&actions);
 }
 
-/// The header bar's actions while the Bucket is open: Add files, New folder,
-/// Select and the menu; while selecting, Done in their place.
+/// The header bar's action while the Bucket is open: the "⋯" menu (Add
+/// files and New folder are on the page's own toolbar).
 pub(super) fn header_actions(win: &DesklinkWindow, view: &PairView, device: &DeviceView) {
-    let browsing = gtk::Box::builder()
-        .spacing(8)
-        .valign(gtk::Align::Center)
-        .build();
-    let add = add_button(&device.id);
-    crate::window::transfers::mark_narrow(&add);
-    browsing.append(&add);
-    // F8c: a new folder (not inside a level-2 folder) and selection.
-    if current_depth() < folders::MAX_BUCKET_DEPTH {
-        let new = ui_kit::icon_button("folder-new-symbolic", "New folder");
-        new.set_valign(gtk::Align::Center);
-        // On a narrow window it is in the menu (the bar has no room).
-        new.set_widget_name("narrow-hide");
-        let id = device.id.clone();
-        new.connect_clicked(move |_| {
-            folders::new_folder(&id, &current());
-        });
-        browsing.append(&new);
-    }
-    let select = gtk::ToggleButton::builder()
-        .icon_name("desklink-check-circle-symbolic")
-        .tooltip_text("Select")
-        .valign(gtk::Align::Center)
-        .css_classes(["dl-icon-btn"])
-        .active(selecting())
-        .build();
-    select.update_property(&[gtk::accessible::Property::Label("Select items")]);
-    select.connect_toggled(|button| set_selecting(button.is_active()));
-    select.set_widget_name("narrow-hide");
-    browsing.append(&select);
-    browsing.append(&more_menu(view, device));
-    let done = ui_kit::button(ButtonKind::Primary, "Done", None);
-    done.set_valign(gtk::Align::Center);
-    done.set_tooltip_text(Some("Stop selecting"));
-    done.connect_clicked(|_| set_selecting(false));
-    browsing.set_visible(!selecting());
-    done.set_visible(selecting());
-    BROWSE.with(|browse| {
-        let mut browse = browse.borrow_mut();
-        browse.toggle = Some(select.downgrade());
-        browse.browsing_actions = Some(browsing.downgrade());
-        browse.done = Some(done.downgrade());
-        browse.win = Some(win.downgrade());
+    BROWSE.with(|browse| browse.borrow_mut().win = Some(win.downgrade()));
+    ACTIONS.with(|actions| {
+        *actions.borrow_mut() = vec![more_menu(view, device).upcast()];
     });
-    ACTIONS.with(|actions| *actions.borrow_mut() = vec![browsing.upcast(), done.upcast()]);
 }
 
 /// "Files › Bucket › Trips › 2026": every part but the last goes back there;
@@ -410,19 +401,6 @@ pub(super) fn breadcrumb(win: &DesklinkWindow) -> gtk::Box {
     crumbs
 }
 
-/// "Add files…".
-fn add_button(device: &str) -> gtk::Button {
-    let button = ui_kit::button(
-        ButtonKind::Tonal,
-        "Add files…",
-        Some("desklink-add-symbolic"),
-    );
-    button.set_valign(gtk::Align::Center);
-    let device = device.to_string();
-    button.connect_clicked(move |button| choose(button, &device));
-    button
-}
-
 /// "Add files…" as the Bucket card's one primary button.
 pub(super) fn add_button_primary(device: &str) -> gtk::Button {
     let button = ui_kit::button(
@@ -458,29 +436,6 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
         });
     }
     menu.append(&open_files);
-    // The bar's New folder and Select, for a window too narrow to show them.
-    if current_depth() < folders::MAX_BUCKET_DEPTH {
-        let new = menu_item("New folder");
-        let (id, pop) = (device.id.clone(), popover.downgrade());
-        new.connect_clicked(move |_| {
-            if let Some(pop) = pop.upgrade() {
-                pop.popdown();
-            }
-            folders::new_folder(&id, &current());
-        });
-        menu.append(&new);
-    }
-    let select = menu_item("Select items");
-    {
-        let pop = popover.downgrade();
-        select.connect_clicked(move |_| {
-            if let Some(pop) = pop.upgrade() {
-                pop.popdown();
-            }
-            set_selecting(true);
-        });
-    }
-    menu.append(&select);
     let add_folder = menu_item("Add folder…");
     {
         let (id, pop) = (device.id.clone(), popover.downgrade());
@@ -645,16 +600,16 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
 pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
     let inner = crate::window::ui_kit::banner::empty_state(
         "desklink-inventory-symbolic",
-        "Nothing here yet",
+        "Nothing in the Bucket yet",
         &format!(
-            "Drop files here from either device, or press Ctrl+V. They show up on {} too.",
+            "Add files or drop them here. They show up on {} too.",
             device.name
         ),
     );
     let inner = inner.root;
     inner.add_css_class("bucket-empty");
     let ways = text(
-        "You can also choose Add files, use Files \u{203a} Scripts \u{203a} Add to DeskLink \
+        "You can also press Ctrl+V, use Files \u{203a} Scripts \u{203a} Add to DeskLink \
          Bucket, or save files straight into the DeskLink Bucket folder.",
         &["dl-caption"],
     );

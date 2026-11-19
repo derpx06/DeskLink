@@ -23,6 +23,8 @@
     <!-- material-symbols:begin -->
     <file alias="icons/scalable/actions/desklink-accessibility-new-symbolic.svg">icons/desklink-accessibility-new-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-add-symbolic.svg">icons/desklink-add-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-grid-view-symbolic.svg">icons/desklink-grid-view-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-view-list-symbolic.svg">icons/desklink-view-list-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-archive-symbolic.svg">icons/desklink-archive-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-arrow-back-symbolic.svg">icons/desklink-arrow-back-symbolic.svg</file>
     <!-- Right to left, GTK picks this mirror on its own (the "-rtl" suffix). -->
