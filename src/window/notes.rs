@@ -757,11 +757,12 @@ impl Page {
         }
         let (removable, kept) = notes::duplicate_copies_preview();
         self.tidy.set_visible(removable + kept > 0);
-        self.shell.set_visible_child_name(if notes::notes().is_empty() {
-            "blank"
-        } else {
-            "notes"
-        });
+        self.shell
+            .set_visible_child_name(if notes::notes().is_empty() {
+                "blank"
+            } else {
+                "notes"
+            });
         let open = self.editor.open.borrow().clone();
         // Rows only: `first_child` can be the list's placeholder, and removing
         // that is how the empty pane lost its "No Notes Yet" prompt.
@@ -843,7 +844,10 @@ mod tests {
     /// Copy and Send to phone give the title, a blank line and the words.
     #[test]
     fn a_note_as_text_is_its_title_then_its_words() {
-        assert_eq!(note_text("Quiz prep", "Chapters 4 to 7."), "Quiz prep\n\nChapters 4 to 7.");
+        assert_eq!(
+            note_text("Quiz prep", "Chapters 4 to 7."),
+            "Quiz prep\n\nChapters 4 to 7."
+        );
         assert_eq!(note_text("  Quiz prep ", "\n"), "Quiz prep");
         assert_eq!(note_text("", "Just words\n"), "Just words");
         assert_eq!(note_text("", ""), "");

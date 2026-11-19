@@ -102,7 +102,9 @@ fn switcher(labels: [&str; 3], stack: &adw::ViewStack) -> gtk::Box {
             stack.set_visible_child_name(TABS[index].0);
         }
     });
-    switcher.update_property(&[gtk::accessible::Property::Label("Notes, snippets, clipboard")]);
+    switcher.update_property(&[gtk::accessible::Property::Label(
+        "Notes, snippets, clipboard",
+    )]);
     switcher
 }
 
@@ -157,7 +159,10 @@ impl Page {
         in_header.set_widget_name("tabs-switcher");
         // As wide as its words, not three of the widest: the header is full.
         in_header.set_homogeneous(false);
-        let under = switcher(TABS.map(|(name, title, _)| short_label(name, title)), &stack);
+        let under = switcher(
+            TABS.map(|(name, title, _)| short_label(name, title)),
+            &stack,
+        );
         let strip = gtk::Box::builder()
             .margin_start(12)
             .margin_end(12)
@@ -193,7 +198,10 @@ impl Page {
             .build();
         action.add_named(&notes.add, Some("notes"));
         action.add_named(&add_snippet, Some("snippets"));
-        action.add_named(&gtk::Box::new(gtk::Orientation::Horizontal, 0), Some("none"));
+        action.add_named(
+            &gtk::Box::new(gtk::Orientation::Horizontal, 0),
+            Some("none"),
+        );
         // The tab shown decides the switchers' choice and the action.
         {
             let (a, b) = (in_header.clone(), under.clone());
@@ -359,7 +367,10 @@ mod tests {
                     .find_map(|(label, on)| on.then_some(label))
             };
             assert_eq!(
-                words(&switcher).iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>(),
+                words(&switcher)
+                    .iter()
+                    .map(|(l, _)| l.as_str())
+                    .collect::<Vec<_>>(),
                 ["Notes", "Snippets", "Clipboard history"]
             );
             assert_eq!(chosen(&switcher).as_deref(), Some("Notes"));
@@ -367,8 +378,14 @@ mod tests {
             assert_eq!(page.stack.visible_child_name().as_deref(), Some("notes"));
 
             // A click on the second segment.
-            let second = switcher.first_child().and_then(|w| w.next_sibling()).unwrap();
-            second.downcast::<gtk::ToggleButton>().unwrap().set_active(true);
+            let second = switcher
+                .first_child()
+                .and_then(|w| w.next_sibling())
+                .unwrap();
+            second
+                .downcast::<gtk::ToggleButton>()
+                .unwrap()
+                .set_active(true);
             assert_eq!(page.stack.visible_child_name().as_deref(), Some("snippets"));
             assert_eq!(action.visible_child_name().as_deref(), Some("snippets"));
 
@@ -386,24 +403,28 @@ mod tests {
         });
     }
 
-    /// A narrow window has the switcher under the header, not in it, with
-    /// the short word for the third tab.
+    /// The switcher under the header (compact or crowded windows) says the
+    /// third tab in one short word.
     #[test]
-    fn a_narrow_window_has_the_switcher_under_the_header() {
+    fn the_switcher_under_the_header_has_a_short_word_for_the_third_tab() {
         assert_eq!(short_label("clipboard", "Clipboard history"), "Clipboard");
         assert_eq!(short_label("notes", "Notes"), "Notes");
     }
 
     /// With nothing copied and sharing off, the empty state teaches and has
     /// the one button that turns it on; on, it only says where things show.
-    /// (Needs a display. The history is empty here: nothing in the tests
-    /// copies.)
+    /// (Needs a display.)
     #[test]
     fn the_empty_history_has_turn_on_sharing_when_sharing_is_off() {
         crate::test_display::run(|| {
             let turned = Rc::new(Cell::new(0));
             let counted = Rc::clone(&turned);
-            let off = clipboard::history_box(false, None, Rc::new(move || counted.set(counted.get() + 1)));
+            let off = clipboard::history_rows(
+                Vec::new(),
+                false,
+                None,
+                Rc::new(move || counted.set(counted.get() + 1)),
+            );
             let mut found = Vec::new();
             let mut stack = vec![off.clone().upcast::<gtk::Widget>()];
             while let Some(widget) = stack.pop() {
@@ -421,10 +442,13 @@ mod tests {
                     stack.push(next);
                 }
             }
-            assert!(found.iter().any(|l| l == "Clipboard sharing is off"), "{found:?}");
+            assert!(
+                found.iter().any(|l| l == "Clipboard sharing is off"),
+                "{found:?}"
+            );
             assert_eq!(turned.get(), 1, "Turn on sharing asks for sharing on, once");
 
-            let on = clipboard::history_box(true, None, Rc::new(|| {}));
+            let on = clipboard::history_rows(Vec::new(), true, None, Rc::new(|| {}));
             let mut found = Vec::new();
             let mut stack = vec![on.upcast::<gtk::Widget>()];
             while let Some(widget) = stack.pop() {
@@ -444,6 +468,65 @@ mod tests {
                 }
             }
             assert!(found.iter().any(|l| l == "Nothing copied yet"), "{found:?}");
+        });
+    }
+
+    /// A history with items lists each with the phone or computer it came
+    /// from, newest first, and a Pin and a Copy button that name the text.
+    /// (Needs a display.)
+    #[test]
+    fn the_history_lists_its_items_newest_first_with_pin_and_copy() {
+        use crate::device_links::daemon::clipboard::ClipboardItem;
+        crate::test_display::run(|| {
+            let now = gtk::glib::DateTime::now_local().unwrap().to_unix() as u64;
+            let items = vec![
+                ClipboardItem {
+                    text: "482 913".into(),
+                    from: Some("Pixel 9".into()),
+                    at: now - 300,
+                },
+                ClipboardItem {
+                    text: "cargo test".into(),
+                    from: None,
+                    at: now - 3 * 3600,
+                },
+            ];
+            let list = clipboard::history_rows(items, true, None, Rc::new(|| {}));
+            let mut titles = Vec::new();
+            let mut tooltips = Vec::new();
+            let mut stack = vec![list.upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
+                    titles.push((row.title().to_string(), row.subtitle().unwrap().to_string()));
+                }
+                if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                    tooltips.extend(button.tooltip_text().map(|t| t.to_string()));
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
+                }
+            }
+            titles.sort();
+            assert_eq!(
+                titles,
+                [
+                    (
+                        "482 913".to_string(),
+                        "From Pixel 9 · 5 min ago".to_string()
+                    ),
+                    (
+                        "cargo test".to_string(),
+                        "From this computer · 3 h ago".to_string()
+                    ),
+                ]
+            );
+            tooltips.sort();
+            assert_eq!(
+                tooltips,
+                ["Copy", "Copy", "Pin as a snippet", "Pin as a snippet"]
+            );
         });
     }
 }

@@ -174,7 +174,21 @@ pub(super) fn history_box(
     step: Option<&super::requirements::Need>,
     turn_on: Rc<dyn Fn()>,
 ) -> gtk::Box {
-    let items = crate::device_links::daemon::clipboard::history();
+    history_rows(
+        crate::device_links::daemon::clipboard::history(),
+        on,
+        step,
+        turn_on,
+    )
+}
+
+/// [`history_box`] for these `items` (newest first).
+pub(super) fn history_rows(
+    items: Vec<crate::device_links::daemon::clipboard::ClipboardItem>,
+    on: bool,
+    step: Option<&super::requirements::Need>,
+    turn_on: Rc<dyn Fn()>,
+) -> gtk::Box {
     let rows = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)

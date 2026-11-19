@@ -182,10 +182,7 @@ impl Page {
             .hexpand(true)
             .build();
         // The chips, and how many show of how many, at the end.
-        let bar = gtk::Box::builder()
-            .spacing(12)
-            .margin_start(4)
-            .build();
+        let bar = gtk::Box::builder().spacing(12).margin_start(4).build();
         bar.append(&filters);
         bar.append(&count);
         let offline = wrapped("", &["dl-secondary", "dl-note-offline"]);
@@ -369,7 +366,8 @@ impl Page {
         }
         // The list says why it is greyed, and when it comes back.
         let reason = super::unavailable_reason(device);
-        self.offline.set_visible(reason.is_some() && !notifications.is_empty());
+        self.offline
+            .set_visible(reason.is_some() && !notifications.is_empty());
         if let Some(reason) = &reason {
             self.offline.set_label(&format!(
                 "{reason}. Reply and Dismiss work again once {} is back.",
@@ -753,7 +751,12 @@ enum RowKey {
 /// The row's keys: Delete, Backspace or E dismiss (a notification the phone
 /// lets go), Enter or R reply (one that takes a reply), Space opens or folds
 /// the row. Nothing with Ctrl or Alt held.
-fn row_key(key: gtk::gdk::Key, state: gtk::gdk::ModifierType, clearable: bool, replies: bool) -> Option<RowKey> {
+fn row_key(
+    key: gtk::gdk::Key,
+    state: gtk::gdk::ModifierType,
+    clearable: bool,
+    replies: bool,
+) -> Option<RowKey> {
     use gtk::gdk::{Key, ModifierType};
     if state.intersects(ModifierType::CONTROL_MASK | ModifierType::ALT_MASK) {
         return None;
@@ -890,7 +893,10 @@ fn build_card(
     let title = super::ellipsized(who, &["heading"]);
     line.append(&title);
     if !notification.title.is_empty() && !notification.app_name.is_empty() {
-        line.append(&super::ellipsized(&notification.app_name, &["dl-secondary"]));
+        line.append(&super::ellipsized(
+            &notification.app_name,
+            &["dl-secondary"],
+        ));
     }
     column.append(&line);
     let said = body_label(notification, ROW_LINES);
@@ -1031,7 +1037,8 @@ fn build_card(
     let reply: Rc<dyn Fn()> = {
         let (shown, field, ready) = (revealer.downgrade(), entry.downgrade(), Rc::clone(&ready));
         Rc::new(move || {
-            if let (true, Some(revealer), Some(entry)) = (ready.get(), shown.upgrade(), field.upgrade())
+            if let (true, Some(revealer), Some(entry)) =
+                (ready.get(), shown.upgrade(), field.upgrade())
             {
                 let open = !revealer.reveals_child();
                 revealer.set_reveal_child(open);
@@ -1155,11 +1162,13 @@ fn build_card(
         add(menu_item("Show all", Some("space")), open);
     }
     // Beside the button, toward the page (the button is at the row's end).
-    popover.set_position(if gtk::Widget::default_direction() == gtk::TextDirection::Rtl {
-        gtk::PositionType::Right
-    } else {
-        gtk::PositionType::Left
-    });
+    popover.set_position(
+        if gtk::Widget::default_direction() == gtk::TextDirection::Rtl {
+            gtk::PositionType::Right
+        } else {
+            gtk::PositionType::Left
+        },
+    );
     popover.set_child(Some(&items));
     menu.set_popover(Some(&popover));
     // Everything but the last line ("Show all": reading works offline).
@@ -1185,7 +1194,8 @@ fn build_card(
         let (end, card, menu) = (end.downgrade(), card.downgrade(), menu.downgrade());
         let (hover, focus_in) = (Rc::clone(&hover), Rc::clone(&focus_in));
         Rc::new(move || {
-            let (Some(end), Some(card), Some(menu)) = (end.upgrade(), card.upgrade(), menu.upgrade())
+            let (Some(end), Some(card), Some(menu)) =
+                (end.upgrade(), card.upgrade(), menu.upgrade())
             else {
                 return;
             };
@@ -1577,7 +1587,10 @@ mod tests {
             assert_eq!(row_key(key, none, true, true), Some(RowKey::Reply));
             assert_eq!(row_key(key, none, true, false), None, "no reply to send");
         }
-        assert_eq!(row_key(Key::space, none, false, false), Some(RowKey::Toggle));
+        assert_eq!(
+            row_key(Key::space, none, false, false),
+            Some(RowKey::Toggle)
+        );
         assert_eq!(row_key(Key::x, none, true, true), None);
         assert_eq!(row_key(Key::e, Mod::CONTROL_MASK, true, true), None);
         assert_eq!(row_key(Key::r, Mod::ALT_MASK, true, true), None);
@@ -1592,8 +1605,14 @@ mod tests {
         assert!(keys_shown(true, false, true, false, false));
         assert!(keys_shown(true, false, false, true, false));
         assert!(keys_shown(true, false, false, false, true));
-        assert!(!keys_shown(false, false, true, true, true), "nothing to show");
-        assert!(!keys_shown(true, true, true, true, true), "narrow: the menu");
+        assert!(
+            !keys_shown(false, false, true, true, true),
+            "nothing to show"
+        );
+        assert!(
+            !keys_shown(true, true, true, true, true),
+            "narrow: the menu"
+        );
     }
 
     /// An app keeps its look: a glyph for its kind and a tint of its own, so

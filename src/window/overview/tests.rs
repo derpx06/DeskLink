@@ -1174,7 +1174,12 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
         let header = window.imp().content_header.get();
-        let title = window.imp().header_title.borrow().clone().expect("the title");
+        let title = window
+            .imp()
+            .header_title
+            .borrow()
+            .clone()
+            .expect("the title");
         let in_header = |name: &str| !named_widgets(header.upcast_ref(), name).is_empty();
         assert!(window.show_page("notes"));
         spin();
@@ -1187,7 +1192,10 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
         assert!(window.header_has_actions(), "Notifications: Clear all");
         assert!(window.show_page("home"));
         spin();
-        assert!(!window.header_has_actions(), "Home: nothing from the pages before");
+        assert!(
+            !window.header_has_actions(),
+            "Home: nothing from the pages before"
+        );
         window.close();
     });
 }
