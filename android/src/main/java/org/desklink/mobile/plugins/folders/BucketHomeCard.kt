@@ -53,7 +53,7 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
     val views by BucketEngine.views.collectAsState()
     val view = views[deviceId]
     val on = view?.treeUri != null && view.phase != Phase.ASKING
-    val items = org.desklink.mobile.ui.compose.screen.transfers.recentBucketFiles(view?.items.orEmpty(), 3)
+    val items = androidx.compose.runtime.remember(view?.items) { org.desklink.mobile.ui.compose.screen.transfers.recentBucketFiles(view?.items.orEmpty(), 3) }
     // Flat, like the Notes rows: on the page itself, no card.
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
         Row(

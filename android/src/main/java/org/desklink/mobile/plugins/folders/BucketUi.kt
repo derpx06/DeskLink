@@ -134,6 +134,22 @@ import org.desklink.mobile.plugins.folders.BucketActivity.Companion.skipText
 import org.desklink.mobile.plugins.folders.BucketActivity.Companion.summaryText
 import org.desklink.mobile.plugins.folders.BucketActivity.Companion.MAX_SHARED
 
+/** What the Bucket screen asks the engine to do; a test swaps it to see which was asked. */
+interface BucketCommands {
+    fun syncNow(deviceId: String)
+    fun setPaused(deviceId: String, paused: Boolean)
+    fun turnOff(deviceId: String)
+    fun resolve(deviceId: String, path: String, how: BucketEngine.Resolve)
+}
+
+/** The real thing. */
+object EngineCommands : BucketCommands {
+    override fun syncNow(deviceId: String) = BucketEngine.syncNow(deviceId)
+    override fun setPaused(deviceId: String, paused: Boolean) = BucketEngine.setPaused(deviceId, paused)
+    override fun turnOff(deviceId: String) = BucketEngine.turnOff(deviceId)
+    override fun resolve(deviceId: String, path: String, how: BucketEngine.Resolve) = BucketEngine.resolve(deviceId, path, how)
+}
+
 /**
  * The Bucket's screen as a reusable piece: the Bucket activity hosts it full screen, and the Files tab
  * hosts it ([embedded]) under its own header. Everything that needs an Activity goes through [host].
@@ -146,6 +162,7 @@ class BucketUi(
     private val pendingText: androidx.compose.runtime.MutableState<String?> = mutableStateOf(null),
     /** Whether the computer is reachable now (a test says it without a running app). */
     private val isConnected: (String) -> Boolean = { id -> DeskLinkApplication.getInstance().getDevice(id)?.hasActiveWebRtcFeatureTransport == true },
+    private val commands: BucketCommands = EngineCommands,
 ) {
     private val resources get() = host.resources
     private val cacheDir get() = host.cacheDir
@@ -299,12 +316,12 @@ class BucketUi(
                         Icon(painterResource(R.drawable.sym_more_vert), contentDescription = stringResource(R.string.bucket_more), tint = t.text)
                     }
                     DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.bucket_sync_now)) }, onClick = { overflow = false; BucketEngine.syncNow(deviceId) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.bucket_sync_now)) }, onClick = { overflow = false; commands.syncNow(deviceId) })
                         DropdownMenuItem(
                             text = { Text(stringResource(if (view?.userPaused == true) R.string.bucket_resume else R.string.bucket_pause)) },
-                            onClick = { overflow = false; BucketEngine.setPaused(deviceId, view?.userPaused != true) },
+                            onClick = { overflow = false; commands.setPaused(deviceId, view?.userPaused != true) },
                         )
-                        DropdownMenuItem(text = { Text(stringResource(R.string.bucket_turn_off)) }, onClick = { overflow = false; BucketEngine.turnOff(deviceId) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.bucket_turn_off)) }, onClick = { overflow = false; commands.turnOff(deviceId) })
                     }
                 }
             }
@@ -327,9 +344,7 @@ class BucketUi(
                 onSave = { pickDestination.launch(null) },
                 onMove = { moving = true },
                 onRemove = { confirmRemove = true },
-            ) else if (embedded) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { headerActions() }
-            } else ScreenHeader(onBack, title = path.substringAfterLast('/').takeIf { on && it.isNotEmpty() }, actions = headerActions)
+            ) else ScreenHeader(onBack, title = path.substringAfterLast('/').takeIf { on && it.isNotEmpty() }, actions = headerActions)
             // Only inside a folder: at the top it would be an empty 48 dp band under the header.
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
             // Off, the invitation is the title.
@@ -486,12 +501,15 @@ class BucketUi(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(line, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
-            DeskProgressBar(summary.fraction)
-            if (summary.bytesPerSecond > 0 && !summary.paused) {
-                Text(
-                    BucketSyncNotification.words(host).perSecond.format(org.desklink.mobile.helpers.Sizes.iec(summary.bytesPerSecond)),
-                    fontSize = 12.sp, color = t.textDim, fontFamily = MonoFamily,
-                )
+            // The speed sits beside the bar, not alone under it.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DeskProgressBar(summary.fraction, Modifier.weight(1f))
+                if (summary.bytesPerSecond > 0 && !summary.paused) {
+                    Text(
+                        BucketSyncNotification.words(host).perSecond.format(org.desklink.mobile.helpers.Sizes.iec(summary.bytesPerSecond)),
+                        fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular,
+                    )
+                }
             }
         }
     }
@@ -598,7 +616,7 @@ class BucketUi(
             DeskDialog(
                 onDismissRequest = { resolving = null },
                 title = stringResource(R.string.bucket_conflict_title),
-                text = { ConflictBody(item.name, desk) { how -> resolving = null; BucketEngine.resolve(deviceId, item.path, how) } },
+                text = { ConflictBody(item.name, desk) { how -> resolving = null; commands.resolve(deviceId, item.path, how) } },
                 dismiss = DialogAction(stringResource(R.string.cancel)) { resolving = null },
             )
         }
@@ -721,7 +739,8 @@ class BucketUi(
         val t = tokens
         val context = LocalContext.current
         val status = bucketStatus(view, isConnected(view.deviceId))
-        val files = view.items.count { !it.dir }
+        val files = remember(view.items) { view.items.count { !it.dir } }
+        val newest = remember(view.items) { recentBucketFiles(view.items, 4) }
         val count = pluralStringResource(R.plurals.files_bucket_items, files, files)
         val line = when (status) {
             BucketStatus.WAITING -> stringResource(R.string.files_bucket_row_other, stringResource(R.string.bucket_waiting_for, desk), count)
@@ -738,10 +757,11 @@ class BucketUi(
         val title = stringResource(R.string.bucket_title)
         val summary = view.summary
         val said = if (summary != null) summaryLine(summary, view.userPaused, desk) else line
+        val rowCd = stringResource(R.string.files_bucket_row_cd, title, said)
         Column {
             Banners(view, desk, deviceId, onFix, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
-                .semantics(mergeDescendants = true) { contentDescription = "$title, $said" }) {
+                .semantics(mergeDescendants = true) { contentDescription = rowCd }) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -761,7 +781,7 @@ class BucketUi(
                     }
                     Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
                 }
-                BucketPreviewStrip(deviceId, desk, recentBucketFiles(view.items, 4), 4, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
+                BucketPreviewStrip(deviceId, desk, newest, 4, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
             }
         }
     }
@@ -855,21 +875,23 @@ class BucketUi(
                         Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.onAccent, modifier = Modifier.size(18.dp))
                     }
                 }
-            }
-            Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                    Text(item.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.name), overflow = TextOverflow.MiddleEllipsis)
-                    Text(listOfNotNull(size, origin).joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
-                    if (progressLine != null) {
-                        Text(progressLine, fontSize = 12.sp, lineHeight = 16.sp, color = t.accentText)
-                    } else if (item.restored) {
-                        Text(stringResource(R.string.bucket_restored_note, desk), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
-                    } else if (tile.state == BucketItem.State.WAITING || tile.state == BucketItem.State.CONFLICT) {
-                        Text(state, fontSize = 12.sp, lineHeight = 16.sp, color = if (tile.state == BucketItem.State.CONFLICT) t.coralText else t.textDim)
+                // 48 dp to touch, a 32 dp disc to see, over the picture's lower corner.
+                IconButton(onClick = onMenu, modifier = Modifier.align(Alignment.BottomEnd).size(48.dp)) {
+                    Box(Modifier.size(32.dp).background(t.surface.copy(alpha = 0.92f), CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.sym_more_vert), contentDescription = moreLabel, tint = t.text, modifier = Modifier.size(20.dp))
                     }
                 }
-                IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.sym_more_vert), contentDescription = moreLabel, tint = t.textDim)
+            }
+            // The caption has the tile's whole width: the menu is on the picture's corner, not beside the name.
+            Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+                Text(item.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.name), overflow = TextOverflow.MiddleEllipsis)
+                Text(listOfNotNull(size, origin).joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
+                if (progressLine != null) {
+                    Text(progressLine, fontSize = 12.sp, lineHeight = 16.sp, color = t.accentText)
+                } else if (item.restored) {
+                    Text(stringResource(R.string.bucket_restored_note, desk), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
+                } else if (tile.state == BucketItem.State.WAITING || tile.state == BucketItem.State.CONFLICT) {
+                    Text(state, fontSize = 12.sp, lineHeight = 16.sp, color = if (tile.state == BucketItem.State.CONFLICT) t.coralText else t.textDim)
                 }
             }
         }

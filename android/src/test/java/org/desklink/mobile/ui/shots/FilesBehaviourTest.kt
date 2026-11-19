@@ -17,7 +17,9 @@ import org.desklink.mobile.plugins.folders.BucketItem
 import org.desklink.mobile.plugins.folders.BucketUi
 import org.desklink.mobile.plugins.folders.BucketView
 import org.desklink.mobile.plugins.folders.Phase
+import org.desklink.mobile.plugins.share.SendAgain
 import org.desklink.mobile.plugins.share.TransferRecord
+import org.desklink.mobile.plugins.share.UnpublishedFiles
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.screen.tabs.FilesTab
 import org.desklink.mobile.ui.compose.screen.transfers.LiveTransfer
@@ -44,12 +46,25 @@ class FilesBehaviourTest {
         return TransferRecord("id-$name", "d1", "manas-82xf", name, 4, sent, System.currentTimeMillis() - 60_000, Uri.fromFile(f).toString(), null)
     }
 
-    private fun show(live: LiveTransfer? = null, files: List<TransferRecord>, actions: TransferActions, bucket: BucketView? = null) {
+    private fun show(
+        live: LiveTransfer? = null, files: List<TransferRecord>, actions: TransferActions, bucket: BucketView? = null,
+        unsaved: List<UnpublishedFiles.Item> = emptyList(), sendAgain: List<SendAgain.Item> = emptyList(),
+        onSendAgain: (String) -> Unit = {}, onDismissSendAgain: (String) -> Unit = {}, onRetry: (String) -> Unit = {}, onDiscard: (String) -> Unit = {},
+    ) {
         BucketEngine.setViewsForTest(listOfNotNull(bucket).associateBy { it.deviceId })
         compose.setContent {
-            DeskLinkFixedTheme(compose.activity, false) { FilesTab(BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf", live, files, 0, actions) }
+            DeskLinkFixedTheme(compose.activity, false) {
+                FilesTab(
+                    BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf", live, files, 0, actions,
+                    unsaved = unsaved, sendAgain = sendAgain, onSendAgain = onSendAgain, onDismissSendAgain = onDismissSendAgain,
+                    onRetryUnsaved = onRetry, onDiscardUnsaved = onDiscard,
+                )
+            }
         }
     }
+
+    private val again = SendAgain.Item("s1", "d1", "holiday.mov", unreadable = false, at = 0L)
+    private val unsavedItem = UnpublishedFiles.Item("u1", "report.pdf", 1_000_000, null, null, "d1", java.io.File("report.pdf"), storageFull = true)
 
     private fun actions(cancel: () -> Unit = {}, send: () -> Unit = {}, remove: (TransferRecord) -> Unit = {}) = TransferActions({}, send, cancel, {}, {}, {}, remove)
 
@@ -93,5 +108,34 @@ class FilesBehaviourTest {
         compose.onNodeWithText("Up to date\u00A0· 2 items\u00A0· same on both").assertIsDisplayed()
         // One merged stop for the row, named with its status.
         compose.onNodeWithContentDescription("Bucket, Up to date\u00A0· 2 items\u00A0· same on both").assertIsDisplayed()
+    }
+
+    @Test fun shareAndOpenWithGoToThatRow() {
+        val shared = mutableListOf<String>(); val opened = mutableListOf<String>()
+        show(null, listOf(rec("one.pdf"), rec("two.pdf")), TransferActions({}, {}, {}, {}, { shared += it.name }, { opened += it.name }, {}))
+        compose.onNodeWithContentDescription("More options for one.pdf").performClick()
+        compose.onNodeWithText("Share").performClick()
+        compose.onNodeWithContentDescription("More options for two.pdf").performClick()
+        compose.onNodeWithText("Open with").performClick()
+        assertEquals(listOf("one.pdf"), shared)
+        assertEquals(listOf("two.pdf"), opened)
+    }
+
+    @Test fun sendAgainAndDismissNameTheirNotice() {
+        val sent = mutableListOf<String>(); val dismissed = mutableListOf<String>()
+        show(null, listOf(rec("a.pdf")), actions(), sendAgain = listOf(again), onSendAgain = { sent += it }, onDismissSendAgain = { dismissed += it })
+        compose.onNodeWithText("Send again").performClick()
+        compose.onNodeWithText("Dismiss").performClick()
+        assertEquals(listOf("s1"), sent)
+        assertEquals(listOf("s1"), dismissed)
+    }
+
+    @Test fun anUnsavedFileCanBeRetriedOrDeleted() {
+        val retried = mutableListOf<String>(); val discarded = mutableListOf<String>()
+        show(null, listOf(rec("a.pdf")), actions(), unsaved = listOf(unsavedItem), onRetry = { retried += it }, onDiscard = { discarded += it })
+        compose.onNodeWithText("Try again").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("u1"), retried)
+        assertEquals(listOf("u1"), discarded)
     }
 }

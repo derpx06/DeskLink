@@ -129,6 +129,29 @@ fun FilesTab(
             // One tap away with the Bucket off, too.
             org.desklink.mobile.ui.compose.DeskTonalButton(stringResource(R.string.home_send_files), actions.onSendFiles, Modifier.padding(end = 4.dp), icon = R.drawable.sym_upload_file, height = 48.dp)
         }
+        // At the largest text the live card and the notices would fill the screen before the first file: they fold into one line
+        // (what is moving, how many files need you) and open on a tap.
+        val attention = sendAgain.size + unsaved.size
+        val folds = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.HUGE && (live != null || attention > 0)
+        var open by rememberSaveable { mutableStateOf(false) }
+        if (folds) {
+            val summary = listOfNotNull(
+                live?.let { stringResource(R.string.files_summary_busy, it.name, it.progress?.let { p -> "${(p * 100).toInt()}%" } ?: it.label) },
+                if (attention > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.files_attention, attention, attention) else null,
+            ).joinToString(" · ")
+            val action = stringResource(if (open) R.string.files_hide_details else R.string.files_show_details)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(t.surface2)
+                    .clickable(role = Role.Button, onClickLabel = action) { open = !open }
+                    .heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(summary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+            }
+        }
+        if (!folds || open) {
         // Sticky: the running transfer stays in view however far the list is scrolled.
         live?.let { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(it, actions.onCancelLive) }
         if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) {
@@ -142,6 +165,7 @@ fun FilesTab(
                 sendAgain.forEach { item -> SendAgainCard(item, onSendAgain, onDismissSendAgain) }
                 unsaved.forEach { item -> UnsavedCard(item, item.id in retrying, onRetryUnsaved, onDiscardUnsaved) }
             }
+        }
         }
         Box(Modifier.weight(1f)) {
             // Filtered and grouped when the files, the chip or "Show all" change, not on every tick of the screen.

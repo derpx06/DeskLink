@@ -88,14 +88,14 @@ object MidWord {
         "large-w5-desk-waiting: \"arch-desk\" is cut short",
     )
 
-    /**
-     * Paths, links and addresses may break anywhere. A dotted word is no longer waved through just for the dot: a file name
-     * ("IMG_1832.jpg") or a version ("0.3.0") is a word like any other and must not be broken between two letters. Only a dotted
-     * word that is not a name with an extension (a host such as "a.b.example") stays loose.
-     */
     /** An ellipsis in the middle of a dotted word is how a long file name is shown on purpose; a plain word cut short is not. */
     private fun mayBeCut(word: String) = word.any { it == '/' || it == ':' } || Regex("""\w\.\w""").containsMatchIn(word)
 
+    /**
+     * Words that may break anywhere between two letters: paths, links and addresses (`/`, `:`, `@`; note `@` without a dot is
+     * exempt too), a dotted word that is not a name with an extension (a host), and a package name of three or more segments.
+     * A file name ("IMG_1832.jpg") or a version ("0.3.0") is a word like any other and must not be broken.
+     */
     private fun loose(word: String) = word.any { it == '/' || it == ':' || it == '@' } ||
         (word.contains('.') && !Regex("""\.[A-Za-z0-9]{1,5}$""").containsMatchIn(word)) ||
         // A package or class name (org.desklink.mobile.debug) is an identifier, not a word.
