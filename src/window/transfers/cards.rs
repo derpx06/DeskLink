@@ -282,6 +282,14 @@ pub(super) fn clock(duration: Duration) -> String {
     }
 }
 
+/// Whether `widget` is a menu button whose menu is showing (it stays shown).
+fn menu_open(widget: &gtk::Widget) -> bool {
+    widget
+        .downcast_ref::<gtk::MenuButton>()
+        .and_then(|button| button.popover())
+        .is_some_and(|popover| popover.is_visible())
+}
+
 /// Makes `widget` (laid over `overlay`) show only while the pointer is over
 /// the row or focus is inside the widget: still reachable with Tab when
 /// hidden, and shown when it gets there.
@@ -301,7 +309,7 @@ pub(in crate::window) fn reveal_on_hover(overlay: &gtk::Overlay, widget: &impl I
         let widget = widget.downgrade();
         motion.connect_leave(move |_| {
             if let Some(widget) = widget.upgrade() {
-                if !widget.has_focus() && !widget.is_focus() {
+                if !widget.has_focus() && !widget.is_focus() && !menu_open(&widget) {
                     widget.set_opacity(0.0);
                 }
             }
@@ -321,7 +329,9 @@ pub(in crate::window) fn reveal_on_hover(overlay: &gtk::Overlay, widget: &impl I
         let widget = widget.downgrade();
         focus.connect_leave(move |_| {
             if let Some(widget) = widget.upgrade() {
-                widget.set_opacity(0.0);
+                if !menu_open(&widget) {
+                    widget.set_opacity(0.0);
+                }
             }
         });
     }
@@ -342,6 +352,8 @@ pub(in crate::window) fn hover_action(
     action.set_halign(gtk::Align::End);
     action.set_valign(gtk::Align::Center);
     action.set_margin_end(end_margin);
+    // Over the row's own background, so text under it never shows through.
+    action.add_css_class("files-hover-action");
     action.set_tooltip_text(Some(tooltip));
     action.update_property(&[gtk::accessible::Property::Label(accessible)]);
     action.connect_clicked(move |button| run(button));

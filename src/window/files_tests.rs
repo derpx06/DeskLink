@@ -105,6 +105,13 @@ fn bucket_of(phone: &str, items: Vec<Item>) -> PairView {
     }
 }
 
+fn conflict(path: &str) -> Item {
+    Item {
+        state: ItemState::Conflict,
+        ..item(path, false)
+    }
+}
+
 fn item(path: &str, dir: bool) -> Item {
     Item {
         dir,
@@ -193,20 +200,6 @@ fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
     });
 }
 
-/// Folder sync tests elsewhere in the suite publish their own state over the
-/// fake Bucket this one shows (it is a process-wide list), so a step is tried
-/// again, from the top, when the Bucket was taken from under it.
-fn retried(mut step: impl FnMut() -> Result<(), String>) {
-    let mut last = String::new();
-    for _ in 0..40 {
-        match step() {
-            Ok(()) => return,
-            Err(why) => last = why,
-        }
-    }
-    panic!("{last}");
-}
-
 /// "Open" on the Bucket region opens it over the history (its own actions
 /// in the header, a breadcrumb that starts at Files), and Files in the
 /// breadcrumb brings the history back with the page's actions.
@@ -241,13 +234,13 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 .map(|(button, _)| button.is_visible())
                 .collect::<Vec<_>>()
         };
-        retried(|| {
+        let step = || -> Result<(), String> {
             // From the overview, with the Bucket there.
             if !folders::bucket_on(&id) {
                 folders::debug_show(
                     vec![bucket_of(
                         &id,
-                        vec![item("Trips", true), item("notes.md", false)],
+                        vec![item("Trips", true), conflict("notes.md")],
                     )],
                     Vec::new(),
                 );
@@ -264,6 +257,26 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             window.refresh_devices();
             if sections() {
                 return Err("the Bucket has the page to itself".into());
+            }
+            // The row that waits for a choice shows its menu without hover; the
+            // one that does not, only on hover.
+            fn menus(widget: &gtk::Widget, found: &mut Vec<f64>) {
+                if widget.has_css_class("bucket-menu") {
+                    found.push(widget.opacity());
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    menus(&next, found);
+                    child = next.next_sibling();
+                }
+            }
+            let mut opacities = Vec::new();
+            menus(window.imp().page_stack.upcast_ref(), &mut opacities);
+            opacities.sort_by(f64::total_cmp);
+            if opacities != [0.0, 1.0] {
+                return Err(format!(
+                    "only a conflict's menu is always shown: {opacities:?}"
+                ));
             }
             let header = header_words(&window);
             if !header.iter().any(|words| words == "Add files…")
@@ -297,7 +310,8 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 return Err(format!("the page's actions: {:?}", header_words(&window)));
             }
             Ok(())
-        });
+        };
+        step().unwrap();
         window.close();
     });
 }

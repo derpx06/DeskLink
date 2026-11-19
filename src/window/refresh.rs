@@ -716,11 +716,10 @@ impl DesklinkWindow {
                         });
                     }
                 }
-                // Files and the Bucket: wider, more cards a line on a big
-                // window; each card keeps its size.
+                // Files and the Bucket: one column at any window size.
                 "files-clamp" => {
                     if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
-                        clamp.set_maximum_size(if wide { FILES_WIDE_WIDTH } else { FILES_WIDTH });
+                        clamp.set_maximum_size(FILES_WIDTH);
                     }
                 }
                 "card-grid" | "bucket-grid" => {

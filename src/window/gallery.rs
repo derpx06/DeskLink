@@ -74,8 +74,14 @@ fn build(
     card.append(&head);
     let row = gtk::Box::builder().spacing(12).build();
     for item in items {
-        row.append(&tile(item, downloads.clone()));
+        let tile = tile(item, downloads.clone());
+        // Four or more fill the column to its edge, like the lists above.
+        if items.len() >= 4 {
+            tile.set_hexpand(true);
+        }
+        row.append(&tile);
     }
+    row.set_homogeneous(items.len() >= 4);
     card.append(
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Automatic)

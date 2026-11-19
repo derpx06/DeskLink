@@ -568,14 +568,8 @@ fn the_other_pages_use_a_big_window() {
             }
             for clamp in named_widgets(window.upcast_ref(), "files-clamp") {
                 let clamp = clamp.downcast::<adw::Clamp>().unwrap();
-                assert_eq!(
-                    clamp.maximum_size(),
-                    if wide {
-                        super::super::FILES_WIDE_WIDTH
-                    } else {
-                        super::super::FILES_WIDTH
-                    }
-                );
+                // One column whatever the window (flat lists read best so).
+                assert_eq!(clamp.maximum_size(), super::super::FILES_WIDTH);
             }
             for grid in named_widgets(window.upcast_ref(), "card-grid") {
                 let grid = grid.downcast::<gtk::FlowBox>().unwrap();

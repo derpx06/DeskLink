@@ -36,10 +36,10 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 .files-glyph, .bucket-folder-icon { color: @dl_text_dim; }
 .files-thumb { background-color: @dl_surface_2; }
 .files-thumb-clip { border-radius: 8px; }
-.files-thumb-clip.folder { background-color: transparent; }
-.files-thumb-clip.folder .files-thumb { background-color: transparent; }
 .dl-skeleton { background-color: @dl_surface_2; background-image: none; }
 .files-item.missing .files-name { color: @dl_text_dim; }
+.files-hover-action { background-color: @dl_bg; box-shadow: 0 0 0 1px @dl_hairline; border-radius: 6px; }
+.home-region-head .dl-section { font-size: 0.93em; }
 .files-conflict { color: @dl_warn_text; }
 
 /* What is moving: the same rows, a thin bar under the name. */

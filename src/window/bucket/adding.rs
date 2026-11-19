@@ -24,7 +24,7 @@ pub(super) fn choose(widget: &impl IsA<gtk::Widget>, device: &str) {
     };
     let device = device.to_string();
     let dialog = gtk::FileDialog::builder()
-        .title("Add Files to the Bucket")
+        .title("Add files to the Bucket")
         .modal(true)
         .build();
     dialog.open_multiple(Some(&root), gio::Cancellable::NONE, move |result| {
@@ -46,7 +46,7 @@ pub(super) fn choose_folder(widget: &impl IsA<gtk::Widget>, device: &str) {
     };
     let device = device.to_string();
     let dialog = gtk::FileDialog::builder()
-        .title("Add a Folder to the Bucket")
+        .title("Add a folder to the Bucket")
         .modal(true)
         .build();
     dialog.select_multiple_folders(Some(&root), gio::Cancellable::NONE, move |result| {
@@ -88,7 +88,10 @@ pub(super) fn accept_drops(target: &impl IsA<gtk::Widget>, device: &str, into: O
             return false;
         };
         let paths: Vec<PathBuf> = list.files().iter().filter_map(|file| file.path()).collect();
-        add_paths(&device, paths, &drop_folder(into.as_deref(), &current()))
+        // Handled once the Bucket has had it, whatever came of it: false
+        // would hand the same drop to the window, which sends it to the phone.
+        add_paths(&device, paths, &drop_folder(into.as_deref(), &current()));
+        true
     });
     target.as_ref().add_controller(drop);
 }

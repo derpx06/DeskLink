@@ -207,6 +207,11 @@ fn row(
     modified.add_css_class("files-modified");
     // The layout pass hides it on a narrow window.
     modified.set_widget_name("files-modified");
+    // The always-shown menu of a conflict sits at the row's end: the words
+    // make room for it.
+    if item.state == ItemState::Conflict {
+        modified.set_margin_end(32);
+    }
     content.append(&modified);
     let meta = if item.dir {
         format!(
@@ -286,7 +291,11 @@ fn row(
     if item.state != ItemState::Receiving {
         let menu = item_menu(item, &path, device, view);
         overlay.add_overlay(&menu);
-        crate::window::transfers::reveal_on_hover(&overlay, &menu);
+        // A conflict waits for a choice that is in this menu: always shown
+        // for it (a touch or a pen has no hover).
+        if item.state != ItemState::Conflict {
+            crate::window::transfers::reveal_on_hover(&overlay, &menu);
+        }
         // Right-click opens the same menu.
         let click = gtk::GestureClick::builder().button(3).build();
         let weak = menu.downgrade();

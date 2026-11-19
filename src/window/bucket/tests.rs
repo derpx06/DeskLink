@@ -292,3 +292,30 @@ fn select_all_acts_only_in_the_open_bucket() {
     assert_eq!(selected_paths(), ["a", "b"]);
     BROWSE.with(|browse| *browse.borrow_mut() = Browse::default());
 }
+
+/// A drop on the Bucket is handled by it even when nothing could be added:
+/// false would pass it to the window, which would send the same files to the
+/// phone as well.
+#[test]
+fn a_drop_on_the_bucket_is_never_passed_on_to_the_window() {
+    crate::test_display::run(|| {
+        let target = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        accept_drops(&target, "no-such-phone", Some(""));
+        let drop = target
+            .observe_controllers()
+            .into_iter()
+            .filter_map(|c| c.ok())
+            .find_map(|c| c.downcast::<gtk::DropTarget>().ok())
+            .expect("a drop target");
+        // A remote file has no path: nothing to add.
+        let none = glib::value::BoxedValue(
+            gdk::FileList::from_array(&[gio::File::for_uri("https://example.org/a.txt")])
+                .to_value(),
+        );
+        assert!(drop.emit_by_name::<bool>("drop", &[&none, &1.0f64, &1.0f64]));
+        let some = glib::value::BoxedValue(
+            gdk::FileList::from_array(&[gio::File::for_path("/nonexistent/a.txt")]).to_value(),
+        );
+        assert!(drop.emit_by_name::<bool>("drop", &[&some, &1.0f64, &1.0f64]));
+    });
+}
