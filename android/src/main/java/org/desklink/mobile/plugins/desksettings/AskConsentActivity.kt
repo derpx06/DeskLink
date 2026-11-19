@@ -90,7 +90,7 @@ class AskConsentActivity : ComponentActivity() {
                 // The folders it watches are picked by hand: the computer's Files settings, where the picker is.
                 startActivity(
                     Intent(this, org.desklink.mobile.ui.MainActivity::class.java)
-                        .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_SETTINGS_PAGE, org.desklink.mobile.ui.compose.screen.settings.SettingsPage.FILES.route)
+                        .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_SETTINGS_PAGE, org.desklink.mobile.ui.compose.screen.settings.SettingsPage.SHARING.at("files"))
                         .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_DEVICE_ID, desk)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                 )

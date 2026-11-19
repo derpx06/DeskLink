@@ -403,7 +403,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 intent.getStringExtra(EXTRA_DEVICE_ID)?.takeIf { DeskLinkApplication.getInstance().getDevice(it)?.isPaired == true }?.let(::select)
                 resetTo(HOME)
                 nav.reset(AppTab.SETTINGS)
-                SettingsPage.of(page)?.let { nav.push(AppTab.SETTINGS, it.route) }
+                SettingsPage.canonical(page)?.takeIf { SettingsPage.groupOf(it) != null }?.let { nav.push(AppTab.SETTINGS, it) }
                 nav.select(AppTab.SETTINGS)
             }
             intent.hasExtra(EXTRA_DEVICE_ID) -> {
@@ -682,7 +682,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.SHARE_SCREEN -> actions?.onShareScreen?.invoke() ?: startPairing(pairedCount)
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.RING -> actions?.onRing?.invoke() ?: startPairing(pairedCount)
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.LOCK -> actions?.onLock?.invoke() ?: startPairing(pairedCount)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.NOTIFICATIONS -> onTab { it.onOpenSettings(SettingsPage.NOTIFICATIONS.route) }
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.NOTIFICATIONS -> onTab { it.onOpenSettings(SettingsPage.SHARING.at("notifications")) }
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.GLIDE -> onTab { it.onOpenSettings(SettingsPage.CONTROL.route) }
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.TERMINALS -> onTab { it.onTerminals() }
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.NOTES -> onTab { it.onNewNote() }
@@ -1516,6 +1516,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onBack = { nav.up(AppTab.SETTINGS) },
             waitingPermissions = waitingPermissions(this, device?.name ?: getString(R.string.settings_your_computer)),
             about = { AboutRoute { nav.up(AppTab.SETTINGS) } },
+            updates = { org.desklink.mobile.ui.compose.update.UpdatesSettings(updateUi.settingsModel(), updateUi.settingsActions) },
             onSwitchComputer = { nav.select(AppTab.HOME); computersRequest++ },
             actions = SettingsActions(
                 // One writer per setting: these are this phone's plugins, the desk's own
@@ -1691,7 +1692,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     onEasterEggTriggered = { startActivity(Intent(this@MainActivity, EasterEggActivity::class.java)) },
                     onLicensesClicked = { startActivity(Intent(this@MainActivity, LicensesActivity::class.java)) },
                     onReplayTour = { push(ONBOARDING) },
-                    updates = { org.desklink.mobile.ui.compose.update.UpdatesSettings(updateUi.settingsModel(), updateUi.settingsActions) },
                 )
             }
         }

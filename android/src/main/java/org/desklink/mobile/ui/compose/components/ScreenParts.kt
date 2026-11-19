@@ -183,6 +183,9 @@ fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     Column(modifier.fillMaxWidth().clip(DeskLinkShape.group), verticalArrangement = Arrangement.spacedBy(DeskLinkSpacing.rowGap), content = content)
 }
 
+/** Settings pages set this: their rows sit flat on the page, with no icon (the list of sections has the icons). */
+val LocalFlatRows = androidx.compose.runtime.compositionLocalOf { false }
+
 /**
  * A settings row: icon, title, a dim line (mono for names and keys), and whatever sits on the
  * right. A switch row is one toggle for TalkBack; the switch itself only shows the state.
@@ -208,6 +211,8 @@ fun GroupRow(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val t = tokens
+    val flat = LocalFlatRows.current
+    val plain = plain || flat
     val haptics = rememberDeskHaptics()
     val action = when {
         !enabled && onDisabledClick != null -> Modifier.clickable(onClick = onDisabledClick)
@@ -228,7 +233,7 @@ fun GroupRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+        if (icon != null && !flat) Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
         TextAndTrailing(
             Modifier.weight(1f),
             text = {

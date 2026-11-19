@@ -170,15 +170,11 @@ abstract class ScreenShots : ShotTest() {
         SettingsPage.entries.forEach { page -> check(page.route.isNotEmpty()) }
     }
 
-    @Test fun settingsConnection() = shoot("settings-connection", settings("connection"))
-    @Test fun settingsNotifications() = shoot("settings-notifications", settings("notifications"))
-    @Test fun settingsClipboard() = shoot("settings-clipboard", settings("clipboard"))
-    @Test fun settingsCalls() = shoot("settings-calls", settings("calls"))
-    @Test fun settingsSound() = shoot("settings-sound", settings("sound"))
+    @Test fun settingsComputer() = shoot("settings-computer", settings("computer"))
+    @Test fun settingsSharing() = shoot("settings-sharing", settings("sharing"))
     @Test fun settingsControl() = shoot("settings-control", settings("control"))
-    @Test fun settingsFiles() = shoot("settings-files", settings("files"))
     @Test fun settingsPrivacy() = shoot("settings-privacy", settings("privacy"))
-    @Test fun settingsAppearance() = shoot("settings-appearance", settings("appearance"))
+    @Test fun settingsUpdates() = shoot("settings-updates", settings("updates"))
     @Test fun settingsAdvanced() = shoot("settings-advanced", settings("advanced"))
     @Test fun settingsPermissions() = shoot("settings-permissions", settings(SettingsPage.PERMISSIONS))
 
@@ -312,7 +308,7 @@ abstract class ScreenShots : ShotTest() {
     /** From 720 x 560 dp Settings shows the list of pages beside the first page; below it the list alone (every row stays on its page). */
     @Test fun settingsSplitsOnWideScreens() {
         splitSettings(null)
-        check(texts(org.desklink.mobile.R.string.settings_all) > 0) { "$form: the list of pages is missing" }
+        check(texts(org.desklink.mobile.R.string.sg_sharing) > 0) { "$form: the list of sections is missing" }
         check((texts(org.desklink.mobile.R.string.settings_connect_on_startup) > 0) == splits) { "$form: the first page beside the list should be $splits" }
         // Beside the list the quick switches are left out (they are on the pages); alone they are in the list.
         check((texts(org.desklink.mobile.R.string.settings_quick_switches) == 0) == splits) { "$form: quick switches in the list: ${!splits}" }
@@ -325,9 +321,9 @@ abstract class ScreenShots : ShotTest() {
         check(selected == (if (splits) 1 else 0)) { "$form: exactly one page is marked when split: $splits, was $selected" }
         splitSettings("no-such-page")
         check(texts(org.desklink.mobile.R.string.settings_search) <= 1) { "$form: the search field is in the list twice" }
-        splitSettings("sound", noComputer = true)
+        splitSettings(SettingsPage.SHARING.at("sound"), noComputer = true)
         check(texts(org.desklink.mobile.R.string.settings_search) <= 1) { "$form: a route with no computer doubled the list" }
-        if (splits) check(texts(org.desklink.mobile.R.string.settings_connect_on_startup) > 0 || texts(org.desklink.mobile.R.string.settings_all) > 0)
+        if (splits) check(texts(org.desklink.mobile.R.string.settings_connect_on_startup) > 0 || texts(org.desklink.mobile.R.string.sg_sharing) > 0)
     }
 
     @Test fun terminalsEmpty() = shoot("terminals-empty", terminals(TerminalsPanel.LIST, connected))

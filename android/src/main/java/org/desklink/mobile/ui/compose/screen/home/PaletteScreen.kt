@@ -333,7 +333,7 @@ internal fun buildItems(context: android.content.Context, state: HomeState, note
         val route = when (row.title) {
             R.string.settings_permissions -> SettingsPage.PERMISSIONS
             R.string.about -> SettingsPage.ABOUT
-            else -> row.page.route
+            else -> row.route
         }
         items.add(PaletteItem("settings:$route", PaletteGroup.SETTINGS, text(row.title), row.page.icon, context.getString(row.page.title), words))
     }

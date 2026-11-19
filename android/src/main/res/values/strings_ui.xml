@@ -787,24 +787,24 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_unsaved_done">Saved %1$s</string>
     <string name="home_more_actions">More actions</string>
     <!-- W5: Settings, grouped by feature in the desk's order -->
-    <string name="sg_connection_summary">This phone\'s name and how it reaches %1$s</string>
-    <string name="sg_notifications_summary">Shared both ways with %1$s, and the ring sound</string>
+    <string name="sg_computer">This computer</string>
+    <string name="sg_computer_summary">Name, startup, style</string>
+    <string name="sg_sharing">Sharing</string>
+    <string name="sg_sharing_summary">Notifications, clipboard, calls, sound, files</string>
     <string name="sg_clipboard">Clipboard</string>
-    <string name="sg_clipboard_summary">Share copies with %1$s</string>
     <string name="sg_calls">Calls</string>
-    <string name="sg_calls_summary">Answer and see calls on %1$s</string>
     <string name="sg_sound">Sound</string>
     <string name="sg_sound_summary">%1$s\'s sound here, this phone\'s media there</string>
-    <string name="sg_control">Control</string>
-    <string name="sg_control_summary">Mouse and keyboard from your computer, Desk screen</string>
+    <string name="sg_control">Screen and control</string>
+    <string name="sg_control_summary">Glide, accessibility, pointer</string>
     <string name="sg_files">Files</string>
-    <string name="sg_files_summary">The Bucket and where received files go</string>
-    <string name="sg_privacy">Privacy &amp; security</string>
-    <string name="sg_privacy_summary">Fingerprint check, unlocking, encryption</string>
+    <string name="sg_privacy">Privacy and security</string>
+    <string name="sg_privacy_summary">Password, fingerprint, unlock</string>
     <string name="sg_appearance">Appearance</string>
-    <string name="sg_appearance_summary">Theme and colours</string>
     <string name="sg_advanced">Advanced</string>
-    <string name="sg_advanced_summary">Network, permissions, logs</string>
+    <string name="sg_advanced_summary">Servers, networks, permissions, logs</string>
+    <string name="sg_updates">Updates</string>
+    <string name="sg_updates_summary">Checks, channel, Wi-Fi only</string>
     <string name="sg_needs_computer">Pair a computer to see these settings.</string>
     <string name="sg_notifications_phone">This phone\'s notifications on %1$s</string>
     <string name="sg_notifications_desk">%1$s\'s notifications here</string>
@@ -1247,6 +1247,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_settings_theme">Light, dark, or the same as your phone</string>
     <string name="sum_settings_permissions">What DeskLink may use on this phone, and what still needs allowing</string>
     <string name="sum_about">Version, licenses and credits</string>
+    <string name="sum_update_check">See whether a newer DeskLink is available</string>
+    <string name="sum_update_wifi">Wait for Wi-Fi before looking for a new version</string>
+    <string name="sum_update_channel">Beta gets new features first</string>
+    <string name="kw_update_check" translatable="false">update upgrade newer version release latest</string>
+    <string name="kw_update_auto" translatable="false">update automatic daily upgrade check</string>
+    <string name="kw_update_wifi" translatable="false">update wifi cellular mobile data metered</string>
+    <string name="kw_update_channel" translatable="false">update beta stable release track</string>
     <string name="settings_quick_switches">Quick switches</string>
     <string name="settings_quick_clipboard">Share clipboard</string>
     <string name="settings_quick_clipboard_on">Synced with %1$s</string>
@@ -1256,7 +1263,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_quick_calls_summary">Answer and dial from %1$s</string>
     <string name="settings_quick_sound">Play sound here</string>
     <string name="settings_quick_sound_summary">What %1$s plays comes out of this phone</string>
-    <string name="settings_all">All settings</string>
     <string name="settings_switch_computer">Switch computer</string>
     <string name="settings_version">DeskLink %1$s</string>
     <string name="home_notifications_off">Notifications are off</string>

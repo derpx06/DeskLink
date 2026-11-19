@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel.Action
 
 /** The groups of Home's "Everything DeskLink does", in the order they are listed. */
@@ -140,13 +141,13 @@ object Everything {
             Action.UNLOCK, R.string.everything_unlock, action = Action.UNLOCK, palette = listOf(Action.UNLOCK), guide = listOf("lock"), words = R.string.kw_feature_unlock),
 
         Feature(NOTIFICATIONS, FeatureGroup.CALLS, R.drawable.sym_notifications, R.string.everything_notifications, R.string.everything_notifications_line,
-            settings("notifications"), R.string.settings_open, needs = "notification_access", guide = listOf("notifications"), words = R.string.kw_feature_notifications),
+            settings(SettingsPage.SHARING.at("notifications")), R.string.settings_open, needs = "notification_access", guide = listOf("notifications"), words = R.string.kw_feature_notifications),
         Feature(DESK_NOTIFICATIONS, FeatureGroup.CALLS, R.drawable.sym_notifications_active, R.string.everything_desk_notifications, R.string.everything_desk_notifications_line,
-            settings("notifications"), R.string.settings_open, needs = "notifications", words = R.string.kw_feature_desk_notifications),
+            settings(SettingsPage.SHARING.at("notifications")), R.string.settings_open, needs = "notifications", words = R.string.kw_feature_desk_notifications),
         Feature(CALLS, FeatureGroup.CALLS, R.drawable.sym_call, R.string.settings_perm_calls, R.string.everything_calls_line,
-            settings("calls"), R.string.settings_open, needs = "calls", words = R.string.kw_feature_calls),
+            settings(SettingsPage.SHARING.at("calls")), R.string.settings_open, needs = "calls", words = R.string.kw_feature_calls),
         Feature(CONTACTS, FeatureGroup.CALLS, R.drawable.sym_person, R.string.settings_perm_contacts, R.string.everything_contacts_line,
-            settings("files"), R.string.settings_open, needs = "contacts", words = R.string.kw_feature_contacts),
+            settings(SettingsPage.SHARING.at("files")), R.string.settings_open, needs = "contacts", words = R.string.kw_feature_contacts),
 
         Feature("clipboard", FeatureGroup.NOTES, R.drawable.sym_content_paste, R.string.home_tile_clipboard, R.string.everything_clipboard_line,
             Action.SEND_CLIPBOARD, R.string.everything_send, action = Action.SEND_CLIPBOARD, palette = listOf(Action.SEND_CLIPBOARD), guide = listOf("clipboard"), words = R.string.kw_feature_clipboard),
@@ -155,7 +156,7 @@ object Everything {
         Feature(MEDIA, FeatureGroup.NOTES, R.drawable.sym_music_note, R.string.everything_media, R.string.everything_media_line,
             OPEN_PLAYER, R.string.settings_open, words = R.string.kw_feature_media),
         Feature("sound", FeatureGroup.NOTES, R.drawable.sym_mic, R.string.sg_sound, R.string.sg_sound_summary,
-            settings("sound"), R.string.settings_open, words = R.string.kw_feature_sound),
+            settings(SettingsPage.SHARING.at("sound")), R.string.settings_open, words = R.string.kw_feature_sound),
 
         Feature("ring", FeatureGroup.MORE, R.drawable.sym_vibration, R.string.home_ring_desk, R.string.everything_ring_line,
             Action.RING, R.string.everything_ring, action = Action.RING, palette = listOf(Action.RING), guide = listOf("find"), words = R.string.kw_feature_ring),

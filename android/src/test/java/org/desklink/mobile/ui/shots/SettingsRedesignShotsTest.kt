@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.ui.shots
+
+import androidx.compose.runtime.Composable
+import org.desklink.mobile.plugins.desksettings.DeskSettingsState
+import org.desklink.mobile.ui.compose.screen.settings.DeskSettings
+import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
+import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
+import org.desklink.mobile.ui.compose.screen.settings.SettingsTab
+import org.desklink.mobile.ui.compose.update.CheckStatus
+import org.desklink.mobile.ui.compose.update.UpdatesSettings
+import org.desklink.mobile.ui.compose.update.UpdatesSettingsActions
+import org.desklink.mobile.ui.compose.update.UpdatesSettingsModel
+import org.desklink.mobile.update.Channel
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The Settings slice of the redesign: the list (connected, offline, no computer, search with and without a match), each of the six
+ * sections, the parts of Sharing a link lands on, and the waiting and permission rows. Review only: every shot is checked for 48 dp
+ * targets and for words cut mid-way.
+ */
+abstract class SettingsRedesignShots : ShotTest() {
+    private val desk = "manas-82xf"
+
+    private fun deskSettings(ready: Boolean = true, accessibility: Boolean = false, glide: Boolean = true, contactsReadable: Boolean = true) = DeskSettings(
+        id = "d1", name = desk, clipboardOn = true, notificationsOn = true, key = "3C:91:0B:7E",
+        remote = if (ready) DeskSettingsState(keepAwake = true, clipboard = true, notifications = true, relayConfigured = true, relay = false, commandAlerts = true, unlockNearby = false, sessionPasswordSet = true) else null,
+        callsOn = true, deskSoundOn = true, deskSoundVolume = 70, glideOn = glide, accessibilityOn = accessibility, contactsOn = true,
+        contactsReadable = contactsReadable, ready = ready, peerVersion = "0.3.0",
+    )
+
+    private val noop = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
+
+    private val none = UpdatesSettingsActions({}, {}, {}, {}, {})
+    private val updates: @Composable () -> Unit = {
+        UpdatesSettings(UpdatesSettingsModel(true, true, true, Channel.BETA, false, CheckStatus.UpToDate("0.3.0", "Nov 17, 20:04"), null), none)
+    }
+
+    private fun tab(route: String?, desk: DeskSettings? = deskSettings(), waiting: Int = 2, query: String? = null) = @Composable {
+        SettingsTab(desk, noop, route, onOpen = {}, onBack = {}, waitingPermissions = waiting, about = {}, onSwitchComputer = {}, updates = updates, initialQuery = query.orEmpty())
+    }
+
+    @Test fun list() = shoot("s-list", tab(null))
+    @Test fun listAllowed() = shoot("s-list-nowaiting", tab(null, waiting = 0))
+    @Test fun listOffline() = shoot("s-list-offline", tab(null, deskSettings(ready = false)))
+    @Test fun listNoComputer() = shoot("s-list-nocomputer", tab(null, desk = null))
+    @Test fun searchClip() = shoot("s-search", tab(null, query = "clip"))
+    @Test fun searchBucket() = shoot("s-search-files", tab(null, query = "folder"))
+    @Test fun searchNothing() = shoot("s-search-none", tab(null, query = "zzzq"))
+    @Test fun computer() = shoot("s-computer", tab("computer"))
+    @Test fun sharing() = shoot("s-sharing", tab("sharing"))
+    @Test fun sharingFiles() = shoot("s-sharing-files", tab(SettingsPage.SHARING.at("files")))
+    @Test fun sharingOffline() = shoot("s-sharing-offline", tab("sharing", deskSettings(ready = false, contactsReadable = false)))
+    @Test fun control() = shoot("s-control", tab("control"))
+    @Test fun controlNeedsAccessibility() = shoot("s-control-allow", tab("control", deskSettings(accessibility = false, glide = true)))
+    @Test fun privacy() = shoot("s-privacy", tab("privacy"))
+    @Test fun privacyOffline() = shoot("s-privacy-offline", tab("privacy", deskSettings(ready = false)))
+    @Test fun updatesPage() = shoot("s-updates", tab("updates"))
+    @Test fun updatesNoComputer() = shoot("s-updates-nocomputer", tab("updates", desk = null))
+    @Test fun advanced() = shoot("s-advanced", tab("advanced"))
+    @Test fun computerNoComputer() = shoot("s-computer-nocomputer", tab("computer", desk = null))
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w412dp-h1700dp-xxhdpi")
+class Phone412SetShots : SettingsRedesignShots() {
+    override val form = "p412"
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h1700dp-xhdpi")
+class Phone360SetShots : SettingsRedesignShots() {
+    override val form = "p360"
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h2300dp-xhdpi")
+class Phone360Font13SetShots : SettingsRedesignShots() {
+    override val form = "p360-f13"
+    @Before fun fontScale() = RuntimeEnvironment.setFontScale(1.3f)
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h3400dp-xhdpi")
+class Phone360Font20SetShots : SettingsRedesignShots() {
+    override val form = "p360-f20"
+    @Before fun fontScale() = RuntimeEnvironment.setFontScale(2.0f)
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w412dp-h2200dp-xxhdpi")
+class Phone412Font13SetShots : SettingsRedesignShots() {
+    override val form = "p412-f13"
+    @Before fun fontScale() = RuntimeEnvironment.setFontScale(1.3f)
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w412dp-h3200dp-xxhdpi")
+class Phone412Font20SetShots : SettingsRedesignShots() {
+    override val form = "p412-f20"
+    @Before fun fontScale() = RuntimeEnvironment.setFontScale(2.0f)
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w840dp-h1400dp-xhdpi")
+class TabletSetShots : SettingsRedesignShots() {
+    override val form = "tablet"
+}
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w360dp-h1700dp-xhdpi")
+class RtlSetShots : SettingsRedesignShots() {
+    override val form = "rtl"
+    override val rtl = true
+}
+

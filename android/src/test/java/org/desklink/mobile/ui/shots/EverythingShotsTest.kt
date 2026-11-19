@@ -115,7 +115,7 @@ class EverythingBehaviourTest {
         tapRow("Calls")
         tapRow("Unlock computer")
         assertEquals(
-            listOf("files", "step:${Everything.CALLS}:${FeatureStep.Permission("calls")}", "settings:calls", "blocked:action:unlock:${Blocker.UNLOCK_OFF}"),
+            listOf("files", "step:${Everything.CALLS}:${FeatureStep.Permission("calls")}", "settings:sharing#calls", "blocked:action:unlock:${Blocker.UNLOCK_OFF}"),
             calls,
         )
     }

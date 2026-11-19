@@ -6,9 +6,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The phone's Settings against the agreed list in docs/protocol/stageD-protocol.md ("W7 settings parity"): the ten group titles and,
- * per group, the rows (a row is one GroupRow or DeskSwitch; the title is its first argument) in order. A row added, renamed or
- * moved to another group fails here until the contract and the desk's list are changed with it.
+ * The phone's Settings against the agreed list (protocol/testdata/desklink_v9/settings_rows.json): the six section titles and,
+ * per section, the rows (a row is one GroupRow or DeskSwitch; the title is its first argument) in order. A section is the old
+ * groups folded in order, so each section's rows are asserted as the concatenation of the group functions that build it. A row
+ * added, renamed or moved to another section fails here until the contract and the computer's list are changed with it.
  */
 class SettingsParityTest {
     private val root = File("src/main").takeIf { it.exists() } ?: File("desklink-mobile/src/main")
@@ -40,6 +41,9 @@ class SettingsParityTest {
         }
     }
 
+    /** The rows of a section: those of each group function that builds it, in order. */
+    private fun section(vararg functions: String): List<String> = functions.flatMap(::rows)
+
     private fun rows(function: String): List<String> {
         val start = source.indexOf("fun $function(")
         val body = source.substring(start, source.indexOf("\nprivate fun ", start + 1).takeIf { it > 0 } ?: source.length)
@@ -54,23 +58,27 @@ class SettingsParityTest {
     }
 
     private fun groupTitles(): List<String> =
-        Regex("""\w+\("(\w+)", R\.string\.(\w+),""").findAll(source.substringAfter("enum class SettingsPage")).map { english(it.groupValues[2]) }.toList()
+        Regex("""\w+\("(\w+)", R\.string\.(\w+),""").findAll(source.substringAfter("enum class SettingsPage").substringBefore("companion object")).map { english(it.groupValues[2]) }.toList()
 
     @Test
-    fun theGroupTitlesAreTheDesksTenInOrder() {
-        assertEquals(
-            listOf("Connection", "Notifications", "Clipboard", "Calls", "Sound", "Control", "Files", "Privacy & security", "Appearance", "Advanced"),
-            groupTitles(),
-        )
+    fun theSectionTitlesAreTheComputersSixInOrder() {
+        assertEquals(listOf("This computer", "Sharing", "Screen and control", "Privacy and security", "Updates", "Advanced"), groupTitles())
     }
 
     @Test
-    fun eachGroupHoldsTheRowsTheContractGivesIt() {
-        assertEquals(listOf("Phone name", "Connect on startup", "Keep <computer> awake while connected", "Pair another computer"), rows("ConnectionGroup"))
+    fun eachSectionHoldsTheRowsTheContractGivesIt() {
+        assertEquals(
+            listOf(
+                "Phone name", "Connect on startup", "Keep <computer> awake while connected", "Pair another computer", // was Connection
+                "Style", "Use wallpaper colours", // was Appearance
+                "Always-on notification", // was Notifications
+            ),
+            section("ConnectionGroup", "AppearanceGroup", "AlwaysOnGroup"),
+        )
         assertEquals(
             listOf(
                 "Send this phone's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
-                "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone", "Always-on notification",
+                "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone",
             ),
             rows("NotificationsGroup"),
         )
@@ -84,18 +92,19 @@ class SettingsParityTest {
             rows("SoundGroup"),
         )
         assertEquals(
-            listOf("Let <computer> control this phone", "Pointer speed", "Reverse scroll direction"),
-            rows("ControlGroup"),
-        )
-        assertEquals(
             listOf("Bucket with <computer>", "Downloads folder", "Use the Downloads folder again", "Send new screenshots and photos to <computer>", "Screenshots folder", "Camera folder", "Share contacts with <computer>"),
             rows("FilesGroup"),
         )
+        // Sharing is those five, in this order.
+        assertEquals(
+            rows("NotificationsGroup") + rows("ClipboardGroup") + rows("CallsGroup") + rows("SoundGroup") + rows("FilesGroup"),
+            section("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup"),
+        )
+        assertEquals(listOf("Let <computer> control this phone", "Pointer speed", "Reverse scroll direction"), rows("ControlGroup"))
         assertEquals(
             listOf("Ask before terminal and screen access", "Fingerprint before terminals", "Unlock with this phone", "Encryption", "Privacy policy", "Unpair <computer>…"),
             rows("PrivacyGroup"),
         )
-        assertEquals(listOf("Style", "Use wallpaper colours"), rows("AppearanceGroup"))
         assertEquals(
             listOf(
                 "Something stopped. Tap to restart", "Helper servers",
@@ -106,16 +115,38 @@ class SettingsParityTest {
     }
 
     @Test
+    fun theUpdatesSectionHoldsTheUpdateControls() {
+        val controls = root.resolve("java/org/desklink/mobile/ui/compose/update/UpdatesSettings.kt").readText()
+        // Each title is a row of UpdatesSettings.kt (the check row's title changes with its state; the idle one is "Check for updates").
+        listOf("update_check", "update_auto", "update_wifi", "update_channel").forEach { assertEquals("$it is a row of the controls", true, "R.string.$it" in controls) }
+        assertEquals(
+            listOf("Check for updates", "Check automatically", "Only on Wi-Fi", "Update channel"),
+            listOf("update_check", "update_auto", "update_wifi", "update_channel").map { strings.getValue(it) },
+        )
+        // The page shows them, and About does not any more.
+        assertEquals(true, "SettingsPage.UPDATES -> updates()" in source)
+        assertEquals(false, "updates = {" in root.resolve("java/org/desklink/mobile/ui/MainActivity.kt").readText().substringAfter("private fun AboutRoute").substringBefore("// ---- results"))
+    }
+
+    @Test
     fun unpairIsTheLastRowOfPrivacyAndSecurity() {
         assertEquals("Unpair <computer>…", rows("PrivacyGroup").last())
     }
 
     // The desk's own list (workspace protocol/testdata/desklink_v9/settings_rows.json, copied here).
     private val desk = org.json.JSONObject(javaClass.getResourceAsStream("/shared/settings_rows.json")!!.bufferedReader().readText()).getJSONArray("groups")
-    private val phoneGroups = listOf("ConnectionGroup", "NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "ControlGroup", "FilesGroup", "PrivacyGroup", "AppearanceGroup", "AdvancedGroup")
+    // The function(s) of SettingsTab.kt behind each section of the contract, in the contract's order (Updates is UpdatesSettings.kt).
+    private val phoneGroups = listOf(
+        listOf("ConnectionGroup", "AppearanceGroup", "AlwaysOnGroup"),
+        listOf("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup"),
+        listOf("ControlGroup"), listOf("PrivacyGroup"), emptyList(), listOf("AdvancedGroup"),
+    )
+
+    private fun phoneRowsOf(i: Int): List<String> =
+        if (phoneGroups[i].isEmpty()) listOf("update_check", "update_auto", "update_wifi", "update_channel").map { strings.getValue(it) } else section(*phoneGroups[i].toTypedArray())
 
     @Test
-    fun theDesksGroupsAreThePhonesGroupsInTheSameOrder() {
+    fun theComputersSectionsAreThePhonesSectionsInTheSameOrder() {
         assertEquals((0 until desk.length()).map { desk.getJSONObject(it).getString("title") }, groupTitles())
     }
 
@@ -124,7 +155,7 @@ class SettingsParityTest {
     fun theRowsTheDeskMarksAsItsOwnAreNotOnThePhone() {
         for (i in 0 until desk.length()) {
             val only = desk.getJSONObject(i).optJSONArray("deskOnlyRows") ?: continue
-            val phoneRows = rows(phoneGroups[i])
+            val phoneRows = phoneRowsOf(i)
             for (j in 0 until only.length()) {
                 assertEquals(only.getString(j), false, only.getString(j) in phoneRows)
             }
@@ -134,16 +165,17 @@ class SettingsParityTest {
     @Test
     fun theRowsTheContractCallsTheSameAreTheSameWordsOnBothAndUnpairIsLastOnBoth() {
         val same = mapOf(
-            "Notifications" to listOf("Command alerts"), "Files" to listOf("Bucket with {phone}", "Downloads folder"),
-            "Privacy & security" to listOf("Ask before terminal and screen access", "Unpair {phone}…"), "Appearance" to listOf("Style"),
+            "Sharing" to listOf("Command alerts", "Bucket with {phone}", "Downloads folder"),
+            "Privacy and security" to listOf("Ask before terminal and screen access", "Unpair {phone}…"), "This computer" to listOf("Style"),
+            "Updates" to listOf("Check for updates", "Check automatically", "Update channel"),
         )
         for (i in 0 until desk.length()) {
             val group = desk.getJSONObject(i)
             val title = group.getString("title")
-            val phoneRows = rows(phoneGroups[i])
+            val phoneRows = phoneRowsOf(i)
             same[title]?.forEach { row -> assertEquals("$title: $row", true, row.replace("{phone}", "<computer>") in phoneRows) }
         }
-        val deskPrivacy = desk.getJSONObject(7).getJSONArray("rows")
+        val deskPrivacy = desk.getJSONObject(3).getJSONArray("rows")
         assertEquals(deskPrivacy.getString(deskPrivacy.length() - 1).replace("{phone}", "<computer>"), rows("PrivacyGroup").last())
     }
 }

@@ -33,10 +33,11 @@ class SettingsSearchTest {
         }
     }
 
+    // The six sections and the group functions of SettingsTab.kt that build each, in page order (Updates is UpdatesSettings.kt, below).
     private val groups = mapOf(
-        "ConnectionGroup" to "CONNECTION", "NotificationsGroup" to "NOTIFICATIONS", "ClipboardGroup" to "CLIPBOARD", "CallsGroup" to "CALLS",
-        "SoundGroup" to "SOUND", "ControlGroup" to "CONTROL", "FilesGroup" to "FILES", "PrivacyGroup" to "PRIVACY",
-        "AppearanceGroup" to "APPEARANCE", "AdvancedGroup" to "ADVANCED",
+        "COMPUTER" to listOf("ConnectionGroup", "AppearanceGroup", "AlwaysOnGroup"),
+        "SHARING" to listOf("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup"),
+        "CONTROL" to listOf("ControlGroup"), "PRIVACY" to listOf("PrivacyGroup"), "ADVANCED" to listOf("AdvancedGroup"),
     )
 
     private fun rowsOf(function: String): List<String> {
@@ -57,22 +58,47 @@ class SettingsSearchTest {
         Regex("""Row\(SettingsPage\.$page, R\.string\.(\w+)""").findAll(index).map { it.groupValues[1] }.toList()
 
     @Test fun everyRowOfEveryPageIsInTheSearchIndex() {
-        groups.forEach { (function, page) -> assertEquals(page, rowsOf(function), indexed(page)) }
+        groups.forEach { (page, functions) -> assertEquals(page, functions.flatMap(::rowsOf), indexed(page)) }
     }
 
-    @Test fun theRowsThePagesHadBeforeAreStillThere() {
-        val all = groups.values.flatMap(::indexed)
-        listOf(
-            "settings_phone_name", "settings_connect_on_startup", "settings_keep_awake", "home_pair_another", "settings_phone_notifications",
-            "settings_desk_shows_notifications", "settings_command_alerts", "settings_phone_clipboard", "settings_desk_clipboard", "home_send_clipboard",
-            "settings_calls_on", "settings_desk_sound", "settings_phone_media", "settings_glide", "settings_bucket_with", "settings_downloads_folder",
-            "settings_contacts_share", "settings_session_password", "settings_unlock_nearby", "device_encryption", "settings_unpair_row",
-            "settings_theme", "setting_dynamic_colors", "setting_advanced_network", "trusted_networks", "settings_permissions", "about",
-        ).forEach { assertTrue("$it is searchable", it in all) }
+    @Test fun theUpdateControlsAreInTheIndexAndInTheControls() {
+        assertEquals(listOf("update_check", "update_auto", "update_wifi", "update_channel"), indexed("UPDATES"))
+        val controls = root.resolve("java/org/desklink/mobile/ui/compose/update/UpdatesSettings.kt").readText()
+        indexed("UPDATES").forEach { assertTrue("$it is a row of UpdatesSettings", "R.string.$it" in controls) }
+    }
+
+    /** The parts of Sharing a link can land on: each row says which part it is in, and each part is a header of the page. */
+    @Test fun everySharingRowNamesItsPartOfThePage() {
+        val parts = mapOf(
+            "notifications" to listOf("settings_phone_notifications", "sg_choose_apps", "settings_desk_shows_notifications", "settings_private_notifications", "settings_desk_notifications_here", "settings_command_alerts", "settings_activity_on", "settings_dnd_share", "select_ringtone"),
+            "clipboard" to listOf("settings_phone_clipboard", "settings_clipboard_offer", "settings_desk_clipboard", "home_send_clipboard"),
+            "calls" to listOf("settings_calls_on", "settings_show_caller"),
+            "sound" to listOf("settings_desk_sound", "settings_desk_may_play", "settings_mic_consent", "settings_phone_media"),
+            "files" to listOf("settings_bucket_with", "settings_downloads_folder", "sg_files_default_folder", "settings_gallery_send", "settings_gallery_screenshots", "settings_gallery_camera", "settings_contacts_share"),
+        )
+        val rows = Regex("""Row\(SettingsPage\.SHARING, R\.string\.(\w+).*?anchor = "(\w+)"\)""").findAll(index).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertEquals(parts.flatMap { (part, ids) -> ids.map { it to part } }, rows)
+        parts.keys.forEach { assertTrue("$it is anchored on the page", "Anchored(\"$it\"" in source) }
+    }
+
+    /** Every row the ten old pages had (each now under one of the six sections): none was dropped in the regroup. */
+    @Test fun theRowsThePagesHadBeforeAreStillThereUnderTheirNewSection() {
+        val old = mapOf(
+            "COMPUTER" to "settings_phone_name settings_connect_on_startup settings_keep_awake home_pair_another settings_theme setting_dynamic_colors setting_persistent_notification_oreo",
+            "SHARING" to "settings_phone_notifications sg_choose_apps settings_desk_shows_notifications settings_private_notifications settings_desk_notifications_here " +
+                "settings_command_alerts settings_activity_on settings_dnd_share select_ringtone settings_phone_clipboard settings_clipboard_offer settings_desk_clipboard " +
+                "home_send_clipboard settings_calls_on settings_show_caller settings_desk_sound settings_desk_may_play settings_mic_consent settings_phone_media " +
+                "settings_bucket_with settings_downloads_folder sg_files_default_folder settings_gallery_send settings_gallery_screenshots settings_gallery_camera settings_contacts_share",
+            "CONTROL" to "settings_glide mousepad_sensitivity_settings_title mousepad_scroll_direction_title",
+            "PRIVACY" to "settings_session_password settings_session_gate settings_unlock_nearby device_encryption privacy_policy settings_unpair_row",
+            "ADVANCED" to "setting_advanced_network trusted_networks custom_device_list settings_permissions surfaces_add_tiles settings_export_logs about",
+        )
+        old.forEach { (page, ids) -> assertEquals(page, ids.split(" "), indexed(page).filter { it in ids.split(" ") }) }
+        assertEquals(49, old.values.sumOf { it.split(" ").size })
     }
 
     @Test fun searchNeedsEveryWordAndIgnoresCase() {
-        val p = SettingsPage.CLIPBOARD
+        val p = SettingsPage.SHARING
         val entries = listOf(SettingsEntry(p, "Share this phone's clipboard", "Copies go to arch-desk"), SettingsEntry(p, "Pointer speed"))
         assertEquals(listOf(entries[0]), SettingsSearch.search(entries, "CLIPBOARD arch"))
         assertEquals(listOf(entries[1]), SettingsSearch.search(entries, "  speed "))
@@ -81,7 +107,7 @@ class SettingsSearchTest {
     }
 
     @Test fun rowsThatExistOnlyWithAComputerAreNotSearchableWithout() {
-        fun titles(hasDesk: Boolean) = groups.values.flatMap { SettingsPage.valueOf(it).let { page -> SettingsIndex.rowsFor(page, hasDesk) } }.map { it.title }
+        fun titles(hasDesk: Boolean) = SettingsPage.entries.flatMap { page -> SettingsIndex.rowsFor(page, hasDesk) }.map { it.title }
         val keepAwake = org.desklink.mobile.R.string.settings_keep_awake
         assertTrue(keepAwake in titles(true))
         assertTrue(keepAwake !in titles(false))
@@ -97,12 +123,13 @@ class SettingsSearchTest {
         for (key in listOf("RelaySettings.KEY_ENABLED", "RelaySettings.KEY_URL", "RelaySettings.KEY_USE_TURN", "RelaySettings.KEY_FORCE", "KEY_WEBRTC_TURN_SERVERS_PREFERENCE", "DeskSettingsPlugin.RELAY")) {
             assertTrue("$key is not touched by the UI", key !in ui)
         }
-        for (page in groups.keys) assertTrue("$page has no relay row", rowsOf(page).none { "relay" in it || "use_turn" in it || "turn_servers" in it })
+        for (page in groups.values.flatten()) assertTrue("$page has no relay row", rowsOf(page).none { "relay" in it || "use_turn" in it || "turn_servers" in it })
     }
 
     // English text of every string, as the app shows it ('\'' unescaped; "%1$s" is the computer's name).
     private val strings: Map<String, String> by lazy {
-        listOf("res/values/strings.xml", "res/values/strings_ui.xml").flatMap { path ->
+        // strings_update.xml too: the update rows' titles live there.
+        listOf("res/values/strings.xml", "res/values/strings_ui.xml", "res/values/strings_update.xml").flatMap { path ->
             Regex("""<string name="(\w+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL).findAll(root.resolve(path).readText()).map {
                 it.groupValues[1] to it.groupValues[2].replace("\\'", "'").replace("\\\"", "\"").replace("%1\$s", "arch-desk")
             }.toList()
@@ -122,7 +149,7 @@ class SettingsSearchTest {
     }
 
     @Test fun everyRowSaysWhatItDoesAndHasWordsToBeFoundBy() {
-        assertTrue(indexRows.size >= 49)
+        assertTrue(indexRows.size >= 53)
         // Every Row( of the index was read (a row with no keywords would be skipped by the pattern above).
         assertEquals(Regex("""Row\(SettingsPage\.""").findAll(index).count(), indexRows.size)
         for (row in indexRows) {
@@ -140,7 +167,7 @@ class SettingsSearchTest {
             "download location" to "settings_downloads_folder", "keyboard" to "settings_glide", "mouse" to "settings_glide",
             "trackpad" to "mousepad_sensitivity_settings_title", "screen" to "settings_session_gate", "share screen" to "settings_session_gate",
             "dark mode" to "settings_theme", "sound" to "settings_desk_sound", "microphone" to "settings_mic_consent",
-            "password" to "settings_session_password", "pair" to "home_pair_another", "unpair" to "settings_unpair_row",
+            "password" to "settings_session_password", "pair" to "home_pair_another", "update" to "update_check", "beta" to "update_channel", "unpair" to "settings_unpair_row",
             "forget" to "settings_unpair_row", "rename" to "settings_phone_name", "startup" to "settings_connect_on_startup",
             "start at login" to "settings_connect_on_startup", "privacy" to "privacy_policy", "permissions" to "settings_permissions",
         )

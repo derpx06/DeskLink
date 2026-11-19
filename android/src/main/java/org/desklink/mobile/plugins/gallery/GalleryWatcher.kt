@@ -238,7 +238,7 @@ object GalleryWatcher {
         val open = android.app.PendingIntent.getActivity(
             context, noticeTag(id, shots).hashCode(),
             Intent(context, org.desklink.mobile.ui.MainActivity::class.java)
-                .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_SETTINGS_PAGE, org.desklink.mobile.ui.compose.screen.settings.SettingsPage.FILES.route)
+                .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_SETTINGS_PAGE, org.desklink.mobile.ui.compose.screen.settings.SettingsPage.SHARING.at("files"))
                 .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_DEVICE_ID, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
