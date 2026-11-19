@@ -105,7 +105,7 @@ mod tests {
         // moment instead of failing the gate on the first busy one.
         let started = std::time::Instant::now();
         let _owner = loop {
-            if let Some(owner) = context.acquire() {
+            if let Ok(owner) = context.acquire() {
                 break owner;
             }
             assert!(
