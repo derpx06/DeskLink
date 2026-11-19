@@ -450,7 +450,7 @@ internal fun PermissionsSection(desk: DeskSettings?) {
         desk?.pluginPermissions.orEmpty().map { (name, open) -> PermissionRow(R.drawable.sym_info, name, tapToGrant, false, allow = open) }
     val waiting = rows.count { !it.granted && !it.unknown }
     SectionLabel(stringResource(R.string.settings_permissions)) {
-        if (waiting > 0) Text(pluralsString(R.plurals.settings_permissions_waiting, waiting), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.amber)
+        if (waiting > 0) Text(org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.amber)
     }
     RowGroup {
         rows.forEach { row ->
