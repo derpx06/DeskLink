@@ -332,12 +332,15 @@ thread_local! {
         std::cell::RefCell::new(glib::WeakRef::new());
 }
 
+/// A sub-group's box, by (section, part).
+type PartHome = ((usize, usize), glib::WeakRef<gtk::Box>);
+
 thread_local! {
     /// The part (a sub-group's place in its section) a deep link asked for:
     /// scrolled to once the page is laid out.
     static PART: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
     /// Each sub-group's box by (section, part), for scrolling to it.
-    static HOMES: std::cell::RefCell<Vec<((usize, usize), glib::WeakRef<gtk::Box>)>> =
+    static HOMES: std::cell::RefCell<Vec<PartHome>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
