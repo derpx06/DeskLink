@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -142,6 +143,11 @@ fun CropOverlay(bitmap: Bitmap, corners: Quad, onCorners: (Quad) -> Unit, modifi
     val t = tokens
     val handle = with(LocalDensity.current) { 24.dp.toPx() }
     val description = stringResource(R.string.capture_corners_description)
+    val labels = CornerLabels(
+        move = stringResource(R.string.capture_corner_move, "%1\$s", "%2\$s"),
+        corners = listOf(R.string.capture_corner_top_left, R.string.capture_corner_top_right, R.string.capture_corner_bottom_right, R.string.capture_corner_bottom_left).map { stringResource(it) },
+        dirs = listOf(R.string.capture_dir_left, R.string.capture_dir_right, R.string.capture_dir_up, R.string.capture_dir_down).map { stringResource(it) },
+    )
     BoxWithConstraints(modifier.fillMaxSize().clip(PictureShape).background(Color.Black)) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         // A handle's width of margin, so a corner at the photo's edge stays whole and grabbable.
@@ -155,7 +161,11 @@ fun CropOverlay(bitmap: Bitmap, corners: Quad, onCorners: (Quad) -> Unit, modifi
         Canvas(
             Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = description }
+                .semantics {
+                    contentDescription = description
+                    // A screen reader has no drag: each corner can be nudged a step (2 % of the photo) any way.
+                    customActions = cornerActions(labels, bitmap.width, bitmap.height, { current }, onCorners)
+                }
                 .pointerInput(bitmap) {
                     detectDragGestures(
                         onDragStart = { at ->
@@ -186,8 +196,34 @@ fun CropOverlay(bitmap: Bitmap, corners: Quad, onCorners: (Quad) -> Unit, modifi
             drawPath(outline, t.accent, style = Stroke(width = 2.dp.toPx()))
             points.forEachIndexed { i, p ->
                 val r = if (i == dragging) handle * 0.9f else handle * 0.6f
-                drawCircle(t.surface, radius = r, center = p)
+                // White fill, a dark outer edge and the accent ring: clear on a dark photo (white) and on a light one (the edge), 3:1 either way.
+                drawCircle(Color.Black.copy(alpha = 0.55f), radius = r + 1.5.dp.toPx(), center = p)
+                drawCircle(Color.White, radius = r, center = p)
                 drawCircle(t.accent, radius = r, center = p, style = Stroke(width = 3.dp.toPx()))
+            }
+        }
+    }
+}
+
+/** The words of the sixteen corner actions: "Move top left corner left". */
+class CornerLabels(val move: String, val corners: List<String>, val dirs: List<String>)
+
+/** One step of a corner nudge, as a share of the photo's side. */
+internal const val CORNER_STEP = 0.02f
+
+/** [quad] with corner [index] moved one step [dx], [dy] (-1, 0 or 1 each), kept inside the photo. */
+internal fun nudged(quad: Quad, index: Int, dx: Int, dy: Int, width: Int, height: Int): Quad {
+    val (x, y) = quad.points[index]
+    val moved = (x + dx * CORNER_STEP * width).coerceIn(0f, width.toFloat()) to (y + dy * CORNER_STEP * height).coerceIn(0f, height.toFloat())
+    return Quad(quad.points.toMutableList().also { it[index] = moved })
+}
+
+internal fun cornerActions(labels: CornerLabels, width: Int, height: Int, current: () -> Quad, onCorners: (Quad) -> Unit): List<androidx.compose.ui.semantics.CustomAccessibilityAction> {
+    val steps = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
+    return labels.corners.flatMapIndexed { corner, name ->
+        steps.mapIndexed { d, (dx, dy) ->
+            androidx.compose.ui.semantics.CustomAccessibilityAction(labels.move.replace("%1\$s", name).replace("%2\$s", labels.dirs[d])) {
+                onCorners(nudged(current(), corner, dx, dy, width, height)); true
             }
         }
     }
@@ -255,17 +291,28 @@ fun TextCheck(text: String, onText: (String) -> Unit, busy: Boolean, modifier: M
     }
 }
 
-/** What a QR code said, in mono, under what kind of code it is (a Wi-Fi code says the computer can join it). */
+/** A Wi-Fi code's password field, hidden: "WIFI:S:Home;T:WPA;P:secret;;" shows as "WIFI:S:Home;T:WPA;P:••••••;;". Only what is shown; what is sent stays whole. */
+fun maskedWifi(code: String): String = Regex("""(?<=[:;])P:[^;]*""").replace(code, "P:••••••")
+
+private fun hasWifiPassword(code: String) = code.startsWith("WIFI:", ignoreCase = true) && Regex("""(?<=[:;])P:[^;]+""").containsMatchIn(code)
+
+/**
+ * What a QR code said, in mono, under what kind of code it is (a Wi-Fi code says the computer can join it). A Wi-Fi code's
+ * password is hidden until the person chooses Show; the code that is sent is the whole one either way.
+ */
 @Composable
 fun QrResultCard(text: String, modifier: Modifier = Modifier) {
     val t = tokens
     val wifi = text.startsWith("WIFI:", ignoreCase = true)
+    var shown by remember(text) { mutableStateOf(false) }
+    val secret = hasWifiPassword(text)
     Column(
         modifier.fillMaxWidth().background(t.surface, PictureShape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(stringResource(if (wifi) R.string.capture_qr_wifi else R.string.capture_qr_read), fontSize = 13.sp, color = t.textDim)
-        Text(text, fontSize = 16.sp, fontFamily = MonoFamily, maxLines = 8)
+        Text(if (secret && !shown) maskedWifi(text) else text, fontSize = 16.sp, fontFamily = MonoFamily, maxLines = 8)
+        if (secret) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(if (shown) R.string.session_password_hide else R.string.session_password_show), { shown = !shown })
     }
 }
 

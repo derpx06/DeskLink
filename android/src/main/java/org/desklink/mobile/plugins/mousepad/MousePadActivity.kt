@@ -685,17 +685,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             ctrl = stickyModifiers.ctrl,
             alt = stickyModifiers.alt,
             onKey = { key ->
-                special(
-                    when (key) {
-                        DeskKey.ESCAPE -> SPECIAL_ESCAPE
-                        DeskKey.TAB -> SPECIAL_TAB
-                        DeskKey.SUPER -> SPECIAL_SUPER
-                        DeskKey.LEFT -> SPECIAL_LEFT
-                        DeskKey.UP -> SPECIAL_UP
-                        DeskKey.DOWN -> SPECIAL_DOWN
-                        DeskKey.RIGHT -> SPECIAL_RIGHT
-                    },
-                )
+                special(specialKeyCode(key))
             },
             onCtrl = { onUsed(); stickyModifiers.ctrl = !stickyModifiers.ctrl },
             onAlt = { onUsed(); stickyModifiers.alt = !stickyModifiers.alt },
@@ -1058,6 +1048,17 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             input: Boolean,
             autoKeyboard: Boolean,
         ): Boolean? = focus?.takeIf { input && autoKeyboard && it.serial > 0 }?.editable
+
+        /** The desktop's `specialKey` code for a key of the key row (pinned by a literal table in a test). */
+        fun specialKeyCode(key: DeskKey): Int = when (key) {
+            DeskKey.ESCAPE -> SPECIAL_ESCAPE
+            DeskKey.TAB -> SPECIAL_TAB
+            DeskKey.SUPER -> SPECIAL_SUPER
+            DeskKey.LEFT -> SPECIAL_LEFT
+            DeskKey.UP -> SPECIAL_UP
+            DeskKey.DOWN -> SPECIAL_DOWN
+            DeskKey.RIGHT -> SPECIAL_RIGHT
+        }
 
         /** A view of the desk left running behind another app ends after this long. */
         const val BACKGROUND_GRACE_MS = 60_000L

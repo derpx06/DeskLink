@@ -367,12 +367,95 @@ class ActivitiesBehaviourTest {
 
     // ---- the words and the colours ------------------------------------------------------------
 
+    /**
+     * No hand-picked colour in the activity chrome. The few fixed ones are named here with what they are for: a picture's black
+     * matte (letterbox, crop backdrop), a fade mask (Black is only an alpha stencil), the pointer dot drawn over any desktop,
+     * and the crop handle's white fill and edge over any photo.
+     */
     @Test fun theActivityChromeHasNoHandPickedColours() {
-        for (file in listOf("mousepad/DeskControls.kt", "mousepad/ViewerStatus.kt", "capture/CaptureChrome.kt", "capture/CaptureActivity.kt")) {
+        val allowedBlack = mapOf(
+            "mousepad/DeskControls.kt" to 2, // the two DstIn fade stencils of edgeFade
+            "mousepad/MousePadActivity.kt" to 4, // black letterbox x3 behind the picture, and the pointer dot's halo
+            "capture/CaptureChrome.kt" to 2, // the crop backdrop and the handle's dark edge
+        )
+        val allowedWhite = mapOf("mousepad/MousePadActivity.kt" to 1, "capture/CaptureChrome.kt" to 1) // the pointer dot, the crop handle
+        for (file in listOf("mousepad/DeskControls.kt", "mousepad/ViewerStatus.kt", "mousepad/MousePadActivity.kt", "capture/CaptureChrome.kt", "capture/CaptureActivity.kt")) {
             val text = File(src + file).readText()
-            val off = Regex("""Color\(0x|Color\.White|Color\.Red|Color\.Gray""").findAll(text).map { it.value }.toList()
-            assertEquals("$file", emptyList<String>(), off)
+            assertEquals("$file", emptyList<String>(), Regex("""Color\(0x|Color\(red|Color\.Red|Color\.Gray|Color\.Blue|Color\.Green""").findAll(text).map { it.value }.toList())
+            assertEquals("$file Color.Black", allowedBlack[file] ?: 0, Regex("""Color\.Black""").findAll(text).count())
+            assertEquals("$file Color.White", allowedWhite[file] ?: 0, Regex("""Color\.White""").findAll(text).count())
         }
+    }
+
+    @Test fun theKeyRowMapsToTheDesktopsSpecialKeyCodes() {
+        // The desktop's `special_key_to_keysym` codes, written out: a wrong mapping types the wrong key on the computer.
+        val table = mapOf(
+            org.desklink.mobile.plugins.mousepad.DeskKey.TAB to 2, org.desklink.mobile.plugins.mousepad.DeskKey.LEFT to 4,
+            org.desklink.mobile.plugins.mousepad.DeskKey.UP to 5, org.desklink.mobile.plugins.mousepad.DeskKey.RIGHT to 6,
+            org.desklink.mobile.plugins.mousepad.DeskKey.DOWN to 7, org.desklink.mobile.plugins.mousepad.DeskKey.ESCAPE to 14,
+            org.desklink.mobile.plugins.mousepad.DeskKey.SUPER to 40,
+        )
+        assertEquals(org.desklink.mobile.plugins.mousepad.DeskKey.values().size, table.size)
+        for ((key, code) in table) assertEquals(key.name, code, org.desklink.mobile.plugins.mousepad.MousePadActivity.specialKeyCode(key))
+    }
+
+    @Test fun theLatencyIsOneLeftToRightRunAndTheLiveBadgeShows() {
+        desk()
+        compose.onNodeWithText("Live").assertExists()
+        val node = compose.onNode(androidx.compose.ui.test.hasText("9 ms", substring = true).or(androidx.compose.ui.test.hasText("12 ms", substring = true))).fetchSemanticsNode()
+        val text = node.config[SemanticsProperties.Text].joinToString { it.text }
+        assertTrue(text, text.startsWith("\u2066") && text.endsWith("\u2069"))
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun onANarrowScreenTheModeSwitchHasARowOfItsOwn() {
+        desk()
+        compose.waitForIdle()
+        val mode = compose.onNodeWithText("Touch").fetchSemanticsNode().boundsInRoot
+        val left = compose.onNodeWithContentDescription("Left click").fetchSemanticsNode().boundsInRoot
+        assertTrue("Left click ($left) is under the mode switch ($mode)", left.top >= mode.bottom - 1f)
+    }
+
+    // ---- crop corners for a screen reader, and the Wi-Fi password -----------------------------
+
+    private fun cornerActionLabels(corners: Quad, log: MutableList<Quad>): List<String> {
+        compose.setContent { DeskLinkDarkTheme(compose.activity) { CropOverlay(bitmap(200), corners, { log += it }, Modifier.size(300.dp)) } }
+        val node = compose.onNodeWithContentDescription("The photo with the page's four corners. Drag a corner to where the page's corner is.").fetchSemanticsNode()
+        return node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
+    }
+
+    @Test fun everyCornerCanBeNudgedForAScreenReader() {
+        val log = mutableListOf<Quad>()
+        val labels = cornerActionLabels(Quad(listOf(10f to 10f, 190f to 10f, 190f to 190f, 10f to 190f)), log)
+        assertEquals(16, labels.size)
+        assertTrue(labels.toString(), "Move top left corner left" in labels && "Move bottom right corner down" in labels && "Move top right corner up" in labels && "Move bottom left corner right" in labels)
+        val node = compose.onNodeWithContentDescription("The photo with the page's four corners. Drag a corner to where the page's corner is.").fetchSemanticsNode()
+        val action = node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label == "Move top left corner right" }
+        compose.runOnUiThread { action.action() }
+        // 2 % of 200 px: 4 px, to the right, the other corners where they were.
+        assertEquals(listOf(14f to 10f, 190f to 10f, 190f to 190f, 10f to 190f), log.single().points)
+    }
+
+    @Test fun aNudgeNeverLeavesThePhoto() {
+        val q = Quad(listOf(0f to 0f, 190f to 10f, 200f to 200f, 10f to 190f))
+        assertEquals(0f to 0f, org.desklink.mobile.plugins.capture.nudged(q, 0, -1, -1, 200, 200).points[0])
+        assertEquals(200f to 200f, org.desklink.mobile.plugins.capture.nudged(q, 2, 1, 1, 200, 200).points[2])
+    }
+
+    @Test fun aWifiPasswordIsHiddenUntilShown() {
+        compose.setContent { DeskLinkDarkTheme(compose.activity) { QrResultCard("WIFI:S:Home-5G;T:WPA;P:correct-horse;;") } }
+        compose.onNodeWithText("WIFI:S:Home-5G;T:WPA;P:••••••;;").assertExists()
+        compose.onNodeWithText("correct-horse", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Show").performClick()
+        compose.onNodeWithText("WIFI:S:Home-5G;T:WPA;P:correct-horse;;").assertExists()
+        compose.onNodeWithText("Hide").performClick()
+        compose.onNodeWithText("correct-horse", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun theMaskOnlyChangesWhatIsShown() {
+        assertEquals("WIFI:S:a;T:WPA;P:••••••;;", org.desklink.mobile.plugins.capture.maskedWifi("WIFI:S:a;T:WPA;P:x;;"))
+        assertEquals("https://example.org/?P:1", org.desklink.mobile.plugins.capture.maskedWifi("https://example.org/?P:1"))
+        assertEquals("WIFI:S:open;T:nopass;;", org.desklink.mobile.plugins.capture.maskedWifi("WIFI:S:open;T:nopass;;"))
     }
 
     @Test fun theDeskScreenStaysDarkInBothThemes() {

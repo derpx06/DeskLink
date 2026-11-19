@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.R
-import org.desklink.mobile.ui.compose.DeskLinkTheme
+import org.desklink.mobile.ui.compose.DeskLinkDarkTheme
 import org.desklink.mobile.ui.compose.components.LargeTitle
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.SecondaryButton
@@ -115,7 +115,7 @@ class CaptureActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         request = PhoneCapture.opened(this) ?: return finish()
         setContent {
-            DeskLinkTheme(this) {
+            DeskLinkDarkTheme(this) {
                 // The desk withdrew it, or it timed out: nothing more to do here.
                 LaunchedEffect(PhoneCapture.current) { if (PhoneCapture.current == null && !sent) finish() }
                 BackHandler { cancel("user") }

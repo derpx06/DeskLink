@@ -172,7 +172,7 @@ class GuideAndGlanceTest {
         val actions = mutableListOf<GuideAction>()
         compose.setContent { DeskLinkFixedTheme(compose.activity, false) { GuideScreen(ready, onBack = {}, onAction = { actions += it }) } }
         val labels = listOf(
-            "Pair another computer", "Send a file", "Send clipboard", "Open Desk screen", "Share this screen", "Notification settings",
+            "Pair another computer", "Send a file", "Send clipboard", "Open Computer screen", "Share this screen", "Notification settings",
             "Open terminals", "New note", "Ring your computer", "Lock your computer", "Glide settings", "Add a tile", "Look again", "Wi-Fi settings",
         )
         labels.forEach { label ->
@@ -180,7 +180,7 @@ class GuideAndGlanceTest {
             repeat(nodes.fetchSemanticsNodes().size) { nodes[it].performScrollTo().performClick() }
         }
         assertEquals(GuideAction.entries.toSet(), actions.toSet())
-        assertEquals("Desk screen and Extend both open Desk screen", 2, actions.count { it == GuideAction.DESK_SCREEN })
+        assertEquals("Computer screen and Extend both open Computer screen", 2, actions.count { it == GuideAction.DESK_SCREEN })
     }
 
     @Test

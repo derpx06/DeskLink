@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * One word for one thing, in both apps (the desk pins the same list in `the_words_follow_the_glossary`): "Try again",
- * "Touchpad", "computer" (never "desk" for the machine; "Desk screen" is a feature's name), "Show phone screen".
+ * "Touchpad", "computer" (never "desk" for the machine; "Computer screen" is a feature's name), "Show phone screen".
  */
 class GlossaryTest {
     private val offGlossary = listOf(
@@ -57,9 +57,16 @@ class GlossaryTest {
         assertEquals(emptyList<String>(), off)
     }
 
+    /** Owner decision: on the phone the feature is "Computer screen" everywhere a person reads it. */
+    @Test
+    fun theScreenFeatureIsCalledComputerScreen() {
+        val off = shown().filter { (_, text) -> text.contains("Desk screen", ignoreCase = true) }
+        assertEquals(emptyList<Pair<String, String>>(), off)
+    }
+
     @Test
     fun theComputerIsNeverCalledTheDesk() {
-        val off = shown().filter { (_, text) -> hasWord(text.replace("Desk screen", "").replace("your desk", ""), "desk") || hasWord(text, "Desk") && !text.contains("Desk screen") }
+        val off = shown().filter { (_, text) -> hasWord(text.replace("your desk", ""), "desk") || hasWord(text, "Desk") }
         assertEquals(emptyList<Pair<String, String>>(), off)
     }
 }

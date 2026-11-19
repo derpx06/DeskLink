@@ -29,10 +29,10 @@
     <string name="everything_send_link_line">Open a web page on %1$s</string>
     <string name="everything_bucket_line">A folder that stays the same on both, even offline</string>
     <string name="everything_desk_screen_line">See %1$s and use this phone as its touchpad</string>
-    <!-- The Everything row for Desk screen, seen from the phone: %1$s is the computer's name. The tiles keep "Desk screen". -->
+    <!-- The Everything row for Desk screen, seen from the phone: %1$s is the computer's name. The tiles say "Computer screen". -->
     <string name="everything_desk_screen">%1$s\'s screen</string>
     <string name="everything_extend">Phone as a second screen</string>
-    <string name="everything_extend_line">In Desk screen, choose Extend to add this phone as a screen</string>
+    <string name="everything_extend_line">In Computer screen, choose Extend to add this phone as a screen</string>
     <string name="everything_share_screen_line">Show this phone on %1$s and use it from there</string>
     <string name="everything_glide_line">Move %1$s\'s mouse past its screen edge onto this phone</string>
     <string name="everything_terminals_line">Command lines you can use on both</string>
@@ -71,7 +71,7 @@
     <string name="kw_feature_send_files" translatable="false">upload share send file files photos pictures gallery videos documents transfer</string>
     <string name="kw_feature_send_link" translatable="false">link url web page website browser address open share</string>
     <string name="kw_feature_bucket" translatable="false">bucket shared folder files sync drop</string>
-    <string name="kw_feature_desk_screen" translatable="false">desk screen remote control computer view mouse touchpad trackpad keyboard</string>
+    <string name="kw_feature_desk_screen" translatable="false">computer screen desk screen remote control computer view mouse touchpad trackpad keyboard</string>
     <string name="kw_feature_extend" translatable="false">extend second screen second display monitor extra screen</string>
     <string name="kw_feature_share_screen" translatable="false">share screen mirror cast show phone screen stream</string>
     <string name="kw_feature_glide" translatable="false">glide mouse pointer cursor touchpad trackpad keyboard edge control phone</string>

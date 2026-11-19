@@ -93,7 +93,7 @@ abstract class ComponentShots : ShotTest() {
     @Test fun tiles() = shoot("components-tiles") {
         Sheet {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionTile(R.drawable.sym_desktop_windows, "Desk screen", {}, Modifier.weight(1f), primary = true)
+                ActionTile(R.drawable.sym_desktop_windows, "Computer screen", {}, Modifier.weight(1f), primary = true)
                 ActionTile(R.drawable.sym_upload_file, "Send files", {}, Modifier.weight(1f))
                 ActionTile(R.drawable.sym_terminal, "Terminal", {}, Modifier.weight(1f), enabled = false, hint = "Needs Wi-Fi")
             }

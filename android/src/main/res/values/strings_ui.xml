@@ -90,7 +90,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="other">%1$d terminals open</item>
     </plurals>
     <string name="home_live_phone_screen">your computer sees this phone\'s screen</string>
-    <string name="home_desk_screen">Desk screen</string>
+    <string name="home_desk_screen">Computer screen</string>
     <string name="settings_scroll_reverse_summary">Flip which way scrolling goes when this phone is the touchpad</string>
     <string name="home_action_unavailable">Not available right now</string>
     <string name="home_send_files">Send files</string>
@@ -299,6 +299,16 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_compose_hide">Type straight into the terminal</string>
     <!-- UI v4: desk screen -->
     <string name="remote_mode_view">View</string>
+    <string name="remote_live_badge">Live</string>
+    <string name="capture_corner_move">Move %1$s corner %2$s</string>
+    <string name="capture_corner_top_left">top left</string>
+    <string name="capture_corner_top_right">top right</string>
+    <string name="capture_corner_bottom_right">bottom right</string>
+    <string name="capture_corner_bottom_left">bottom left</string>
+    <string name="capture_dir_left">left</string>
+    <string name="capture_dir_right">right</string>
+    <string name="capture_dir_up">up</string>
+    <string name="capture_dir_down">down</string>
     <string name="remote_control_asking">Asking %1$s for control…</string>
     <string name="remote_control_view_only">View only on %1$s</string>
     <string name="remote_ask_again">Ask again</string>
@@ -382,7 +392,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_phone_media">Show this phone\'s media on %1$s</string>
     <string name="settings_phone_media_summary">Needs notification access</string>
     <string name="settings_session_gate">Fingerprint before terminals</string>
-    <string name="settings_session_gate_summary">Also before Desk screen, once per connection</string>
+    <string name="settings_session_gate_summary">Also before Computer screen, once per connection</string>
     <string name="settings_session_gate_no_lock">Set up a screen lock to use this</string>
 
     <string name="gate_title">Open %1$s</string>

@@ -80,6 +80,7 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.screen.ScreenDisplay
 import org.desklink.mobile.ui.compose.DeskLinkColors
 import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.ltrRun
 import org.desklink.mobile.ui.compose.components.TextAndTrailing
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
@@ -284,11 +285,7 @@ fun DeskControls(
                     }
                     Bar {
                         val toolbarLabel = stringResource(R.string.remote_toolbar_label, deviceName)
-                        val tools: @Composable (Boolean) -> Unit = { divider ->
-                            if (!extend) {
-                                ModeSwitch(mode, onMode, condensed = bigText && compact)
-                                if (divider) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 22.dp).background(c.edge))
-                            }
+                        val rest: @Composable () -> Unit = {
                             PillText(stringResource(R.string.remote_left_click), input, description = stringResource(R.string.remote_left_click_description), onClick = onLeft)
                             PillText(stringResource(R.string.remote_right_click), input, description = stringResource(R.string.remote_right_click_description), onClick = onRight)
                             ToolChip(R.drawable.sym_keyboard, stringResource(R.string.remote_key_keyboard), enabled = input, onClick = onKeyboard)
@@ -303,16 +300,21 @@ fun DeskControls(
                             }
                         }
                         if (compact) {
-                            // A narrow screen (a portrait phone, a split window): the tools wrap onto a second row, so none hides behind a scroll.
-                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                            androidx.compose.foundation.layout.FlowRow(
-                                Modifier.padding(3.dp).semantics { contentDescription = toolbarLabel },
-                                horizontalArrangement = Arrangement.Center,
-                                verticalArrangement = Arrangement.Center,
-                            ) { tools(false) }
+                            // A narrow screen (a portrait phone, a split window): the mode switch has a row of its own and the tools wrap under it, so none hides behind a scroll.
+                            Column(Modifier.padding(3.dp).semantics { contentDescription = toolbarLabel }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (!extend) ModeSwitch(mode, onMode, condensed = bigText)
+                                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.Center) { rest() }
+                            }
                         } else {
                             val scroll = rememberScrollState()
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(horizontal = 3.dp).semantics { contentDescription = toolbarLabel }) { tools(true) }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(horizontal = 3.dp).semantics { contentDescription = toolbarLabel }) {
+                                if (!extend) {
+                                    ModeSwitch(mode, onMode, condensed = false)
+                                    Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 22.dp).background(c.edge))
+                                }
+                                rest()
+                            }
                         }
                     }
                 }
@@ -332,11 +334,12 @@ private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boo
     ) {
         Box(Modifier.size(8.dp).background(if (live) c.live else c.ink.copy(alpha = 0.45f), CircleShape))
         if (extend) ExtendTag()
+        if (live && !extend) Text(stringResource(R.string.remote_live_badge), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.live, maxLines = 1, softWrap = false)
         // The name is never cut: it takes two lines where it must (a hyphenated name breaks at its hyphen).
         Text(deviceName, fontFamily = MonoFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
         if (!bigText) {
             rttMs?.let {
-                Text(stringResource(R.string.home_meta_rtt, it.toInt()), fontFamily = MonoFamily, fontSize = 11.sp, color = c.dim, maxLines = 1, softWrap = false)
+                Text(ltrRun(stringResource(R.string.home_meta_rtt, it.toInt())), fontFamily = MonoFamily, fontSize = 11.sp, color = c.dim, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -463,6 +466,7 @@ internal fun PillText(
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 2.dp)
             .semantics {
                 this.selected = selected
                 description?.let { contentDescription = it }
@@ -481,8 +485,9 @@ internal fun PillText(
             },
             maxLines = 1,
             modifier = Modifier
+                .heightIn(min = 36.dp)
                 .background(if (selected) c.selected else c.button, ButtonShape)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
+                .padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
 }

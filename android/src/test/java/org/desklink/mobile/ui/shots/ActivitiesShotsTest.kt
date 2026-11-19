@@ -132,25 +132,27 @@ abstract class ActivitiesShots : ShotTest() {
             else -> "It goes to the computer's clipboard"
         }
         val title = ctx.getString(org.desklink.mobile.plugins.capture.PhoneCapture.titleFor(kind), desk)
-        CaptureFrame(
-            onBack = {}, title = title, subtitle = subtitle,
-            actions = { CaptureActions(secondary?.let { CaptureAction(it) {} }, primary?.let { CaptureAction(it) {} }, enabled = true, primaryEnabled = primaryEnabled) },
-        ) { content() }
+        DeskLinkDarkTheme(ctx) {
+            CaptureFrame(
+                onBack = {}, title = title, subtitle = subtitle,
+                actions = { CaptureActions(secondary?.let { CaptureAction(it) {} }, primary?.let { CaptureAction(it) {} }, enabled = true, primaryEnabled = primaryEnabled) },
+            ) { content() }
+        }
     }
 
-    @Test fun capturePhoto() = shoot("c-photo", capture("photo", { CapturePicture(remember { photo() }, "The photo to send") }, "Retake", "Send"))
-    @Test fun captureCorners() = shoot("c-corners", capture("scan", { CropOverlay(remember { photo() }, quad, {}) }, "Retake", "Crop page", target = "file"))
-    @Test fun capturePage() = shoot("c-page", capture("scan", {
+    @Test fun capturePhoto() = shootDark("c-photo", capture("photo", { CapturePicture(remember { photo() }, "The photo to send") }, "Retake", "Send"))
+    @Test fun captureCorners() = shootDark("c-corners", capture("scan", { CropOverlay(remember { photo() }, quad, {}) }, "Retake", "Crop page", target = "file"))
+    @Test fun capturePage() = shootDark("c-page", capture("scan", {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth()) { CapturePicture(remember { photo() }, "Page 3") }
             FilterBar(ScanFilter.GREY, {})
             PageStrip(remember { listOf(photo(), photo()) })
         }
     }, "Add page", "Send 3 pages", target = "file"))
-    @Test fun captureTextFilled() = shoot("c-text", capture("text", { TextCheck("Invoice 2041\nTotal due: 1,240.00\nPay by 30 Nov", {}, busy = false) }, "Retake", "Send"))
-    @Test fun captureTextEmpty() = shoot("c-text-empty", capture("text", { TextCheck("", {}, busy = false) }, "Retake", "Send", primaryEnabled = false))
-    @Test fun captureQr() = shoot("c-qr", capture("qr", { QrResultCard("https://github.com/derpx06/desklink/pull/42") }, "Scan again", "Send"))
-    @Test fun captureQrWifi() = shoot("c-qr-wifi", capture("qr", { QrResultCard("WIFI:S:Home-5G;T:WPA;P:correct-horse;;") }, "Scan again", "Send"))
+    @Test fun captureTextFilled() = shootDark("c-text", capture("text", { TextCheck("Invoice 2041\nTotal due: 1,240.00\nPay by 30 Nov", {}, busy = false) }, "Retake", "Send"))
+    @Test fun captureTextEmpty() = shootDark("c-text-empty", capture("text", { TextCheck("", {}, busy = false) }, "Retake", "Send", primaryEnabled = false))
+    @Test fun captureQr() = shootDark("c-qr", capture("qr", { QrResultCard("https://github.com/derpx06/desklink/pull/42") }, "Scan again", "Send"))
+    @Test fun captureQrWifi() = shootDark("c-qr-wifi", capture("qr", { QrResultCard("WIFI:S:Home-5G;T:WPA;P:correct-horse;;") }, "Scan again", "Send"))
 }
 
 

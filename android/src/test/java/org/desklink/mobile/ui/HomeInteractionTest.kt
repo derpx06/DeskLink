@@ -81,7 +81,7 @@ class HomeInteractionTest {
         val a = actions()
         show { PaletteScreen(state { copy(canUnlock = true) }, a, onClose = { calls += "close" }, onSendLink = log("link")) }
         val expected = listOf(
-            "Send files" to "files", "Send clipboard" to "clipboard", "Send a link" to "link", "Desk screen" to "screen",
+            "Send files" to "files", "Send clipboard" to "clipboard", "Send a link" to "link", "Computer screen" to "screen",
             "New terminal" to "newTerminal", "Open the terminals" to "terminals", "New note" to "newNote", "Open the Bucket" to "bucket",
             "Ring computer" to "ring", "Send a nudge" to "ping", "Lock computer" to "lock", "Unlock arch-desk" to "unlock",
             "Phone screen" to "share", "Pair another computer" to "pair",
