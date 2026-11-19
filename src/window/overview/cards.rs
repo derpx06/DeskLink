@@ -174,7 +174,7 @@ pub(super) fn feature_card(
         region.add_css_class("stale");
     }
     let head = gtk::Box::builder()
-        .spacing(8)
+        .spacing(6)
         .css_classes(["home-region-head"])
         .build();
     let heading = crate::window::ui_kit::section_header(title);
