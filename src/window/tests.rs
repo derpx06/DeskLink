@@ -560,15 +560,21 @@ fn the_shortcuts_dialog_lists_the_keys_the_application_binds() {
     for button in &buttons {
         assert!(button.contains("Find anything (Ctrl+K)"), "{button}");
     }
-    // The row sits under the page list, above the Settings footer.
+    // The pill sits under the phone card, above the page list (the shell's
+    // design: card, Find anything, PHONE / TOOLS pages, Send files, Settings).
     let at = |id: &str| ui.find(&format!("id=\"{id}\"")).unwrap_or_default();
-    assert!(at("nav_list") < at("sidebar_search") && at("sidebar_search") < at("footer_list"));
+    assert!(
+        at("device_card") < at("sidebar_search")
+            && at("sidebar_search") < at("nav_list")
+            && at("nav_list") < at("sidebar_foot")
+            && at("sidebar_foot") < at("footer_list")
+    );
     // The field shows the key it is opened by, and is read as the same name.
     let field = ui
         .split("id=\"sidebar_search\"")
         .nth(1)
         .expect("the sidebar has a search field");
-    let field = field.split("footer_list").next().unwrap_or_default();
+    let field = field.split("nav_list").next().unwrap_or_default();
     assert!(field.contains(
         "<property name=\"label\" translatable=\"yes\">Find anything (Ctrl+K)</property>"
     ));
@@ -754,7 +760,7 @@ fn the_sidebar_search_word_is_never_cut() {
     let field = ui
         .split("id=\"sidebar_search\"")
         .nth(1)
-        .and_then(|field| field.split("footer_list").next())
+        .and_then(|field| field.split("nav_list").next())
         .expect("the sidebar has a search field");
     let placeholder = field
         .split("<object class=\"GtkLabel\">")

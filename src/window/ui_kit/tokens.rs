@@ -239,7 +239,45 @@ pub(crate) const HIGH_CONTRAST_RULES: &str = "\
 .dl-tile.primary { background-color: @dl_accent; }\n\
 switch { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
 switch:checked { background-color: @dl_accent_fill; }\n\
-switch:checked > slider { background-color: @dl_bg; }\n";
+switch:checked > slider { background-color: @dl_bg; }\n\
+.dl-panel { box-shadow: none; border: 1.5px solid @dl_edge; }\n\
+.navigation-sidebar > row:selected, .dl-side-search, menubutton.device-card > button { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n";
+
+/// The shell's tint (`window.dl-shell` in `style.css`): the window and the
+/// sidebar are one soft wash of the accent over a neutral ground, a gentle
+/// gradient from `dl_window_tint` (top left) to `dl_window_tint_2`. These are
+/// colour expressions over `@dl_accent`, not literals, so they follow the
+/// accent colour whichever way it is set; high contrast has no wash (the
+/// plain `dl_bg`, for the panel too). (name, light, dark.)
+const SHELL_TINT: &[(&str, &str, &str)] = &[
+    // The panel and the selected page's pill: raised above the wash, a breath of it.
+    (
+        "dl_panel",
+        "mix(#ffffff, @dl_accent, 0.01)",
+        "mix(#212124, @dl_accent, 0.05)",
+    ),
+    (
+        "dl_window_tint",
+        "mix(#f6f6f8, @dl_accent, 0.05)",
+        "mix(#1b1b1d, @dl_accent, 0.10)",
+    ),
+    (
+        "dl_window_tint_2",
+        "mix(#f1f1f4, @dl_accent, 0.08)",
+        "mix(#141416, @dl_accent, 0.08)",
+    ),
+];
+
+/// `SHELL_TINT` as `@define-color` for one style.
+fn shell_tint_css(dark: bool, contrast: bool) -> String {
+    SHELL_TINT
+        .iter()
+        .map(|(name, _, _)| {
+            let value = value(name, dark, contrast).unwrap_or("transparent");
+            format!("@define-color {name} {value};\n")
+        })
+        .collect()
+}
 
 static SYSTEM_ACCENT: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
 
@@ -272,6 +310,14 @@ pub(crate) fn value(name: &str, dark: bool, contrast: bool) -> Option<&'static s
         if let Some(entry) = HIGH_CONTRAST.iter().find(|(n, _, _)| *n == name) {
             return Some(pick(entry));
         }
+    }
+    if let Some(entry) = SHELL_TINT.iter().find(|(n, _, _)| *n == name) {
+        // The expression over the accent, or the plain ground in high contrast.
+        return if contrast {
+            value("dl_bg", dark, contrast)
+        } else {
+            Some(pick(entry))
+        };
     }
     TOKENS.iter().find(|(n, _, _)| *n == name).map(pick)
 }
@@ -327,6 +373,7 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
     if modern {
         css.push_str(&format!(":root {{ {root}}}\n"));
     }
+    css.push_str(&shell_tint_css(dark, contrast));
     let style = (dark, modern, contrast);
     css.push_str(&alias_css(LEGACY_ALIASES, |_| true, false, style));
     if !contrast {
@@ -546,6 +593,23 @@ mod tests {
         assert_eq!(value("dl_accent_fill", false, true), Some("#1a5fb4"));
         set_system_accent(None);
         assert_eq!(value("dl_accent_fill", true, false), Some("#3584e4"));
+    }
+
+    /// The shell's tint is an expression over the accent (so it follows it)
+    /// and flat in high contrast.
+    #[test]
+    fn the_shell_tint_follows_the_accent_and_high_contrast_has_none() {
+        for dark in [false, true] {
+            let tint = css(dark, true, false);
+            assert!(tint.contains("@define-color dl_window_tint mix("), "{tint}");
+            assert!(tint.contains("@dl_accent, 0."));
+            assert!(tint.contains("@define-color dl_window_tint_2 mix("));
+        }
+        let flat = css(true, true, true);
+        assert!(flat.contains("@define-color dl_window_tint #000000;"));
+        assert!(flat.contains("@define-color dl_window_tint_2 #000000;"));
+        assert!(!flat.contains("mix("));
+        assert!(flat.contains(".dl-panel { box-shadow: none;"));
     }
 
     #[test]

@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- The desktop shell has a new look: a window and sidebar tinted from the accent colour, the page in one rounded inset panel, the phone card as a mini card with a glyph tile, Find anything as a pill, PHONE and TOOLS page groups with pill rows (the selected one raised), a Send files button above Settings, an icon rail under 1000sp and an edge-to-edge page when collapsed; high contrast stays plain.
 - Home and Files in a card language: a device band, six tinted quick-action tiles, app-coloured notification avatars, calm one-line banners, Files cards for the Bucket (first on the page, with a preview strip) and a grid of preview cards for sent and received files.
 - Home's "Everything DeskLink does" is calmer: one compact row per feature (icon, name, one button), no "Ready" chip (only a step, Off or Not available shows one), and the sentence in the row's tooltip, shown inline only when a step needs explaining.
 - A calmer, more GNOME-like look: flat neutral greys, the system accent colour where libadwaita 1.6 reports one (blue otherwise), 6/10/14 px corners and lighter type weights, from one colour-token set (`ui_kit/tokens.rs`); every stylesheet is in the resource bundle in one load order. New `header_bar`, `quick_action` and `device_band` kit widgets wait for the page redesigns.

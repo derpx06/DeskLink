@@ -41,6 +41,8 @@ pub struct DesklinkWindow {
     #[template_child]
     pub nav_list: TemplateChild<gtk::ListBox>,
     #[template_child]
+    pub sidebar_foot: TemplateChild<gtk::Box>,
+    #[template_child]
     pub footer_list: TemplateChild<gtk::ListBox>,
     #[template_child]
     pub page_stack: TemplateChild<gtk::Stack>,
@@ -188,6 +190,12 @@ impl ObjectImpl for DesklinkWindow {
             };
             fit(&settings);
             settings.connect_gtk_decoration_layout_notify(fit);
+            let window = obj.downgrade();
+            settings.connect_gtk_decoration_layout_notify(move |_| {
+                if let Some(window) = window.upgrade() {
+                    sidebar::sync_header(&window);
+                }
+            });
         }
 
         calls::install_shortcuts(&obj);
@@ -270,14 +278,19 @@ impl ObjectImpl for DesklinkWindow {
         // whole window, the page header's otherwise.
         {
             let (content, sidebar) = (self.content_menu.get(), self.sidebar_menu.get());
+            let window = obj.downgrade();
             self.split_view.connect_collapsed_notify(move |split| {
                 let collapsed = split.is_collapsed();
                 content.set_primary(!collapsed);
                 sidebar.set_primary(collapsed);
+                if let Some(window) = window.upgrade() {
+                    sidebar::sync_header(&window);
+                }
             });
         }
         obj.build_header();
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));
+        sidebar::sync_header(&obj);
         sidebar::install_window_drop(&obj);
         obj.hold_redraws_while_pressed();
         // The tile row follows the window as it is resized.
