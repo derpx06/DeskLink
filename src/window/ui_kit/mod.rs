@@ -37,11 +37,11 @@ pub(crate) const MIN_HIT: i32 = 40;
 
 /// The radii of the shape scale (px): controls, rows and tiles, panels; 3 is
 /// a progress bar, 999 a stadium.
-pub(crate) const RADII: [i32; 5] = [3, 6, 10, 14, 999];
+pub(crate) const RADII: [i32; 7] = [3, 6, 10, 12, 14, 22, 999];
 
 /// The shape scale of the computer app (px): controls 6, rows and tiles 10,
 /// panels, groups and dialogs 14.
-pub(crate) const RADII_V2: [i32; 3] = [6, 10, 14];
+pub(crate) const RADII_V2: [i32; 5] = [6, 10, 12, 14, 22];
 
 /// The type scale (px at a 14 px window font; stylesheets write it in `em`
 /// of the window font, so 13 px is `0.93em`).
@@ -505,6 +505,49 @@ pub(crate) fn quick_action(icon_name: &str, label: &str) -> gtk::Button {
     button
 }
 
+/// A quick-action tile (Home): a 34 px square in a soft `tint` (one of
+/// `blue pink green amber purple grey`, the `dl_tint_*` tokens) with the
+/// icon, and the label under it, on a 12 px surface tile.
+pub(crate) fn quick_tile(icon_name: &str, label: &str, tint: &str) -> gtk::Button {
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .halign(gtk::Align::Start)
+        .build();
+    let square = gtk::Box::builder()
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .hexpand(false)
+        .width_request(34)
+        .height_request(34)
+        .css_classes(["dl-tint-square", &format!("dl-tint-{tint}")])
+        .build();
+    square.append(
+        &gtk::Image::builder()
+            .icon_name(icon_name)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    content.append(&square);
+    content.append(
+        &gtk::Label::builder()
+            .label(label)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["dl-quick-label"])
+            .build(),
+    );
+    let button = gtk::Button::builder()
+        .css_classes(["dl-quick-tile"])
+        .child(&content)
+        .build();
+    label_property(&button, label);
+    button
+}
+
 /// A device band: the device's icon (48 px), its name (22/600), a status
 /// pill with a line of detail beside it, and room at the end for actions
 /// ([`DeviceBand::actions`]). Flat: one hairline under it, no card.
@@ -541,7 +584,7 @@ pub(crate) fn device_band(
     identity.append(
         &gtk::Image::builder()
             .icon_name(icon_name)
-            .pixel_size(48)
+            .pixel_size(34)
             .valign(gtk::Align::Center)
             .css_classes(["dl-band-glyph"])
             .accessible_role(gtk::AccessibleRole::Presentation)

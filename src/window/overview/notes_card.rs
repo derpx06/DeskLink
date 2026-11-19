@@ -85,10 +85,37 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         .spacing(8)
         .build();
     if all.is_empty() {
-        body.append(&wrapped(
+        let empty = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["home-panel", "wash-amber"])
+            .build();
+        let tile = gtk::Box::builder()
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::Center)
+            .hexpand(false)
+            .width_request(40)
+            .height_request(40)
+            .css_classes(["dl-tint-square", "dl-tint-amber"])
+            .build();
+        tile.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-edit-note-symbolic")
+                .hexpand(true)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        empty.append(&tile);
+        let said = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        said.append(&text("No notes yet", &["heading"]));
+        said.append(&wrapped(
             "Type one below, or start a new note.",
             &["dl-secondary"],
         ));
+        empty.append(&said);
+        body.append(&empty);
     }
     for note in all.iter().take(SHOWN) {
         let words = gtk::Box::builder()
@@ -101,18 +128,18 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         words.append(&title);
         let preview = crate::window::notes::preview_of(note);
         let age = crate::window::notes::modified_words(note.modified);
-        let detail = ellipsized(
-            &if preview.is_empty() {
-                age
-            } else {
-                format!("{age} · {preview}")
-            },
-            &["dl-secondary"],
-        );
-        detail.set_xalign(0.0);
-        words.append(&detail);
+        if !preview.is_empty() {
+            let detail = ellipsized(&preview, &["dl-secondary"]);
+            detail.set_xalign(0.0);
+            words.append(&detail);
+        }
+        let line = gtk::Box::builder().spacing(12).build();
+        line.append(&words);
+        let when = text(&age, &["dl-secondary", "caption"]);
+        when.set_valign(gtk::Align::Start);
+        line.append(&when);
         let open = gtk::Button::builder()
-            .child(&words)
+            .child(&line)
             .css_classes(["home-note"])
             .build();
         open.update_property(&[gtk::accessible::Property::Label(&format!(

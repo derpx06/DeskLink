@@ -52,8 +52,9 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     let kind = device_type_label(&device.device_type);
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(false)
-        .halign(gtk::Align::Start)
+        .homogeneous(true)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
         .min_children_per_line(2)
         .max_children_per_line(6)
         .column_spacing(TILE_GAP as u32)
@@ -70,9 +71,10 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     let blocked = |feature| blocker(feature, &phone);
     if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
         let need = blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST));
-        let screen = quick_action(
+        let screen = quick_tile(
             "desklink-mobile-screen-share-symbolic",
             &format!("{kind} screen"),
+            "blue",
         );
         describe(&screen, "See and control it");
         screen.set_tooltip_text(Some(&format!("Show {kind} Screen")));
@@ -93,7 +95,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&screen);
 
-        let insert = quick_action("desklink-photo-camera-symbolic", "Insert");
+        let insert = quick_tile("desklink-photo-camera-symbolic", "Insert photo", "pink");
         describe(&insert, "Photo, scan, text");
         insert.set_tooltip_text(Some(&format!(
             "Insert from {}: a photo, a scan, text or a QR code",
@@ -107,7 +109,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
 
         // Sound both ways (F1): its two switches in a popover.
         let on = device.sound.is_some();
-        let sound = quick_action("desklink-volume-up-symbolic", "Sound");
+        let sound = quick_tile("desklink-volume-up-symbolic", "Sound", "green");
         describe(&sound, if on { "On" } else { "Phone to here" });
         if on {
             sound.add_css_class("on");
@@ -120,9 +122,10 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         add(&sound);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
-        let ring = quick_action(
+        let ring = quick_tile(
             "desklink-ring-volume-symbolic",
             &format!("Ring {}", kind.to_lowercase()),
+            "amber",
         );
         describe(&ring, "Find it");
         ring.set_tooltip_text(Some(&format!("Ring {kind}")));
@@ -139,7 +142,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         add(&ring);
     }
     // Walk away: lock here, carry on from the phone, in the newest terminal.
-    let hand_off = quick_action("desklink-lock-symbolic", "Hand off");
+    let hand_off = quick_tile("desklink-lock-symbolic", "Hand off", "purple");
     describe(&hand_off, "Continue on phone");
     hand_off.set_tooltip_text(Some(&format!(
         "Lock this computer and open the newest terminal on {}",
@@ -221,7 +224,7 @@ fn more_tile(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Button> 
     if items.is_empty() {
         return None;
     }
-    let more = quick_action("desklink-more-horiz-symbolic", "More");
+    let more = quick_tile("desklink-more-horiz-symbolic", "More", "grey");
     let titles: Vec<&str> = items
         .iter()
         .map(|(_, title, _, _, _)| title.as_str())

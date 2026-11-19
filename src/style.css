@@ -234,10 +234,9 @@ button.destructive-action:disabled, button.destructive:disabled { opacity: 0.5; 
 .home-region-head { min-height: 40px; }
 .dl-end-link { margin-right: -12px; }
 .dl-end-link:dir(rtl) { margin-right: 0; margin-left: -12px; }
-.home-column > .home-region + .home-region { border-top: 1px solid @dl_hairline; padding-top: 12px; }
 
 .home-region.stale { opacity: 0.6; }
-.dl-flat-list > .dl-flat-row { padding: 10px 0; }
+.dl-flat-list > .dl-flat-row { padding: 11px 0; }
 .dl-flat-list > .dl-flat-row + .dl-flat-row { border-top: 1px solid @dl_hairline; }
 /* All actions: flat groups of rows in one column, hairline between. */
 .dl-actions-list { background: none; }
@@ -317,20 +316,20 @@ scale.track:disabled { opacity: 0.5; }
    and Sound bars still use, look like the kit's (`.dl-banner`) until they move. */
 .live-banner,
 .state-banner {
-  padding: 12px 16px;
-  border-radius: 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.live-banner { background-color: @dl_live_container; }
-.state-banner { background-color: @dl_surface_2; }
 .state-banner.tall { padding: 12px 16px; }
 .live-icon {
-  border-radius: 8px;
-  background-color: @dl_surface;
-  color: @dl_live_text;
+  border-radius: 10px;
+  background-color: @dl_tint_green;
+  color: @dl_tint_green_fg;
 }
 .state-icon {
-  border-radius: 8px;
-  background-color: @dl_surface;
+  border-radius: 10px;
+  background-color: @dl_surface_2;
   color: @dl_text_dim;
 }
 
@@ -366,12 +365,44 @@ banner.dl-banner-host > revealer > widget button:focus-visible { outline: 2px so
   box-shadow: none;
 }
 .home-note {
-  min-height: 48px;
-  padding: 6px 12px;
+  background-image: linear-gradient(135deg, alpha(@dl_tint_amber_fg, 0.09), transparent 55%);
+  min-height: 52px;
+  padding: 8px 14px;
   border-radius: 12px;
-  background-color: @surface_2;
-  box-shadow: none;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
+.home-panel {
+  padding: 12px;
+  border-radius: 12px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+/* A faint tint wash at a card's top-left (6-10%), one hue per feature:
+ * Files blue, Bucket green, Notes amber, Terminals violet, links pink. */
+.wash-blue { background-image: linear-gradient(135deg, alpha(@dl_tint_blue_fg, 0.10), transparent 55%); }
+.wash-green { background-image: linear-gradient(135deg, alpha(@dl_tint_green_fg, 0.10), transparent 55%); }
+.wash-amber { background-image: linear-gradient(135deg, alpha(@dl_tint_amber_fg, 0.09), transparent 55%); }
+.wash-purple { background-image: linear-gradient(135deg, alpha(@dl_tint_purple_fg, 0.10), transparent 55%); }
+.wash-pink { background-image: linear-gradient(135deg, alpha(@dl_tint_pink_fg, 0.09), transparent 55%); }
+.files-bucket { padding: 16px 18px; border-radius: 14px; }
+.files-strip-item { padding: 4px; border: none; border-radius: 12px; background: none; box-shadow: none; }
+.files-strip-item:hover { background-color: alpha(@dl_text, 0.06); }
+.files-strip-item:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 1px; }
+button.files-cardbtn, box.files-cardbtn {
+  padding: 10px;
+  border: none;
+  border-radius: 12px;
+  background-color: @dl_surface;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  font-weight: normal;
+}
+button.files-cardbtn:hover { background-color: mix(@dl_surface, @dl_text, 0.05); }
+button.files-cardbtn:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+box.files-cardbtn.missing { opacity: 0.75; background-color: @dl_surface_2; }
+.home-file-tile { min-width: 28px; min-height: 28px; border-radius: 8px; }
+.home-file-tile image { -gtk-icon-size: 14px; }
 .home-note label.dl-secondary { font-weight: 400; }
 .home-note:hover { background-color: alpha(currentColor, 0.1); }
 .term-strip:hover { background-color: mix(@terminal_bg, white, 0.06); }

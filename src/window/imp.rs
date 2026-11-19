@@ -304,16 +304,12 @@ impl ObjectImpl for DesklinkWindow {
                     root
                 }
                 "files" => {
-                    // What fails and moves, then the history, then the
-                    // Bucket and the phone's photos (the slot at the end),
+                    // What moves, then the Bucket and the phone's photos
+                    // (the slot), then what fails and the history,
                     // in one scrolling column. The whole window takes
                     // drops (`sidebar::install_window_drop`).
                     let transfers = transfers::Page::new(&obj);
-                    let slot = gtk::Box::builder()
-                        .orientation(gtk::Orientation::Vertical)
-                        .spacing(28)
-                        .build();
-                    transfers.content.append(&slot);
+                    let slot = transfers.slot.clone();
                     let clamp = adw::Clamp::builder()
                         .maximum_size(FILES_WIDTH)
                         .child(&transfers.content)

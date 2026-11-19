@@ -423,6 +423,19 @@ fn add_button(device: &str) -> gtk::Button {
     button
 }
 
+/// "Add files…" as the Bucket card's one primary button.
+pub(super) fn add_button_primary(device: &str) -> gtk::Button {
+    let button = ui_kit::button(
+        ButtonKind::Primary,
+        "Add files…",
+        Some("desklink-add-symbolic"),
+    );
+    button.set_valign(gtk::Align::Center);
+    let device = device.to_string();
+    button.connect_clicked(move |button| choose(button, &device));
+    button
+}
+
 /// The page's "⋯": turning the Bucket off.
 pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton {
     let menu = gtk::Box::builder()
