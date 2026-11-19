@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.folders
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.ClipData
 import org.desklink.mobile.helpers.DeskNames
 import android.content.ClipboardManager
@@ -16,7 +17,6 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -988,7 +988,7 @@ class BucketUi(
         }
     }
 
-    private fun toast(text: String) = Toast.makeText(host, text, Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = DeskToast.show(host, text)
 
     private fun summaryLine(summary: ProgressSummary, userPaused: Boolean, desk: String) = summaryText(host, summary, userPaused, desk)
 }

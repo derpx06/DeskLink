@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.folders
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.extensions.isReadable
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -16,7 +17,6 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -128,7 +128,7 @@ class BucketActivity : AppCompatActivity() {
         if (!intent.isReadable()) return finish()
         BucketEngine.start(this)
         val deviceId = deskFor(intent.getStringExtra(EXTRA_DEVICE)) ?: run {
-            Toast.makeText(this, R.string.bucket_no_desk, Toast.LENGTH_LONG).show()
+            DeskToast.show(this, R.string.bucket_no_desk, true)
             return finish()
         }
         if (savedInstanceState == null) takeShare(intent)

@@ -11,7 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.WindowManager;
-import android.widget.Toast;
+import org.desklink.mobile.ui.compose.components.DeskToast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -69,7 +69,7 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
                 org.desklink.mobile.Device device = org.desklink.mobile.DeskLinkApplication.getInstance().getDevice(only);
                 target = device == null ? null : device.getPlugin(ClipboardPlugin.class);
                 if (target == null) {
-                    Toast.makeText(this, R.string.home_feature_off, Toast.LENGTH_SHORT).show();
+                    DeskToast.system(this, R.string.home_feature_off);
                     finish();
                     return;
                 }
@@ -77,7 +77,7 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
             String ignoring = !asked ? null : target != null ? (target.deskIgnoresClipboard() ? target.getComputerName() : null) : ClipboardPlugin.ignoringComputers();
             if (ignoring != null) {
                 ClipboardOffer.INSTANCE.cancel(this);
-                Toast.makeText(this, getString(R.string.clipboard_desk_off, ignoring), Toast.LENGTH_LONG).show();
+                DeskToast.system(this, getString(R.string.clipboard_desk_off, ignoring), true);
                 finish();
                 return;
             }
@@ -85,7 +85,7 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
             ClipboardOffer.INSTANCE.cancel(this);
             if (asked) {
                 boolean tooLarge = !sent && ClipboardListener.instance(this).getLastRefusedTooLarge();
-                Toast.makeText(this, sent ? R.string.pref_plugin_clipboard_sent : tooLarge ? R.string.clipboard_too_large : R.string.clipboard_nothing_sent, Toast.LENGTH_SHORT).show();
+                DeskToast.system(this, sent ? R.string.pref_plugin_clipboard_sent : tooLarge ? R.string.clipboard_too_large : R.string.clipboard_nothing_sent);
             }
             finish();
         }
@@ -94,7 +94,8 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_clipboard_floating);
+        // Only a window is needed (Android 10+ lets the app in focus read the clipboard): an empty, invisible view.
+        setContentView(new android.view.View(this));
         WindowManager.LayoutParams wlp = getWindow().getAttributes();
         wlp.dimAmount = 0;
         wlp.flags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |

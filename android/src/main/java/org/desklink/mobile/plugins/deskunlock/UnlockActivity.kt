@@ -6,12 +6,12 @@
 
 package org.desklink.mobile.plugins.deskunlock
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.Context
 import org.desklink.mobile.helpers.DeskNames
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
@@ -91,18 +91,18 @@ class UnlockActivity : AppCompatActivity() {
         val desk = DeskNames.of(deviceId)
         if (!Biometrics.available(this, Biometrics.STRONG_OR_CREDENTIAL)) {
             // No screen lock at all: nothing proves it is the owner holding the phone.
-            Toast.makeText(this, R.string.unlock_no_screen_lock, Toast.LENGTH_LONG).show()
+            DeskToast.show(this, R.string.unlock_no_screen_lock, true)
             return
         }
         Biometrics.prompt(this, getString(R.string.unlock_title, desk), getString(R.string.unlock_prompt_subtitle), Biometrics.STRONG_OR_CREDENTIAL, negative = null) { result ->
             when (result) {
                 is BiometricResult.Succeeded -> {
                     val sent = plugin?.approve() == true
-                    if (!sent) Toast.makeText(this, R.string.unlock_expired, Toast.LENGTH_LONG).show()
+                    if (!sent) DeskToast.system(this, R.string.unlock_expired, true)
                     finish()
                 }
                 BiometricResult.Cancelled -> Unit // the sheet stays: Touch to unlock, or Not me
-                is BiometricResult.Failed -> Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
+                is BiometricResult.Failed -> DeskToast.show(this, result.message, true)
             }
         }
     }

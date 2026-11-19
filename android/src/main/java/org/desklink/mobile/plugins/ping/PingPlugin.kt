@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.ping
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
@@ -15,7 +16,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
@@ -57,7 +57,7 @@ class PingPlugin : Plugin() {
             if (permissionResult != PackageManager.PERMISSION_GRANTED) {
                 // If notifications are not allowed, show a toast instead of a notification
                 Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    DeskToast.show(context, message, true)
                 }
                 return true
             }

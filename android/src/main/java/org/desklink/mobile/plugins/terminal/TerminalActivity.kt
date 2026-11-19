@@ -3,6 +3,7 @@
  */
 package org.desklink.mobile.plugins.terminal
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DeskTextField
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
@@ -16,7 +17,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -238,7 +238,7 @@ class TerminalActivity : AppCompatActivity() {
         if (destination == TerminalRoute.Destination.Tab) return toTerminalsTab()
         val terminalClient = DeskLinkApplication.getInstance().terminalClient(deviceId)
         if (terminalClient == null) {
-            Toast.makeText(this, R.string.terminal_device_unavailable, Toast.LENGTH_LONG).show()
+            DeskToast.show(this, R.string.terminal_device_unavailable, true)
             return toTerminalsTab()
         }
         show(destination)
@@ -359,7 +359,7 @@ class TerminalActivity : AppCompatActivity() {
         try {
             dictation.launch(intent)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.terminal_dictate_unavailable, Toast.LENGTH_SHORT).show()
+            DeskToast.show(this, R.string.terminal_dictate_unavailable)
         }
     }
 

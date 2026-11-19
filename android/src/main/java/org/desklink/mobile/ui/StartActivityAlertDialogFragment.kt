@@ -5,11 +5,11 @@
  */
 package org.desklink.mobile.ui
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
 import org.desklink.mobile.R
 
 class StartActivityAlertDialogFragment : AlertDialogFragment() {
@@ -84,12 +84,10 @@ class StartActivityAlertDialogFragment : AlertDialogFragment() {
             }
         } catch (exception: ActivityNotFoundException) {
             Log.e(TAG, "Unable to open app details settings", exception)
-            Toast.makeText(activity, R.string.settings_activity_unavailable, Toast.LENGTH_SHORT)
-                .show()
+            DeskToast.show(activity, R.string.settings_activity_unavailable)
         } catch (exception: SecurityException) {
             Log.e(TAG, "Unable to open app details settings", exception)
-            Toast.makeText(activity, R.string.settings_activity_unavailable, Toast.LENGTH_SHORT)
-                .show()
+            DeskToast.show(activity, R.string.settings_activity_unavailable)
         }
     }
 

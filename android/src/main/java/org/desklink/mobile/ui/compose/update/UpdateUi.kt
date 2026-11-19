@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.update
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +90,7 @@ internal class UpdateUi(
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("SHA-256", sha))
             // Android 13 and later show their own "copied" confirmation.
-            if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.update_checksum_copied, Toast.LENGTH_SHORT).show()
+            if (android.os.Build.VERSION.SDK_INT < 33) DeskToast.show(context, R.string.update_checksum_copied)
         },
     )
 
@@ -150,7 +150,7 @@ internal class UpdateUi(
             add(Intent(Intent.ACTION_VIEW, Uri.parse(web)))
         }.map { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         val opened = intents.any { runCatching { context.startActivity(it) }.isSuccess }
-        if (!opened) Toast.makeText(context, R.string.update_no_browser, Toast.LENGTH_SHORT).show()
+        if (!opened) DeskToast.show(context, R.string.update_no_browser)
     }
 
     // --- Settings

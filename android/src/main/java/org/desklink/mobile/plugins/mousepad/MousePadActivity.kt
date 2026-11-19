@@ -6,6 +6,7 @@
  */
 package org.desklink.mobile.plugins.mousepad
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.Intent
 import org.desklink.mobile.helpers.DeskNames
 import android.content.SharedPreferences
@@ -346,7 +347,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         LaunchedEffect(notice) {
             if (notice != null) {
                 displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.MIRROR
-                android.widget.Toast.makeText(this@MousePadActivity, notice, android.widget.Toast.LENGTH_LONG).show()
+                DeskToast.show(this@MousePadActivity, notice, true)
                 plugin.extendNotice = null
             }
         }

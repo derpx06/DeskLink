@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.helpers
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -8,7 +9,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import org.desklink.mobile.R
@@ -42,7 +42,7 @@ object PermissionRecovery {
     }
 
     fun openSettings(context: Context) {
-        Toast.makeText(context, R.string.permission_blocked_hint, Toast.LENGTH_LONG).show()
+        DeskToast.show(context, R.string.permission_blocked_hint, true)
         runCatching {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }

@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.helpers
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.KeyguardManager
 import android.content.Context
-import android.widget.Toast
 import org.desklink.mobile.R
 
 /**
@@ -20,7 +20,7 @@ object LockedActions {
     /** True (and says so) when a granting action arrived while the phone is locked: the receiver does nothing. */
     fun refuseWhileLocked(context: Context): Boolean {
         if (!refuse(isLocked(context), grants = true)) return false
-        Toast.makeText(context, R.string.unlock_first, Toast.LENGTH_LONG).show()
+        DeskToast.show(context, R.string.unlock_first, true)
         return true
     }
 }

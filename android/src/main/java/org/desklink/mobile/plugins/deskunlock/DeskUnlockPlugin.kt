@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.plugins.deskunlock
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.SystemClock
@@ -79,7 +80,7 @@ class DeskUnlockPlugin : Plugin() {
                     device.getPlugin(org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin::class.java)?.let { it.askable("unlockNearby") && it.askDesk("unlockNearby", manual = false) } == true
                 val message = context.getString(refusalText(code), device.name) + if (asked) " " + context.getString(R.string.ask_waiting, device.name) else ""
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                    DeskToast.show(context, message, true)
                 }
             }
             np.has("unlockRefused")

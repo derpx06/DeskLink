@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.capture
 
+import org.desklink.mobile.ui.compose.components.DeskToast
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -180,8 +181,8 @@ class CaptureActivity : AppCompatActivity() {
     private fun cancel(reason: String) {
         // Said here as well as to the computer: a window that just closes leaves the person guessing.
         when (reason) {
-            "unsupported" -> android.widget.Toast.makeText(this, R.string.capture_no_camera, android.widget.Toast.LENGTH_LONG).show()
-            "permission" -> android.widget.Toast.makeText(this, R.string.capture_camera_denied, android.widget.Toast.LENGTH_LONG).show()
+            "unsupported" -> DeskToast.show(this, R.string.capture_no_camera, true)
+            "permission" -> DeskToast.show(this, R.string.capture_camera_denied, true)
         }
         PhoneCapture.finish(this, reason)
         cleanUp()
@@ -197,7 +198,7 @@ class CaptureActivity : AppCompatActivity() {
 
     private fun done(ok: Boolean) {
         sent = ok
-        if (!ok) android.widget.Toast.makeText(this, R.string.capture_not_sent, android.widget.Toast.LENGTH_LONG).show()
+        if (!ok) DeskToast.show(this, R.string.capture_not_sent, true)
         cleanUp()
         finish()
     }
@@ -348,7 +349,7 @@ class CaptureActivity : AppCompatActivity() {
                 val fullMessage = stringResource(R.string.capture_pages_full, ScanImage.MAX_PAGES)
                 secondary = stringResource(R.string.capture_add_page) to {
                     if (full) {
-                        android.widget.Toast.makeText(this@CaptureActivity, fullMessage, android.widget.Toast.LENGTH_SHORT).show()
+                        DeskToast.show(this@CaptureActivity, fullMessage)
                     } else {
                         page?.let { pages += ScanImage.forPage(it) }
                         page = null
