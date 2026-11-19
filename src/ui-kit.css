@@ -60,6 +60,8 @@
   font-weight: 500;
 }
 .dl-btn-primary { background-color: @dl_accent; color: @dl_on_accent; }
+/* Send files, the sidebar's one primary button: a 42 px pill (after `.dl-btn`, which sets 40 and 6). */
+button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 0.92em; font-weight: 600; }
 .dl-btn-tonal { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-btn-outline {
   background-color: transparent;
@@ -297,16 +299,18 @@
 }
 /* The sidebar's way in: a row like the pages' (Find anything, with its key). */
 .dl-search-field {
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 12px;
   border: none;
-  border-radius: 10px;
-  background-color: transparent;
+  border-radius: 999px;
+  background-color: alpha(@dl_text, 0.06);
+  background-image: none;
   box-shadow: none;
   color: @dl_text_dim;
   font-weight: normal;
   transition: background-color 100ms linear, background-image 100ms linear;
 }
+.dl-search-field .dl-search-placeholder { font-size: 0.88em; }
 .dl-search-field:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 .dl-search-field:active { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
 .dl-search-field:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
@@ -360,12 +364,11 @@ progressbar.dl-progress.done > trough > progress { background-color: @dl_success
 .dl-header-title { font-size: 1em; font-weight: 600; }
 /* The window's header (46 px, `window.ui`): the kit's header bar inside it. */
 .dl-page-header {
-  min-height: 46px;
-  padding: 0 8px 0 0;
-  background-color: @dl_bg;
-  box-shadow: inset 0 -1px 0 @dl_hairline;
+  min-height: 54px;
+  padding: 0 12px 0 0;
+  background: none;
 }
-.dl-page-header .dl-header { min-height: 0; padding: 0 8px 0 16px; }
+.dl-page-header .dl-header { min-height: 0; padding: 0 8px 0 20px; }
 
 /* ── Sidebar: link quality and the transfer line ───────────────────────── */
 .dl-bars > box { min-width: 3px; border-radius: 1px; background-color: @dl_hairline_strong; }
@@ -453,7 +456,6 @@ image.home-av-icon { border-radius: 10px; }
 .dl-quick-tile:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 2px 6px alpha(@dl_terminal_bg, 0.16); }
 button.files-cardbtn { transition: background-color 140ms ease-out; }
 .files-strip-item { transition: background-color 140ms ease-out; }
-.navigation-sidebar > row { border-radius: 12px; transition: background-color 140ms ease-out; }
-menubutton.device-card > button { border-radius: 12px; }
+.navigation-sidebar > row { transition: background-color 140ms ease-out; }
 .dl-flat-row, .home-note { transition: background-color 140ms ease-out; }
 .numeric, .dl-mono { font-feature-settings: "tnum"; }

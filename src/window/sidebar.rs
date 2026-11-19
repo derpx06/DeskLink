@@ -64,6 +64,8 @@ pub(super) struct Sidebar {
     bars: RefCell<Option<gtk::Box>>,
     /// How far the transfer line under the card is filled (0 to 1).
     transfer: std::rc::Rc<std::cell::Cell<f64>>,
+    /// The primary "Send files" button above Settings.
+    send: gtk::Button,
 }
 
 /// Three bars, 6, 9 and 12 px high (`.dl-bars`), the first `level` lit.
@@ -136,6 +138,28 @@ fn row_label(device: &DeviceView, words: &Presentation, current: bool) -> String
     )
 }
 
+/// The sidebar's own header bar (the app name, the main menu, window buttons
+/// at the start) is only there when it has a job: the sidebar is the whole
+/// window (collapsed, `dl-collapsed` on the window), or window buttons or the
+/// window icon sit at its start. Otherwise the phone card is the top of the
+/// sidebar, as in the design. The window carries `dl-collapsed` for the panel
+/// to go edge to edge.
+pub(super) fn sync_header(win: &DesklinkWindow) {
+    let imp = win.imp();
+    let collapsed = imp.split_view.is_collapsed();
+    let layout = gtk::Settings::default()
+        .and_then(|settings| settings.gtk_decoration_layout())
+        .unwrap_or_default();
+    let shown = collapsed || super::crowded_start(&layout);
+    imp.sidebar_header.set_visible(shown);
+    imp.device_card.set_margin_top(if shown { 4 } else { 16 });
+    if collapsed {
+        win.add_css_class("dl-collapsed");
+    } else {
+        win.remove_css_class("dl-collapsed");
+    }
+}
+
 /// Every label under `widget`, not those in a popover of it (the phone
 /// switcher belongs to the card but is not part of its face: its names and
 /// "Pair another phone" must stay).
@@ -167,11 +191,11 @@ impl Sidebar {
             if *name == "actions" {
                 continue;
             }
-            let content = gtk::Box::builder().spacing(12).build();
+            let content = gtk::Box::builder().spacing(11).build();
             content.append(
                 &gtk::Image::builder()
                     .icon_name(*icon)
-                    .pixel_size(24)
+                    .pixel_size(18)
                     .css_classes(["nav-icon"])
                     .accessible_role(gtk::AccessibleRole::Presentation)
                     .build(),
@@ -234,6 +258,63 @@ impl Sidebar {
             });
             widget.add_controller(keys);
         }
+
+        // PHONE above Home, TOOLS above Terminals: 11 px uppercase headings.
+        // Headings are not rows (no focus stop); a screen reader reads them
+        // as headings in the list's order.
+        {
+            let window = win.downgrade();
+            imp.nav_list.set_header_func(move |row, _| {
+                let (shown, spoken) = match row.widget_name().as_str() {
+                    "home" => ("PHONE", "Phone"),
+                    "terminals" => ("TOOLS", "Tools"),
+                    _ => {
+                        row.set_header(gtk::Widget::NONE);
+                        return;
+                    }
+                };
+                if row.header().is_some() {
+                    return;
+                }
+                let heading = gtk::Box::builder()
+                    .css_classes(["dl-side-heading-box"])
+                    .build();
+                if shown == "PHONE" {
+                    heading.add_css_class("first");
+                }
+                let label = gtk::Label::builder()
+                    .label(shown)
+                    .xalign(0.0)
+                    .hexpand(true)
+                    .css_classes(["dl-side-heading"])
+                    .accessible_role(gtk::AccessibleRole::Heading)
+                    .build();
+                label.update_property(&[
+                    gtk::accessible::Property::Label(spoken),
+                    gtk::accessible::Property::Level(2),
+                ]);
+                // Born into a rail: no words, a hairline.
+                if window
+                    .upgrade()
+                    .is_some_and(|window| window.imp().rail.get())
+                {
+                    heading.add_css_class("rail");
+                    label.set_visible(false);
+                }
+                heading.append(&label);
+                row.set_header(Some(&heading));
+            });
+        }
+        let send = button(
+            ButtonKind::Primary,
+            "Send files",
+            Some("desklink-upload-file-symbolic"),
+        );
+        send.add_css_class("dl-side-send");
+        send.set_hexpand(true);
+        send.set_action_name(Some("win.send-files"));
+        send.update_property(&[gtk::accessible::Property::Label("Send files")]);
+        imp.sidebar_foot.append(&send);
 
         let switcher = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -317,6 +398,7 @@ impl Sidebar {
             title_before: std::cell::Cell::new(None),
             bars: RefCell::default(),
             transfer,
+            send,
         }
     }
 
@@ -356,6 +438,19 @@ impl Sidebar {
         } else if let Some(before) = self.title_before.take() {
             imp.sidebar_header.set_show_title(before);
         }
+        // The group headings: their words go, a hairline divides the groups.
+        for heading in super::named_widgets(imp.nav_list.upcast_ref(), "") {
+            if heading.has_css_class("dl-side-heading-box") {
+                if rail {
+                    heading.add_css_class("rail");
+                } else {
+                    heading.remove_css_class("rail");
+                }
+                for label in labels_in(&heading) {
+                    label.set_visible(!rail);
+                }
+            }
+        }
         for button in super::named_widgets(imp.sidebar_header.upcast_ref(), "rail-hide") {
             button.set_visible(!rail);
         }
@@ -379,7 +474,10 @@ impl Sidebar {
                 } else {
                     gtk::Align::Fill
                 });
-                content.set_margin_start(if rail { 5 } else { 0 });
+                content.set_margin_start(if rail { 15 } else { 0 });
+                if let Some(content) = content.downcast_ref::<gtk::Box>() {
+                    content.set_spacing(if rail { 4 } else { 11 });
+                }
             }
             if rail && row.tooltip_text().is_none() {
                 row.set_tooltip_text(Some(title));
@@ -396,6 +494,7 @@ impl Sidebar {
         for button in [
             imp.device_card.upcast_ref::<gtk::Widget>(),
             imp.sidebar_search.upcast_ref(),
+            self.send.upcast_ref(),
         ] {
             for label in labels_in(button) {
                 label.set_visible(!rail);
@@ -447,6 +546,7 @@ impl Sidebar {
             self.select(&page);
         }
         self.update_card(win, device);
+        self.update_send(device);
         // Files moving to or from this phone now, for the Files row's count.
         // A row with no device id (a debug build's fake transfer) counts for
         // every phone, as on Home's Files card.
@@ -462,6 +562,38 @@ impl Sidebar {
         self.set_rail(win, win.imp().rail.get());
         self.update_switcher(devices, device);
         self.update_live_text(win, devices, device);
+    }
+
+    /// "Send files" does what Home's does (the `win.send-files` action, which
+    /// is also Ctrl+O). With no phone that can take files it is disabled, and
+    /// the reason is its tooltip and its description for a screen reader.
+    fn update_send(&self, device: &DeviceView) {
+        let reason = if !device.trusted {
+            Some("Pair a phone to send files".to_string())
+        } else if !super::can_send_feature(
+            device,
+            crate::device_links::packet::PACKET_TYPE_SHARE_REQUEST,
+        ) {
+            Some(format!("{} cannot receive files", device.name))
+        } else {
+            super::unavailable_reason(device)
+        };
+        self.send.set_sensitive(reason.is_none());
+        match &reason {
+            Some(reason) => {
+                self.send.set_tooltip_text(Some(reason));
+                self.send
+                    .update_property(&[gtk::accessible::Property::Description(&format!(
+                        "Unavailable. {reason}"
+                    ))]);
+            }
+            None => {
+                self.send
+                    .set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
+                self.send
+                    .reset_property(gtk::AccessibleProperty::Description);
+            }
+        }
     }
 
     /// The round trip in the card and the switcher, in place: nothing is
@@ -503,16 +635,27 @@ impl Sidebar {
             return;
         }
         self.card_key.replace(key);
-        let content = gtk::Box::builder().spacing(10).build();
-        content.append(
+        let content = gtk::Box::builder().spacing(10).hexpand(true).build();
+        // A 34 px tinted tile for the phone's glyph.
+        let glyph = gtk::Box::builder()
+            .hexpand(false)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-card-glyph"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        glyph.append(
             &gtk::Image::builder()
                 .icon_name(device_type_icon(&device.device_type))
-                .pixel_size(20)
+                .pixel_size(18)
+                .halign(gtk::Align::Center)
                 .valign(gtk::Align::Center)
-                .css_classes(["text-dim"])
+                .hexpand(true)
+                .vexpand(true)
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
         );
+        content.append(&glyph);
         let lines = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
@@ -893,6 +1036,85 @@ mod tests {
         }
         window.refresh_devices();
         (window, commands, id)
+    }
+
+    /// The shell: PHONE and TOOLS headings over the pages, and the primary
+    /// "Send files" above Settings, which does what Home's does (the
+    /// `win.send-files` action) and is off, with the reason as its tooltip and
+    /// its description, while no phone can take files.
+    #[test]
+    fn the_sidebar_has_headings_and_a_send_files_button_that_says_why_it_is_off() {
+        crate::test_display::run(|| {
+            let (window, _commands, _id) = window_with("paired");
+            let mut heads: Vec<String> =
+                super::super::named_widgets(window.imp().nav_list.upcast_ref(), "")
+                    .into_iter()
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .filter(|label| label.has_css_class("dl-side-heading"))
+                    .map(|label| label.label().to_string())
+                    .collect();
+            heads.sort(); // the walk is not in list order
+            assert_eq!(heads, ["PHONE", "TOOLS"]);
+            let sidebar = window.imp().sidebar.borrow();
+            let sidebar = sidebar.as_ref().expect("the sidebar");
+            assert_eq!(
+                sidebar.send.action_name().as_deref(),
+                Some("win.send-files")
+            );
+            assert!(sidebar.send.is_sensitive(), "a reachable phone takes files");
+            assert!(sidebar
+                .send
+                .tooltip_text()
+                .is_some_and(|t| t.contains("Ctrl+O")));
+            window.close();
+        });
+    }
+
+    /// With the phone offline "Send files" is off and says why.
+    #[test]
+    fn the_sidebar_send_files_is_off_with_its_reason_when_the_phone_is_offline() {
+        crate::test_display::run(|| {
+            let (window, _commands, _id) = window_with("unreachable");
+            let sidebar = window.imp().sidebar.borrow();
+            let sidebar = sidebar.as_ref().expect("the sidebar");
+            assert!(!sidebar.send.is_sensitive(), "no phone to send to");
+            let why = sidebar.send.tooltip_text().expect("the reason");
+            assert!(why.contains("offline"), "{why}");
+            window.close();
+        });
+    }
+
+    /// Collapsed (<= 860sp) the page panel goes edge to edge (`dl-collapsed`
+    /// drops its margin and radius) and the sidebar's own header is back (it
+    /// carries the main menu); wide, the phone card is the sidebar's top.
+    #[test]
+    fn the_panel_goes_edge_to_edge_when_the_sidebar_collapses() {
+        crate::test_display::run(|| {
+            let (window, _commands, _id) = window_with("paired");
+            window.set_default_size(1280, 700);
+            window.present();
+            for _ in 0..60 {
+                while glib::MainContext::default().iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(!window.has_css_class("dl-collapsed"));
+            assert!(
+                !window.imp().sidebar_header.is_visible(),
+                "the card is the top"
+            );
+            window.set_default_size(700, 700);
+            window.present();
+            for _ in 0..60 {
+                while glib::MainContext::default().iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(window.has_css_class("dl-collapsed"));
+            assert!(
+                window.imp().sidebar_header.is_visible(),
+                "the menu lives there"
+            );
+            window.close();
+        });
     }
 
     /// The transfer line under the card: always allocated (the page list

@@ -67,43 +67,86 @@ window.unfocused .skeleton { animation: none; }
   background-color: @mint;
 }
 
+/* ── Shell: tinted window, rounded inset panel ────────────────────────── */
+/* The window and the sidebar are one soft wash of the accent (`dl_window_tint`
+ * tokens, derived from @dl_accent; flat in high contrast). The page is ONE
+ * rounded panel inset in it: 10 px from the top, right and bottom, 0 against
+ * the sidebar, a 1 px soft edge and a very light shadow (none in high contrast,
+ * `HIGH_CONTRAST_RULES`). Collapsed (<= 860sp) it is the whole window. */
+window.dl-shell { background: linear-gradient(160deg, @dl_window_tint, @dl_window_tint_2); }
+window.dl-shell navigation-split-view > widget,
+window.dl-shell navigation-split-view > widget > .sidebar-pane { background: none; box-shadow: none; border: none; }
+.dl-panel {
+  margin: 10px 10px 10px 0;
+  border-radius: 22px;
+  border: 1px solid @dl_hairline;
+  background-color: @dl_panel;
+  box-shadow: 0 10px 30px -20px alpha(@dl_terminal_bg, 0.6);
+}
+window.dl-collapsed .dl-panel { margin: 0; border-radius: 0; border: none; box-shadow: none; }
+headerbar.dl-side-header { background: none; box-shadow: none; }
+
 /* ── Sidebar ───────────────────────────────────────────────────────────── */
-/* The device card: a surface with the kit's edge; the switcher opens from it. */
+/* The device card: a mini card on the wash (the glyph tile, name, status dot
+ * and link bars); the switcher opens from it. */
 menubutton.device-card > button {
-  padding: 8px 12px;
-  border-radius: 10px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: alpha(@dl_text, 0.06);
+  box-shadow: none;
   transition: box-shadow 180ms ease-out, background-image 100ms linear;
 }
 .card-status.ok { color: @dl_success_text; }
 menubutton.device-card > button:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.device-name { font-size: 0.93em; font-weight: 700; }
+.device-name { font-size: 0.92em; font-weight: 600; }
+.dl-label.card-status { font-size: 0.82em; font-weight: 500; }
+.dl-card-glyph {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 11px;
+  background-color: @dl_tint_blue;
+  color: @dl_tint_blue_fg;
+}
 .navigation-sidebar { padding: 0 12px; background: none; }
-/* Rows 40 high, radius 10; the selected one is the tonal fill and heavier. */
-.navigation-sidebar > row {
-  min-height: 40px;
-  padding: 0 12px;
-  margin: 2px 0;
-  border-radius: 10px;
+/* The search pill's "Ctrl" and "K" as two small chips (11 px, off the kit's scale): the "+" between them loses its size. */
+.dl-search-field .dl-palette-keys { background: none; font-size: 0.78em; }
+.dl-search-field .dl-palette-keys > * { background-image: none; background-color: alpha(@dl_text, 0.07); box-shadow: none; border: none; border-radius: 6px; min-height: 0; min-width: 0; padding: 1px 6px; margin: 0; }
+.dl-search-field .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; margin: 0; background: none; }
+/* Group headings: PHONE, TOOLS. */
+.dl-side-heading {
+  padding: 12px 12px 4px;
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 0.4px;
   color: @dl_text_dim;
+}
+/* Rows are fully rounded pills; the selected one is raised (surface, a soft
+ * shadow, a 1 px edge). */
+.navigation-sidebar > row {
+  min-height: 36px;
+  padding: 0 12px;
+  margin: 1px 0;
+  border-radius: 999px;
+  color: @dl_text_dim;
+  font-size: 0.92em;
+  font-weight: 500;
 }
 .navigation-sidebar > row:hover { background-color: alpha(@dl_text, 0.06); }
 .navigation-sidebar > row:selected {
-  background-color: @dl_surface_2;
+  background-color: @dl_panel;
   color: @dl_text;
+  box-shadow: 0 1px 2px alpha(@dl_terminal_bg, 0.25), inset 0 0 0 1px @dl_hairline;
 }
-.navigation-sidebar > row:selected .nav-label { font-weight: 600; }
-/* Accent is for selection: the selected page's glyph says where you are at a glance. */
-.navigation-sidebar > row:selected image { color: @dl_accent_text; }
 /* The rail (860-1000sp): icons and counts only, centred, no room for padding. */
-.navigation-sidebar.rail { padding: 0 6px; }
-.navigation-sidebar.rail > row { padding: 0 4px; min-width: 0; }
+.navigation-sidebar.rail { padding: 0 12px; }
+.navigation-sidebar.rail > row { padding: 0; min-width: 0; }
 .navigation-sidebar.rail .count-badge { min-width: 14px; min-height: 14px; font-size: 0.7em; padding: 0 2px; }
+.dl-side-heading-box.rail { margin: 8px 8px 4px; border-top: 1px solid @dl_hairline; min-height: 0; }
+.dl-side-heading-box.first.rail { border-top: none; margin-top: 0; }
 .navigation-sidebar > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .navigation-sidebar > row:disabled { opacity: 0.38; }
-.sidebar-footer { padding-top: 8px; padding-bottom: 12px; border-top: 1px solid @dl_hairline; }
+.sidebar-footer { padding-top: 0; padding-bottom: 12px; }
 /* A count that goes to zero: accent fill, 18 high, in the row's name too. */
 .count-badge {
   min-width: 18px;
@@ -112,8 +155,8 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
   border-radius: 9px;
   background-color: @dl_accent;
   color: @dl_on_accent;
-  font-size: 0.8em;
-  font-weight: 700;
+  font-size: 0.78em;
+  font-weight: 600;
 }
 popover.device-switcher > contents {
   padding: 8px;
