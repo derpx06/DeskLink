@@ -252,7 +252,30 @@ fn section_title(group: Group) -> gtk::Widget {
     header.upcast()
 }
 
-fn row_for(item: &Item, group: Group, keys: bool, idle: bool) -> adw::ActionRow {
+/// Pango markup for `text` with what `query` matched in bold on a tint of
+/// the accent (bold alone shows in high contrast, where tints are dropped).
+fn highlighted(text: &str, query: &str) -> String {
+    let c = crate::application::token_color("dl_accent");
+    let hex = format!(
+        "#{:02x}{:02x}{:02x}",
+        (c.red() * 255.0).round() as u8,
+        (c.green() * 255.0).round() as u8,
+        (c.blue() * 255.0).round() as u8
+    );
+    model::matched_runs(text, query)
+        .into_iter()
+        .map(|(run, on)| {
+            let run = glib::markup_escape_text(&run);
+            if on {
+                format!("<span weight=\"bold\" bgcolor=\"{hex}\" bgalpha=\"25%\">{run}</span>")
+            } else {
+                run.to_string()
+            }
+        })
+        .collect()
+}
+
+fn row_for(item: &Item, group: Group, keys: bool, idle: bool, query: &str) -> adw::ActionRow {
     let subtitle = (!(item.subtitle.is_empty() || idle && item.private_subtitle))
         .then_some(item.subtitle.as_str());
     let row = ui_kit::list_row(
@@ -266,6 +289,12 @@ fn row_for(item: &Item, group: Group, keys: bool, idle: bool) -> adw::ActionRow 
         subtitle,
     );
     row.add_css_class("dl-palette-row");
+    if !query.trim().is_empty() {
+        row.set_title(&highlighted(&item.title, query));
+        if let Some(subtitle) = subtitle {
+            row.set_subtitle(&highlighted(subtitle, query));
+        }
+    }
     if matches!(item.target, Target::Blocked(_)) {
         // Listed, looks unavailable; choosing it says why, with the fix.
         row.add_css_class("dl-unavailable");
@@ -311,7 +340,7 @@ impl Palette {
         let idle = query.trim().is_empty();
         for (group, index) in order {
             self.list
-                .append(&row_for(&self.items[index], group, keys, idle));
+                .append(&row_for(&self.items[index], group, keys, idle, query));
         }
         self.stack
             .set_visible_child_name(if shown == 0 { "empty" } else { "list" });
@@ -1072,11 +1101,44 @@ mod tests {
             let idle = model::search(&items, "");
             assert_eq!(model::count(&idle), 1, "no snippet idle");
             let note = &items[idle[0].items[0]];
-            let hidden = row_for(note, Group::Notes, true, true);
+            let hidden = row_for(note, Group::Notes, true, true, "");
             assert!(hidden.subtitle().is_none_or(|s| s.is_empty()), "title only");
-            let typed = row_for(note, Group::Notes, true, false);
+            let typed = row_for(note, Group::Notes, true, false, "");
             assert_eq!(typed.subtitle().as_deref(), Some("milk, eggs"));
             assert_eq!(model::count(&model::search(&items, "ssh")), 1);
+        });
+    }
+
+    /// What was typed is marked in the title and the subtitle of a result
+    /// (bold on an accent tint); the words stay the words.
+    #[test]
+    fn the_typed_text_is_marked_in_a_result() {
+        crate::test_display::run(|| {
+            let items = vec![Item::probe_note("Quiz prep", "Chapters 4 to 7")];
+            let note = &items[0];
+            let row = row_for(note, Group::Notes, true, false, "qui");
+            let title = row.title();
+            assert!(
+                title.starts_with("<span weight=\"bold\" bgcolor=\"#")
+                    && title.contains(">Qui</span>z prep"),
+                "{title}"
+            );
+            assert_eq!(row.subtitle().as_deref(), Some("Chapters 4 to 7"));
+            let row = row_for(note, Group::Notes, true, false, "chap");
+            assert!(row
+                .subtitle()
+                .is_some_and(|s| s.contains(">Chap</span>ters 4 to 7")));
+            // Nothing typed, nothing marked.
+            assert_eq!(
+                row_for(note, Group::Notes, true, false, "").title(),
+                "Quiz prep"
+            );
+            // Markup characters in the words are escaped, never parsed.
+            let marked = highlighted("A & B <i>", "b");
+            assert!(
+                marked.starts_with("A &amp; <span") && marked.ends_with(">B</span> &lt;i&gt;"),
+                "{marked}"
+            );
         });
     }
 }

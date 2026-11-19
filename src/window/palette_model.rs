@@ -191,6 +191,51 @@ pub(crate) fn fold(text: &str) -> String {
         .to_lowercase()
 }
 
+/// `text` cut into runs, each marked when it is what the query (any word of
+/// it, accents and case ignored) matched: the part of a result the person
+/// typed. Marks never split a letter from its combining accent. Runs
+/// concatenate to `text` exactly.
+pub(crate) fn matched_runs(text: &str, query: &str) -> Vec<(String, bool)> {
+    let chars: Vec<char> = text.chars().collect();
+    // The folded characters, each remembering the original it came from.
+    let mut folded: Vec<(char, usize)> = Vec::new();
+    for (at, c) in chars.iter().enumerate() {
+        folded.extend(fold(&c.to_string()).chars().map(|f| (f, at)));
+    }
+    let mut marked = vec![false; chars.len()];
+    for word in fold(query).split_whitespace() {
+        let word: Vec<char> = word.chars().collect();
+        if word.len() > folded.len() {
+            continue;
+        }
+        for start in 0..=folded.len() - word.len() {
+            if folded[start..start + word.len()]
+                .iter()
+                .map(|(c, _)| c)
+                .eq(word.iter())
+            {
+                for (_, at) in &folded[start..start + word.len()] {
+                    marked[*at] = true;
+                }
+            }
+        }
+    }
+    // An accent mark stays with its letter.
+    for at in 1..chars.len() {
+        if unicode_normalization::char::is_combining_mark(chars[at]) {
+            marked[at] = marked[at - 1];
+        }
+    }
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    for (c, on) in chars.into_iter().zip(marked) {
+        match runs.last_mut() {
+            Some((run, last)) if *last == on => run.push(c),
+            _ => runs.push((c.to_string(), on)),
+        }
+    }
+    runs
+}
+
 fn words_of(folded: &str) -> Vec<String> {
     folded
         .split(|c: char| !c.is_alphanumeric())
@@ -1466,6 +1511,48 @@ mod tests {
         }
     }
 
+    /// The pages the app has (All actions among them, off the sidebar) and the
+    /// six Settings sections of the contract are each found by their own name.
+    #[test]
+    fn all_actions_and_the_six_settings_sections_are_found_by_name() {
+        let mut sources = sources_with(Some(ready_phone()), 0);
+        sources.pages = crate::window::PAGES.to_vec();
+        sources.settings = crate::window::prefs::subpages(true);
+        let items = build(&sources);
+        let found = |query: &str, group: Group| {
+            let sections = search(&items, query);
+            sections
+                .iter()
+                .filter(|section| section.group == group)
+                .flat_map(|section| section.items.iter().map(|i| items[*i].title.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert!(found("all actions", Group::Pages).contains(&"All actions".to_string()));
+        for title in [
+            "This device",
+            "Sharing",
+            "Screen and control",
+            "Privacy and security",
+            "Updates",
+            "Advanced",
+        ] {
+            let hits = found(&title.to_lowercase(), Group::Settings);
+            assert!(hits.contains(&title.to_string()), "{title}: {hits:?}");
+        }
+        // Each opens its own section.
+        let sections = search(&items, "screen and control");
+        let first = &items[sections
+            .iter()
+            .find(|s| s.group == Group::Settings)
+            .unwrap()
+            .items[0]];
+        assert!(
+            matches!(first.target, Target::Settings(2)),
+            "{:?}",
+            first.target
+        );
+    }
+
     #[test]
     fn a_ready_phone_is_offered_what_its_build_takes() {
         let phone = ready_phone();
@@ -1931,5 +2018,50 @@ mod tests {
         let items = build(&alone);
         assert!(items.iter().any(|item| item.title == "Start at login"));
         assert!(!items.iter().any(|item| item.title.starts_with("Unpair")));
+    }
+
+    #[test]
+    fn the_typed_text_is_found_in_a_title_ignoring_case_and_accents() {
+        let runs = |text: &str, query: &str| matched_runs(text, query);
+        assert_eq!(
+            runs("Quiz prep", "qui"),
+            vec![("Qui".to_string(), true), ("z prep".to_string(), false)]
+        );
+        // Every word of the query, anywhere.
+        assert_eq!(
+            runs("Quiet hours: share Do Not Disturb", "do not"),
+            vec![
+                ("Quiet hours: share ".to_string(), false),
+                ("Do".to_string(), true),
+                (" ".to_string(), false),
+                ("Not".to_string(), true),
+                (" Disturb".to_string(), false),
+            ]
+        );
+        // Accents: the whole letter is marked, the text is unchanged.
+        assert_eq!(
+            runs("Caf\u{e9} menu", "cafe"),
+            vec![
+                ("Caf\u{e9}".to_string(), true),
+                (" menu".to_string(), false)
+            ]
+        );
+        assert_eq!(
+            runs("Cafe\u{301} menu", "cafe").concat_text(),
+            "Cafe\u{301} menu"
+        );
+        // Nothing typed or nothing found: one unmarked run.
+        assert_eq!(runs("Files", ""), vec![("Files".to_string(), false)]);
+        assert_eq!(runs("Files", "zzz"), vec![("Files".to_string(), false)]);
+        assert!(runs("", "a").is_empty());
+    }
+
+    trait ConcatText {
+        fn concat_text(&self) -> String;
+    }
+    impl ConcatText for Vec<(String, bool)> {
+        fn concat_text(&self) -> String {
+            self.iter().map(|(run, _)| run.as_str()).collect()
+        }
     }
 }
