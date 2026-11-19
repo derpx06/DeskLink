@@ -909,7 +909,7 @@ impl DesklinkWindow {
 }
 
 /// Whether the UI font is large (over 19 px: the default is about 15).
-fn large_text() -> bool {
+pub(super) fn large_text() -> bool {
     let Some(settings) = gtk::Settings::default() else {
         return false;
     };

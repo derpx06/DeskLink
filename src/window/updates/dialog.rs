@@ -41,13 +41,6 @@ fn label_as(text: &str, classes: &[&str], role: gtk::AccessibleRole) -> gtk::Lab
         .build()
 }
 
-fn centred(text: &str, classes: &[&str]) -> gtk::Label {
-    let l = label(text, classes);
-    l.set_xalign(0.5);
-    l.set_justify(gtk::Justification::Center);
-    l
-}
-
 fn open_link(url: &str) {
     if gio::AppInfo::launch_default_for_uri(url, gio::AppLaunchContext::NONE).is_err() {
         debug_log!("[Update] could not open the release page");
@@ -64,7 +57,7 @@ fn notes_list(model: &Popup) -> gtk::Box {
             .spacing(12)
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
-        row.append(&ui_kit::icon_square(note.icon, Tone::Accent));
+        row.append(&ui_kit::icon_square(note.icon, Tone::Neutral));
         let words = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .valign(gtk::Align::Center)
@@ -88,7 +81,7 @@ fn notes_list(model: &Popup) -> gtk::Box {
 fn chips(model: &Popup) -> gtk::Box {
     let row = gtk::Box::builder()
         .spacing(10)
-        .halign(gtk::Align::Center)
+        .halign(gtk::Align::Start)
         .accessible_role(gtk::AccessibleRole::Group)
         .build();
     let chip = |text: &str, selected: bool| {
@@ -211,21 +204,19 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
         .margin_start(24)
         .margin_end(24)
         .build();
-    content.append(&super::illustration::illustration(model.required));
-    content.append(&centred(&model.title, &["title-2"]));
+    let picture = super::illustration::illustration(model.required);
+    content.append(&picture);
+    content.append(&label(&model.title, &["title-3"]));
     if model.required {
         if let Some(body) = &model.body {
             // The required reason is read out when the dialog appears.
-            let reason = label_as(body, &[], gtk::AccessibleRole::Alert);
-            reason.set_xalign(0.5);
-            reason.set_justify(gtk::Justification::Center);
-            content.append(&reason);
+            content.append(&label_as(body, &[], gtk::AccessibleRole::Alert));
         }
     } else {
         content.append(&chips(&model));
         content.append(&notes_list(&model));
     }
-    content.append(&centred(
+    content.append(&label(
         &model.installed_with,
         &["dl-secondary", "dl-caption"],
     ));
@@ -245,7 +236,7 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
 
     let dialog = adw::Dialog::builder()
         .title(&model.title)
-        .content_width(440)
+        .content_width(480)
         .follows_content_size(false)
         .can_close(true)
         .build();
@@ -255,9 +246,29 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
         .spacing(8)
         .build();
     let how = ui_kit::button(ButtonKind::Primary, super::words::HOW_TO_UPDATE, None);
-    main.append(&how);
+    // Remind me and Skip on the left, the primary on the right; on a narrow
+    // window or at large text the primary goes on top, full width, and the
+    // others stack under it (never clipped).
+    let stacked = super::super::refresh::large_text() || window.width() < 560;
+    let buttons = gtk::Box::builder()
+        .orientation(if stacked {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        })
+        .spacing(8)
+        .margin_top(6)
+        .build();
+    let others = gtk::Box::builder()
+        .orientation(if stacked {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        })
+        .spacing(8)
+        .hexpand(true)
+        .build();
     if !model.required {
-        let later_row = gtk::Box::builder().spacing(8).homogeneous(true).build();
         let later = ui_kit::button(ButtonKind::Tonal, super::words::REMIND_TOMORROW, None);
         let skip = ui_kit::button(ButtonKind::Text, super::words::SKIP_VERSION, None);
         // Handlers hold the dialog weakly: a strong reference from a child
@@ -280,10 +291,21 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
                 }
             }
         });
-        later_row.append(&later);
-        later_row.append(&skip);
-        main.append(&later_row);
+        others.append(&later);
+        others.append(&skip);
     }
+    if stacked {
+        buttons.append(&how);
+    }
+    if !model.required {
+        buttons.append(&others);
+    }
+    if !stacked {
+        how.set_halign(gtk::Align::End);
+        how.set_hexpand(model.required);
+        buttons.append(&how);
+    }
+    main.append(&buttons);
     stack.add_named(&main, Some("main"));
     let (panel, after_swap) = guidance_panel(&model, &plan, &toasts, {
         let dialog = dialog.downgrade();
@@ -295,15 +317,21 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
     });
     stack.add_named(&panel, Some("how"));
     how.connect_clicked({
-        let (stack, dialog, after_swap) = (
+        let (stack, dialog, after_swap, picture) = (
             stack.downgrade(),
             dialog.downgrade(),
             after_swap.downgrade(),
+            picture.downgrade(),
         );
         move |_| {
             if let (Some(stack), Some(dialog), Some(after_swap)) =
                 (stack.upgrade(), dialog.upgrade(), after_swap.upgrade())
             {
+                // The guidance is what the person came for: the picture
+                // goes, so the command is in view without scrolling.
+                if let Some(picture) = picture.upgrade() {
+                    picture.set_visible(false);
+                }
                 stack.set_visible_child_name("how");
                 dialog.set_focus(Some(&after_swap));
             }

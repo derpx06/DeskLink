@@ -10,7 +10,7 @@ use gtk::prelude::*;
 use crate::application::token_color;
 
 const WIDTH: f64 = 300.0;
-const HEIGHT: f64 = 130.0;
+const HEIGHT: f64 = 110.0;
 
 fn colour(cr: &gtk::cairo::Context, name: &str, alpha: f64) {
     let c = token_color(name);
@@ -32,7 +32,7 @@ fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.close_path();
 }
 
-/// A 300 x 130 drawing, scaled to the width it is given.
+/// A 300 x 110 drawing, scaled to the width it is given.
 pub(super) fn illustration(warning: bool) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder()
         .content_width(WIDTH as i32)
@@ -57,18 +57,14 @@ pub(super) fn illustration(warning: bool) -> gtk::DrawingArea {
         // The soft backdrop.
         if !high {
             colour(cr, soft, 1.0);
-            rounded(cr, 0.0, 0.0, WIDTH, HEIGHT, 20.0);
+            rounded(cr, 0.0, 0.0, WIDTH, HEIGHT, 14.0);
             let _ = cr.fill();
         }
         let line = if high { "dl_text" } else { main };
-        cr.set_line_width(if high { 2.5 } else { 2.0 });
+        cr.set_line_width(if high { 2.5 } else { 1.75 });
         cr.set_line_cap(gtk::cairo::LineCap::Round);
-        // Orbit rings behind the link.
-        colour(cr, line, if high { 0.0 } else { 0.25 });
-        for radius in [34.0, 54.0] {
-            cr.arc(150.0, 65.0, radius, 0.0, std::f64::consts::TAU);
-            let _ = cr.stroke();
-        }
+        // Calm: no rings, the drawing sits 6 px higher in the shorter box.
+        cr.translate(0.0, -6.0);
         // The laptop: a screen and a base.
         colour(cr, "dl_surface", 1.0);
         rounded(cr, 38.0, 38.0, 70.0, 46.0, 6.0);

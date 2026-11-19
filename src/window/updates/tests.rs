@@ -633,6 +633,62 @@ mod clicks {
         });
     }
 
+    /// Remind me and Skip are on the left, the primary on the right, in a
+    /// window wide enough; in a narrow one the primary goes on top and the
+    /// others stack under it (nothing clipped); "How to update" takes the
+    /// picture away so the command is in view.
+    #[test]
+    fn the_buttons_are_left_and_right_wide_and_stacked_narrow() {
+        crate::test_display::run(|| {
+            let (window, _app, _sent, sink) = setup();
+            window.set_default_size(1000, 700);
+            pump();
+            let dialog = present_popup(&window, model(false), sink.clone());
+            pump();
+            let x = |dialog: &adw::Dialog, text: &str| {
+                let b = button(dialog, text).unwrap();
+                b.compute_point(dialog, &gtk::graphene::Point::new(0.0, 0.0))
+                    .unwrap()
+            };
+            let (remind, skip, how) = (
+                x(&dialog, "Remind me tomorrow"),
+                x(&dialog, "Skip this version"),
+                x(&dialog, "How to update"),
+            );
+            assert!(
+                remind.x() < skip.x() && skip.x() < how.x(),
+                "{remind:?} {skip:?} {how:?}"
+            );
+            assert!((remind.y() - how.y()).abs() < 2.0, "one row");
+            // The picture goes when the guidance shows.
+            let mut all = Vec::new();
+            walk(dialog.upcast_ref(), &mut all);
+            let picture = all
+                .iter()
+                .find(|w| w.is::<gtk::DrawingArea>())
+                .expect("the picture")
+                .clone();
+            assert!(picture.is_visible());
+            button(&dialog, "How to update").unwrap().emit_clicked();
+            pump();
+            assert!(!picture.is_visible(), "the guidance replaces the picture");
+            dialog.close();
+            pump();
+            // Narrow: the primary on top.
+            window.set_default_size(420, 800);
+            window.set_size_request(420, 600);
+            pump();
+            let dialog = present_popup(&window, model(false), sink);
+            pump();
+            let remind = x(&dialog, "Remind me tomorrow");
+            let how = x(&dialog, "How to update");
+            assert!(
+                how.y() < remind.y(),
+                "stacked, primary first: {how:?} {remind:?}"
+            );
+        });
+    }
+
     #[test]
     fn the_required_popup_has_one_button_no_cross_and_closes_silently() {
         crate::test_display::run(|| {
