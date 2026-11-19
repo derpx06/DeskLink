@@ -188,8 +188,10 @@ fun DeskControls(
     // Narrower than the full tool row (about 600 dp): Fit and Sound move into More, and what is left scrolls with a fading edge.
     val compact = LocalConfiguration.current.screenWidthDp < COMPACT_BELOW_DP
     val endLabel = stringResource(R.string.active_session_end)
-    // Large text: End shows its icon only (its name is still read), and the computer's name gets a row of its own, whole.
+    // Large text: End shows its icon only (its name is still read), and the round trip is left out.
     val bigText = LocalDensity.current.fontScale >= 1.5f
+    // The name has a row of its own on a narrow screen (a portrait phone) and at large text; beside Back only where there is room.
+    val nameOwnRow = bigText || compact
     // Extend is a monitor of its own: touch where you mean, 1:1, no crop; so no trackpad or watch-only switch and no Fit.
     val extend = display == ScreenDisplay.EXTEND
     Box(Modifier.fillMaxSize().windowInsetsPadding(safeInsets)) {
@@ -228,7 +230,7 @@ fun DeskControls(
                         // Back, then the computer's name with its live dot and the round trip: one flat bar each.
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Bar { PillIcon(R.drawable.sym_arrow_back, stringResource(R.string.remote_close), onClick = onBack) }
-                            if (!bigText) Bar(Modifier.weight(1f, fill = false)) { NameBar(deviceName, rttMs, live, extend, bigText = false) }
+                            if (!nameOwnRow) Bar(Modifier.weight(1f, fill = false)) { NameBar(deviceName, rttMs, live, extend, bigText = bigText) }
                         }
                         // End: the red on its own tint, as everywhere a session is live; 48 dp to touch.
                         Box(
@@ -248,7 +250,7 @@ fun DeskControls(
                             }
                         }
                     }
-                    if (bigText) Bar(Modifier.fillMaxWidth()) { NameBar(deviceName, rttMs, live, extend, bigText = true) }
+                    if (nameOwnRow) Bar(Modifier.fillMaxWidth()) { NameBar(deviceName, rttMs, live, extend, bigText = bigText) }
                     // F2: Mirror | Extend, under the name.
                     Bar {
                         Row(Modifier.padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
@@ -282,11 +284,10 @@ fun DeskControls(
                     }
                     Bar {
                         val toolbarLabel = stringResource(R.string.remote_toolbar_label, deviceName)
-                        val scroll = rememberScrollState()
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(horizontal = 3.dp).semantics { contentDescription = toolbarLabel }) {
+                        val tools: @Composable (Boolean) -> Unit = { divider ->
                             if (!extend) {
-                                ModeSwitch(mode, onMode)
-                                Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 22.dp).background(c.edge))
+                                ModeSwitch(mode, onMode, condensed = bigText && compact)
+                                if (divider) Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 22.dp).background(c.edge))
                             }
                             PillText(stringResource(R.string.remote_left_click), input, description = stringResource(R.string.remote_left_click_description), onClick = onLeft)
                             PillText(stringResource(R.string.remote_right_click), input, description = stringResource(R.string.remote_right_click_description), onClick = onRight)
@@ -301,6 +302,18 @@ fun DeskControls(
                                 moreMenu(compact)
                             }
                         }
+                        if (compact) {
+                            // A narrow screen (a portrait phone, a split window): the tools wrap onto a second row, so none hides behind a scroll.
+                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                            androidx.compose.foundation.layout.FlowRow(
+                                Modifier.padding(3.dp).semantics { contentDescription = toolbarLabel },
+                                horizontalArrangement = Arrangement.Center,
+                                verticalArrangement = Arrangement.Center,
+                            ) { tools(false) }
+                        } else {
+                            val scroll = rememberScrollState()
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(horizontal = 3.dp).semantics { contentDescription = toolbarLabel }) { tools(true) }
+                        }
                     }
                 }
             }
@@ -308,7 +321,7 @@ fun DeskControls(
     }
 }
 
-/** The name, live dot and round trip. At large text the name may take two lines but is never cut, and the round trip is left out. */
+/** The name, live dot and round trip. The name may take two lines but is never cut; at large text it has a row of its own and the round trip is left out. */
 @Composable
 private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boolean, bigText: Boolean) {
     val c = chrome()
@@ -319,10 +332,9 @@ private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boo
     ) {
         Box(Modifier.size(8.dp).background(if (live) c.live else c.ink.copy(alpha = 0.45f), CircleShape))
         if (extend) ExtendTag()
-        if (bigText) {
-            Text(deviceName, fontFamily = MonoFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-        } else {
-            Text(deviceName, fontFamily = MonoFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).weight(1f, fill = false))
+        // The name is never cut: it takes two lines where it must (a hyphenated name breaks at its hyphen).
+        Text(deviceName, fontFamily = MonoFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        if (!bigText) {
             rttMs?.let {
                 Text(stringResource(R.string.home_meta_rtt, it.toInt()), fontFamily = MonoFamily, fontSize = 11.sp, color = c.dim, maxLines = 1, softWrap = false)
             }
@@ -345,6 +357,7 @@ internal fun DeskNotice(
     modifier: Modifier = Modifier,
 ) {
     val c = chrome()
+    val tall = LocalConfiguration.current.screenHeightDp >= 480
     val bigText = LocalDensity.current.fontScale >= 1.5f
     Row(
         modifier
@@ -356,29 +369,32 @@ internal fun DeskNotice(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(painterResource(R.drawable.sym_front_hand), contentDescription = null, tint = c.noticeIcon, modifier = Modifier.size(18.dp))
-        // Measured: the action goes under the words when beside them a word would break (at font 2.0 it took the row and left the words one letter wide).
-        TextAndTrailing(
-            Modifier.weight(1f, fill = false).widthIn(max = 380.dp),
-            text = {
-                Column {
-                    Text(headline, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.ink, maxLines = 3)
-                    reason?.takeIf(String::isNotBlank)?.let {
-                        // One line at a very large font: the headline and the action come first, the picture stays in view.
-                        Text(it, fontSize = 12.sp, color = c.dim, maxLines = if (bigText) 1 else 2, overflow = TextOverflow.Ellipsis)
-                    }
+        val words: @Composable () -> Unit = {
+            Column {
+                Text(headline, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
+                reason?.takeIf(String::isNotBlank)?.let {
+                    // The computer's own words, whole where the screen is tall; on a short one (a phone on its side) two lines, so the picture stays in view.
+                    Text(it, fontSize = 12.sp, color = c.dim, maxLines = if (tall) 5 else 2, overflow = TextOverflow.Ellipsis)
                 }
-            },
-            trailing = {
-                if (actionLabel != null) {
-                    Box(
-                        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAction),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.padding(horizontal = 8.dp))
-                    }
+            }
+        }
+        val action: @Composable () -> Unit = {
+            if (actionLabel != null) {
+                Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.Center) {
+                    Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.padding(horizontal = 8.dp))
                 }
-            },
-        )
+            }
+        }
+        if (bigText) {
+            // Large text: the words take the width and the action goes under them, at the end.
+            Column(Modifier.weight(1f, fill = false).widthIn(max = 380.dp), horizontalAlignment = Alignment.End) {
+                Box(Modifier.fillMaxWidth()) { words() }
+                action()
+            }
+        } else {
+            // Measured: the action goes under the words when beside them a word would break.
+            TextAndTrailing(Modifier.weight(1f, fill = false).widthIn(max = 380.dp), keepWordsWhole = true, text = words, trailing = { action() })
+        }
         IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.sym_close), contentDescription = dismissLabel, tint = c.dim, modifier = Modifier.size(16.dp))
         }
@@ -516,6 +532,41 @@ internal fun ToolChip(@DrawableRes icon: Int, description: String, enabled: Bool
     }
 }
 
+/** The keys a phone keyboard lacks. */
+enum class DeskKey { ESCAPE, TAB, SUPER, LEFT, UP, DOWN, RIGHT }
+
+/**
+ * The key row over the picture while the keyboard is up: rounded caps (40 dp to see, 48 dp to touch), mono labels, Ctrl and
+ * Alt latch ([ctrl], [alt] say whether they are latched). It scrolls under a fading edge where it is wider than the screen.
+ */
+@Composable
+fun DeskKeyRow(
+    enabled: Boolean,
+    ctrl: Boolean,
+    alt: Boolean,
+    onKey: (DeskKey) -> Unit,
+    onCtrl: () -> Unit,
+    onAlt: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    Row(
+        modifier = modifier.edgeFade(scroll).horizontalScroll(scroll),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KeyCap("esc", null, enabled) { onKey(DeskKey.ESCAPE) }
+        KeyCap("tab", null, enabled) { onKey(DeskKey.TAB) }
+        KeyCap("ctrl", null, enabled, selected = ctrl) { onCtrl() }
+        KeyCap("alt", null, enabled, selected = alt) { onAlt() }
+        KeyCap("super", stringResource(R.string.remote_key_super), enabled) { onKey(DeskKey.SUPER) }
+        KeyCap(null, stringResource(R.string.terminal_key_left), enabled, R.drawable.sym_arrow_back) { onKey(DeskKey.LEFT) }
+        KeyCap(null, stringResource(R.string.terminal_key_up), enabled, R.drawable.sym_arrow_upward) { onKey(DeskKey.UP) }
+        KeyCap(null, stringResource(R.string.terminal_key_down), enabled, R.drawable.sym_arrow_downward) { onKey(DeskKey.DOWN) }
+        KeyCap(null, stringResource(R.string.terminal_key_right), enabled, R.drawable.sym_arrow_forward) { onKey(DeskKey.RIGHT) }
+    }
+}
+
 internal const val COMPACT_BELOW_DP = 600
 
 /** Fades the edge a scroller continues past, so a clipped row reads as scrollable. */
@@ -543,7 +594,7 @@ internal fun PillIcon(@DrawableRes icon: Int, description: String, enabled: Bool
 
 /** Touchpad, Touch or View (nothing is sent), as one segmented control. */
 @Composable
-private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit) {
+private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condensed: Boolean = false) {
     val c = chrome()
     val modes = listOf(
         Triple(ControlMode.Trackpad, R.string.remote_mode_trackpad, R.drawable.sym_touchpad_mouse),
@@ -563,10 +614,13 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit) {
     ) {
         modes.forEach { (m, label, icon) ->
             val selected = mode == m
+            val modeName = stringResource(label)
             Box(
                 Modifier
-                    .heightIn(min = 48.dp)
-                    .selectable(selected = selected, role = Role.RadioButton) { onMode(m) },
+                    .heightIn(min = 48.dp).widthIn(min = 48.dp)
+                    .selectable(selected = selected, role = Role.RadioButton) { onMode(m) }
+                    // Condensed (large text on a narrow screen): only the chosen mode keeps its word, the others their icon and a spoken name.
+                    .then(if (condensed && !selected) Modifier.semantics { contentDescription = modeName } else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -579,7 +633,7 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(painterResource(icon), contentDescription = null, tint = if (selected) c.onSelected else c.ink, modifier = Modifier.size(17.dp))
-                    Text(stringResource(label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) c.onSelected else c.ink, maxLines = 1)
+                    if (!condensed || selected) Text(modeName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) c.onSelected else c.ink, maxLines = 1)
                 }
             }
         }

@@ -673,7 +673,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     @Composable
     private fun KeyBar(controlEnabled: Boolean, modifier: Modifier = Modifier, onUsed: () -> Unit = {}) {
         val pad = { mousePadPlugin() }
-        val keyScroll = rememberScrollState()
         fun special(code: Int) {
             onUsed()
             val np = NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST)
@@ -681,21 +680,27 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             stickyModifiers.applyTo(np)
             pad()?.sendPacket(np)
         }
-        Row(
-            modifier = modifier.edgeFade(keyScroll).horizontalScroll(keyScroll),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KeyCap("esc", null, controlEnabled) { special(SPECIAL_ESCAPE) }
-            KeyCap("tab", null, controlEnabled) { special(SPECIAL_TAB) }
-            KeyCap("ctrl", null, controlEnabled, selected = stickyModifiers.ctrl) { onUsed(); stickyModifiers.ctrl = !stickyModifiers.ctrl }
-            KeyCap("alt", null, controlEnabled, selected = stickyModifiers.alt) { onUsed(); stickyModifiers.alt = !stickyModifiers.alt }
-            KeyCap("super", stringResource(R.string.remote_key_super), controlEnabled) { special(SPECIAL_SUPER) }
-            KeyCap(null, stringResource(R.string.terminal_key_left), controlEnabled, R.drawable.sym_arrow_back) { special(SPECIAL_LEFT) }
-            KeyCap(null, stringResource(R.string.terminal_key_up), controlEnabled, R.drawable.sym_arrow_upward) { special(SPECIAL_UP) }
-            KeyCap(null, stringResource(R.string.terminal_key_down), controlEnabled, R.drawable.sym_arrow_downward) { special(SPECIAL_DOWN) }
-            KeyCap(null, stringResource(R.string.terminal_key_right), controlEnabled, R.drawable.sym_arrow_forward) { special(SPECIAL_RIGHT) }
-        }
+        DeskKeyRow(
+            enabled = controlEnabled,
+            ctrl = stickyModifiers.ctrl,
+            alt = stickyModifiers.alt,
+            onKey = { key ->
+                special(
+                    when (key) {
+                        DeskKey.ESCAPE -> SPECIAL_ESCAPE
+                        DeskKey.TAB -> SPECIAL_TAB
+                        DeskKey.SUPER -> SPECIAL_SUPER
+                        DeskKey.LEFT -> SPECIAL_LEFT
+                        DeskKey.UP -> SPECIAL_UP
+                        DeskKey.DOWN -> SPECIAL_DOWN
+                        DeskKey.RIGHT -> SPECIAL_RIGHT
+                    },
+                )
+            },
+            onCtrl = { onUsed(); stickyModifiers.ctrl = !stickyModifiers.ctrl },
+            onAlt = { onUsed(); stickyModifiers.alt = !stickyModifiers.alt },
+            modifier = modifier,
+        )
     }
 
     /** The view the soft keyboard types into; composed in every layout so a

@@ -3,6 +3,11 @@ package org.desklink.mobile.plugins.capture
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +15,10 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +63,8 @@ import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.DeskTextField
+import org.desklink.mobile.ui.compose.components.LargeTitle
+import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.tokens
 import kotlin.math.hypot
 
@@ -63,6 +75,48 @@ import kotlin.math.hypot
 
 private val PictureShape = RoundedCornerShape(16.dp)
 private val ChipShape = RoundedCornerShape(12.dp)
+
+/**
+ * The whole screen: the header, the title and what happens to the result, the picture or text, and the bottom row.
+ * imePadding: editing the recognised text must not hide Send under the keyboard.
+ */
+@Composable
+fun CaptureFrame(onBack: () -> Unit, title: String, subtitle: String, actions: @Composable () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    // A short screen (a phone on its side, split screen): the picture takes the left, tall as the screen; the title, what happens
+    // to the result and the buttons stack in a column on the right. Stacked above it the picture was squeezed to a strip.
+    val short = LocalConfiguration.current.screenHeightDp < SHORT_BELOW_DP
+    val big = LocalDensity.current.fontScale >= 1.5f
+    val titleBlock: @Composable () -> Unit = {
+        // Never cut: the computer's name and what it wants read whole, at any text size.
+        Text(
+            title,
+            fontSize = if (big) 22.sp else 28.sp, lineHeight = if (big) 28.sp else 34.sp, fontWeight = FontWeight.Medium,
+            color = tokens.text,
+            modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 4.dp).semantics { heading() },
+        )
+        Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = tokens.textDim, modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 14.dp))
+    }
+    if (short) {
+        Row(Modifier.fillMaxSize().background(tokens.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Box(Modifier.weight(1f).fillMaxSize().padding(start = 16.dp, top = 8.dp, bottom = 8.dp), content = content)
+            Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                ScreenHeader(onBack = onBack)
+                titleBlock()
+                Spacer(Modifier.weight(1f))
+                actions()
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize().background(tokens.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+            ScreenHeader(onBack = onBack)
+            titleBlock()
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), content = content)
+            actions()
+        }
+    }
+}
+
+private const val SHORT_BELOW_DP = 500
 
 /** A button of the bottom row: its words and what it does. */
 class CaptureAction(val label: String, val onClick: () -> Unit)
@@ -221,16 +275,19 @@ internal const val STACK_ACTIONS_AT = 1.3f
 /** The bottom row: the quiet choice on the left, the primary on the right; stacked, the primary first, at large text. */
 @Composable
 fun CaptureActions(secondary: CaptureAction?, primary: CaptureAction?, enabled: Boolean, primaryEnabled: Boolean = true, modifier: Modifier = Modifier) {
-    val stacked = LocalDensity.current.fontScale >= STACK_ACTIONS_AT
+    // Stacked only where the room is narrow: given a wide row the two still fit side by side at large text.
+    BoxWithConstraints(modifier) {
+    val stacked = LocalDensity.current.fontScale >= STACK_ACTIONS_AT && maxWidth < 420.dp
     if (stacked) {
-        Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             primary?.let { PrimaryButton(it.label, it.onClick, Modifier.fillMaxWidth(), height = 56.dp, enabled = enabled && primaryEnabled) }
             secondary?.let { SecondaryButton(it.label, it.onClick, Modifier.fillMaxWidth(), height = 56.dp, enabled = enabled) }
         }
     } else {
-        Row(modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             secondary?.let { SecondaryButton(it.label, it.onClick, Modifier.weight(1f), enabled = enabled) }
             primary?.let { PrimaryButton(it.label, it.onClick, Modifier.weight(1f), enabled = enabled && primaryEnabled) }
         }
+    }
     }
 }

@@ -108,13 +108,20 @@ fun ViewerStatus(
                     Text(stringResource(R.string.remote_extend_hint), fontSize = 12.sp, color = c.dim)
                 } else {
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryButton(stringResource(R.string.device_try_again), onRetry, height = 48.dp, tonal = true)
-                        DeskTextButton(stringResource(R.string.remote_screen_close), onClose)
-                    }
+                    TryAgainOrClose(onRetry, onClose)
                 }
             }
         }
+    }
+}
+
+/** Try again and Close side by side, wrapping under each other where a word would break (large text, a narrow card). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun TryAgainOrClose(onRetry: () -> Unit, onClose: () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SecondaryButton(stringResource(R.string.device_try_again), onRetry, height = 48.dp, tonal = true)
+        DeskTextButton(stringResource(R.string.remote_screen_close), onClose)
     }
 }
 
@@ -150,10 +157,7 @@ private fun MirrorStatus(deviceName: String, stage: String, waiting: Boolean, on
         }
         if (!waiting) {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(stringResource(R.string.device_try_again), onRetry, height = 48.dp, tonal = true)
-                DeskTextButton(stringResource(R.string.remote_screen_close), onClose)
-            }
+            TryAgainOrClose(onRetry, onClose)
         }
     }
 }

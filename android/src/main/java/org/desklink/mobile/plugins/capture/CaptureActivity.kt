@@ -261,25 +261,24 @@ class CaptureActivity : AppCompatActivity() {
         val t = tokens
         val request = request ?: return
         val desk = remember { DeskLinkApplication.getInstance().getDevice(request.deviceId)?.name ?: PhoneCapture.deskName }
-        // imePadding: editing the recognised text must not hide Send under the keyboard.
-        Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            ScreenHeader(onBack = { cancel("user") })
-            LargeTitle(stringResource(PhoneCapture.titleFor(request.kind), desk), subtitle = subtitle(request))
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-                when (stage) {
-                    Stage.STARTING -> Busy()
-                    Stage.PHOTO -> PhotoPreview()
-                    Stage.CORNERS -> Corners()
-                    Stage.PAGE -> PagePreview()
-                    Stage.TEXT -> TextPreview()
-                    Stage.QR -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) {
-                        QrCamera(onError = { cancel("unsupported") }) { code -> text = code; stage = Stage.QR_RESULT }
-                    }
-                    Stage.QR_RESULT -> QrResult()
+        CaptureFrame(
+            onBack = { cancel("user") },
+            title = stringResource(PhoneCapture.titleFor(request.kind), desk),
+            subtitle = subtitle(request),
+            actions = { Actions(desk) },
+        ) {
+            when (stage) {
+                Stage.STARTING -> Busy()
+                Stage.PHOTO -> PhotoPreview()
+                Stage.CORNERS -> Corners()
+                Stage.PAGE -> PagePreview()
+                Stage.TEXT -> TextPreview()
+                Stage.QR -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) {
+                    QrCamera(onError = { cancel("unsupported") }) { code -> text = code; stage = Stage.QR_RESULT }
                 }
-                if (busy) Busy()
+                Stage.QR_RESULT -> QrResult()
             }
-            Actions(desk)
+            if (busy) Busy()
         }
     }
 

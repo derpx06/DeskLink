@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,6 +31,7 @@ import org.desklink.mobile.plugins.capture.Quad
 import org.desklink.mobile.plugins.capture.ScanFilter
 import org.desklink.mobile.plugins.mousepad.ControlMode
 import org.desklink.mobile.plugins.mousepad.DeskControls
+import org.desklink.mobile.plugins.mousepad.DeskKeyRow
 import org.desklink.mobile.plugins.mousepad.StageStrip
 import org.desklink.mobile.plugins.mousepad.ViewerStatus
 import org.desklink.mobile.ui.compose.DeskLinkDarkTheme
@@ -164,6 +167,46 @@ class ActivitiesBehaviourTest {
         compose.onNodeWithContentDescription("End").assertExists()
     }
 
+    @Test fun theKeyRowSendsItsKeysAndLatchesCtrlAndAlt() {
+        val log = mutableListOf<String>()
+        compose.setContent {
+            DeskLinkDarkTheme(compose.activity) { DeskKeyRow(true, ctrl = true, alt = false, onKey = { log += it.name }, onCtrl = { log += "ctrl" }, onAlt = { log += "alt" }) }
+        }
+        compose.onNodeWithText("esc").performClick()
+        compose.onNodeWithText("tab").performClick()
+        compose.onNodeWithText("ctrl").performClick()
+        compose.onNodeWithText("alt").performClick()
+        compose.onNodeWithContentDescription("Super key").performClick()
+        compose.onNodeWithContentDescription("Left arrow").performClick()
+        compose.onNodeWithContentDescription("Up arrow").performClick()
+        compose.onNodeWithContentDescription("Down arrow").performClick()
+        compose.onNodeWithContentDescription("Right arrow").performClick()
+        assertEquals(listOf("ESCAPE", "TAB", "ctrl", "alt", "SUPER", "LEFT", "UP", "DOWN", "RIGHT"), log)
+        // Ctrl is latched, alt is not: the state is in the tree, not only in the colour.
+        compose.onNodeWithText("ctrl").assertIsSelected()
+        compose.onNodeWithText("alt").assertIsNotSelected()
+    }
+
+    @Test fun aDisabledKeyRowSendsNothing() {
+        val log = mutableListOf<String>()
+        compose.setContent { DeskLinkDarkTheme(compose.activity) { DeskKeyRow(false, false, false, { log += "k" }, { log += "c" }, { log += "a" }) } }
+        compose.onNodeWithText("esc").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Super key").assertIsNotEnabled()
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun onANarrowScreenAtLargeTextEveryToolIsOnScreenWithoutScrolling() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        desk()
+        compose.waitForIdle()
+        val width = compose.activity.resources.displayMetrics.widthPixels
+        for (d in listOf("Left click", "Right click", "Keyboard", "Extra options")) {
+            val b = compose.onNodeWithContentDescription(d).fetchSemanticsNode().boundsInRoot
+            assertTrue("$d at ${b.left}..${b.right} of $width", b.left >= 0f && b.right <= width)
+        }
+    }
+
     @Test fun theStageStripIsALiveRegionWithItsWords() {
         compose.setContent { DeskLinkDarkTheme(compose.activity) { StageStrip("Screen approved, waiting for the first picture…") } }
         compose.onNodeWithText("Screen approved, waiting for the first picture…").assertExists()
@@ -233,6 +276,7 @@ class ActivitiesBehaviourTest {
         compose.onNodeWithText("Retake").assertIsNotEnabled()
     }
 
+    @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun theBottomRowStacksAtLargeTextWithBothLabelsWhole() {
         RuntimeEnvironment.setFontScale(2.0f)
         compose.setContent {
@@ -246,6 +290,19 @@ class ActivitiesBehaviourTest {
         assertTrue("the primary is above the quiet choice", primary.bottom <= secondary.top)
         assertEquals(emptyList<String>(), A11y.violations(compose))
         assertEquals(emptyList<String>(), MidWord.breaks(compose))
+    }
+
+    @Test fun aWideScreenKeepsTheTwoButtonsSideBySideAtLargeText() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) {
+                CaptureActions(CaptureAction("Add page") {}, CaptureAction("Send 3 pages") {}, enabled = true)
+            }
+        }
+        compose.waitForIdle()
+        val primary = compose.onNodeWithText("Send 3 pages").fetchSemanticsNode().boundsInRoot
+        val secondary = compose.onNodeWithText("Add page").fetchSemanticsNode().boundsInRoot
+        assertTrue("side by side", primary.top < secondary.bottom && secondary.top < primary.bottom)
     }
 
     @Test fun aWifiCodeSaysTheComputerCanJoinIt() {

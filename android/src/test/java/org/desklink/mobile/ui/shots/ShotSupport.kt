@@ -65,8 +65,7 @@ object A11y {
 object MidWord {
     /**
      * The breaks accepted for now, each as its whole `midword.txt` line: any other break, also a new one in the same
-     * screenshot, fails the shot. A test-only demo sheet (four tiles across, a status line of three words); the desk
-     * screen's name capsule, which shortens a long name on purpose at large text (TalkBack still reads it whole).
+     * screenshot, fails the shot. A test-only demo sheet (four tiles across, a status line of three words).
      */
     val ACCEPTED = setOf(
         "huge-components-rows: \"Failed\" breaks at \"F|ailed\"",
@@ -78,14 +77,6 @@ object MidWord {
         "huge-components-tiles: \"Ring computer\" breaks at \"comput|er\"",
         "huge-components-tiles: \"Lock computer\" breaks at \"comput|er\"",
         "huge-components-tiles: \"Unlock arch-desk\" breaks at \"ch-des|k\"",
-        "huge-w5-desk-view: \"arch-desk\" is cut short",
-        "huge-w5-desk-granted: \"arch-desk\" is cut short",
-        "huge-w5-desk-keys: \"arch-desk\" is cut short",
-        "huge-w5-desk-waiting: \"arch-desk\" is cut short",
-        "large-w5-desk-view: \"arch-desk\" is cut short",
-        "large-w5-desk-granted: \"arch-desk\" is cut short",
-        "large-w5-desk-keys: \"arch-desk\" is cut short",
-        "large-w5-desk-waiting: \"arch-desk\" is cut short",
     )
 
     /** An ellipsis in the middle of a dotted word is how a long file name is shown on purpose; a plain word cut short is not. */
