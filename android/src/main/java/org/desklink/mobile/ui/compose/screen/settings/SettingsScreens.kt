@@ -433,7 +433,7 @@ internal fun rememberPermissionAsker(): PermissionAsker {
         }
         if (pickFolder) folder.launch(null)
     }
-    return PermissionAsker({ permissions -> org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(context, permissions, request::launch) }, asked)
+    return PermissionAsker({ permissions -> org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(context, permissions, onDeclined = { asked++ }, launch = request::launch) }, asked)
 }
 
 @Composable

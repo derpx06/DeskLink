@@ -81,7 +81,7 @@ class AskConsentActivity : ComponentActivity() {
                 done()
             }
             feature.kind == Asks.Kind.PERMISSION && feature.permissions().any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED } ->
-                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), request::launch)
+                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), launch = request::launch)
             feature.specialAction() != null && !specialGranted(feature) -> {
                 awaySpecial = runCatching { startActivity(Intent(feature.specialAction())) }.isSuccess
                 if (!awaySpecial) done()

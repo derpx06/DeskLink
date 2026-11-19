@@ -1314,4 +1314,57 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminals_on_desk">on %1$s</string>
     <string name="terminal_new_choose">Choose where to start a terminal</string>
     <string name="terminal_origin_desk">On %1$s</string>
+
+    <!-- Permission primer: shown before Android's own prompt (PermissionPrimer.kt). -->
+    <string name="primer_continue">Continue</string>
+    <string name="primer_will">DeskLink will</string>
+    <string name="primer_will_not">DeskLink will not</string>
+    <string name="primer_blocked_title">%1$s is off</string>
+    <string name="primer_blocked_body">Android will not ask again. Open settings, choose Permissions, and turn it on.</string>
+    <string name="primer_camera_name">Camera access</string>
+    <string name="primer_camera_title">Allow the camera?</string>
+    <string name="primer_camera_reason">So your computer can use this phone\'s camera when you tap Insert from phone, and so you can scan its pairing code.</string>
+    <string name="primer_camera_will_1">Open the camera only for a photo, scan or code you start</string>
+    <string name="primer_camera_will_2">Send the result to your computer</string>
+    <string name="primer_camera_not_1">Record or take pictures in the background</string>
+    <string name="primer_notifications_name">Notifications permission</string>
+    <string name="primer_notifications_title">Allow notifications?</string>
+    <string name="primer_notifications_reason">So DeskLink can show you alerts, like your computer ringing this phone.</string>
+    <string name="primer_notifications_will_1">Show alerts for ringing, transfers and the connection</string>
+    <string name="primer_notifications_not_1">Send you promotions</string>
+    <string name="primer_microphone_name">Microphone access</string>
+    <string name="primer_microphone_title">Allow the microphone?</string>
+    <string name="primer_microphone_reason">So your computer can hear this phone\'s microphone or its sound when you allow it.</string>
+    <string name="primer_microphone_will_1">Listen only after you allow each request</string>
+    <string name="primer_microphone_will_2">Send the sound to your computer only</string>
+    <string name="primer_microphone_not_1">Keep a recording on this phone</string>
+    <string name="primer_contacts_name">Contacts access</string>
+    <string name="primer_contacts_title">Allow contacts?</string>
+    <string name="primer_contacts_reason">So your computer can show and dial the people in your contacts.</string>
+    <string name="primer_contacts_will_1">Send names and numbers to your computer only</string>
+    <string name="primer_contacts_will_2">Read them only while sharing is on</string>
+    <string name="primer_contacts_not_1">Change or delete a contact</string>
+    <string name="primer_calls_name">Phone call access</string>
+    <string name="primer_calls_title">Allow phone calls?</string>
+    <string name="primer_calls_reason">So your computer can show, answer and place calls from this phone.</string>
+    <string name="primer_calls_will_1">Tell your computer when a call comes in</string>
+    <string name="primer_calls_will_2">Answer or dial only when you ask on the computer</string>
+    <string name="primer_calls_not_1">Record calls</string>
+    <string name="primer_location_name">Location access</string>
+    <string name="primer_location_title">Allow location?</string>
+    <string name="primer_location_reason">So DeskLink can tell which Wi-Fi network you are on and connect only on the ones you trust.</string>
+    <string name="primer_location_will_1">Read the name of the Wi-Fi network</string>
+    <string name="primer_location_not_1">Track, store or send where you are</string>
+    <string name="primer_files_name">File saving access</string>
+    <string name="primer_files_title">Allow saving files?</string>
+    <string name="primer_files_reason">So files from your computer can be saved on this phone.</string>
+    <string name="primer_files_will_1">Save received files in a folder</string>
+    <string name="primer_files_not_1">Read your other files</string>
+    <string name="primer_will_a11y">DeskLink will: %1$s</string>
+    <string name="primer_will_not_a11y">DeskLink will not: %1$s</string>
+
+    <!-- Find my phone: the call-style ring screen and its notification. -->
+    <string name="ring_from">Ringing from %1$s</string>
+    <string name="ring_phone_is_ringing">Your phone is ringing so you can find it.</string>
+    <string name="ring_stop">Stop ringing</string>
 </resources>

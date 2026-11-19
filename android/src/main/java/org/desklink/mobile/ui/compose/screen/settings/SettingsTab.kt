@@ -1025,7 +1025,7 @@ private fun FilesGroup(desk: DeskSettings?, actions: SettingsActions, prefs: and
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !granted(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
             val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { changed() }
             AllowRow(stringResource(R.string.settings_perm_files), stringResource(R.string.settings_perm_files_summary, desk?.name ?: stringResource(R.string.settings_your_computer))) {
-                request.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(context, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { request.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
             }
         }
     }

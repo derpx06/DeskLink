@@ -76,10 +76,11 @@ object PermissionRecovery {
      * the request is tried first and, if Android answers "no" at once without asking, [onResult] opens the app's permission page.
      * Returns whether it launched the request.
      */
-    fun requestOrExplain(context: Context, permissions: Array<String>, launch: (Array<String>) -> Unit): Boolean {
-        markAsked(context, permissions.toList())
-        launchedAt = android.os.SystemClock.elapsedRealtime()
-        launch(permissions)
-        return true
-    }
+    fun requestOrExplain(context: Context, permissions: Array<String>, auto: Boolean = false, onDeclined: () -> Unit = {}, launch: (Array<String>) -> Unit): Boolean =
+        // The primer (PermissionPrimer.kt) comes first where the app asks by itself; Continue then runs this launch.
+        org.desklink.mobile.ui.compose.components.PrimerGate.request(context, permissions, auto, onDeclined) {
+            markAsked(context, permissions.toList())
+            launchedAt = android.os.SystemClock.elapsedRealtime()
+            launch(permissions)
+        }
 }

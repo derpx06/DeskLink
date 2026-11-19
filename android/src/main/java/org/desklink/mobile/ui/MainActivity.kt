@@ -307,7 +307,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         splash.setOnExitAnimationListener { view ->
             view.view.animate().alpha(0f).setDuration(160).withEndAction(view::remove).start()
         }
-        setContent { DeskLinkTheme(this) { Root() } }
+        setContent { DeskLinkTheme(this) { Root(); org.desklink.mobile.ui.compose.components.PrimerHost() } }
         // A launcher launch in a new instance is an "open": not a rotation, a share, a QR or deep link, a notification or the service.
         if (org.desklink.mobile.update.UpdateOpenCoordinator.isLauncherOpen(intent.action, intent.categories, savedInstanceState != null)) {
             updateUi.onOpen(org.desklink.mobile.update.UpdateOpenCoordinator.newOpenId())
@@ -1165,7 +1165,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             BackgroundService.ForceRefreshConnections(this@MainActivity)
             if (!granted && !askedCamera) {
                 askedCamera = true
-                request.launch(Manifest.permission.CAMERA)
+                // The primer first; "Not now" is remembered, and the screen's own Allow button asks again.
+                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this@MainActivity, arrayOf(Manifest.permission.CAMERA), auto = true) { request.launch(Manifest.permission.CAMERA) }
             }
         }
         val nearby = DeskLinkApplication.getInstance().devices.values

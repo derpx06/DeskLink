@@ -120,11 +120,13 @@ class CaptureActivity : AppCompatActivity() {
                 LaunchedEffect(PhoneCapture.current) { if (PhoneCapture.current == null && !sent) finish() }
                 BackHandler { cancel("user") }
                 CaptureScreen()
+                org.desklink.mobile.ui.compose.components.PrimerHost()
             }
         }
         if (savedInstanceState == null) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) begin()
-            else cameraPermission.launch(Manifest.permission.CAMERA)
+            // The primer (why, will / will not) comes first; Open settings when Android will no longer ask; Not now ends the request.
+            else org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.CAMERA), onDeclined = { cancel("permission") }) { cameraPermission.launch(Manifest.permission.CAMERA) }
         }
     }
 
