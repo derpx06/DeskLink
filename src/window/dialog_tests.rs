@@ -4,6 +4,8 @@
 //! close response so Escape and a click outside mean something; and the
 //! dismissing buttons are never the accent.
 
+use adw::prelude::*;
+
 fn production_sources() -> Vec<(String, String)> {
     fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
@@ -205,4 +207,30 @@ fn a_dialog_body_is_short() {
             );
         }
     }
+}
+
+/// The strip never ends a sentence with an ellipsis: its label wraps
+/// without a line limit (at large text the long "View only: …" lines
+/// were cut).
+#[test]
+fn the_strip_wraps_its_whole_sentence() {
+    crate::test_display::run(|| {
+        let banner = adw::Banner::builder().use_markup(false).build();
+        crate::remote_control::unclip(&banner);
+        let mut stack = vec![banner.clone().upcast::<gtk::Widget>()];
+        let mut labels = 0;
+        while let Some(widget) = stack.pop() {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                labels += 1;
+                assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::None);
+                assert_eq!(label.lines(), -1);
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        assert!(labels >= 1, "the banner has a label");
+    });
 }
