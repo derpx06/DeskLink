@@ -51,7 +51,7 @@ class SendSelectedTest {
         val dialogs = java.io.File("src/main/java/org/desklink/mobile/ui/compose/components/SheetDialogs.kt").readText()
         val shell = java.io.File("src/main/java/org/desklink/mobile/ui/compose/components/Dialogs.kt").readText()
         // The sheet is the shared Compose dialog: both of its variants ask for the touch filter, and the dialog turns it on.
-        assertEquals("both send dialogs filter touches while obscured", 2, Regex("protectTouches = true").findAll(dialogs).count())
+        assertEquals("both send dialogs and the accessibility consent dialog filter touches while obscured", 3, Regex("protectTouches = true").findAll(dialogs).count())
         assertEquals("the dialog sets the platform flag", true, shell.contains("filterTouchesWhenObscured = true"))
         assertEquals("the activity waits its own delay before arming", true, source.contains("rememberArmed(SendSelected.TAP_DELAY_MS)"))
         assertEquals("the whole text is on the sheet, not a cut of it", false, source.contains(".take("))
