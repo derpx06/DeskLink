@@ -374,12 +374,16 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
     dialog.present(Some(window));
     // The first button has the focus, and focusing it scrolled a tall dialog
     // (large text) to its end: the title is read first, so back to the top.
-    let scroller = scroller.downgrade();
-    glib::idle_add_local_once(move || {
-        if let Some(scroller) = scroller.upgrade() {
-            scroller.vadjustment().set_value(0.0);
-        }
-    });
+    // The dialog's own focus handling scrolls once more as it opens, so the
+    // reset runs twice: at once, and when its animation is done.
+    for delay in [0, 350] {
+        let scroller = scroller.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(delay), move || {
+            if let Some(scroller) = scroller.upgrade() {
+                scroller.vadjustment().set_value(0.0);
+            }
+        });
+    }
     dialog
 }
 
