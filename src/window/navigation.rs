@@ -469,15 +469,17 @@ impl DesklinkWindow {
                 label.set_visible(!compact);
             }
         }
-        // The switcher also drops under the header when it would take more
-        // than 55 % of it (large text in a window that is not compact).
+        // The switcher also drops under the header when it would not leave
+        // room for the title, the action, Find anything, the menu and the
+        // window buttons (about 460 px): large text in a window that is not
+        // compact.
         let width = self.imp().content_header.width();
         let mut crowded = false;
         for switcher in named_widgets(header, "tabs-switcher") {
             // A hidden widget measures nothing: show it for the measure.
             switcher.set_visible(true);
             let wanted = switcher.measure(gtk::Orientation::Horizontal, -1).1;
-            crowded |= width > 0 && wanted * 100 > width * 55;
+            crowded |= width > 0 && wanted + 460 > width;
             switcher.set_visible(!compact && !crowded);
         }
         for strip in named_widgets(pages, "tabs-strip") {

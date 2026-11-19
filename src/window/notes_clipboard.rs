@@ -155,6 +155,8 @@ impl Page {
         // and `hide_for_narrow` show the one that fits).
         let in_header = switcher(TABS.map(|(_, title, _)| title), &stack);
         in_header.set_widget_name("tabs-switcher");
+        // As wide as its words, not three of the widest: the header is full.
+        in_header.set_homogeneous(false);
         let under = switcher(TABS.map(|(name, title, _)| short_label(name, title)), &stack);
         let strip = gtk::Box::builder()
             .margin_start(12)
