@@ -95,10 +95,17 @@ class SettingsParityTest {
             listOf("Bucket with <computer>", "Downloads folder", "Use the Downloads folder again", "Send new screenshots and photos to <computer>", "Screenshots folder", "Camera folder", "Share contacts with <computer>"),
             rows("FilesGroup"),
         )
-        // Sharing is those five, in this order.
+        // Sharing is those five, in this order (the contract's Sharing section, row for row).
         assertEquals(
-            rows("NotificationsGroup") + rows("ClipboardGroup") + rows("CallsGroup") + rows("SoundGroup") + rows("FilesGroup"),
-            section("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup"),
+            listOf(
+                "Send this phone's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
+                "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone",
+                "Share this phone's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>",
+                "Calls on <computer>", "Show caller on <computer>",
+                "Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this phone's media on <computer>",
+                "Bucket with <computer>", "Downloads folder", "Use the Downloads folder again", "Send new screenshots and photos to <computer>", "Screenshots folder", "Camera folder", "Share contacts with <computer>",
+            ),
+            section("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup").filter { !it.startsWith("Last sent") && !it.startsWith("Nothing sent") && !it.startsWith("Not ") },
         )
         assertEquals(listOf("Let <computer> control this phone", "Pointer speed", "Reverse scroll direction"), rows("ControlGroup"))
         assertEquals(

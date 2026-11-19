@@ -7,12 +7,11 @@ away-from-home relay is built but switched off. The version number is independen
 which only ever goes up.
 
 - Needs Android 7.0 (API 24) or newer; Android 6.0 is no longer supported.
-- Settings in six sections, the same as on the computer: This device, Sharing, Screen and control, Privacy and security, Updates and Advanced, as flat rows; every setting is still there, and the update controls moved from About to Updates.
+- Settings in six sections, the same as on the computer: This device, Sharing, Screen and control, Privacy and security, Updates and Advanced, as flat rows; every setting is still there, the update controls moved from About to Updates, and the first section is called "This device" (not "This computer"; the computer app uses the same name).
 - Update prompts. When you open DeskLink, a sheet tells you if a newer version is available, with what changed and the
   right way to update for how you installed it (Google Play, F-Droid, a GitHub download). Not now, skip a version, or turn
   it off in Settings > Updates. DeskLink checks once a day (on Wi-Fi by default) for one signed file and sends nothing about
-  you: the request carries no identifier (a random install number stays on this phone only to decide your rollout bucket and is never sent). It never downloads or installs anything by itself. Beta builds follow the Beta channel. Settings > About >
-  Updates has Check for updates, Check automatically, Only on Wi-Fi, the channel and Undo for a skipped version. The
+  you: the request carries no identifier (a random install number stays on this phone only to decide your rollout bucket and is never sent). It never downloads or installs anything by itself. Beta builds follow the Beta channel. Settings > Updates has Check for updates, Check automatically, Only on Wi-Fi, the channel and Undo for a skipped version. The
   computer's row says when its DeskLink is a different version.
 - A new look: Material 3 colours and shapes, a full-width navigation bar, tonal buttons and chips, with a high-contrast palette.
 - Home: a compact header with three equal buttons, eight one-tap quick actions, a Recently list, and a full-screen All actions list (search, six groups) that holds everything DeskLink does.
@@ -30,7 +29,7 @@ which only ever goes up.
 - Accessibility on demand (sideloaded installs with `WRITE_SECURE_SETTINGS` granted once over adb): DeskLink's accessibility
   service is switched on only while the computer controls the phone, glides, types or locks it, and off again after a
   minute of no use, so payment and banking apps that refuse to run beside an enabled accessibility service work in between.
-  Settings > Control has "Keep accessibility off when not in use" (on by default). Without the permission nothing changes;
+  Settings > Screen and control has "Keep accessibility off when not in use" (on by default). Without the permission nothing changes;
   the setup steps now say that such apps may refuse to run while it is on.
 - Privacy: secret notifications are never sent, private ones go without text unless allowed; the pairing code, the
   session password and the computer's screen are excluded from screenshots and recents; accessibility has a plain

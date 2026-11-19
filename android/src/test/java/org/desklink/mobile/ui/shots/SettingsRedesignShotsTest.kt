@@ -1,7 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.shots
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.ScreenHeader
+import org.desklink.mobile.ui.about.AboutData
+import org.desklink.mobile.ui.about.AboutPerson
+import org.desklink.mobile.ui.compose.screen.about.AboutScreen
+import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.plugins.desksettings.DeskSettingsState
 import org.desklink.mobile.ui.compose.screen.settings.DeskSettings
 import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
@@ -42,8 +52,24 @@ abstract class SettingsRedesignShots : ShotTest() {
         UpdatesSettings(UpdatesSettingsModel(true, true, true, Channel.BETA, false, CheckStatus.UpToDate("0.3.0", "Nov 17, 20:04"), null), none)
     }
 
-    private fun tab(route: String?, desk: DeskSettings? = deskSettings(), waiting: Int = 2, query: String? = null) = @Composable {
-        SettingsTab(desk, noop, route, onOpen = {}, onBack = {}, waitingPermissions = waiting, about = {}, onSwitchComputer = {}, updates = updates, initialQuery = query.orEmpty())
+    private val aboutData = AboutData(
+        "DeskLink", R.drawable.desklink_mark, "0.3.0", build = "20300 · debug", developer = "derpx06",
+        developerURL = "https://github.com/derpx06", bugURL = "https://example.org/bug", sourceCodeURL = "https://example.org/src",
+        privacyURL = "https://example.org/privacy",
+        upstreamAuthors = listOf(AboutPerson("Albert Vaca Cintora", R.string.maintainer_and_developer), AboutPerson("Aleix Pol", R.string.developer)),
+    )
+
+    private fun tab(route: String?, desk: DeskSettings? = deskSettings(), waiting: Int = 2, query: String? = null, configured: Boolean = true) = @Composable {
+        SettingsTab(
+            desk, noop, route, onOpen = {}, onBack = {}, waitingPermissions = waiting,
+            about = {
+                Column(Modifier.fillMaxSize().background(tokens.bg)) {
+                    ScreenHeader({})
+                    AboutScreen(aboutData, onOpenUrl = {}, onCopyDetails = {}, onLicensesClicked = {}, onReplayTour = {})
+                }
+            },
+            onSwitchComputer = {}, updates = updates, initialQuery = query.orEmpty(), updatesConfigured = configured,
+        )
     }
 
     @Test fun list() = shoot("s-list", tab(null))
@@ -63,6 +89,10 @@ abstract class SettingsRedesignShots : ShotTest() {
     @Test fun privacyOffline() = shoot("s-privacy-offline", tab("privacy", deskSettings(ready = false)))
     @Test fun updatesPage() = shoot("s-updates", tab("updates"))
     @Test fun updatesNoComputer() = shoot("s-updates-nocomputer", tab("updates", desk = null))
+    @Test fun listUpdatesNotSetUp() = shoot("s-list-updates-unset", tab(null, desk = null, configured = false))
+    @Test fun permissions() = shoot("s-permissions", tab(SettingsPage.PERMISSIONS))
+    @Test fun network() = shoot("s-network", tab(SettingsPage.NETWORK))
+    @Test fun about() = shoot("s-about", tab(SettingsPage.ABOUT))
     @Test fun advanced() = shoot("s-advanced", tab("advanced"))
     @Test fun deviceNoComputer() = shoot("s-device-nocomputer", tab("device", desk = null))
 }

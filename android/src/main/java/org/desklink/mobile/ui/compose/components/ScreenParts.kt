@@ -206,6 +206,8 @@ fun GroupRow(
     chevron: Boolean = false,
     /** No card colour behind the row: it sits straight on the page (Pixel-style lists). */
     plain: Boolean = false,
+    /** A 24 dp icon and a 16 dp gap, as the rows of a section list have (Settings' list keeps its words on one line). */
+    wide: Boolean = false,
     /** A dimmed row still answers a tap: with why it is off and how to turn it on. */
     onDisabledClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
@@ -231,9 +233,9 @@ fun GroupRow(
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 14.dp),
     ) {
-        if (icon != null && !flat) Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+        if (icon != null && !flat) Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(if (wide) 24.dp else 22.dp))
         TextAndTrailing(
             Modifier.weight(1f),
             text = {
@@ -299,8 +301,9 @@ internal fun TextAndTrailing(
             // As wide as asked (a row fills its slot), else only as wide as it needs (a banner hugs its words).
             val width = maxOf(constraints.minWidth, body.width + (if (end.width > 0) gap + end.width else 0))
             layout(width, height) {
-                body.place(0, (height - body.height) / 2)
-                end.place(width - end.width, (height - end.height) / 2)
+                // placeRelative: in a right-to-left layout the words start at the right and what trails them is on the left.
+                body.placeRelative(0, (height - body.height) / 2)
+                end.placeRelative(width - end.width, (height - end.height) / 2)
             }
         } else {
             val body = words.measure(loose)
@@ -308,8 +311,8 @@ internal fun TextAndTrailing(
             val height = maxOf(body.height + spacing + end.height, constraints.minHeight)
             val width = maxOf(constraints.minWidth, body.width, end.width)
             layout(width, height) {
-                body.place(0, 0)
-                end.place(width - end.width, body.height + spacing)
+                body.placeRelative(0, 0)
+                end.placeRelative(width - end.width, body.height + spacing)
             }
         }
     }

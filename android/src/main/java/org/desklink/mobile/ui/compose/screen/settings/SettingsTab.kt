@@ -79,7 +79,6 @@ import org.desklink.mobile.ui.ThemeUtil
 import org.desklink.mobile.ui.TrustedNetworksActivity
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.LaptopGlyph
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.DeskSearchField
 import org.desklink.mobile.ui.compose.components.HeroCard
@@ -169,6 +168,10 @@ fun SettingsTab(
     updates: @Composable () -> Unit = {},
     /** What the search field starts with (a link into the search, and the screenshots). */
     initialQuery: String = "",
+    /** The build knows where to look for updates (otherwise the Updates page says so and the list must not claim daily checks). */
+    updatesConfigured: Boolean = true,
+    /** Counts links into Settings (a Home step, a notice): one to a part already open scrolls to it again. */
+    linkCount: Int = 0,
 ) {
     // From 720 dp wide and 560 dp high (a tablet, an unfolded phone; not a phone on its side) the list of pages sits
     // beside the open page, as on the computer; otherwise the list and each page are screens of their own. Every row
@@ -182,17 +185,17 @@ fun SettingsTab(
             val shown = route?.takeIf { SettingsPage.groupOf(it) in pages } ?: pages.first().route
             val selected = SettingsPage.groupOf(shown)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(340.dp).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery) }
+                Box(Modifier.width(340.dp).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
                         // A section's page has no back arrow here (the list is beside it); a page below it goes up to its page.
-                        SettingsRoute(desk, actions, shown, onOpen, if (shown.contains('/')) onBack else null, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery)
+                        SettingsRoute(desk, actions, shown, onOpen, if (shown.contains('/')) onBack else null, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
                     }
                 }
             }
         } else {
-            SettingsRoute(desk, actions, route, onOpen, onBack, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery)
+            SettingsRoute(desk, actions, route, onOpen, onBack, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
         }
     }
 }
@@ -204,16 +207,16 @@ private val SPLIT_MIN_HEIGHT = 560.dp
 @Composable
 private fun SettingsRoute(
     desk: DeskSettings?, actions: SettingsActions, route: String?, onOpen: (String) -> Unit, onBack: (() -> Unit)?,
-    waitingPermissions: Int, about: @Composable () -> Unit, onSwitchComputer: (() -> Unit)?, onGuide: () -> Unit, updates: @Composable () -> Unit, initialQuery: String = "",
+    waitingPermissions: Int, about: @Composable () -> Unit, onSwitchComputer: (() -> Unit)?, onGuide: () -> Unit, updates: @Composable () -> Unit, initialQuery: String = "", updatesConfigured: Boolean = true, linkCount: Int = 0,
 ) {
     val group = route?.let(SettingsPage::groupOf)
     when {
-        route == null -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery)
+        route == null -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
         route == SettingsPage.NETWORK -> NetworkScreen(onBack ?: {})
-        route == SettingsPage.PERMISSIONS -> SettingsColumn(stringResource(R.string.settings_permissions), onBack) { PermissionsSection(desk) }
-        route == SettingsPage.ABOUT -> about()
-        group != null -> SettingsGroupPage(group, SettingsPage.anchorOf(route), desk, actions, onOpen, onBack, updates)
-        else -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery)
+        route == SettingsPage.PERMISSIONS -> SettingsColumn(stringResource(R.string.settings_permissions), onBack, flat = true) { PermissionsSection(desk) }
+        route == SettingsPage.ABOUT -> androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.components.LocalFlatRows provides true) { about() }
+        group != null -> SettingsGroupPage(group, SettingsPage.anchorOf(route), linkCount, desk, actions, onOpen, onBack, updates)
+        else -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
     }
 }
 
@@ -230,6 +233,7 @@ private fun SettingsList(
     /** Beside a page: the quick switches are on the pages, so the list leaves them out and shows the pages. */
     split: Boolean = false,
     initialQuery: String = "",
+    updatesConfigured: Boolean = true,
 ) {
     val context = LocalContext.current
     val t = tokens
@@ -258,36 +262,11 @@ private fun SettingsList(
             results.groupBy { it.page }.forEach { (page, found) ->
                 Column {
                     SectionLabel(stringResource(page.title))
-                    found.forEach { e -> GroupRow(e.title, subtitle = e.summary, plain = true, onClick = { onOpen(e.route) }) { Chevron() } }
+                    // The section itself is left out when rows of it match too: "Sharing" under the label "Sharing" says nothing.
+                    found.filter { !it.isPage || found.size == 1 }.forEach { e -> GroupRow(e.title, subtitle = e.summary, plain = true, wide = true, onClick = { onOpen(e.route) }) { Chevron() } }
                 }
             }
             return@SettingsColumn
-        }
-        if (desk != null && !split) {
-            Column {
-                SectionLabel(stringResource(R.string.settings_quick_switches))
-                // One short line each: what a switch does is on its page, the list is for flipping them.
-                GroupRow(
-                    stringResource(R.string.settings_quick_clipboard), icon = R.drawable.sym_content_paste.takeIf { roomy }, plain = true,
-                    subtitle = if (desk.clipboardOn) stringResource(R.string.settings_quick_clipboard_on, desk.name) else stringResource(R.string.home_clipboard_off),
-                    checked = desk.clipboardOn, onClick = { actions.onPhoneClipboard(!desk.clipboardOn) },
-                )
-                GroupRow(
-                    stringResource(R.string.settings_quick_notifications), icon = R.drawable.sym_notifications.takeIf { roomy }, plain = true,
-                    subtitle = stringResource(R.string.settings_quick_notifications_summary, desk.name),
-                    checked = desk.notificationsOn, onClick = { actions.onPhoneNotifications(!desk.notificationsOn) },
-                )
-                GroupRow(
-                    stringResource(R.string.settings_quick_calls), icon = R.drawable.sym_call.takeIf { roomy }, plain = true,
-                    subtitle = stringResource(R.string.settings_quick_calls_summary, desk.name),
-                    checked = desk.callsOn, onClick = { actions.onCalls(!desk.callsOn) },
-                )
-                GroupRow(
-                    stringResource(R.string.settings_quick_sound), icon = R.drawable.sym_volume_up.takeIf { roomy }, plain = true,
-                    subtitle = stringResource(R.string.settings_quick_sound_summary, desk.name),
-                    checked = desk.deskSoundOn, onClick = { actions.onDeskSound(!desk.deskSoundOn) },
-                )
-            }
         }
         Column {
             pages.forEach { page ->
@@ -296,7 +275,7 @@ private fun SettingsList(
                     page, roomy,
                     when {
                         waiting -> androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions)
-                        page == SettingsPage.UPDATES -> stringResource(if (autoChecks) R.string.sg_updates_summary_on else R.string.sg_updates_summary_off, BuildConfig.VERSION_NAME.substringBefore('-'))
+                        page == SettingsPage.UPDATES -> stringResource(updatesSummary(updatesConfigured, autoChecks), BuildConfig.VERSION_NAME.substringBefore('-'))
                         else -> stringResource(page.summary, name)
                     },
                     badge = if (waiting) waitingPermissions else 0,
@@ -304,7 +283,33 @@ private fun SettingsList(
                     onClick = { onOpen(page.route) },
                 )
             }
-            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info.takeIf { roomy }, subtitle = stringResource(R.string.guide_open_summary), plain = true, onClick = onGuide) { Chevron() }
+            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info.takeIf { roomy }, subtitle = stringResource(R.string.guide_open_summary), plain = true, wide = true, onClick = onGuide) { Chevron() }
+        }
+        if (desk != null && !split) {
+            Column {
+                SectionLabel(stringResource(R.string.settings_quick_switches))
+                // One short line each: what a switch does is on its page, the list is for flipping them.
+                GroupRow(
+                    stringResource(R.string.settings_quick_clipboard), icon = R.drawable.sym_content_paste.takeIf { roomy }, plain = true, wide = true,
+                    subtitle = if (desk.clipboardOn) stringResource(R.string.settings_quick_clipboard_on, desk.name) else stringResource(R.string.home_clipboard_off),
+                    checked = desk.clipboardOn, onClick = { actions.onPhoneClipboard(!desk.clipboardOn) },
+                )
+                GroupRow(
+                    stringResource(R.string.settings_quick_notifications), icon = R.drawable.sym_notifications.takeIf { roomy }, plain = true, wide = true,
+                    subtitle = stringResource(R.string.settings_quick_notifications_summary, desk.name),
+                    checked = desk.notificationsOn, onClick = { actions.onPhoneNotifications(!desk.notificationsOn) },
+                )
+                GroupRow(
+                    stringResource(R.string.settings_quick_calls), icon = R.drawable.sym_call.takeIf { roomy }, plain = true, wide = true,
+                    subtitle = stringResource(R.string.settings_quick_calls_summary, desk.name),
+                    checked = desk.callsOn, onClick = { actions.onCalls(!desk.callsOn) },
+                )
+                GroupRow(
+                    stringResource(R.string.settings_quick_sound), icon = R.drawable.sym_volume_up.takeIf { roomy }, plain = true, wide = true,
+                    subtitle = stringResource(R.string.settings_quick_sound_summary, desk.name),
+                    checked = desk.deskSoundOn, onClick = { actions.onDeskSound(!desk.deskSoundOn) },
+                )
+            }
         }
         Text(
             stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), fontSize = 12.sp, color = t.textDim,
@@ -390,14 +395,14 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, badge: 
 }
 
 @Composable
-private fun SettingsGroupPage(page: SettingsPage, anchor: String?, desk: DeskSettings?, actions: SettingsActions, onOpen: (String) -> Unit, onBack: (() -> Unit)?, updates: @Composable () -> Unit) {
+private fun SettingsGroupPage(page: SettingsPage, anchor: String?, linkCount: Int, desk: DeskSettings?, actions: SettingsActions, onOpen: (String) -> Unit, onBack: (() -> Unit)?, updates: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     @Suppress("UNUSED_VARIABLE") val resumed = rememberResumeTick()
     var revision by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") revision
-    SettingsColumn(stringResource(page.title), onBack) {
-        androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.components.LocalFlatRows provides true) {
+    SettingsColumn(stringResource(page.title), onBack, flat = true) {
+        run {
             when (page) {
                 SettingsPage.DEVICE -> {
                     ConnectionGroup(desk, actions, prefs) { revision++ }
@@ -407,11 +412,11 @@ private fun SettingsGroupPage(page: SettingsPage, anchor: String?, desk: DeskSet
                 }
                 SettingsPage.SHARING -> if (desk == null) NoComputer() else {
                     // Each part of this long page can be the place a link lands (a Home step, a notice): scrolled to its header.
-                    Anchored("notifications", anchor, null) { NotificationsGroup(desk, actions, prefs) { revision++ } }
-                    Anchored("clipboard", anchor, stringResource(R.string.sg_clipboard)) { ClipboardGroup(desk, actions, prefs) { revision++ } }
-                    Anchored("calls", anchor, stringResource(R.string.sg_calls)) { CallsGroup(desk, actions) }
-                    Anchored("sound", anchor, stringResource(R.string.sg_sound)) { SoundGroup(desk, actions) }
-                    Anchored("files", anchor, stringResource(R.string.sg_files)) { FilesGroup(desk, actions, prefs) { revision++ } }
+                    Anchored("notifications", anchor, linkCount, null) { NotificationsGroup(desk, actions, prefs) { revision++ } }
+                    Anchored("clipboard", anchor, linkCount, stringResource(R.string.sg_clipboard)) { ClipboardGroup(desk, actions, prefs) { revision++ } }
+                    Anchored("calls", anchor, linkCount, stringResource(R.string.sg_calls)) { CallsGroup(desk, actions) }
+                    Anchored("sound", anchor, linkCount, stringResource(R.string.sg_sound)) { SoundGroup(desk, actions) }
+                    Anchored("files", anchor, linkCount, stringResource(R.string.sg_files)) { FilesGroup(desk, actions, prefs) { revision++ } }
                 }
                 SettingsPage.CONTROL -> ControlGroup(desk, actions, prefs) { revision++ }
                 SettingsPage.PRIVACY -> PrivacyGroup(desk, actions, prefs) { revision++ }
@@ -422,12 +427,20 @@ private fun SettingsGroupPage(page: SettingsPage, anchor: String?, desk: DeskSet
     }
 }
 
+/** Which summary the Updates row shows: nothing is checked in a build with no update address, whatever the switch says. */
+@StringRes
+internal fun updatesSummary(configured: Boolean, automatic: Boolean): Int = when {
+    !configured -> R.string.sg_updates_summary_unset
+    automatic -> R.string.sg_updates_summary_on
+    else -> R.string.sg_updates_summary_off
+}
+
 /** One part of a long page, under [header] (none: the part's own headings); a link that names it scrolls it to the top of the page. */
 @Composable
-private fun Anchored(id: String, anchor: String?, header: String?, content: @Composable () -> Unit) {
+private fun Anchored(id: String, anchor: String?, linkCount: Int, header: String?, content: @Composable () -> Unit) {
     val page = LocalPageScroll.current
     var top by remember { mutableFloatStateOf(0f) }
-    androidx.compose.runtime.LaunchedEffect(anchor) {
+    androidx.compose.runtime.LaunchedEffect(anchor, linkCount) {
         if (anchor == id && page != null) {
             // Two frames: the page below has laid out, so the part's place is known (no animation: reduced motion needs none).
             androidx.compose.runtime.withFrameNanos { }
@@ -523,7 +536,6 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                LaptopGlyph(t.textDim)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(it.name, fontFamily = MonoFamily, fontSize = 15.sp)
                     Text(stringResource(R.string.settings_paired_key, it.key), fontSize = 13.sp, color = t.textDim)

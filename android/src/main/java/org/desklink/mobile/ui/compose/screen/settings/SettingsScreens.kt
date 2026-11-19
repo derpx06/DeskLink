@@ -206,7 +206,7 @@ internal class PageScroll(val state: androidx.compose.foundation.ScrollState) {
 internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageScroll?> { null }
 
 @Composable
-internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, flat: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
     Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
         // A tab's first page has no back arrow: the bar below is how you leave it.
@@ -218,7 +218,7 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
             if (onBack == null) LargeTitle(title, subtitle = subtitle)
             else if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page) { content() }
+                androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page, org.desklink.mobile.ui.compose.components.LocalFlatRows provides flat) { content() }
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
             }
         }
@@ -587,7 +587,7 @@ fun NetworkScreen(onBack: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") revision
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    SettingsColumn(stringResource(R.string.setting_advanced_network), onBack) {
+    SettingsColumn(stringResource(R.string.setting_advanced_network), onBack, flat = true) {
         // No relay address, TURN switch or TURN servers here: the relay and its TURN follow BuildConfig.RELAY_ENABLED only.
         SectionLabel(stringResource(R.string.setting_webrtc_transport))
         RowGroup {

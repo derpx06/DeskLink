@@ -142,7 +142,7 @@ class HomeActions(
     val onTerminals: () -> Unit = {},
     /** A new terminal on the computer. */
     val onNewTerminal: () -> Unit = {},
-    /** A Settings page by route ("connection", "advanced/permissions"); the Settings tab opens on it. */
+    /** A Settings page by route ("device", "sharing#files", "advanced/permissions"); the Settings tab opens on it. */
     val onOpenSettings: (String) -> Unit = {},
     /** A short message at the bottom ("Copied"). */
     val onMessage: (String) -> Unit = {},

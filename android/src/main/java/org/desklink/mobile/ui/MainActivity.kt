@@ -211,6 +211,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     /** Bumped by the Home tab's long-press: opens the computers sheet. */
     private var computersRequest by mutableIntStateOf(0)
+
+    /** Counts links into Settings (a notice, a Home step): a link to a part that is already open scrolls to it again. */
+    private var settingsLinks by mutableIntStateOf(0)
     private val bucketUi by lazy { BucketUi(this) }
     private val notesUi by lazy { NotesUi(this, notesEditing, undoable = ::showUndo) }
     private var selectedId by mutableStateOf<String?>(null)
@@ -403,6 +406,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 intent.getStringExtra(EXTRA_DEVICE_ID)?.takeIf { DeskLinkApplication.getInstance().getDevice(it)?.isPaired == true }?.let(::select)
                 resetTo(HOME)
                 nav.reset(AppTab.SETTINGS)
+                settingsLinks++
                 SettingsPage.canonical(page)?.takeIf { SettingsPage.groupOf(it) != null }?.let { nav.push(AppTab.SETTINGS, it) }
                 nav.select(AppTab.SETTINGS)
             }
@@ -1043,7 +1047,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onTerminals = { nav.select(AppTab.TERMINALS) },
             onMessage = ::showMessage,
             onNewTerminal = { startActivity(TerminalActivity.intent(this, id, newTerminal = true)) },
-            onOpenSettings = { route -> nav.reset(AppTab.SETTINGS); nav.push(AppTab.SETTINGS, route); nav.select(AppTab.SETTINGS) },
+            onOpenSettings = { route -> nav.reset(AppTab.SETTINGS); nav.push(AppTab.SETTINGS, route); settingsLinks++; nav.select(AppTab.SETTINGS) },
             onTurnOnNotifications = {
                 org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { asking ->
                     ActivityCompat.requestPermissions(this, asking, RESULT_NOTIFICATIONS_ENABLED)
@@ -1517,6 +1521,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             waitingPermissions = waitingPermissions(this, device?.name ?: getString(R.string.settings_your_computer)),
             about = { AboutRoute { nav.up(AppTab.SETTINGS) } },
             updates = { org.desklink.mobile.ui.compose.update.UpdatesSettings(updateUi.settingsModel(), updateUi.settingsActions) },
+            updatesConfigured = updateUi.settingsModel().configured,
+            linkCount = settingsLinks,
             onSwitchComputer = { nav.select(AppTab.HOME); computersRequest++ },
             actions = SettingsActions(
                 // One writer per setting: these are this phone's plugins, the desk's own

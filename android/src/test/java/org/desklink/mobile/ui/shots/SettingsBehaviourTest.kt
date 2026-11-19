@@ -50,17 +50,19 @@ class SettingsBehaviourTest {
         callsOn = true, deskSoundOn = true, glideOn = true, contactsOn = true,
     )
 
-    private fun show(route: String?, desk: DeskSettings? = deskSettings(), waiting: Int = 2) {
+    private val links = androidx.compose.runtime.mutableIntStateOf(0)
+
+    private fun show(route: String?, desk: DeskSettings? = deskSettings(), waiting: Int = 2, configured: Boolean = true) {
         val actions = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = { unpaired++ }, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
         compose.setContent {
             DeskLinkFixedTheme(compose.activity, false) {
-                SettingsTab(desk, actions, route, onOpen = { opened += it }, onBack = {}, waitingPermissions = waiting, about = {})
+                SettingsTab(desk, actions, route, onOpen = { opened += it }, onBack = {}, waitingPermissions = waiting, about = {}, updatesConfigured = configured, linkCount = links.intValue)
             }
         }
         compose.waitForIdle()
     }
 
-    private fun top(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.top
+    private fun top(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)[0].fetchSemanticsNode().positionInRoot.y
 
     @Test fun theListShowsTheSixSectionsInTheComputersOrderAndEachOpens() {
         show(null)
@@ -69,8 +71,9 @@ class SettingsBehaviourTest {
         val row = { t: String -> compose.onAllNodes(hasText(t) and hasClickAction()).fetchSemanticsNodes().also { assertTrue("$t is in the list", it.isNotEmpty()) }.first() }
         val tops = titles.map { row(it).positionInRoot.y }
         assertEquals("in this order", tops.sorted(), tops)
-        // The four quick switches are above the sections.
-        listOf("Share clipboard", "Send notifications", "Calls", "Play sound here").forEach { assertTrue("$it above the sections", top(it) < tops.first()) }
+        // The computer and the search come first, the four quick switches are a quieter group below the sections.
+        assertTrue(top(desk) < tops.first() && top("Search settings") < tops.first())
+        listOf("Share clipboard", "Send notifications", "Calls", "Play sound here").forEach { assertTrue("$it below the sections", top(it) > tops.last()) }
         titles.zip(listOf("device", "sharing", "control", "privacy", "updates", "advanced")).forEach { (title, route) ->
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(title) and hasClickAction())
             compose.onNode(hasText(title) and hasClickAction()).performClick()
@@ -105,11 +108,49 @@ class SettingsBehaviourTest {
         compose.onNodeWithText("Calls on $desk").assertIsDisplayed()
     }
 
+    @Test fun aBuildWithoutUpdatesDoesNotSayItChecksDaily() {
+        show(null, configured = false)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("update checks are off in this build", substring = true))
+        compose.onNode(hasText("update checks are off in this build", substring = true)).assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("checks daily", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun theUpdatesSummaryFollowsTheBuildAndTheSwitch() {
+        assertEquals(org.desklink.mobile.R.string.sg_updates_summary_unset, org.desklink.mobile.ui.compose.screen.settings.updatesSummary(false, true))
+        assertEquals(org.desklink.mobile.R.string.sg_updates_summary_unset, org.desklink.mobile.ui.compose.screen.settings.updatesSummary(false, false))
+        assertEquals(org.desklink.mobile.R.string.sg_updates_summary_on, org.desklink.mobile.ui.compose.screen.settings.updatesSummary(true, true))
+        assertEquals(org.desklink.mobile.R.string.sg_updates_summary_off, org.desklink.mobile.ui.compose.screen.settings.updatesSummary(true, false))
+    }
+
+    @Test fun theSectionIsNotListedUnderItsOwnLabelWhenRowsOfItMatch() {
+        show(null)
+        compose.onNode(hasSetTextAction()).performTextInput("clip")
+        compose.waitForIdle()
+        // "Sharing" is the label of the results; the section's own entry would repeat it as a row.
+        val sharing = compose.onAllNodesWithText("Sharing", useUnmergedTree = true).fetchSemanticsNodes().size
+        assertEquals(1, sharing)
+    }
+
+    @Test fun aLinkToAPartAlreadyOpenScrollsToItAgain() {
+        links.intValue = 0
+        show(SettingsPage.SHARING.at("clipboard"))
+        val viewportTop = compose.onNode(hasScrollAction()).fetchSemanticsNode().positionInRoot.y
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Select a ringtone"))
+        compose.waitForIdle()
+        assertTrue("scrolled away", top("Clipboard") - viewportTop !in 0f..120f)
+        links.intValue++
+        compose.waitForIdle()
+        val gap = top("Clipboard") - viewportTop
+        assertTrue("back at the top: ${gap}px", gap in 0f..(40 * 3f))
+    }
+
     @Test fun theWordComputerStillFindsThisDevice() {
         show(null)
         compose.onNode(hasSetTextAction()).performTextInput("computer")
         compose.waitForIdle()
-        compose.onNode(hasText("This device") and hasClickAction()).assertIsDisplayed()
+        // The section is the label of its matching rows ("Pair another computer" ...).
+        compose.onNodeWithText("This device").assertIsDisplayed()
+        compose.onNodeWithText("Pair another computer").assertIsDisplayed()
     }
 
     @Test fun updatesShowsTheVersionAndWhetherChecksAreAutomatic() {

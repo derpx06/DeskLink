@@ -6,7 +6,10 @@ import androidx.annotation.StringRes
 import org.desklink.mobile.R
 
 /** A setting as the search sees it: the page it lives on, its title, and the line under it. */
-data class SettingsEntry(val page: SettingsPage, val title: String, val summary: String? = null, val keywords: String = "", val anchor: String? = null) {
+data class SettingsEntry(val page: SettingsPage, val title: String, val summary: String? = null, val keywords: String = "", val anchor: String? = null,
+    /** The section itself (not one of its rows). */
+    val isPage: Boolean = false,
+) {
     /** Where a result opens: the section, at the part of it the row is in. */
     val route: String get() = anchor?.let(page::at) ?: page.route
 }
@@ -98,7 +101,7 @@ object SettingsIndex {
         // A line that wants a number ("%d devices added manually") has no words to search yet: it is left out.
         fun text(id: Int) = runCatching { context.getString(id, deskName) }.getOrDefault("")
         return pages.flatMap { page ->
-            listOf(SettingsEntry(page, text(page.title), text(page.summary), pageWords(page)?.let(::text).orEmpty())) +
+            listOf(SettingsEntry(page, text(page.title), text(page.summary), pageWords(page)?.let(::text).orEmpty(), isPage = true)) +
                 rowsFor(page, hasDesk).map { SettingsEntry(page, text(it.title), it.summary?.let(::text)?.takeIf(String::isNotEmpty), it.keywords?.let(::text).orEmpty(), it.anchor) }
         }
     }
