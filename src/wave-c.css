@@ -176,7 +176,7 @@ row.dl-contact label.subtitle { font-family: "JetBrains Mono", monospace; font-s
 .dl-settings-group > box > label.description, .dl-settings-group .description { color: @dl_text_dim; opacity: 1; }
 
 /* ── Settings look (ui2): title, underlined tabs, cards, style and accent ── */
-.dl-settings-title { font-size: 24px; font-weight: 650; }
+.dl-settings-title { font-size: 1.6em; font-weight: 650; }
 /* The section list beside the page: soft rounded rows, the open one tinted. */
 .dl-settings-nav { background: none; }
 .dl-settings-nav > row { border-radius: 12px; min-height: 40px; margin: 1px 0; padding: 0 12px; }
