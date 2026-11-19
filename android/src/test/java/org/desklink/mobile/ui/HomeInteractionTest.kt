@@ -85,7 +85,7 @@ class HomeInteractionTest {
             "New terminal" to "newTerminal", "Open the terminals" to "terminals", "New note" to "newNote", "Open the Bucket" to "bucket",
             "Ring computer" to "ring", "Send a nudge" to "ping", "Lock computer" to "lock", "Unlock arch-desk" to "unlock",
             "Phone screen" to "share", "Pair another computer" to "pair",
-            "invoice.pdf" to "open:r1", "Connection" to "settings:connection", "work-laptop" to "select:d2",
+            "invoice.pdf" to "open:r1", "This computer" to "settings:computer", "work-laptop" to "select:d2",
         )
         for ((text, call) in expected) {
             calls.clear()
