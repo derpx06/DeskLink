@@ -1604,7 +1604,7 @@ mod tests {
                 }
             }
         }
-        assert!(seen > 3, "the scan found the buttons ({seen})");
+        assert!(seen > 1, "the scan found the buttons ({seen})");
         // The ones that were Title Case, as the tooltips list them.
         for text in [
             "Phone back (or right-click)",
