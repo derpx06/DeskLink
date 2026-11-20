@@ -118,7 +118,7 @@ pub(crate) fn contrast(a: Rgb, b: Rgb) -> f64 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-fn mix(from: Rgb, to: Rgb, t: f64) -> Rgb {
+pub(crate) fn mix(from: Rgb, to: Rgb, t: f64) -> Rgb {
     [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * t)
 }
 

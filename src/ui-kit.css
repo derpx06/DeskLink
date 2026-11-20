@@ -403,8 +403,8 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-band image.dl-band-glyph {
   padding: 12px;
   border-radius: 14px;
-  background-color: @dl_tint_blue;
-  color: @dl_tint_blue_fg;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
 }
 
 /* Quick-action tiles (Home): a surface tile with a soft-tinted icon square. */
@@ -422,14 +422,24 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-quick-tile:focus-visible { outline: 2px solid @dl_accent_fill; outline-offset: 2px; }
 .dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
 .dl-quick-tile.on { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+/* File-type tiles (Bucket, Home's recent files): the type is the
+ * information, so the kinds keep their hue, at reduced chroma (the tint
+ * eased towards the surface; the glyph keeps its 4.5:1 or gains on it). */
+.dl-tint-blue { background-color: mix(@dl_tint_blue, @dl_surface, 0.35); color: @dl_tint_blue_fg; }
+.dl-tint-pink { background-color: mix(@dl_tint_pink, @dl_surface, 0.35); color: @dl_tint_pink_fg; }
+.dl-tint-green { background-color: mix(@dl_tint_green, @dl_surface, 0.35); color: @dl_tint_green_fg; }
+.dl-tint-amber { background-color: mix(@dl_tint_amber, @dl_surface, 0.35); color: @dl_tint_amber_fg; }
+.dl-tint-purple { background-color: mix(@dl_tint_purple, @dl_surface, 0.35); color: @dl_tint_purple_fg; }
+.dl-tint-grey { background-color: mix(@dl_tint_grey, @dl_surface, 0.35); color: @dl_tint_grey_fg; }
+/* An icon square (quick actions, card heads) is not a file type: one tonal
+ * tile of the accent family whatever tint it was given. */
 .dl-tint-square { min-width: 34px; min-height: 34px; border-radius: 10px; }
+.dl-tint-square, .dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-green,
+.dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
 .dl-tint-square image { -gtk-icon-size: 18px; }
-.dl-tint-blue { background-color: @dl_tint_blue; color: @dl_tint_blue_fg; }
-.dl-tint-pink { background-color: @dl_tint_pink; color: @dl_tint_pink_fg; }
-.dl-tint-green { background-color: @dl_tint_green; color: @dl_tint_green_fg; }
-.dl-tint-amber { background-color: @dl_tint_amber; color: @dl_tint_amber_fg; }
-.dl-tint-purple { background-color: @dl_tint_purple; color: @dl_tint_purple_fg; }
-.dl-tint-grey { background-color: @dl_tint_grey; color: @dl_tint_grey_fg; }
 
 /* A notification's avatar on Home: the app's icon, or its initial on a
  * stable colour of six. */
@@ -459,3 +469,10 @@ button.files-cardbtn { transition: background-color 140ms ease-out; }
 .navigation-sidebar > row { transition: background-color 140ms ease-out; }
 .dl-flat-row, .home-note { transition: background-color 140ms ease-out; }
 .numeric, .dl-mono { font-feature-settings: "tnum"; }
+
+/* ── One accent family: fields, toasts, the tint of every surface ──────── */
+/* Fields sit on the tinted surface, not on libadwaita's neutral grey wash. */
+entry, spinbutton, textview.dl-field { background-color: @dl_surface_2; }
+/* The focus ring of a field and a selection are the accent text colour. */
+entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_text, 0.6); }
+.dl-toast, .dl-toasts toast { background-color: mix(@dl_inverse, @dl_accent, 0.14); }
