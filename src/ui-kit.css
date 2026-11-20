@@ -560,3 +560,6 @@ button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outlin
 entry#home-note-entry { border-radius: 12px; min-height: 36px; }
 /* One cursor and one calm hover for the widgets' tap targets. */
 .home-note, .dl-quick-tile, button.home-term-open { transition: background-color 140ms ease; }
+/* A folder in Home's Files is the same tonal accent tile as every other mark
+ * there, not a blue one beside the green family. */
+.home-card-files .bucket-recent .home-file-tile.dl-tint-blue { background-color: @dl_accent_container; color: @dl_on_accent_container; }
