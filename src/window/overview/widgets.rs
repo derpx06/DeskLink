@@ -76,7 +76,7 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
             }
         }
         None => body.append(&empty_note(
-            "Nothing copied yet. Copy something and it shows here.",
+            "Nothing copied yet. Text you copy here or on the phone shows here.",
         )),
     }
     let buttons = gtk::Box::builder()
@@ -100,19 +100,7 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
         buttons.append(&copy);
     }
     if desktop_sends(clipboard_type) {
-        let send = button(
-            if shown.is_some() {
-                ButtonKind::Tonal
-            } else {
-                ButtonKind::Primary
-            },
-            if shown.is_some() {
-                "Send"
-            } else {
-                "Send clipboard"
-            },
-            None,
-        );
+        let send = button(ButtonKind::Tonal, "Send", None);
         send.set_tooltip_text(Some(&format!(
             "Send this computer's clipboard to {}",
             device.name
@@ -129,7 +117,11 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
         }
         buttons.append(&send);
     }
-    body.append(&buttons);
+    // Nothing copied: the card says so and stops. The device card above it
+    // already has "Send clipboard"; a second one is a duplicate, not help.
+    if shown.is_some() {
+        body.append(&buttons);
+    }
     let link = page_button("History", "clipboard");
     let card = widget_card(
         Head {
