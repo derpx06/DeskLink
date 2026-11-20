@@ -207,7 +207,7 @@ fn look() -> Theme {
 
 /// Neutral's own shell tokens (plain greys: no mango, no accent): the wash
 /// from a faintly lighter top left to the deepest corner, and the panel.
-const NEUTRAL: &[(&str, &str, &str)] = &[
+pub(crate) const NEUTRAL: &[(&str, &str, &str)] = &[
     ("dl_panel", "#ffffff", "#1c1d20"),
     ("dl_window_tint", "#f3f3f4", "#1e1e21"),
     ("dl_window_tint_2", "#e8e8ea", "#0e0e11"),

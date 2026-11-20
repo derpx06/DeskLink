@@ -131,6 +131,7 @@ const DARK_TEXT: Rgb = [0.11, 0.11, 0.11];
 fn ground(name: &str, dark: bool) -> Rgb {
     let (_, light, night) = *super::tokens::TOKENS
         .iter()
+        .chain(super::tokens::NEUTRAL)
         .find(|(n, _, _)| *n == name)
         .unwrap_or_else(|| panic!("no token {name}"));
     parse_hex(if dark { night } else { light })
