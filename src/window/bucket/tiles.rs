@@ -601,6 +601,10 @@ fn attach(
             menu.set_margin_end(16);
         }
         overlay.add_overlay(&menu);
+        if item.state == ItemState::Conflict {
+            // Its menu holds the choice: never hidden until hover.
+            overlay.add_css_class("chosen");
+        }
         // A conflict waits for a choice that is in this menu, and a tile's
         // menu is how it is reached: always shown for them (a touch or a
         // pen has no hover).

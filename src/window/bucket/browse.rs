@@ -262,6 +262,13 @@ pub(super) fn refresh_selection() {
             } else {
                 check.remove_css_class("shown");
             }
+            if let Some(box_) = button.parent() {
+                if chosen {
+                    box_.add_css_class("chosen");
+                } else {
+                    box_.remove_css_class("chosen");
+                }
+            }
             button.update_state(&[gtk::accessible::State::Selected(Some(chosen))]);
         }
     }

@@ -227,7 +227,7 @@ button.bucket-sort-item { min-width: 180px; }
 .bucket-seg > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .bucket-section { margin-top: 4px; }
 .bucket-section-title { font-size: 1.07em; font-weight: 600; }
-.bucket-shelf { padding: 2px 2px 6px 2px; }
+.bucket-shelf { padding: 2px 2px 14px 2px; }
 .bucket-panel {
   padding: 0 8px 4px 8px;
   border-radius: 14px;
@@ -290,7 +290,10 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 .bucket-tile-preview.dl-tint-grey,
 .bucket-ico.dl-tint-grey,
 .home-file-tile.dl-tint-grey { background-color: @dl_surface_2; color: @dl_accent_text; }
-.bucket-tile-preview.dl-tint-blue,
-.bucket-ico.dl-tint-blue,
-.home-file-tile.dl-tint-blue { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .files-chips > flowboxchild { padding: 0; }
+/* A card's menu shows with its select mark: on hover or focus, and on the
+ * chosen cards (a quiet grid of previews, not a field of buttons). */
+.bucket-tile-box .bucket-menu { opacity: 0; transition: opacity 120ms ease-out; }
+.bucket-tile-box:hover .bucket-menu,
+.bucket-tile-box:focus-within .bucket-menu,
+.bucket-tile-box.chosen .bucket-menu { opacity: 1; }

@@ -375,6 +375,8 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
                     .hscrollbar_policy(gtk::PolicyType::Automatic)
                     .vscrollbar_policy(gtk::PolicyType::Never)
                     .propagate_natural_height(true)
+                    // A visible scrollbar tells a narrow window there is more.
+                    .overlay_scrolling(false)
                     .build(),
             );
             results.append(&block);
