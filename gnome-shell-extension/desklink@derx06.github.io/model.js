@@ -435,18 +435,18 @@ export function menuBlocks(selected, devices = [], activities = [], short = fals
     const blocks = [];
     if (devices.length > 1)
         blocks.push('switcher');
+    // The music sits directly under the header: one card with the phone's name.
+    if (selected.ready && selected.media)
+        blocks.push('media');
     if (!selected.ready)
         blocks.push('offline');
     if (selected.call)
         blocks.push('call');
     // What is happening now comes first; it is simply absent when nothing is.
-    // On a short screen (`short`) the tiles and music come first: they would
+    // On a short screen (`short`) the tiles come first: they would
     // be scrolled out of view under the rows.
-    if (short && selected.ready) {
+    if (short && selected.ready)
         blocks.push('tiles');
-        if (selected.media)
-            blocks.push('media');
-    }
     if (devices.some(device => device.screen || device.terminals > 0))
         blocks.push('live');
     if ((selected.transfers ?? []).length > 0)
@@ -457,8 +457,6 @@ export function menuBlocks(selected, devices = [], activities = [], short = fals
         blocks.push('activities');
     if (!short && selected.ready)
         blocks.push('tiles');
-    if (!short && selected.ready && selected.media)
-        blocks.push('media');
     if (update)
         blocks.push('update');
     blocks.push('more', 'footer');

@@ -508,7 +508,11 @@ pub(crate) fn entries(
 }
 
 /// "Pause notifications" (or "Resume") for the first connected phone: the
-/// top bar's footer button, the same per-phone switch.
+/// top bar's footer button, the same per-phone switch. The order matches the
+/// extension footer (Open DeskLink, [Settings,] Pause notifications) except
+/// that the tray has no Settings item: its Open DeskLink already leads to the
+/// window, and a tray menu stays short; Quit is tray-only (a shell extension
+/// has no business quitting the app).
 fn pause_entry(phones: &[&DeviceView], settings: &AppSettings) -> Option<TrayEntry> {
     let phone = phones.iter().find(|phone| phone.feature_transport_ready)?;
     let shown = settings.shows_notifications(&phone.id);

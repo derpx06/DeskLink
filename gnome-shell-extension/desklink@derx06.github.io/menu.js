@@ -586,7 +586,7 @@ function seekRow(selected, media, reason, ctx) {
 /// and it stays open across rebuilds while the menu is.
 function mediaCard(selected, media, ctx, variant) {
     const can = action => has(selected, action);
-    const card = column({style_class: 'desklink-media-card'});
+    const card = column({style_class: 'desklink-media-card'}); // joined to the header above it
     const line = box({style_class: 'desklink-media'});
     card.add_child(line);
     line.add_child(new St.Icon({icon_name: 'audio-x-generic-symbolic', style_class: `desklink-art ${variant}`, y_align: Clutter.ActorAlign.CENTER}));

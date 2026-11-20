@@ -291,7 +291,7 @@ test('rows for what is going on come only while it is', () => {
         transfers: [{name: 'a', fraction: 0.5}], bucket: {line: 'Files', fraction: 0.2}, screen: 'view',
     });
     assert.deepEqual(menuBlocks(busy, [busy], [{device: 'p1', title: 'Pasta'}]),
-        ['call', 'live', 'transfers', 'bucket', 'activities', 'tiles', 'media', 'more', 'footer']);
+        ['media', 'call', 'live', 'transfers', 'bucket', 'activities', 'tiles', 'more', 'footer']);
     // Another phone's timer is not this one's; another phone using this computer is.
     const other = phone({id: 'p2', terminals: 1});
     assert.deepEqual(menuBlocks(phone(), [phone(), other], [{device: 'p2', title: 'x'}]),
@@ -527,7 +527,7 @@ test('a connected phone that takes no tile says why; a short screen puts the til
     assert.equal(tilesNote(phone({ready: false})), '');
     assert.equal(tilesNote(phone({actions: ['open']})), 'This version of DeskLink on Pixel can\'t do this yet');
     const busy = phone({media: {title: 't'}, transfers: [{name: 'a'}], screen: 'view'});
-    assert.deepEqual(menuBlocks(busy, [busy], [], true), ['tiles', 'media', 'live', 'transfers', 'more', 'footer']);
+    assert.deepEqual(menuBlocks(busy, [busy], [], true), ['media', 'tiles', 'live', 'transfers', 'more', 'footer']);
     assert.deepEqual(menuBlocks(phone({ready: false}), [phone()], [], true), ['offline', 'more', 'footer']);
 });
 
