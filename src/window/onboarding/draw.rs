@@ -69,6 +69,7 @@ pub(super) fn stage_height(w: f64, h: f64) -> i32 {
 
 /// The rects (x, y, w, h) a scene draws at its largest: held inside the
 /// canvas by a test.
+#[cfg(test)]
 pub(super) fn extents(kind: Kind) -> &'static [Rect4] {
     match kind {
         Kind::Welcome => &[(28.0, 24.0, 424.0, 238.0)],
@@ -78,6 +79,7 @@ pub(super) fn extents(kind: Kind) -> &'static [Rect4] {
         Kind::Pair => &[(100.0, 12.0, 280.0, 96.0)],
     }
 }
+#[cfg(test)]
 type Rect4 = (f64, f64, f64, f64);
 
 // ---- The scenes ------------------------------------------------------------------
