@@ -27,9 +27,7 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         .spacing(8)
         .build();
     if all.is_empty() {
-        body.append(&empty_note(
-            "No notes yet. Start one and it shows here.",
-        ));
+        body.append(&empty_note("No notes yet. Start one and it shows here."));
     }
     for note in all.iter().take(SHOWN) {
         // The whole title, the first words (when there are any) and the age,

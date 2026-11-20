@@ -27,10 +27,7 @@ pub(crate) fn step_columns(width: i32, current: u32, steps: &[(i32, u32)], slack
     let Some(at) = steps.iter().position(|(_, columns)| *columns == current) else {
         return plain;
     };
-    if let Some((_, wider)) = steps[..at]
-        .iter()
-        .find(|(least, _)| width >= least + slack)
-    {
+    if let Some((_, wider)) = steps[..at].iter().find(|(least, _)| width >= least + slack) {
         return *wider;
     }
     if width >= steps[at].0 - slack {
@@ -67,7 +64,10 @@ mod tests {
         let steps = [(1060, 12), (700, 2), (0, 1)];
         let at = |width, current| step_columns(width, current, &steps, 24);
         // Nothing laid out yet: the plain answer.
-        assert_eq!([1100, 1060, 1059, 700, 699, 0].map(|w| at(w, 0)), [12, 12, 2, 2, 1, 1]);
+        assert_eq!(
+            [1100, 1060, 1059, 700, 699, 0].map(|w| at(w, 0)),
+            [12, 12, 2, 2, 1, 1]
+        );
         // Wide stays wide until 24 px under its threshold.
         assert_eq!(at(1040, 12), 12);
         assert_eq!(at(1035, 12), 2);

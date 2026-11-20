@@ -64,7 +64,10 @@ pub(super) fn now_playing_panel(
     // Narrow (the preview above the words): the title and the artist get the
     // whole line, the controls their own row under it.
     let keys = if stacked {
-        gtk::Box::builder().spacing(4).halign(gtk::Align::Center).build()
+        gtk::Box::builder()
+            .spacing(4)
+            .halign(gtk::Align::Center)
+            .build()
     } else {
         top.clone()
     };

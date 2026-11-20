@@ -33,12 +33,12 @@ use model::*;
 use wire::*;
 
 // The crate-facing surface (everything else stays inside).
+#[cfg(test)]
+pub(crate) use edits::new_note_refusal;
 pub(crate) use edits::{
     add_snippet, delete_snippet, duplicate_copies_preview, edit_note, edit_note_from, new_note,
     note, notes, remove_duplicate_copies, snippets,
 };
-#[cfg(test)]
-pub(crate) use edits::new_note_refusal;
 pub(crate) use model::{Note, Snippet};
 
 const MAX_ID_CHARS: usize = 128;

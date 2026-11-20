@@ -221,7 +221,8 @@ mod tests {
     use crate::device_links::device::MediaStatus;
 
     fn playing(title: &str, is_playing: bool, ready: bool) -> DeviceView {
-        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel 9".into());
+        let info =
+            crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel 9".into());
         let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
         device.feature_transport_ready = ready;
         device.media_status = Some(MediaStatus {
@@ -248,9 +249,18 @@ mod tests {
     #[test]
     fn the_player_opens_only_while_the_strip_shows() {
         assert!(media_to_show(&playing("Kesariya", true, true)).is_some());
-        assert!(media_to_show(&playing("Kesariya", false, true)).is_some(), "paused too");
-        assert!(media_to_show(&playing("", false, true)).is_none(), "an empty player");
-        assert!(media_to_show(&playing("Kesariya", true, false)).is_none(), "link down");
+        assert!(
+            media_to_show(&playing("Kesariya", false, true)).is_some(),
+            "paused too"
+        );
+        assert!(
+            media_to_show(&playing("", false, true)).is_none(),
+            "an empty player"
+        );
+        assert!(
+            media_to_show(&playing("Kesariya", true, false)).is_none(),
+            "link down"
+        );
     }
 
     /// The expanded player names the track, the phone, every control, and
@@ -260,7 +270,11 @@ mod tests {
     fn the_expanded_player_has_named_controls_and_no_shuffle() {
         crate::test_display::run(|| {
             let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
-            let device = playing("A very long track title that has to be cut somewhere", true, true);
+            let device = playing(
+                "A very long track title that has to be cut somewhere",
+                true,
+                true,
+            );
             let popover = build(&daemon, &device).expect("a player");
             let root = popover.child().unwrap();
             let labels: Vec<String> = named_widgets(&root, "")
@@ -280,7 +294,9 @@ mod tests {
             for name in ["Close player", "Previous", "Pause", "Next", "Mute"] {
                 assert!(tips.contains(&name.to_string()), "{name} in {tips:?}");
             }
-            assert!(!tips.iter().any(|t| t.contains("huffle") || t.contains("epeat")));
+            assert!(!tips
+                .iter()
+                .any(|t| t.contains("huffle") || t.contains("epeat")));
             assert_eq!(named_widgets(&root, "media-seek:").len(), 1);
             assert!(build(&daemon, &playing("", false, true)).is_none());
         });

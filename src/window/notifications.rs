@@ -1797,11 +1797,17 @@ mod tests {
         note.time = now.as_ref().unwrap().add_minutes(-2).unwrap().to_unix() * 1000;
         assert_eq!(
             heading_parts(&note, &now),
-            ("Writers' Circle".to_string(), "WhatsApp · 2 min ago".to_string())
+            (
+                "Writers' Circle".to_string(),
+                "WhatsApp · 2 min ago".to_string()
+            )
         );
         note.time = 0;
         note.title.clear();
-        assert_eq!(heading_parts(&note, &now), ("WhatsApp".to_string(), String::new()));
+        assert_eq!(
+            heading_parts(&note, &now),
+            ("WhatsApp".to_string(), String::new())
+        );
     }
 
     #[test]

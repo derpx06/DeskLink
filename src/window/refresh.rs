@@ -581,9 +581,7 @@ impl DesklinkWindow {
             let Some(body) = body.upgrade() else {
                 return;
             };
-            if let Some(widget) =
-                focus_path.and_then(|path| widget_at(body.upcast_ref(), &path))
-            {
+            if let Some(widget) = focus_path.and_then(|path| widget_at(body.upcast_ref(), &path)) {
                 widget.grab_focus();
             }
         });

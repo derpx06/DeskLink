@@ -310,7 +310,10 @@ mod tests {
             file("a", "new", 5),
         ];
         let names = |id: &str, count| -> Vec<String> {
-            last_files(&log, id, count).into_iter().map(|l| l.name).collect()
+            last_files(&log, id, count)
+                .into_iter()
+                .map(|l| l.name)
+                .collect()
         };
         assert_eq!(names("a", 1), ["new"]);
         assert_eq!(names("a", 2), ["new", "old"], "newest first, two at most");

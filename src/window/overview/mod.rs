@@ -492,7 +492,9 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
             }
             // The player's "-3:29" (only while it is open).
             for label in named_widgets(&root, &format!("media-left:{id}")) {
-                if let (Some(label), Some(length)) = (label.downcast_ref::<gtk::Label>(), media.length) {
+                if let (Some(label), Some(length)) =
+                    (label.downcast_ref::<gtk::Label>(), media.length)
+                {
                     label.set_label(&format!("-{}", clock(length - at)));
                 }
             }

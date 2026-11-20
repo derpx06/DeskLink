@@ -291,8 +291,16 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
     // `ui-kit.css`): the accent, thin, over the card's own surface from the
     // top left, fading out by 62 %; `dl_card_glow` is the device card's, a
     // touch stronger. Transparent in high contrast and in the system look.
-    ("dl_card_wash", "alpha(@dl_accent, 0.07)", "alpha(@dl_accent, 0.11)"),
-    ("dl_card_glow", "alpha(@dl_accent, 0.11)", "alpha(@dl_accent, 0.17)"),
+    (
+        "dl_card_wash",
+        "alpha(@dl_accent, 0.07)",
+        "alpha(@dl_accent, 0.11)",
+    ),
+    (
+        "dl_card_glow",
+        "alpha(@dl_accent, 0.11)",
+        "alpha(@dl_accent, 0.17)",
+    ),
 ];
 
 /// `SHELL_TINT` as `@define-color` for one style.

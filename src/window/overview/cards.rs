@@ -592,7 +592,10 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
                 .build();
             // The title on its own line (cut only when it is really long,
             // with a tooltip), then the app and the age muted under it.
-            let (title, dim) = crate::window::notifications::heading_parts(newest, &gtk::glib::DateTime::now_local().ok());
+            let (title, dim) = crate::window::notifications::heading_parts(
+                newest,
+                &gtk::glib::DateTime::now_local().ok(),
+            );
             let heading = ellipsized(&title, &["heading"]);
             heading.set_xalign(0.0);
             heading.set_tooltip_text(Some(&title));
