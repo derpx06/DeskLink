@@ -590,7 +590,18 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
                 .spacing(2)
                 .hexpand(true)
                 .build();
-            words.append(&crate::window::notifications::heading_line(newest));
+            // The title on its own line (cut only when it is really long,
+            // with a tooltip), then the app and the age muted under it.
+            let (title, dim) = crate::window::notifications::heading_parts(newest, &gtk::glib::DateTime::now_local().ok());
+            let heading = ellipsized(&title, &["heading"]);
+            heading.set_xalign(0.0);
+            heading.set_tooltip_text(Some(&title));
+            words.append(&heading);
+            if !dim.is_empty() {
+                let dim = ellipsized(&dim, &["dl-secondary", "caption"]);
+                dim.set_xalign(0.0);
+                words.append(&dim);
+            }
             words.append(&crate::window::notifications::body_label(newest, 3));
             row.append(&words);
             // Away, Reply could not be sent: it is left out, not greyed.

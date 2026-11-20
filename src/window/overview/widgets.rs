@@ -208,9 +208,6 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             .as_ref()
             .map(|now| last_words(&last, now))
             .unwrap_or_default();
-        if rows == 0 {
-            subtitle = words.clone();
-        }
         let row = gtk::Box::builder()
             .spacing(10)
             .css_classes(["home-last-file"])
@@ -223,14 +220,21 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             },
             "grey",
         ));
+        // The name, and under it, whole, what happened and when.
+        let stack = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
         let name = ellipsized(&last.name, &["mono"]);
         name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-        name.set_hexpand(true);
-        name.set_tooltip_text(Some(&format!("{} · {words}", last.name)));
-        row.append(&name);
-        if rows > 0 || subtitle != words {
-            row.append(&text(&words, &["caption", "dl-secondary"]));
-        }
+        name.set_xalign(0.0);
+        name.set_tooltip_text(Some(&last.name));
+        stack.append(&name);
+        let when = ellipsized(&words, &["caption", "dl-secondary"]);
+        when.set_xalign(0.0);
+        stack.append(&when);
+        row.append(&stack);
         body.append(&row);
         rows += 1;
     }
