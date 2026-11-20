@@ -1322,6 +1322,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 settings.set_gtk_xft_dpi((96.0 * 1024.0 * scale) as i32);
             }
         }
+        // "split KEY ACTION": a page divider's key press, hover or focus.
+        "split" => ui_kit::split::debug(win.upcast_ref(), id, arg),
         // "nav content|sidebar": which pane a collapsed window shows.
         "nav" => win.imp().split_view.set_show_content(id == "content"),
         _ => return false,

@@ -181,7 +181,7 @@ impl Divider {
             .focusable(true)
             .accessible_role(gtk::AccessibleRole::Separator)
             .build();
-        let marks = gtk::Overlay::builder().child(&line).hexpand(true).build();
+        let marks = gtk::Overlay::builder().child(&line).build();
         marks.add_overlay(&grip);
         handle.append(&marks);
         handle.set_cursor_from_name(Some("col-resize"));
@@ -408,6 +408,57 @@ pub(crate) fn inline(
         .sync_create()
         .build();
     handle
+}
+
+/// Debug e2e (`split KEY ACTION`): presses Left, Right, Home, End or Return
+/// on the divider named `key` (shift-Right and shift-Left for the big step),
+/// or shows it hovered (`hover`) or focused (`focus`), for a shot.
+#[cfg(debug_assertions)]
+pub(crate) fn debug(root: &gtk::Widget, key: &str, action: &str) {
+    fn find(widget: &gtk::Widget, key: &str) -> Option<gtk::Widget> {
+        if widget.has_css_class("dl-split-handle") && widget.widget_name() == key {
+            return Some(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if let Some(found) = find(&next, key) {
+                return Some(found);
+            }
+            child = next.next_sibling();
+        }
+        None
+    }
+    let Some(handle) = find(root, key) else {
+        return;
+    };
+    match action {
+        "hover" => handle.set_state_flags(gtk::StateFlags::PRELIGHT, false),
+        "focus" => {
+            handle.grab_focus();
+        }
+        _ => {
+            use gtk::gdk::Key;
+            let (pressed, shift) = match action {
+                "left" => (Key::Left, false),
+                "right" => (Key::Right, false),
+                "shift-left" => (Key::Left, true),
+                "shift-right" => (Key::Right, true),
+                "home" => (Key::Home, false),
+                "end" => (Key::End, false),
+                _ => (Key::Return, false),
+            };
+            let state = if shift {
+                gtk::gdk::ModifierType::SHIFT_MASK
+            } else {
+                gtk::gdk::ModifierType::empty()
+            };
+            for controller in handle.observe_controllers().into_iter().flatten() {
+                if let Ok(keys) = controller.downcast::<gtk::EventControllerKey>() {
+                    let _ = keys.emit_by_name::<bool>("key-pressed", &[&pressed, &0u32, &state]);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

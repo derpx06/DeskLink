@@ -769,11 +769,9 @@ fn the_other_pages_use_a_big_window() {
             assert_eq!(window.card_columns(6), if wide { 8 } else { 6 });
             assert_eq!(window.card_columns(5), if wide { 8 } else { 5 });
             let split = notes();
-            assert_eq!(split.max_sidebar_width(), if wide { 420.0 } else { 320.0 });
-            assert_eq!(
-                split.sidebar_width_fraction(),
-                if wide { 0.32 } else { 0.25 }
-            );
+            // The list's width is the divider's (`ui_kit::split`), not the
+            // window class's: exact bounds that agree.
+            assert_eq!(split.max_sidebar_width(), split.min_sidebar_width());
             for grid in named_widgets(window.upcast_ref(), "terminal-grid") {
                 let grid = grid.downcast::<gtk::FlowBox>().unwrap();
                 // The terminals grid is 3, 2 or 1 columns by its own width
