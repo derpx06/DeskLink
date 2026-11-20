@@ -43,6 +43,7 @@ mod hero;
 mod links;
 mod media;
 mod notes_card;
+mod player;
 mod preview;
 mod tiles;
 mod widgets;
@@ -68,7 +69,6 @@ pub(crate) use links::link_to_send;
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use cards::preview_line;
 pub(super) use links::show_send_link_dialog;
-pub(super) use notes_card::restore_cursor;
 pub(super) use tiles::{hand_off, tile_columns};
 
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
@@ -216,7 +216,15 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         bento::add(&grid, "home-w-notifications", &notifications_card(device));
         bento::add(&grid, "home-w-files", &files_card(device));
         bento::add(&grid, "home-w-notes", &notes_card(win, device));
-        bento::add(&grid, "home-w-terminals", &terminals_card(win, device));
+        bento::add(
+            &grid,
+            if away {
+                "home-w-terminals-solo"
+            } else {
+                "home-w-terminals"
+            },
+            &terminals_card(win, device),
+        );
         if !away {
             bento::add(&grid, "home-w-activity", &activity_widget(daemon, device));
         }
@@ -480,6 +488,14 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
             for label in named_widgets(&root, &format!("media-pos:{id}")) {
                 if let Some(label) = label.downcast_ref::<gtk::Label>() {
                     label.set_label(&clock(at));
+                }
+            }
+            // The player's "-3:29" (only while it is open).
+            for label in named_widgets(&root, &format!("media-left:{id}")) {
+                if let (Some(label), Some(length)) =
+                    (label.downcast_ref::<gtk::Label>(), media.length)
+                {
+                    label.set_label(&format!("-{}", clock(length - at)));
                 }
             }
         }

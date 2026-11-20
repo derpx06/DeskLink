@@ -32,7 +32,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
         ..device.clone()
     };
     let words = Presentation::of(&steady);
-    let panel = now_playing_panel(daemon, device);
+    let panel = now_playing_panel(daemon, device, !wide);
     let root = gtk::Box::builder()
         .spacing(22)
         .orientation(if wide {
@@ -73,13 +73,18 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
         .build();
     info.append(&name);
     let pill = crate::window::ui_kit::status_pill(words.status, words.word);
+    // The line above the grid already says "Connecting to ..., setting up a
+    // secure connection" (`reconnecting_row`): not a third time here.
+    let reconnecting = device.status == DeviceStatus::Paired
+        && !device.feature_transport_ready
+        && !phone_away(device);
     let detail = gtk::Label::builder()
         .label(&words.detail)
         .xalign(0.0)
         .wrap(true)
         .valign(gtk::Align::Center)
         .css_classes(["dl-secondary"])
-        .visible(!words.detail.is_empty())
+        .visible(!words.detail.is_empty() && !reconnecting)
         .build();
     // Away, the line takes the room beside the pill; connected, it stays its
     // own width, with the round trip right after it.

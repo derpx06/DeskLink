@@ -937,108 +937,75 @@ fn the_notes_card_counts_in_words() {
     assert_eq!(notes_card::notes_words(4), "4 notes");
 }
 
-/// Home's Notes card: the empty state, a note typed in its entry (saved to
-/// the Notes store, listed after Home redraws, its row opens that note), New
-/// note, and the same card with the phone away. (Needs a display.)
+/// Home's Notes card: the empty state (one line and New note, no text field),
+/// the newest notes as mini cards (a click opens that note in the editor),
+/// New note opening the Notes page in a new empty note, and the same card with
+/// the phone away. (Needs a display.)
 #[test]
-fn the_notes_card_lists_notes_and_saves_a_quick_one() {
+fn the_notes_card_lists_notes_and_opens_a_new_one_in_the_editor() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     let _shelf = fresh_notes();
     crate::test_display::run(|| {
         let window = home_window("paired", 1920);
-        // The empty widget says it as its one friendly line (no count under
-        // the head repeating it).
         assert!(
             all_words(&window)
                 .iter()
-                .any(|w| w.starts_with("No notes yet. Write one below")),
+                .any(|w| w.starts_with("No notes yet. Start one")),
             "the friendly line"
         );
-        let entry = shown(&window, "home-note-entry")
-            .and_downcast::<gtk::Entry>()
-            .expect("the quick entry");
-        // Nothing typed: Enter saves nothing.
-        entry.emit_activate();
-        assert!(crate::device_links::notes::notes().is_empty());
-        entry.set_text("buy oat milk");
-        entry.emit_activate();
-        let saved = crate::device_links::notes::notes();
-        assert_eq!(saved.len(), 1, "one note saved");
-        assert_eq!(saved[0].body, "buy oat milk");
-        window.refresh_devices();
-        spin();
-        let open = named_widgets(window.upcast_ref(), "")
-            .into_iter()
-            .filter_map(|w| w.downcast::<gtk::Button>().ok())
-            .find(|button| {
-                button.accessible_role() == gtk::AccessibleRole::Button
-                    && button.label().is_none()
-                    && named_widgets(button.upcast_ref(), "")
-                        .iter()
-                        .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                        .any(|l| l.label() == "buy oat milk")
-            })
-            .expect("a row for the new note");
-        assert!(all_words(&window).contains(&"1 note".to_string()));
-        open.emit_clicked();
+        assert!(
+            shown(&window, "home-note-entry").is_none(),
+            "notes are written in the editor, not in a field on Home"
+        );
+        let new = shown(&window, "home-new-note")
+            .and_downcast::<gtk::Button>()
+            .expect("the New note button");
+        new.emit_clicked();
         spin();
         assert_eq!(
             window.imp().page_stack.visible_child_name().as_deref(),
             Some("notes"),
             "the Notes page, not Home"
         );
+        assert_eq!(
+            crate::device_links::notes::notes().len(),
+            1,
+            "one new, empty note"
+        );
         window.close();
 
-        // Away: still readable, the entry still saves (desk data), and the
+        // A stored note is a row; its click opens the Notes page.
+        let _ = crate::device_links::notes::new_note("buy oat milk");
+        let window = home_window("paired", 1920);
+        let open = named_widgets(window.upcast_ref(), "")
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Button>().ok())
+            .find(|button| {
+                button.label().is_none()
+                    && named_widgets(button.upcast_ref(), "")
+                        .iter()
+                        .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                        .any(|l| l.label() == "buy oat milk")
+            })
+            .expect("a row for the note");
+        open.emit_clicked();
+        spin();
+        assert_eq!(
+            window.imp().page_stack.visible_child_name().as_deref(),
+            Some("notes")
+        );
+        window.close();
+
+        // Away: still readable and New note still works (desk data); the
         // card says it syncs when the phone is back.
         let window = home_window("unreachable", 1920);
-        assert!(
-            shown(&window, "home-note-entry").is_some(),
-            "notes stay readable and writable"
-        );
+        assert!(shown(&window, "home-new-note").is_some());
         assert!(
             all_words(&window)
                 .iter()
                 .any(|w| w.starts_with("Notes sync with")),
             "away says when it syncs"
         );
-        window.close();
-    });
-}
-
-/// A note arriving while a sentence is half typed redraws Home: the draft is
-/// kept, the focus is back in the entry, and nothing is selected (the next
-/// key adds to it, never replaces it). (Needs a display.)
-#[test]
-fn a_half_typed_note_survives_a_redraw_unselected() {
-    let _shelf = fresh_notes();
-    crate::test_display::run(|| {
-        let window = home_window("paired", 1280);
-        let entry = || {
-            shown(&window, "home-note-entry")
-                .and_downcast::<gtk::Entry>()
-                .expect("the quick entry")
-        };
-        let first = entry();
-        gtk::prelude::GtkWindowExt::set_focus(&window, Some(&first));
-        let focused = |entry: &gtk::Entry| {
-            gtk::prelude::RootExt::focus(&window).is_some_and(|focus| focus.is_ancestor(entry))
-        };
-        assert!(focused(&first));
-        first.set_text("half typed");
-        first.set_position(-1);
-        // A note arrives from elsewhere: Home is redrawn.
-        crate::device_links::notes::new_note("from the phone").unwrap();
-        window.refresh_devices();
-        spin();
-        let second = entry();
-        assert_ne!(first, second, "Home was redrawn");
-        assert_eq!(second.text(), "half typed", "the draft is kept");
-        assert!(focused(&second), "the focus is back in the entry");
-        assert_eq!(second.selection_bounds(), None, "nothing is selected");
-        assert_eq!(second.position(), 10, "the cursor is at the end");
-        // The draft is a process-wide thing: leave none for other tests.
-        second.set_text("");
         window.close();
     });
 }
@@ -1070,6 +1037,12 @@ fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
             let grid = shown(&window, "home-bento")
                 .and_downcast::<gtk::Grid>()
                 .expect("Home's grid");
+            // The test display is 1280 px, under the 1060 px page the twelve
+            // columns want (three lists of 320 px): the grid is placed for the
+            // width asked for, as the breakpoint does on a big screen.
+            bento::relayout(&grid, width, false);
+            spin();
+            spin();
             assert!(grid.has_css_class("cols-12"), "{width}: twelve columns");
             let all = named_widgets(window.upcast_ref(), "");
             for card in [
@@ -1108,7 +1081,9 @@ fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
                 .collect();
             assert_eq!(
                 spans,
-                vec![vec![8, 4], vec![12], vec![5, 4, 3], vec![6, 6]],
+                // Three equal lists (4 + 4 + 4): the least a list is wide is
+                // 320 px, so Notes is no longer the 3-column squeeze.
+                vec![vec![8, 4], vec![12], vec![4, 4, 4], vec![6, 6]],
                 "{width}"
             );
             for cells in rows.values() {
@@ -1119,114 +1094,6 @@ fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
             }
             window.close();
         }
-    });
-}
-
-/// Home is rebuilt under the quick-note entry (the grid's cells are fixed): the entry that has the focus keeps it,
-/// with its text and cursor, and no other widget (a Reply button, New note)
-/// takes it.
-/// (Needs a display.)
-#[test]
-fn the_quick_note_entry_keeps_the_focus_when_home_is_rebuilt() {
-    use adw::subclass::prelude::ObjectSubclassIsExt;
-    let _shelf = fresh_notes();
-    crate::test_display::run(|| {
-        let window = home_window("paired", 1920);
-        let imp = window.imp();
-        imp.compact.set(false);
-        imp.wide.set(true);
-        window.show_page("home");
-        let rebuild = |note: &str| {
-            crate::device_links::notes::new_note(note).unwrap();
-            window.refresh_devices();
-            spin();
-            spin();
-        };
-        let entry = || {
-            shown(&window, "home-note-entry")
-                .and_downcast::<gtk::Entry>()
-                .expect("the quick entry")
-        };
-        // Which cell of Home's grid the entry is in.
-        let column = |entry: &gtk::Entry| {
-            let grid = shown(&window, "home-bento").expect("Home's grid");
-            let mut widget = entry.clone().upcast::<gtk::Widget>();
-            while let Some(parent) = widget.parent() {
-                if parent == grid {
-                    return widget.widget_name().to_string();
-                }
-                widget = parent;
-            }
-            panic!("the entry is not in Home's grid");
-        };
-        let focused = |entry: &gtk::Entry| {
-            gtk::prelude::RootExt::focus(&window).is_some_and(|focus| focus.is_ancestor(entry))
-        };
-        rebuild("first");
-        let before = entry();
-        let was_in = column(&before);
-        assert_eq!(was_in, "home-w-notes");
-        gtk::prelude::GtkWindowExt::set_focus(&window, Some(&before));
-        before.set_text("half typed");
-        before.set_position(4);
-        assert!(focused(&before));
-        rebuild("second");
-        let after = entry();
-        assert_ne!(before, after, "Home was rebuilt");
-        assert_eq!(column(&after), was_in, "the Notes widget stays in its cell");
-        // Wait for the condition, not for one pass of the main loop: the
-        // focus change may land late, so the cursor must settle and then
-        // stay (a late focus-in must not move it again).
-        let context = gtk::glib::MainContext::default();
-        let pump = |passes: u32| {
-            for _ in 0..passes {
-                while context.iteration(false) {}
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-        };
-        let settled = |entry: &gtk::Entry| {
-            focused(entry) && entry.selection_bounds().is_none() && entry.position() == 4
-        };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        while !settled(&after) && std::time::Instant::now() < deadline {
-            pump(1);
-        }
-        pump(60);
-        assert!(focused(&after), "the entry has the focus again");
-        assert_eq!(after.text(), "half typed");
-        assert_eq!(after.selection_bounds(), None, "nothing is selected");
-        assert_eq!(after.position(), 4, "the cursor is where it was");
-        after.set_text("");
-        window.close();
-    });
-}
-
-/// The Home quick-note path obeys the note bound: a paste of 30 KiB is
-/// refused with the editor's words, nothing is stored and the draft stays to
-/// be shortened. (Needs a display.)
-#[test]
-fn a_quick_note_over_the_bound_is_refused_and_the_draft_is_kept() {
-    let _shelf = fresh_notes();
-    assert_eq!(
-        notes_card::quick_add(&"x".repeat(30 * 1024)),
-        Err(crate::device_links::notes::TOO_LONG)
-    );
-    assert!(crate::device_links::notes::notes().is_empty());
-    crate::test_display::run(|| {
-        let window = home_window("paired", 1280);
-        let entry = shown(&window, "home-note-entry")
-            .and_downcast::<gtk::Entry>()
-            .expect("the quick entry");
-        let big = "x".repeat(30 * 1024);
-        entry.set_text(&big);
-        entry.emit_activate();
-        assert_eq!(entry.text().len(), big.len(), "the draft is kept");
-        assert!(
-            crate::device_links::notes::notes().is_empty(),
-            "nothing saved"
-        );
-        entry.set_text("");
-        window.close();
     });
 }
 

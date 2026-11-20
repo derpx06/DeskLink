@@ -33,13 +33,31 @@ pub(super) fn initial(app: &str, title: &str) -> String {
 /// The 36 px rounded square at the start of a row.
 pub(super) fn avatar(notification: &DeviceNotification) -> gtk::Widget {
     let widget: gtk::Widget = match crate::window::notifications::app_texture(notification) {
-        Some(texture) => gtk::Image::builder()
-            .paintable(&texture)
-            .pixel_size(36)
-            .css_classes(["home-av-icon"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build()
-            .upcast(),
+        // The phone's icon on a plate of its own: a round or cut-out icon
+        // (most are) is never a disc floating on the card, every row's mark
+        // is the same 36 px rounded square.
+        Some(texture) => {
+            let plate = gtk::Box::builder()
+                .halign(gtk::Align::Start)
+                .hexpand(false)
+                .width_request(36)
+                .height_request(36)
+                .css_classes(["home-av-plate"])
+                .overflow(gtk::Overflow::Hidden)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build();
+            plate.append(
+                &gtk::Image::builder()
+                    .paintable(&texture)
+                    .pixel_size(28)
+                    .hexpand(true)
+                    .halign(gtk::Align::Center)
+                    .valign(gtk::Align::Center)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            plate.upcast()
+        }
         None => {
             let tile = gtk::Box::builder()
                 .halign(gtk::Align::Start)

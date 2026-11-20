@@ -12,6 +12,30 @@ pub(crate) fn grid_columns(width: i32, min_card: i32, max: u32, large: bool) -> 
     ((width / want).max(1) as u32).min(max.max(1))
 }
 
+/// Columns for a layout that changes by steps: `steps` lists (least width,
+/// columns), widest first, ending in a step of width 0. With the `current`
+/// count and a `slack` in px the choice has hysteresis: a wider layout is
+/// taken only `slack` past its threshold and the present one kept until the
+/// width is `slack` under its own, so a window dragged across a threshold does
+/// not flap between two layouts. `current` of 0 (nothing laid out yet) takes
+/// the plain answer.
+pub(crate) fn step_columns(width: i32, current: u32, steps: &[(i32, u32)], slack: i32) -> u32 {
+    let plain = steps
+        .iter()
+        .find(|(least, _)| width >= *least)
+        .map_or(1, |(_, columns)| *columns);
+    let Some(at) = steps.iter().position(|(_, columns)| *columns == current) else {
+        return plain;
+    };
+    if let Some((_, wider)) = steps[..at].iter().find(|(least, _)| width >= least + slack) {
+        return *wider;
+    }
+    if width >= steps[at].0 - slack {
+        return current;
+    }
+    plain
+}
+
 /// Gives `grid` the columns for its own width (and the text size) now and
 /// whenever it changes. Only changed counts are set, so a settled grid costs
 /// one comparison a frame.
@@ -32,6 +56,32 @@ pub(crate) fn follow_width(grid: &gtk::FlowBox, min_card: i32, max: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Three layouts at 1060 and 700 px with 24 px of slack: the layout stays
+    /// through a drag around a threshold and changes only past the slack.
+    #[test]
+    fn the_steps_have_hysteresis() {
+        let steps = [(1060, 12), (700, 2), (0, 1)];
+        let at = |width, current| step_columns(width, current, &steps, 24);
+        // Nothing laid out yet: the plain answer.
+        assert_eq!(
+            [1100, 1060, 1059, 700, 699, 0].map(|w| at(w, 0)),
+            [12, 12, 2, 2, 1, 1]
+        );
+        // Wide stays wide until 24 px under its threshold.
+        assert_eq!(at(1040, 12), 12);
+        assert_eq!(at(1035, 12), 2);
+        // Two columns go wide only 24 px past 1060.
+        assert_eq!(at(1070, 2), 2);
+        assert_eq!(at(1084, 2), 12);
+        // Same at the lower threshold; a jump over a step lands on the right one.
+        assert_eq!(at(690, 2), 2);
+        assert_eq!(at(670, 2), 1);
+        assert_eq!(at(710, 1), 1);
+        assert_eq!(at(724, 1), 2);
+        assert_eq!(at(1200, 1), 12);
+        assert_eq!(at(300, 12), 1);
+    }
 
     /// Notes: cards of 240 px, four at most; Terminals: 320 px, three.
     #[test]

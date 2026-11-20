@@ -23,7 +23,11 @@ pub(super) fn media_to_show(
 /// tinted tile when the phone sent none), the title, "artist · app", the
 /// controls, and under them the timeline with both times when the length is
 /// known. The player's volume sits in a small popover.
-pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
+pub(super) fn now_playing_panel(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    stacked: bool,
+) -> Option<gtk::Box> {
     let media = media_to_show(device)?;
     let panel = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -32,7 +36,14 @@ pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> O
         .build();
     panel.set_widget_name("now-playing");
     let top = gtk::Box::builder().spacing(12).build();
-    top.append(&art(44, media.album_art.as_ref()));
+    // The cover and the words are the strip's face: a click on them opens the
+    // player (`player`), as its chevron does.
+    let head = gtk::Box::builder()
+        .spacing(12)
+        .hexpand(true)
+        .css_classes(["dl-np-head"])
+        .build();
+    head.append(&art(44, media.album_art.as_ref()));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(1)
@@ -48,13 +59,28 @@ pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> O
     );
     source.set_width_chars(8);
     words.append(&source);
-    top.append(&words);
+    head.append(&words);
+    top.append(&head);
+    // Narrow (the preview above the words): the title and the artist get the
+    // whole line, the controls their own row under it.
+    let keys = if stacked {
+        gtk::Box::builder()
+            .spacing(4)
+            .halign(gtk::Align::Center)
+            .build()
+    } else {
+        top.clone()
+    };
     let controls = media_controls(daemon, device, &media.player, media.is_playing);
-    top.append(&controls);
+    keys.append(&controls);
     if let Some(volume) = media.volume {
-        top.append(&volume_button(daemon, device, &media.player, volume));
+        keys.append(&volume_button(daemon, device, &media.player, volume));
     }
+    top.append(&super::player::expand_button(&panel, &head, daemon, device));
     panel.append(&top);
+    if stacked {
+        panel.append(&keys);
+    }
     if let Some(length) = media.length.filter(|l| *l > 0) {
         let progress = gtk::Box::builder().spacing(10).build();
         let at = shown_position(media, std::time::Instant::now());
@@ -100,12 +126,13 @@ pub(super) fn track_source(
 
 /// The volume: a speaker button with the slider in its popover (a strip
 /// has no room for a slider beside the controls).
-fn volume_button(
+/// The volume slider: sends at most five values a second.
+pub(super) fn volume_scale(
     daemon: &DaemonHandle,
     device: &DeviceView,
     player: &str,
     volume: i64,
-) -> gtk::MenuButton {
+) -> gtk::Scale {
     let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     scale.set_draw_value(false);
     scale.set_width_request(140);
@@ -129,6 +156,16 @@ fn volume_button(
         }
         gtk::glib::Propagation::Proceed
     });
+    scale
+}
+
+fn volume_button(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    player: &str,
+    volume: i64,
+) -> gtk::MenuButton {
+    let scale = volume_scale(daemon, device, player, volume);
     let popover = gtk::Popover::builder().child(&scale).build();
     popover.add_css_class("dl-popover");
     let button = gtk::MenuButton::builder()
@@ -173,7 +210,7 @@ pub(super) fn shown_position(
 /// The track's timeline: drag or click to seek the phone's player. Values go
 /// out at most five a second while dragging and always on release; the bar
 /// is dimmed, with the reason as its tooltip, when the player cannot seek.
-fn seek_scale(
+pub(super) fn seek_scale(
     daemon: &DaemonHandle,
     device: &DeviceView,
     media: &crate::device_links::device::MediaStatus,
@@ -267,7 +304,7 @@ fn seek_scale(
 }
 
 /// Previous, play/pause and next for the phone's player.
-fn media_controls(
+pub(super) fn media_controls(
     daemon: &DaemonHandle,
     device: &DeviceView,
     player: &str,
@@ -277,6 +314,8 @@ fn media_controls(
         .spacing(4)
         .valign(gtk::Align::Center)
         .build();
+    // Previous, play, next keep their order in a right-to-left language.
+    controls.set_direction(gtk::TextDirection::Ltr);
     let can = can_send_feature(device, PACKET_TYPE_MPRIS_REQUEST) && device.feature_transport_ready;
     for (icon, label, action, class) in [
         (
@@ -321,7 +360,7 @@ fn media_controls(
 /// Album art stand-in: a soft gradient tile (the phone sends no artwork).
 /// The cover, or the gradient square when there is none. The pixels were
 /// decoded on the daemon thread; wrapping them is a copy-free texture.
-fn art(size: i32, cover: Option<&crate::device_links::media_art::PhoneArt>) -> gtk::Box {
+pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::PhoneArt>) -> gtk::Box {
     let art = gtk::Box::builder()
         .width_request(size)
         .height_request(size)

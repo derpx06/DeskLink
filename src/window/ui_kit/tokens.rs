@@ -256,7 +256,7 @@ pub(crate) const HIGH_CONTRAST_RULES: &str = "\
  box-shadow: 0 0 0 1.5px @dl_edge; }\n\
 .dl-tile, .dl-quick, .dl-quick-tile, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
 .dl-tile.primary { background-color: @dl_accent; }\n\
-.dl-device-card, .home-widget { box-shadow: 0 0 0 1.5px @dl_edge; background-image: none; }\n\
+.dl-device-card, .home-widget, .dl-banner, .home-note { box-shadow: 0 0 0 1.5px @dl_edge; background-image: none; }\n\
 .dl-now-playing, .home-clip { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
 switch { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
 switch:checked { background-color: @dl_accent_fill; }\n\
@@ -286,6 +286,20 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
         "dl_window_tint_2",
         "mix(#f1f1f4, @dl_accent, 0.08)",
         "mix(#141416, @dl_accent, 0.08)",
+    ),
+    // The one wash every Home card wears (`.home-widget` and the others in
+    // `ui-kit.css`): the accent, thin, over the card's own surface from the
+    // top left, fading out by 62 %; `dl_card_glow` is the device card's, a
+    // touch stronger. Transparent in high contrast and in the system look.
+    (
+        "dl_card_wash",
+        "alpha(@dl_accent, 0.07)",
+        "alpha(@dl_accent, 0.11)",
+    ),
+    (
+        "dl_card_glow",
+        "alpha(@dl_accent, 0.11)",
+        "alpha(@dl_accent, 0.17)",
     ),
 ];
 
@@ -433,6 +447,9 @@ pub(crate) fn value_in(
         // The expression over the accent, or the plain ground in high contrast
         // (and, matching the system, the plain surfaces: the window is `dl_bg`,
         // the panel `dl_surface`).
+        if matches!(name, "dl_card_wash" | "dl_card_glow") && (contrast || matched) {
+            return Some("transparent");
+        }
         return if contrast || (matched && name != "dl_panel") {
             value_in(matched, choice, "dl_bg", dark, contrast)
         } else if matched {

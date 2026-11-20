@@ -10,6 +10,8 @@ use crate::device_links::daemon::clipboard::ClipboardItem;
 /// At most this many lines, and characters, of a copied text.
 const CLIP_LINES: usize = 3;
 const CLIP_CHARS: usize = 240;
+/// How many earlier copies show under the newest.
+const CLIP_EARLIER: usize = 3;
 
 /// What the clipboard widget shows of the newest shared item: the text cut
 /// to a few lines (never a huge copy stretching the card) and whether the
@@ -61,14 +63,27 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
                     .as_deref(),
             );
             body.append(&clip);
+            // Fill the room a tall row gives with what was copied before:
+            // one line each, the newest first, nothing to press.
+            for earlier in history.iter().skip(1).take(CLIP_EARLIER) {
+                let line = ellipsized(
+                    &super::cards::preview_line(&earlier.text),
+                    &["home-clip", "home-clip-earlier", "dl-mono"],
+                );
+                line.set_xalign(0.0);
+                line.set_tooltip_text(Some(&earlier.text.chars().take(400).collect::<String>()));
+                body.append(&line);
+            }
         }
         None => body.append(&empty_note(
-            "Nothing copied yet. Copy something and it shows here.",
+            "Nothing copied yet. Text you copy here or on the phone shows here.",
         )),
     }
     let buttons = gtk::Box::builder()
         .spacing(8)
         .halign(gtk::Align::Start)
+        .valign(gtk::Align::End)
+        .vexpand(true)
         .build();
     let phone = PhoneFacts::from_device(device);
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
@@ -85,19 +100,7 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
         buttons.append(&copy);
     }
     if desktop_sends(clipboard_type) {
-        let send = button(
-            if shown.is_some() {
-                ButtonKind::Tonal
-            } else {
-                ButtonKind::Primary
-            },
-            if shown.is_some() {
-                "Send"
-            } else {
-                "Send clipboard"
-            },
-            None,
-        );
+        let send = button(ButtonKind::Tonal, "Send", None);
         send.set_tooltip_text(Some(&format!(
             "Send this computer's clipboard to {}",
             device.name
@@ -114,7 +117,11 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
         }
         buttons.append(&send);
     }
-    body.append(&buttons);
+    // Nothing copied: the card says so and stops. The device card above it
+    // already has "Send clipboard"; a second one is a duplicate, not help.
+    if shown.is_some() {
+        body.append(&buttons);
+    }
     let link = page_button("History", "clipboard");
     let card = widget_card(
         Head {
@@ -141,19 +148,26 @@ pub(super) struct Last {
     pub ts: u64,
 }
 
-pub(super) fn last_file(
+/// This phone's `count` newest files, newest first.
+pub(super) fn last_files(
     log: &[crate::device_links::transfer_log::LoggedFile],
     device_id: &str,
-) -> Option<Last> {
-    log.iter()
+    count: usize,
+) -> Vec<Last> {
+    let mut mine: Vec<_> = log
+        .iter()
         .filter(|file| file.device_id == device_id)
-        .max_by_key(|file| file.ts)
+        .collect();
+    mine.sort_by_key(|file| std::cmp::Reverse(file.ts));
+    mine.into_iter()
+        .take(count)
         .map(|file| Last {
             name: file.name.clone(),
             incoming: file.incoming,
             size: file.size,
             ts: file.ts,
         })
+        .collect()
 }
 
 /// "Received · 4.8 MiB · 5 min ago".
@@ -179,12 +193,18 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
         .spacing(10)
         .build();
     let mut subtitle = String::new();
+    let now = gtk::glib::DateTime::now_local().ok();
+    let mut rows = 0;
     if let Some(moving) = transfer_progress(daemon, device) {
         subtitle = "Moving now".to_string();
         body.append(&moving);
-    } else if let Some(last) = last_file(&crate::device_links::transfer_log::recent(), &device.id) {
-        let now = gtk::glib::DateTime::now_local().ok();
-        subtitle = now
+        rows += 1;
+    }
+    // Up to two lines in all: what is moving, then the newest that came or
+    // went (never a card with one line and a hole under it).
+    let log = crate::device_links::transfer_log::recent();
+    for last in last_files(&log, &device.id, 2 - rows) {
+        let words = now
             .as_ref()
             .map(|now| last_words(&last, now))
             .unwrap_or_default();
@@ -200,28 +220,28 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             },
             "grey",
         ));
+        // The name, and under it, whole, what happened and when.
+        let stack = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
         let name = ellipsized(&last.name, &["mono"]);
         name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-        name.set_hexpand(true);
-        row.append(&name);
+        name.set_xalign(0.0);
+        name.set_tooltip_text(Some(&last.name));
+        stack.append(&name);
+        let when = ellipsized(&words, &["caption", "dl-secondary"]);
+        when.set_xalign(0.0);
+        stack.append(&when);
+        row.append(&stack);
         body.append(&row);
-    } else {
+        rows += 1;
+    }
+    if rows == 0 {
         body.append(&empty_note(
             "Nothing has moved yet. Files you send or receive show here.",
         ));
-    }
-    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) && !phone_away(device) {
-        let send = button(
-            ButtonKind::Tonal,
-            "Send files…",
-            Some("desklink-upload-file-symbolic"),
-        );
-        send.set_halign(gtk::Align::Start);
-        send.set_valign(gtk::Align::End);
-        send.set_vexpand(true);
-        let (daemon, id) = (daemon.clone(), device.id.clone());
-        send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
-        body.append(&send);
     }
     let card = widget_card(
         Head {
@@ -230,7 +250,7 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             title: "Activity",
             count: None,
             subtitle: &subtitle,
-            end: None,
+            end: Some(page_button("All files", "files").upcast_ref()),
             stale: false,
         },
         &body,
@@ -289,10 +309,14 @@ mod tests {
             file("b", "other", 9),
             file("a", "new", 5),
         ];
-        assert_eq!(
-            last_file(&log, "a").map(|l| l.name),
-            Some("new".to_string())
-        );
-        assert_eq!(last_file(&log, "c"), None);
+        let names = |id: &str, count| -> Vec<String> {
+            last_files(&log, id, count)
+                .into_iter()
+                .map(|l| l.name)
+                .collect()
+        };
+        assert_eq!(names("a", 1), ["new"]);
+        assert_eq!(names("a", 2), ["new", "old"], "newest first, two at most");
+        assert!(names("c", 2).is_empty());
     }
 }

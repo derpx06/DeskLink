@@ -161,8 +161,19 @@ pub(super) fn files_card(device: &DeviceView) -> gtk::Box {
         add.connect_clicked(move |button| add_to_bucket(button, &id));
         body.append(&add);
     }
+    // Off: the one line says so and the one action sits right under it (not
+    // a link far away in the head with an empty card below).
+    if !on && link.is_some() {
+        link = None;
+        let set_up = button(ButtonKind::Tonal, "Set up Files", None);
+        set_up.set_halign(gtk::Align::Start);
+        set_up.set_valign(gtk::Align::Start);
+        set_up.set_action_name(Some("win.show-page"));
+        set_up.set_action_target_value(Some(&"files".to_variant()));
+        body.append(&set_up);
+    }
     if let Some(link) = link.as_ref() {
-        link.set_label(if on { "Open" } else { "Set up" });
+        link.set_label("Open");
     }
     let card = widget_card(
         Head {
@@ -215,7 +226,7 @@ pub(super) const FILE_ROW_MAX_PX: i32 = 44;
 /// Lays the rows of the recent-files list out the same way: the type's tile
 /// at one fixed size and one x (the glyph's expand made some tiles
 /// stretch), the name left-aligned at one x and cut in the middle, the
-/// source ("From this computer") muted and right-aligned.
+/// source ("From this computer") whole, muted, on a line under the name.
 pub(super) fn align_file_rows(list: &gtk::Widget) {
     let mut row = list.first_child();
     while let Some(current) = row {
@@ -235,6 +246,13 @@ pub(super) fn align_file_rows(list: &gtk::Widget) {
         tile.set_hexpand(false);
         tile.set_size_request(FILE_TILE_PX, FILE_TILE_PX);
         if let Some(glyph) = tile.first_child() {
+            // A folder (the blue tile) has no extension to guess a type from:
+            // it wears the folder glyph, never the unknown-file one.
+            if tile.has_css_class("dl-tint-blue") {
+                if let Some(image) = glyph.downcast_ref::<gtk::Image>() {
+                    image.set_icon_name(Some("desklink-folder-symbolic"));
+                }
+            }
             glyph.set_hexpand(true);
             glyph.set_halign(gtk::Align::Center);
         }
@@ -245,10 +263,32 @@ pub(super) fn align_file_rows(list: &gtk::Widget) {
             label.set_width_chars(8);
             label.set_hexpand(true);
         }
-        if let Some(label) = source.downcast_ref::<gtk::Label>() {
-            label.set_xalign(1.0);
-            label.set_halign(gtk::Align::End);
-            label.set_hexpand(false);
+        // The source goes on a second muted line under the name, whole: the
+        // row's width is for the name (cut in the middle, tooltip), never for
+        // "This com...".
+        if let (Some(row), Some(name), Some(source)) = (
+            current.downcast_ref::<gtk::Box>(),
+            name.downcast_ref::<gtk::Label>(),
+            source.downcast_ref::<gtk::Label>(),
+        ) {
+            let words = source.label().to_string();
+            let stack = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .valign(gtk::Align::Center)
+                .hexpand(true)
+                .build();
+            row.remove(name);
+            row.remove(source);
+            name.set_tooltip_text(Some(&name.label()));
+            stack.append(name);
+            source.set_xalign(0.0);
+            source.set_halign(gtk::Align::Start);
+            source.set_hexpand(false);
+            source.remove_css_class("text-faint");
+            source.add_css_class("dl-secondary");
+            source.set_tooltip_text(Some(&words));
+            stack.append(source);
+            row.append(&stack);
         }
         current.set_size_request(-1, FILE_TILE_PX);
     }
@@ -475,8 +515,14 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
         Some("desklink-add-symbolic"),
     );
     new.set_halign(gtk::Align::Start);
-    new.set_valign(gtk::Align::End);
-    new.set_vexpand(true);
+    // With a preview above it the button is the card's foot; without, it
+    // follows the one line.
+    new.set_valign(if sessions.is_empty() {
+        gtk::Align::Start
+    } else {
+        gtk::Align::End
+    });
+    new.set_vexpand(!sessions.is_empty());
     new.set_action_name(Some("win.new-terminal"));
     new.set_action_target_value(Some(&"shell".to_variant()));
     body.append(&new);
@@ -531,7 +577,7 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
         .css_classes(["dl-flat-list"])
         .build();
     if shown && !device.notifications.is_empty() {
-        for newest in device.notifications.iter().take(3) {
+        for newest in device.notifications.iter().take(4) {
             // The app's avatar at the top, then the heading, two lines of
             // the words and Reply under them (never centred beside them).
             let row = gtk::Box::builder()
@@ -544,8 +590,22 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
                 .spacing(2)
                 .hexpand(true)
                 .build();
-            words.append(&crate::window::notifications::heading_line(newest));
-            words.append(&crate::window::notifications::body_label(newest, 2));
+            // The title on its own line (cut only when it is really long,
+            // with a tooltip), then the app and the age muted under it.
+            let (title, dim) = crate::window::notifications::heading_parts(
+                newest,
+                &gtk::glib::DateTime::now_local().ok(),
+            );
+            let heading = ellipsized(&title, &["heading"]);
+            heading.set_xalign(0.0);
+            heading.set_tooltip_text(Some(&title));
+            words.append(&heading);
+            if !dim.is_empty() {
+                let dim = ellipsized(&dim, &["dl-secondary", "caption"]);
+                dim.set_xalign(0.0);
+                words.append(&dim);
+            }
+            words.append(&crate::window::notifications::body_label(newest, 3));
             row.append(&words);
             // Away, Reply could not be sent: it is left out, not greyed.
             if newest.request_reply_id.is_some() && !phone_away(device) {

@@ -277,7 +277,10 @@ fn wire_ticks(area: &gtk::DrawingArea, anim: &Rc<RefCell<Anim>>) {
                     .and_downcast::<gtk::Window>()
                     .is_none_or(|w| w.is_active() || ANIMATE_UNFOCUSED);
                 if !active {
-                    return gtk::glib::ControlFlow::Continue;
+                    // No frame clock kept running for a picture that does not
+                    // move: the window's `is-active` starts it again.
+                    slot.borrow_mut().take();
+                    return gtk::glib::ControlFlow::Break;
                 }
                 anim.borrow_mut().now = clock.frame_time();
                 area.queue_draw();
@@ -291,14 +294,29 @@ fn wire_ticks(area: &gtk::DrawingArea, anim: &Rc<RefCell<Anim>>) {
             *id.borrow_mut() = Some(tick);
         }
     };
+    // The window coming to the front (after it was behind) starts it again.
+    let watching: Rc<RefCell<Option<(gtk::Window, gtk::glib::SignalHandlerId)>>> =
+        Rc::new(RefCell::new(None));
     {
-        let start = start.clone();
+        let (start, watching) = (start.clone(), watching.clone());
         area.connect_map(move |area| {
             // Time moved on while it was away: its ring is not replayed.
             start(area);
+            if let Some(window) = area.root().and_downcast::<gtk::Window>() {
+                let (weak, start) = (area.downgrade(), start.clone());
+                let handler = window.connect_is_active_notify(move |window| {
+                    if let (true, Some(area)) = (window.is_active(), weak.upgrade()) {
+                        start(&area);
+                    }
+                });
+                *watching.borrow_mut() = Some((window, handler));
+            }
         });
     }
     area.connect_unmap(move |_| {
+        if let Some((window, handler)) = watching.borrow_mut().take() {
+            window.disconnect(handler);
+        }
         if let Some(tick) = id.borrow_mut().take() {
             tick.remove();
         }

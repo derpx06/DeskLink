@@ -1214,6 +1214,14 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     })
             });
         }
+        // "open-player": the music strip's chevron, as a click on it.
+        "open-player" => {
+            for widget in named_widgets(win.upcast_ref(), "np-expand") {
+                if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                    button.emit_clicked();
+                }
+            }
+        }
         "size-info" => {
             let imp = win.imp();
             debug_log!(
@@ -1236,7 +1244,17 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     body.height()
                 );
             }
-            for widget in named_widgets(&imp.page_stack.get().upcast(), "hero-") {
+            for prefix in ["hero-", "tile-row", "home-", "device-"] {
+                for widget in named_widgets(&imp.page_stack.get().upcast(), prefix) {
+                    let (min, nat, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+                    debug_log!(
+                        "[E2E] {}: {} wide, min {min}, natural {nat}",
+                        widget.widget_name(),
+                        widget.width()
+                    );
+                }
+            }
+            for widget in named_widgets(&imp.page_stack.get().upcast(), "hero-x") {
                 let (min, nat, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
                 debug_log!(
                     "[E2E] {}: {} wide, min {min}, natural {nat}",

@@ -10,24 +10,33 @@ use super::*;
 /// The gap between widgets, px.
 pub(super) const GAP: i32 = 14;
 
-/// From this content width (px) the grid has twelve columns (a window of
-/// about 1100 px and more, with the sidebar beside it).
-pub(super) const TWELVE_FROM: i32 = 860;
+/// From this content width (px) the grid has twelve columns: three widgets of
+/// 4 columns each stay at least 320 px wide (3 x 322 + the gaps + the page's
+/// edges). Narrower, two columns hold two widgets of 300 px and more; below
+/// `TWO_FROM`, one.
+pub(super) const TWELVE_FROM: i32 = 1060;
 /// From this content width, two columns; narrower, one.
-pub(super) const TWO_FROM: i32 = 440;
+pub(super) const TWO_FROM: i32 = 700;
 
 /// How many columns the grid has at a content width of `width` px: one
 /// whatever the width when the text is large (a widget's words need the row).
+#[cfg(test)]
 pub(in crate::window) fn grid_columns(width: i32, large: bool) -> i32 {
+    settle_columns(width, 0, large)
+}
+
+/// [`grid_columns`] with the layout in place (`current`, 0 when none): it
+/// changes only 24 px past a threshold (`ui_kit::grid::step_columns`).
+pub(in crate::window) fn settle_columns(width: i32, current: i32, large: bool) -> i32 {
     if large {
-        1
-    } else if width >= TWELVE_FROM {
-        12
-    } else if width >= TWO_FROM {
-        2
-    } else {
-        1
+        return 1;
     }
+    crate::window::ui_kit::grid::step_columns(
+        width,
+        current.max(0) as u32,
+        &[(TWELVE_FROM, 12), (TWO_FROM, 2), (0, 1)],
+        24,
+    ) as i32
 }
 
 /// How wide a widget is: its span on twelve columns and on two. On one
@@ -56,10 +65,12 @@ pub(super) fn span_of(id: &str) -> Span {
         "home-w-device-solo" => (12, 2),
         "home-w-clipboard" => (4, 2),
         "home-w-tiles" => (12, 2),
-        "home-w-notifications" => (5, 2),
+        "home-w-notifications" => (4, 2),
         "home-w-files" => (4, 1),
-        "home-w-notes" => (3, 1),
+        "home-w-notes" => (4, 1),
         "home-w-terminals" => (6, 1),
+        // Away there is no Activity beside it: the card takes the row.
+        "home-w-terminals-solo" => (12, 2),
         "home-w-activity" => (6, 1),
         _ => (12, 2),
     };
@@ -145,7 +156,12 @@ pub(super) fn add(grid: &gtk::Grid, id: &'static str, widget: &impl IsA<gtk::Wid
 /// Places every cell of `grid` for a page `width` px wide. Nothing happens
 /// when the grid already has that many columns.
 pub(in crate::window) fn relayout(grid: &gtk::Grid, width: i32, large: bool) {
-    let columns = grid_columns(width, large);
+    let current = ["cols-12", "cols-2", "cols-1"]
+        .iter()
+        .find(|class| grid.has_css_class(class))
+        .and_then(|class| class.trim_start_matches("cols-").parse().ok())
+        .unwrap_or(0);
+    let columns = settle_columns(width, current, large);
     let class = format!("cols-{columns}");
     if grid.has_css_class(&class) {
         return;
@@ -181,6 +197,9 @@ mod tests {
         assert_eq!(grid_columns(1100, false), 12);
         assert_eq!(grid_columns(TWELVE_FROM, false), 12);
         assert_eq!(grid_columns(TWELVE_FROM - 1, false), 2);
+        // Dragged across the threshold the layout stays for 24 px.
+        assert_eq!(settle_columns(TWELVE_FROM - 10, 12, false), 12);
+        assert_eq!(settle_columns(TWELVE_FROM + 10, 2, false), 2);
         assert_eq!(grid_columns(TWO_FROM, false), 2);
         assert_eq!(grid_columns(TWO_FROM - 1, false), 1);
         assert_eq!(grid_columns(0, false), 1);
@@ -218,7 +237,7 @@ mod tests {
             .iter()
             .map(|r| r.iter().map(|(_, w)| *w).collect())
             .collect();
-        assert_eq!(spans, vec![vec![8, 4], vec![12], vec![5, 4, 3], vec![6, 6]]);
+        assert_eq!(spans, vec![vec![8, 4], vec![12], vec![4, 4, 4], vec![6, 6]]);
         assert!(spans.iter().all(|row| row.iter().sum::<i32>() == 12));
     }
 

@@ -630,26 +630,13 @@ fn look(app: &str) -> (&'static str, Tone) {
     (glyph, TINTS[hash % TINTS.len()])
 }
 
-/// "Mara · Signal · 2 min ago": the title in bold, then the app and when it
-/// came, dim. It wraps (two lines at most) rather than being cut to a few
-/// letters.
-pub(super) fn heading_line(notification: &DeviceNotification) -> gtk::Label {
-    let label = wrapped("", &["heading"]);
-    label.set_use_markup(true);
-    label.set_markup(&heading_markup(
-        notification,
-        &glib::DateTime::now_local().ok(),
-    ));
-    label.set_lines(2);
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    label.set_hexpand(true);
-    super::tooltip_when_cut(&label);
-    label
-}
-
-/// The markup of [`heading_line`]: the title (else the app) in bold, then
-/// the app (when there is a title) and the time, dim.
-fn heading_markup(notification: &DeviceNotification, now: &Option<glib::DateTime>) -> String {
+/// The heading as two plain strings: the title (else the app), and the dim
+/// part ("WhatsApp · 2 min ago"), for a row narrow enough to put them on
+/// two lines instead of squeezing them together.
+pub(super) fn heading_parts(
+    notification: &DeviceNotification,
+    now: &Option<glib::DateTime>,
+) -> (String, String) {
     let mut dim: Vec<String> = Vec::new();
     let title = if notification.title.is_empty() {
         &notification.app_name
@@ -660,14 +647,7 @@ fn heading_markup(notification: &DeviceNotification, now: &Option<glib::DateTime
     if let Some(when) = when_words(notification.time, now) {
         dim.push(when);
     }
-    let mut markup = glib::markup_escape_text(&one_paragraph(title)).to_string();
-    if !dim.is_empty() {
-        markup.push_str(&format!(
-            "<span weight=\"normal\" size=\"smaller\" alpha=\"60%\"> · {}</span>",
-            glib::markup_escape_text(&dim.join(" · "))
-        ));
-    }
-    markup
+    (one_paragraph(title).to_string(), dim.join(" · "))
 }
 
 /// "2 min ago" for the phone's post time (ms); nothing when it sent none.
@@ -1816,12 +1796,18 @@ mod tests {
         let now = glib::DateTime::from_local(2026, 11, 16, 12, 0, 0.0).ok();
         note.time = now.as_ref().unwrap().add_minutes(-2).unwrap().to_unix() * 1000;
         assert_eq!(
-            heading_markup(&note, &now),
-            "Writers&apos; Circle<span weight=\"normal\" size=\"smaller\" alpha=\"60%\"> · WhatsApp · 2 min ago</span>"
+            heading_parts(&note, &now),
+            (
+                "Writers' Circle".to_string(),
+                "WhatsApp · 2 min ago".to_string()
+            )
         );
         note.time = 0;
         note.title.clear();
-        assert_eq!(heading_markup(&note, &now), "WhatsApp");
+        assert_eq!(
+            heading_parts(&note, &now),
+            ("WhatsApp".to_string(), String::new())
+        );
     }
 
     #[test]
