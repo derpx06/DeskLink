@@ -110,13 +110,24 @@ pub(super) fn page_layout(
     stage: &gtk::Widget,
     words: &gtk::Box,
 ) -> gtk::Box {
+    page_layout_in(narrow, stage, words, 440)
+}
+
+/// [`page_layout`] with words up to `words_max` px wide (the look step's
+/// choices need three cards across).
+pub(super) fn page_layout_in(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+    words: &gtk::Box,
+    words_max: i32,
+) -> gtk::Box {
     words.set_valign(gtk::Align::Center);
     let layout = gtk::Box::builder()
         .spacing(56)
         .valign(gtk::Align::Center)
         .build();
     layout.append(stage);
-    layout.append(&adw::Clamp::builder().maximum_size(440).child(words).build());
+    layout.append(&adw::Clamp::builder().maximum_size(words_max).child(words).build());
     let widget = layout.upcast_ref::<gtk::Widget>();
     narrow(widget, "orientation", gtk::Orientation::Vertical.to_value());
     narrow(widget, "spacing", 24.to_value());
@@ -184,8 +195,10 @@ pub(super) fn keys_list() -> gtk::Box {
         .spacing(18)
         .valign(gtk::Align::Center)
         .halign(gtk::Align::Center)
-        .margin_top(12)
-        .margin_bottom(12)
+        .margin_top(36)
+        .margin_bottom(36)
+        .margin_start(28)
+        .margin_end(28)
         .accessible_role(gtk::AccessibleRole::List)
         .build();
     for (keys, what) in DESKTOP_KEYS {
@@ -238,7 +251,7 @@ pub(super) fn look_page(
     choices.append(&appearance_row());
     choices.append(&accent_row());
     words.append(&choices);
-    page_layout(narrow, stage, &words)
+    page_layout_in(narrow, stage, &words, 540)
 }
 
 /// "You're all set": the picture beside the words, the three next steps as

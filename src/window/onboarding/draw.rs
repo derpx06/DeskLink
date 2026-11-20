@@ -513,7 +513,7 @@ fn notifications(cr: &Context, p: &Pal, m: Motion) {
 fn files(cr: &Context, p: &Pal, m: Motion) {
     let e = |i| m.enter(i);
     let a = e(0);
-    let d = phone(cr, p, (24.0, 36.0, 104.0, 196.0), a);
+    let d = phone(cr, p, (24.0, 36.0, 124.0, 196.0), a);
     file_row(cr, p, (d.0 + 4.0, d.1 + 12.0, d.2 - 8.0), "Invoice.pdf", a);
     file_row(cr, p, (d.0 + 4.0, d.1 + 52.0, d.2 - 8.0), "IMG_2041.jpg", a);
     bar(cr, p, (d.0 + 10.0, d.1 + 104.0), 44.0, a);
@@ -541,7 +541,7 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
         badge(cr, p, (446.0, 94.0), 9.0, a * fade);
     }
     if f <= 0.4 && f > 0.0 {
-        let at = (150.0 + 190.0 * go, 96.0 - 46.0 * (PI * go).sin());
+        let at = (176.0 + 164.0 * go, 96.0 - 46.0 * (PI * go).sin());
         file_card(cr, p, at, go, a);
     }
     // The Bucket: a box that both devices drop into.
@@ -563,7 +563,7 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
         "Photos.zip",
         a,
     );
-    dots(cr, p, (134.0, 236.0), (166.0, 236.0), a);
+    dots(cr, p, (156.0, 236.0), (166.0, 236.0), a);
 }
 
 fn notes(cr: &Context, p: &Pal, m: Motion) {
