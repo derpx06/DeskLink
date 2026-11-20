@@ -377,6 +377,18 @@ fn alias_css(
     css
 }
 
+/// How much of the accent the card surfaces carry (see [`css`]): `None` for
+/// every other token.
+fn surface_tint(name: &str, dark: bool) -> Option<&'static str> {
+    match (name, dark) {
+        ("dl_surface", false) => Some("0.02"),
+        ("dl_surface", true) => Some("0.05"),
+        ("dl_surface_2", false) => Some("0.04"),
+        ("dl_surface_2", true) => Some("0.07"),
+        _ => None,
+    }
+}
+
 /// The tokens as CSS for one style: `@define-color` always, `:root`
 /// variables when libadwaita is 1.6+, the aliases the stylesheets and
 /// libadwaita read (libadwaita's only outside high contrast, and not the
@@ -386,7 +398,15 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
     let mut root = String::new();
     for (name, _, _) in TOKENS {
         let value = value(name, dark, contrast).unwrap_or("transparent");
-        css.push_str(&format!("@define-color {name} {value};\n"));
+        // The cards and rows share the shell's tint: the neutral surface with a
+        // breath of the accent, so the panel and what is on it are one colour
+        // family (high contrast stays plain). The `:root` variable keeps the
+        // plain value.
+        let defined = match surface_tint(name, dark).filter(|_| !contrast) {
+            Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
+            None => value.to_string(),
+        };
+        css.push_str(&format!("@define-color {name} {defined};\n"));
         root.push_str(&format!("--{}: {value}; ", name.replace('_', "-")));
     }
     if modern {
