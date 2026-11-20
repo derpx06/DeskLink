@@ -18,8 +18,9 @@ pub(super) enum SortKey {
 /// How the files are drawn: the table, or a grid of cards.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum ViewMode {
-    #[default]
     List,
+    /// The default: cards (a saved choice of the table is kept).
+    #[default]
     Grid,
 }
 
@@ -342,12 +343,17 @@ mod tests {
                 key: SortKey::Size,
                 descending: false,
             },
-            mode: ViewMode::Grid,
+            mode: ViewMode::List,
         };
-        assert_eq!(prefs.render(), "size asc grid");
-        assert_eq!(Prefs::parse("size asc grid"), prefs);
+        assert_eq!(prefs.render(), "size asc list");
+        assert_eq!(Prefs::parse("size asc list"), prefs);
+        assert_eq!(
+            Prefs::parse("name asc list").mode,
+            ViewMode::List,
+            "a saved table stays"
+        );
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
-        assert_eq!(Prefs::default().render(), "modified desc list");
+        assert_eq!(Prefs::default().render(), "modified desc grid");
         for bad in [
             "",
             "size",
