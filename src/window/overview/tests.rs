@@ -1039,6 +1039,12 @@ fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
             let grid = shown(&window, "home-bento")
                 .and_downcast::<gtk::Grid>()
                 .expect("Home's grid");
+            // The test display is 1280 px, under the 1060 px page the twelve
+            // columns want (three lists of 320 px): the grid is placed for the
+            // width asked for, as the breakpoint does on a big screen.
+            bento::relayout(&grid, width, false);
+            spin();
+            spin();
             assert!(grid.has_css_class("cols-12"), "{width}: twelve columns");
             let all = named_widgets(window.upcast_ref(), "");
             for card in [
