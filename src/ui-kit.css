@@ -463,7 +463,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .home-av-3 { background-color: @dl_av_3; }
 .home-av-4 { background-color: @dl_av_4; }
 .home-av-5 { background-color: @dl_av_5; }
-image.home-av-icon { border-radius: 12px; box-shadow: 0 0 0 1px @dl_edge; background-color: @dl_surface_2; }
+.home-av-plate { min-width: 36px; min-height: 36px; border-radius: 12px; background-color: @dl_surface_2; box-shadow: inset 0 0 0 1px @dl_edge; }
 
 /* A header's actions on a narrow window: no 88 px floor, so a filled button
  * with only its icon does not push the title out. */

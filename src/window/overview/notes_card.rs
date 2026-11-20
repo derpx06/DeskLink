@@ -208,8 +208,14 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
             Err(why) => toast_from(entry, why),
         }
     });
-    entry.set_valign(gtk::Align::End);
-    entry.set_vexpand(true);
+    // With notes above it the entry is the card's last line, at its foot;
+    // with none it follows the one line, not a gap away from it.
+    entry.set_valign(if all.is_empty() {
+        gtk::Align::Start
+    } else {
+        gtk::Align::End
+    });
+    entry.set_vexpand(!all.is_empty());
     body.append(&entry);
     if phone_away(device) {
         body.append(&wrapped(

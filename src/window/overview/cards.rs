@@ -161,8 +161,19 @@ pub(super) fn files_card(device: &DeviceView) -> gtk::Box {
         add.connect_clicked(move |button| add_to_bucket(button, &id));
         body.append(&add);
     }
+    // Off: the one line says so and the one action sits right under it (not
+    // a link far away in the head with an empty card below).
+    if !on && link.is_some() {
+        link = None;
+        let set_up = button(ButtonKind::Tonal, "Set up Files", None);
+        set_up.set_halign(gtk::Align::Start);
+        set_up.set_valign(gtk::Align::Start);
+        set_up.set_action_name(Some("win.show-page"));
+        set_up.set_action_target_value(Some(&"files".to_variant()));
+        body.append(&set_up);
+    }
     if let Some(link) = link.as_ref() {
-        link.set_label(if on { "Open" } else { "Set up" });
+        link.set_label("Open");
     }
     let card = widget_card(
         Head {
@@ -482,8 +493,14 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
         Some("desklink-add-symbolic"),
     );
     new.set_halign(gtk::Align::Start);
-    new.set_valign(gtk::Align::End);
-    new.set_vexpand(true);
+    // With a preview above it the button is the card's foot; without, it
+    // follows the one line.
+    new.set_valign(if sessions.is_empty() {
+        gtk::Align::Start
+    } else {
+        gtk::Align::End
+    });
+    new.set_vexpand(!sessions.is_empty());
     new.set_action_name(Some("win.new-terminal"));
     new.set_action_target_value(Some(&"shell".to_variant()));
     body.append(&new);
