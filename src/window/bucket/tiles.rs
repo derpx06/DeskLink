@@ -471,20 +471,18 @@ pub(super) fn tile(
         } else {
             format!("{} · in {place}", size_text(item, &level.view))
         }
+    } else if fluid {
+        format!(
+            "{} · {}",
+            size_text(item, &level.view),
+            modified_words(item)
+        )
     } else {
-        if fluid {
-            format!(
-                "{} · {}",
-                size_text(item, &level.view),
-                modified_words(item)
-            )
-        } else {
-            format!(
-                "{} · {}",
-                type_label(&item.path),
-                size_text(item, &level.view)
-            )
-        }
+        format!(
+            "{} · {}",
+            type_label(&item.path),
+            size_text(item, &level.view)
+        )
     };
     let sub_line = ellipsized(&sub, &["dl-secondary", "numeric"]);
     sub_line.set_max_width_chars(14);
