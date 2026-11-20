@@ -258,6 +258,32 @@ fn config_dir() -> Option<std::path::PathBuf> {
     Some(dirs::config_dir()?.join("desklink"))
 }
 
+fn match_path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("appearance-match-system")
+}
+
+/// Whether "Match the system look" is stored in `dir` (off when absent).
+pub(crate) fn load_match_from(dir: &std::path::Path) -> bool {
+    std::fs::read_to_string(match_path(dir)).is_ok_and(|text| text.trim() == "on")
+}
+
+pub(crate) fn save_match_to(dir: &std::path::Path, on: bool) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(match_path(dir), if on { "on" } else { "off" })
+}
+
+pub(crate) fn load_match() -> bool {
+    config_dir().is_some_and(|dir| load_match_from(&dir))
+}
+
+pub(crate) fn save_match(on: bool) {
+    if let Some(dir) = config_dir() {
+        if let Err(error) = save_match_to(&dir, on) {
+            eprintln!("[UI] Could not save the system look: {error}");
+        }
+    }
+}
+
 pub(crate) fn load() -> String {
     config_dir().map_or_else(|| "system".into(), |dir| load_from(&dir))
 }

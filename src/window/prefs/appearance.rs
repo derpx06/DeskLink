@@ -24,6 +24,22 @@ thread_local! {
     static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
     /// The "high contrast ignores this" notes.
     static NOTES: RefCell<Vec<glib::WeakRef<gtk::Label>>> = const { RefCell::new(Vec::new()) };
+    /// The "Match the system look" switch (the debug verb turns it).
+    static MATCH: RefCell<glib::WeakRef<gtk::Switch>> = RefCell::new(glib::WeakRef::new());
+}
+
+/// Turns "Match the system look" as a click does (the debug `systemlook` verb).
+#[cfg(debug_assertions)]
+pub(in crate::window) fn choose_system_look(on: bool) {
+    match MATCH.with(|slot| slot.borrow().upgrade()) {
+        Some(switch) => switch.set_active(on),
+        None => {
+            tokens::set_match_system(on);
+            accent::save_match(on);
+            crate::application::reload_styles();
+            redraw_all();
+        }
+    }
 }
 
 /// Repaints the cards and swatches and shows the high-contrast notes
@@ -408,7 +424,7 @@ pub(super) fn appearance_row() -> adw::PreferencesRow {
 }
 
 /// A swatch's disc and its mark in a style: the button colour and the text
-/// colour on it. "System" has none (it is drawn as every colour).
+/// colour on it. "System" has none (it is a split disc).
 fn swatch_colours(id: &str, dark: bool) -> Option<(gtk::gdk::RGBA, gtk::gdk::RGBA)> {
     let set = accent::tokens(id, dark)?;
     let parse = |hex: &str| gtk::gdk::RGBA::parse(hex).unwrap_or(gtk::gdk::RGBA::BLACK);
@@ -418,7 +434,7 @@ fn swatch_colours(id: &str, dark: bool) -> Option<(gtk::gdk::RGBA, gtk::gdk::RGB
 const DISC: f64 = 34.0;
 const RING: f64 = 5.0;
 
-fn draw_swatch(cr: &gtk::cairo::Context, w: i32, h: i32, id: &str, selected: bool) {
+fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected: bool, rtl: bool) {
     use std::f64::consts::TAU;
     let dark = adw::StyleManager::default().is_dark();
     let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
@@ -438,19 +454,36 @@ fn draw_swatch(cr: &gtk::cairo::Context, w: i32, h: i32, id: &str, selected: boo
             }
         }
         None => {
-            // System: every colour in turn, the way a colour wheel shows it.
-            let wedges: Vec<&accent::Swatch> = accent::SWATCHES
-                .iter()
-                .filter(|s| !s.hex.is_empty())
-                .collect();
-            let each = TAU / wedges.len() as f64;
-            for (n, swatch) in wedges.iter().enumerate() {
-                let c = gtk::gdk::RGBA::parse(swatch.hex).unwrap_or(gtk::gdk::RGBA::BLACK);
-                paint(cr, &c);
-                cr.move_to(cx, cy);
-                let from = n as f64 * each - TAU / 4.0;
-                cr.arc(cx, cy, r, from, from + each);
+            // System ("follow the system"): half a light disc, half a dark
+            // one, a small dot of the system's own accent between them.
+            let (left, right) = if rtl { (true, false) } else { (false, true) };
+            for (dark_half, side) in [(false, left), (true, right)] {
+                cr.new_path();
+                let (from, to) = if side {
+                    (-TAU / 4.0, TAU / 4.0)
+                } else {
+                    (TAU / 4.0, 3.0 * TAU / 4.0)
+                };
+                cr.arc(cx, cy, r, from, to);
                 cr.close_path();
+                paint(
+                    cr,
+                    &colour(if dark_half { "dl_bg" } else { "dl_surface" }, dark_half),
+                );
+                let _ = cr.fill();
+            }
+            // The half-dark side is the style's own dark ground; the light
+            // half needs an edge to read on a light card.
+            cr.arc(cx, cy, r - 0.5, 0.0, TAU);
+            paint(cr, &colour("dl_hairline_strong", dark));
+            cr.set_line_width(1.0);
+            let _ = cr.stroke();
+            if !selected {
+                let dot = tokens::value_in(true, "system", "dl_accent", dark, false)
+                    .and_then(|v| gtk::gdk::RGBA::parse(v).ok())
+                    .unwrap_or(gtk::gdk::RGBA::BLUE);
+                paint(cr, &dot);
+                cr.arc(cx, cy, 5.0, 0.0, TAU);
                 let _ = cr.fill();
             }
             mark = gtk::gdk::RGBA::WHITE;
@@ -486,6 +519,46 @@ fn draw_swatch(cr: &gtk::cairo::Context, w: i32, h: i32, id: &str, selected: boo
     }
 }
 
+/// "Match the system look": plain neutral surfaces and the system's own
+/// accent (a local preference; the pick of a swatch is kept for later). The
+/// swatches show disabled with a note while it is on.
+fn match_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
+    let switch = gtk::Switch::builder()
+        .active(tokens::match_system())
+        .valign(gtk::Align::Center)
+        .build();
+    switch.update_property(&[gtk::accessible::Property::Label("Match the system look")]);
+    let line = heading(
+        "Match the system look",
+        "Plain window and sidebar, and your system's accent colour",
+        Some(switch.upcast_ref()),
+    );
+    line.add_css_class("dl-match-row");
+    line.set_margin_top(16);
+    switch.connect_active_notify({
+        let (swatches, following) = (swatches.downgrade(), following.downgrade());
+        move |switch| {
+            let on = switch.is_active();
+            if on == tokens::match_system() {
+                return;
+            }
+            tokens::set_match_system(on);
+            accent::save_match(on);
+            if let Some(swatches) = swatches.upgrade() {
+                swatches.set_sensitive(!on);
+                swatches.set_opacity(if on { 0.4 } else { 1.0 });
+            }
+            if let Some(following) = following.upgrade() {
+                following.set_visible(on);
+            }
+            crate::application::reload_styles();
+            redraw_all();
+        }
+    });
+    MATCH.with(|slot| *slot.borrow_mut() = switch.downgrade());
+    line
+}
+
 /// "Accent colour": the swatches, a note for high contrast and a Preview.
 pub(super) fn accent_row() -> adw::PreferencesRow {
     follow_style();
@@ -519,9 +592,10 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         button.update_property(&[gtk::accessible::Property::Label(swatch.name)]);
         {
             let button = button.downgrade();
-            area.set_draw_func(move |_, cr, w, h| {
+            area.set_draw_func(move |area, cr, w, h| {
                 let selected = button.upgrade().is_some_and(|button| button.is_active());
-                draw_swatch(cr, w, h, id, selected);
+                let rtl = area.direction() == gtk::TextDirection::Rtl;
+                draw_swatch(cr, (w, h), id, selected, rtl);
             });
         }
         match &first {
@@ -547,8 +621,19 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
     }
     arrows_choose(&swatches);
     body.append(&swatches);
+    let matched = tokens::match_system();
+    swatches.set_sensitive(!matched);
+    swatches.set_opacity(if matched { 0.4 } else { 1.0 });
+    let following = gtk::Label::builder()
+        .label("Following your system")
+        .xalign(0.0)
+        .margin_top(4)
+        .css_classes(["dl-set-desc"])
+        .visible(matched)
+        .build();
+    body.append(&following);
     let note = gtk::Label::builder()
-        .label("High contrast is on, so accent colours are not applied. Your choice is kept.")
+        .label("High contrast is on, so accent colours and the system look are not applied. Your choices are kept.")
         .xalign(0.0)
         .wrap(true)
         .margin_top(4)
@@ -557,11 +642,11 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         .build();
     NOTES.with(|list| list.borrow_mut().push(note.downgrade()));
     body.append(&note);
+    body.append(&match_row(&swatches, &following));
     // The sample is what the accent does to the controls, in the accent in
     // force right now (the styles carry it: nothing here is coloured by hand).
     let sample = gtk::Box::builder()
         .spacing(12)
-        .margin_top(16)
         .css_classes(["dl-accent-sample"])
         .build();
     let words = heading(

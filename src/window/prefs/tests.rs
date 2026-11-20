@@ -238,7 +238,7 @@ fn each_settings_group_holds_the_rows_the_contract_lists() {
         assert_eq!(groups.len(), table.len());
         // The parts of a section with several, each under its own heading.
         let parts = [
-            vec!["Connection", "Appearance"],
+            vec!["Connection", "Appearance", "Desktop integration"],
             vec!["Notifications", "Clipboard", "Calls", "Sound", "Files"],
             vec![],
             vec![],
@@ -482,7 +482,7 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
         search.set_text("glide");
         search.emit_by_name::<()>("search-changed", &[]);
         assert!(
-            homes[7] != control.parent() && control.is_visible(),
+            homes[8] != control.parent() && control.is_visible(),
             "Screen and control moved to the results and shows its matching rows"
         );
         assert_eq!(plain(&control.title()), "Screen and control");
@@ -501,8 +501,8 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
             assert!(group.get_visible());
             assert_eq!(&plain(&group.title()), head, "its own heading is back");
         }
-        assert_eq!(heads[2], "Notifications");
-        assert_eq!(heads[7], "", "a section of one has the page's title");
+        assert_eq!(heads[3], "Notifications");
+        assert_eq!(heads[8], "", "a section of one has the page's title");
     });
 }
 

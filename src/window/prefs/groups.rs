@@ -39,7 +39,12 @@ pub(super) fn groups(
     appearance.set_description(Some("How DeskLink looks on this computer"));
     appearance.add(&appearance_row());
     appearance.add(&accent_row());
-    add_top_bar_rows(&appearance, daemon, settings);
+    // The tray icon and the GNOME extension are about the desktop, not the
+    // look: their own part (the contract keeps them in This device, after
+    // Style and Accent colour, which is the order they are built in).
+    let desktop = group("Desktop integration");
+    desktop.set_description(Some("Where DeskLink shows in your panel or tray"));
+    add_top_bar_rows(&desktop, daemon, settings);
 
     let notifications = group("Notifications");
     notifications.set_description(Some(
@@ -88,7 +93,7 @@ pub(super) fn groups(
     let updates = updates_group(daemon, settings);
     let advanced = advanced_group();
     vec![
-        vec![connection, appearance],
+        vec![connection, appearance, desktop],
         vec![notifications, clipboard, calls, sound, files],
         vec![control],
         vec![privacy],
