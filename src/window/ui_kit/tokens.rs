@@ -302,8 +302,39 @@ fn shell_tint_css(matched: bool, dark: bool, contrast: bool) -> String {
 }
 
 /// The six accent tokens derived from the system accent, light and dark.
-static SYSTEM_ACCENT: std::sync::Mutex<Option<[&'static [String; 6]; 2]>> =
-    std::sync::Mutex::new(None);
+type SystemAccent = Option<[&'static [String; 6]; 2]>;
+
+#[cfg(not(test))]
+static SYSTEM_ACCENT: std::sync::Mutex<SystemAccent> = std::sync::Mutex::new(None);
+
+// Tests run in parallel and one of them sets the system accent: each test
+// thread keeps its own, so none reads another's.
+#[cfg(test)]
+thread_local! {
+    static SYSTEM_ACCENT: std::cell::Cell<SystemAccent> = const { std::cell::Cell::new(None) };
+}
+
+fn system_accent() -> SystemAccent {
+    #[cfg(not(test))]
+    {
+        *SYSTEM_ACCENT.lock().unwrap()
+    }
+    #[cfg(test)]
+    {
+        SYSTEM_ACCENT.with(std::cell::Cell::get)
+    }
+}
+
+fn store_system_accent(set: SystemAccent) {
+    #[cfg(not(test))]
+    {
+        *SYSTEM_ACCENT.lock().unwrap() = set;
+    }
+    #[cfg(test)]
+    {
+        SYSTEM_ACCENT.with(|cell| cell.set(set));
+    }
+}
 
 /// "Match the system look" (Settings > Appearance, a local preference): the
 /// window, sidebar and panel are plain neutral surfaces, the cards lose their
@@ -339,7 +370,7 @@ pub(crate) fn set_system_accent(hex: Option<String>) {
     let set = hex.map(|hex| {
         [false, true].map(|dark| &*Box::leak(Box::new(super::accent::derive(&hex, dark))))
     });
-    *SYSTEM_ACCENT.lock().unwrap() = set;
+    store_system_accent(set);
 }
 
 /// The value of `name` in a style, high contrast included.
@@ -378,7 +409,7 @@ pub(crate) fn value_in(
     if !contrast {
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
             let set = super::accent::tokens(choice, dark).or_else(|| {
-                let system = (*SYSTEM_ACCENT.lock().unwrap())?;
+                let system = system_accent()?;
                 (choice == "system").then(|| system[usize::from(dark)])
             });
             if let Some(set) = set {
@@ -534,7 +565,7 @@ pub(crate) fn accent_css(dark: bool, modern: bool, contrast: bool) -> String {
     // Ours, the system accent included (tonally mapped): libadwaita's own
     // accent would be the raw system colour beside our buttons. Only the
     // "Match the system look" switch lets libadwaita's own accent stay.
-    let system_look = modern && match_system() && SYSTEM_ACCENT.lock().unwrap().is_some();
+    let system_look = modern && match_system() && system_accent().is_some();
     if contrast || system_look {
         return String::new();
     }
