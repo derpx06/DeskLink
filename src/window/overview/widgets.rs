@@ -10,6 +10,8 @@ use crate::device_links::daemon::clipboard::ClipboardItem;
 /// At most this many lines, and characters, of a copied text.
 const CLIP_LINES: usize = 3;
 const CLIP_CHARS: usize = 240;
+/// How many earlier copies show under the newest.
+const CLIP_EARLIER: usize = 2;
 
 /// What the clipboard widget shows of the newest shared item: the text cut
 /// to a few lines (never a huge copy stretching the card) and whether the
@@ -61,6 +63,17 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
                     .as_deref(),
             );
             body.append(&clip);
+            // Fill the room a tall row gives with what was copied before:
+            // one line each, the newest first, nothing to press.
+            for earlier in history.iter().skip(1).take(CLIP_EARLIER) {
+                let line = ellipsized(
+                    &super::cards::preview_line(&earlier.text),
+                    &["home-clip", "home-clip-earlier", "dl-mono"],
+                );
+                line.set_xalign(0.0);
+                line.set_tooltip_text(Some(&earlier.text.chars().take(400).collect::<String>()));
+                body.append(&line);
+            }
         }
         None => body.append(&empty_note(
             "Nothing copied yet. Copy something and it shows here.",
@@ -69,6 +82,8 @@ pub(super) fn clipboard_card(device: &DeviceView) -> gtk::Box {
     let buttons = gtk::Box::builder()
         .spacing(8)
         .halign(gtk::Align::Start)
+        .valign(gtk::Align::End)
+        .vexpand(true)
         .build();
     let phone = PhoneFacts::from_device(device);
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
@@ -210,19 +225,6 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             "Nothing has moved yet. Files you send or receive show here.",
         ));
     }
-    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) && !phone_away(device) {
-        let send = button(
-            ButtonKind::Tonal,
-            "Send files…",
-            Some("desklink-upload-file-symbolic"),
-        );
-        send.set_halign(gtk::Align::Start);
-        send.set_valign(gtk::Align::End);
-        send.set_vexpand(true);
-        let (daemon, id) = (daemon.clone(), device.id.clone());
-        send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
-        body.append(&send);
-    }
     let card = widget_card(
         Head {
             icon: "desklink-swap-vert-symbolic",
@@ -230,7 +232,7 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             title: "Activity",
             count: None,
             subtitle: &subtitle,
-            end: None,
+            end: Some(page_button("Files", "files").upcast_ref()),
             stale: false,
         },
         &body,

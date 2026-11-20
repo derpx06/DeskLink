@@ -90,26 +90,25 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         ));
     }
     for note in all.iter().take(SHOWN) {
-        let words = gtk::Box::builder()
+        // Two lines, always: the title on its whole width, then the first
+        // words (the age alone when there are none) and the age at the end.
+        let line = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(2)
-            .hexpand(true)
             .build();
         let title = ellipsized(&note.label(), &["heading"]);
         title.set_xalign(0.0);
-        words.append(&title);
+        title.set_tooltip_text(Some(&note.label()));
+        line.append(&title);
         let preview = crate::window::notes::preview_of(note);
         let age = crate::window::notes::modified_words(note.modified);
-        if !preview.is_empty() {
-            let detail = ellipsized(&preview, &["dl-secondary"]);
-            detail.set_xalign(0.0);
-            words.append(&detail);
-        }
-        let line = gtk::Box::builder().spacing(12).build();
-        line.append(&words);
-        let when = text(&age, &["dl-secondary", "caption"]);
-        when.set_valign(gtk::Align::Start);
-        line.append(&when);
+        let second = gtk::Box::builder().spacing(12).build();
+        let detail = ellipsized(&preview, &["dl-secondary", "caption"]);
+        detail.set_xalign(0.0);
+        detail.set_hexpand(true);
+        second.append(&detail);
+        second.append(&text(&age, &["dl-secondary", "caption", "numeric"]));
+        line.append(&second);
         let open = gtk::Button::builder()
             .child(&line)
             .css_classes(["home-note"])

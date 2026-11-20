@@ -535,8 +535,9 @@ flowbox#tile-row > flowboxchild { padding: 0; }
   font-size: 0.86em;
   font-weight: 600;
 }
-.home-tall { min-height: 300px; }
+.home-tall { min-height: 0; }
 .home-empty { margin: 4px 0; }
+.home-clip-earlier { padding: 6px 12px; background-color: alpha(@dl_text, 0.04); color: @dl_text_dim; }
 .home-clip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); font-size: 0.93em; }
 .home-term { padding: 12px; border-radius: 12px; background-color: @dl_terminal_bg; }
 .home-term label { font-size: 0.86em; color: @dl_terminal_fg; }
