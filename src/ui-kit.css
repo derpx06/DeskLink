@@ -54,7 +54,7 @@
   min-width: 88px;
   padding: 0 20px;
   border: none;
-  border-radius: 6px;
+  border-radius: 999px;
   box-shadow: none;
   font-size: 1em;
   font-weight: 500;
@@ -119,14 +119,14 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
 
 .dl-segmented {
   padding: 4px;
-  border-radius: 6px;
+  border-radius: 999px;
   background-color: @dl_surface_2;
 }
 .dl-segment {
   min-height: 40px;
   padding: 0 16px;
   border: none;
-  border-radius: 6px;
+  border-radius: 999px;
   background-color: transparent;
   box-shadow: none;
   color: @dl_text_dim;
