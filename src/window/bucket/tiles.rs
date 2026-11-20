@@ -490,6 +490,14 @@ pub(super) fn tile(
     } else {
         crate::window::transfers::fill_preview(&preview, key.as_deref(), &path, &item.path, kind);
     }
+    if !item.dir && !gone && fluid {
+        let badge = sync_badge(item, &level.device);
+        badge.set_halign(gtk::Align::End);
+        badge.set_valign(gtk::Align::Start);
+        badge.set_margin_top(6);
+        badge.set_margin_end(6);
+        preview.add_overlay(&badge);
+    }
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)

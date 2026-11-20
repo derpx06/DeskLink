@@ -304,3 +304,6 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 
 .bucket-naming { padding: 6px 8px; }
 .bucket-name-entry { min-height: 32px; }
+splitbutton.dl-split.bucket-add > button,
+splitbutton.dl-split.bucket-add > menubutton > button { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+splitbutton.dl-split.bucket-add > separator { background-color: alpha(@dl_on_accent_container, 0.3); }
