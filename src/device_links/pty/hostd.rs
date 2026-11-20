@@ -627,11 +627,14 @@ mod tests {
 
     use super::super::remote::{compat, Compat, ConnectError, HostClient};
 
+    fn socket_dir(name: &str) -> PathBuf {
+        PathBuf::from(format!("/tmp/dlh-{name}-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]))
+    }
+
     fn test_host(name: &str) -> (&'static Host, PathBuf) {
-        let dir = std::env::temp_dir().join(format!(
-            "desklink-host-{name}-{}",
-            uuid::Uuid::new_v4().simple()
-        ));
+        // Short: a socket path is limited to about 100 bytes, and the tests'
+        // own temp folder is long.
+        let dir = socket_dir(name);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let path = dir.join("terminal.sock");
@@ -728,10 +731,7 @@ mod tests {
             ("READY 9 9 1 0\n", Compat::HostTooNew),
             ("READY 0 0 1 0\n", Compat::HostTooOld),
         ] {
-            let dir = std::env::temp_dir().join(format!(
-                "desklink-ver-{}",
-                uuid::Uuid::new_v4().simple()
-            ));
+            let dir = socket_dir("ver");
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join("terminal.sock");
             let listener = UnixListener::bind(&path).unwrap();
