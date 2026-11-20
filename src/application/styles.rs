@@ -110,7 +110,7 @@ pub(super) fn install_brand_styles() {
     let manager = adw::StyleManager::default();
     manager.set_color_scheme(appearance_scheme(&load_appearance()));
     crate::window::ui_kit::accent::set_choice(&crate::window::ui_kit::accent::load());
-    crate::window::ui_kit::tokens::set_match_system(crate::window::ui_kit::accent::load_match());
+    crate::window::ui_kit::tokens::set_theme(crate::window::ui_kit::accent::load_theme());
     update(&manager);
     let update = std::rc::Rc::new(update);
     RELOAD.with(|slot| {

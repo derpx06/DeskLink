@@ -34,17 +34,21 @@ thread_local! {
 /// Turns "Match the system look" as a click does (the debug `systemlook` verb).
 #[cfg(debug_assertions)]
 pub(in crate::window) fn choose_system_look(on: bool) {
-    let card = THEME_CARDS.with(|cards| {
-        cards
-            .borrow()
-            .get(usize::from(on))
-            .and_then(glib::WeakRef::upgrade)
-    });
+    choose_theme(if on { "system" } else { "mango" });
+}
+
+/// Chooses a theme as a click on its card does (the debug `theme` verb).
+pub(in crate::window) fn choose_theme(id: &str) {
+    let Some(theme) = tokens::Theme::from_id(id) else {
+        return;
+    };
+    let at = tokens::Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+    let card = THEME_CARDS.with(|cards| cards.borrow().get(at).and_then(glib::WeakRef::upgrade));
     match card {
         Some(card) => card.set_active(true),
         None => {
-            tokens::set_match_system(on);
-            accent::save_match(on);
+            tokens::set_theme(theme);
+            accent::save_theme(theme);
             crate::application::reload_styles();
             redraw_all();
         }
@@ -142,12 +146,12 @@ fn track(area: &gtk::DrawingArea) {
 
 /// A token as colour components in one style (opaque grey when unknown).
 fn colour(name: &str, dark: bool) -> gtk::gdk::RGBA {
-    colour_in(tokens::match_system(), name, dark)
+    colour_in(tokens::theme(), name, dark)
 }
 
 /// [`colour`] in a theme: the system look (`matched`) or Mango.
-fn colour_in(matched: bool, name: &str, dark: bool) -> gtk::gdk::RGBA {
-    tokens::value_in(matched, &accent::choice(), name, dark, false)
+fn colour_in(theme: tokens::Theme, name: &str, dark: bool) -> gtk::gdk::RGBA {
+    tokens::value_th(theme, &accent::choice(), name, dark, false)
         .and_then(|value| gtk::gdk::RGBA::parse(value).ok())
         .unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
 }
@@ -182,16 +186,17 @@ const CARD: (i32, i32) = (150, 92);
 /// A miniature window (sidebar and a page with a card and a button) in one
 /// style's palette and the accent in force.
 fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
-    mini_window_in(cr, (w, h), dark, tokens::match_system());
+    mini_window_in(cr, (w, h), dark, tokens::theme());
 }
 
-/// [`mini_window`] in a theme, with the shell's wash behind the panel.
-fn mini_window_in(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool, matched: bool) {
-    let colour = |name: &str, dark: bool| colour_in(matched, name, dark);
+/// [`mini_window`] in a theme, with its wash behind the panel.
+fn mini_window_in(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool, theme: tokens::Theme) {
+    let matched = theme == tokens::Theme::System;
+    let colour = |name: &str, dark: bool| colour_in(theme, name, dark);
     let accent = colour("dl_accent", dark);
     fill_round(cr, (0.0, 0.0, w, h), 0.0, &colour("dl_bg", dark));
     if !matched {
-        // Mango: the wash, amber top left to deep brown.
+        // The wash, from the theme's lighter corner to its deepest.
         let wash = gtk::cairo::LinearGradient::new(0.0, 0.0, w, h);
         for (at, name) in [(0.0, "dl_window_tint"), (1.0, "dl_window_tint_2")] {
             let c = colour(name, dark);
@@ -620,7 +625,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         .build();
     let line = heading(
         "Theme",
-        "The look of the window, sidebar and surfaces",
+        "Mango, the earlier Classic, plain Neutral greys, or your system's own",
         None,
     );
     line.add_css_class("dl-match-row");
@@ -631,8 +636,8 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
     cards.update_property(&[gtk::accessible::Property::Label("Theme")]);
     let mut first: Option<gtk::CheckButton> = None;
     THEME_CARDS.with(|list| list.borrow_mut().clear());
-    for theme in tokens::THEMES {
-        let matched = theme.id == tokens::SYSTEM_THEME.id;
+    for theme in tokens::Theme::ALL {
+        let matched = theme == tokens::Theme::System;
         let area = gtk::DrawingArea::builder()
             .content_width(CARD.0)
             .content_height(CARD.1)
@@ -640,7 +645,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
             .build();
         area.set_draw_func(move |_, cr, w, h| {
             let dark = adw::StyleManager::default().is_dark();
-            mini_window_in(cr, (f64::from(w), f64::from(h)), dark, matched);
+            mini_window_in(cr, (f64::from(w), f64::from(h)), dark, theme);
         });
         track(&area);
         let face = gtk::Box::builder()
@@ -666,7 +671,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         column.append(&overlay);
         column.append(
             &gtk::Label::builder()
-                .label(theme.name)
+                .label(theme.name())
                 .css_classes(["dl-theme-caption"])
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
@@ -674,9 +679,9 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         let card = gtk::CheckButton::builder()
             .css_classes(["dl-theme-card"])
             .child(&column)
-            .active(matched == tokens::match_system())
+            .active(theme == tokens::theme())
             .build();
-        card.update_property(&[gtk::accessible::Property::Label(theme.name)]);
+        card.update_property(&[gtk::accessible::Property::Label(theme.name())]);
         match &first {
             Some(first) => card.set_group(Some(first)),
             None => first = Some(card.clone()),
@@ -684,11 +689,11 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         card.connect_toggled({
             let (swatches, following) = (swatches.downgrade(), following.downgrade());
             move |card| {
-                if !card.is_active() || matched == tokens::match_system() {
+                if !card.is_active() || theme == tokens::theme() {
                     return;
                 }
-                tokens::set_match_system(matched);
-                accent::save_match(matched);
+                tokens::set_theme(theme);
+                accent::save_theme(theme);
                 if let Some(swatches) = swatches.upgrade() {
                     swatches.set_sensitive(!matched);
                     swatches.set_opacity(if matched { 0.4 } else { 1.0 });

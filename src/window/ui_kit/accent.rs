@@ -478,6 +478,60 @@ pub(crate) fn save_match_to(dir: &std::path::Path, on: bool) -> std::io::Result<
     std::fs::write(match_path(dir), if on { "on" } else { "off" })
 }
 
+fn theme_path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("appearance-theme")
+}
+
+/// The stored theme in `dir`. Migration, when none is stored: "match the
+/// system look" on is the System look; a person who had changed an
+/// appearance setting (style, accent) keeps the earlier look, Classic;
+/// everyone else (a fresh config) gets Mango.
+pub(crate) fn load_theme_from(dir: &std::path::Path) -> super::tokens::Theme {
+    use super::tokens::Theme;
+    if let Some(theme) = std::fs::read_to_string(theme_path(dir))
+        .ok()
+        .and_then(|text| Theme::from_id(&text))
+    {
+        return theme;
+    }
+    if load_match_from(dir) {
+        Theme::System
+    } else if ["appearance", "appearance-accent", "appearance-accent-custom"]
+        .iter()
+        .any(|name| dir.join(name).exists())
+    {
+        Theme::Classic
+    } else {
+        Theme::Mango
+    }
+}
+
+pub(crate) fn save_theme_to(dir: &std::path::Path, theme: super::tokens::Theme) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(theme_path(dir), theme.id())
+}
+
+/// The theme in force at start; a migrated choice is stored, so a later
+/// change of style or accent cannot turn it into another one.
+pub(crate) fn load_theme() -> super::tokens::Theme {
+    let Some(dir) = config_dir() else {
+        return super::tokens::Theme::Mango;
+    };
+    let theme = load_theme_from(&dir);
+    if !theme_path(&dir).exists() {
+        let _ = save_theme_to(&dir, theme);
+    }
+    theme
+}
+
+pub(crate) fn save_theme(theme: super::tokens::Theme) {
+    if let Some(dir) = config_dir() {
+        if let Err(error) = save_theme_to(&dir, theme) {
+            eprintln!("[UI] Could not save the theme: {error}");
+        }
+    }
+}
+
 pub(crate) fn load_match() -> bool {
     config_dir().is_some_and(|dir| load_match_from(&dir))
 }

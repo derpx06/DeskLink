@@ -144,37 +144,74 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_stage_ring", "#a9b8ff", "#a9b8ff"),
 ];
 
-/// A named look: the palette of grounds, surfaces, text, lines, status
-/// colours and the shell's wash. The accent is separate (a swatch, Custom or
-/// System) and works on either.
-pub(crate) struct Theme {
-    pub(crate) id: &'static str,
-    pub(crate) name: &'static str,
+/// A named look ("Theme" in Settings): the palette of grounds, surfaces,
+/// text, lines, status colours and the shell's wash. The accent is separate
+/// (a swatch, Custom or System) and works on any of them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Theme {
+    /// The default: warm espresso and ripe-mango cream (`MANGO`).
+    Mango,
+    /// The earlier look: a gradient wash and surfaces tinted by the accent.
+    Classic,
+    /// Plain greys, no tint at all: the accent is the only colour.
+    Neutral,
+    /// libadwaita's plain surfaces and the system's own accent.
+    System,
 }
 
-/// The default look: warm espresso and ripe-mango cream (see `MANGO`).
-pub(crate) const MANGO_THEME: Theme = Theme {
-    id: "mango",
-    name: "Mango",
-};
+impl Theme {
+    pub(crate) const ALL: [Theme; 4] = [Theme::Mango, Theme::Classic, Theme::Neutral, Theme::System];
 
-/// The other look: the plain neutral surfaces (`TOKENS`), what "Match the
-/// system look" was before it became this choice.
-pub(crate) const SYSTEM_THEME: Theme = Theme {
-    id: "system",
-    name: "System look",
-};
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Theme::Mango => "mango",
+            Theme::Classic => "classic",
+            Theme::Neutral => "neutral",
+            Theme::System => "system",
+        }
+    }
 
-pub(crate) const THEMES: [&Theme; 2] = [&MANGO_THEME, &SYSTEM_THEME];
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Theme::Mango => "Mango",
+            Theme::Classic => "Classic",
+            Theme::Neutral => "Neutral",
+            Theme::System => "System look",
+        }
+    }
 
-/// The theme in force: Mango unless the system look is matched.
-pub(crate) fn theme() -> &'static Theme {
-    if match_system() {
-        &SYSTEM_THEME
-    } else {
-        &MANGO_THEME
+    pub(crate) fn from_id(id: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.id() == id.trim())
     }
 }
+
+static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// The theme in force (Mango until one is chosen or loaded).
+pub(crate) fn theme() -> Theme {
+    Theme::ALL[usize::from(THEME.load(std::sync::atomic::Ordering::Relaxed)).min(3)]
+}
+
+pub(crate) fn set_theme(theme: Theme) {
+    let at = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+    THEME.store(at as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The look of the shell when the system look is not in force.
+fn look() -> Theme {
+    match theme() {
+        Theme::System => Theme::Mango,
+        other => other,
+    }
+}
+
+/// Neutral's own shell tokens (plain greys: no mango, no accent): the wash
+/// from a faintly lighter top left to the deepest corner, and the panel.
+const NEUTRAL: &[(&str, &str, &str)] = &[
+    ("dl_panel", "#ffffff", "#1c1d20"),
+    ("dl_window_tint", "#f3f3f4", "#1e1e21"),
+    ("dl_window_tint_2", "#e8e8ea", "#0e0e11"),
+];
 
 /// Mango (`docs/DESIGN-TOKENS.md`): replaces the neutral value of a token
 /// (name, light, dark) unless the system look or high contrast is in force.
@@ -380,26 +417,26 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
     (
         "dl_panel",
         "mix(#ffffff, @dl_accent, 0.01)",
-        "mix(#1c1d20, @dl_accent, 0.015)",
+        "mix(#1c1d20, @dl_accent, 0.03)",
     ),
     (
         "dl_window_tint",
         "mix(#f6f6f8, @dl_accent, 0.05)",
-        "mix(#1e1e21, @dl_accent, 0.02)",
+        "mix(#1e1e21, @dl_accent, 0.08)",
     ),
     (
         "dl_window_tint_2",
         "mix(#f1f1f4, @dl_accent, 0.08)",
-        "mix(#0e0e11, @dl_accent, 0.015)",
+        "mix(#0e0e11, @dl_accent, 0.06)",
     ),
 ];
 
 /// `SHELL_TINT` as `@define-color` for one style.
-fn shell_tint_css(matched: bool, dark: bool, contrast: bool) -> String {
+fn shell_tint_css(theme: Theme, dark: bool, contrast: bool) -> String {
     SHELL_TINT
         .iter()
         .map(|(name, _, _)| {
-            let value = value_in(matched, &super::accent::choice(), name, dark, contrast)
+            let value = value_th(theme, &super::accent::choice(), name, dark, contrast)
                 .unwrap_or("transparent");
             format!("@define-color {name} {value};\n")
         })
@@ -441,18 +478,21 @@ fn store_system_accent(set: SystemAccent) {
     }
 }
 
-/// "Match the system look" (Settings > Appearance, a local preference): the
-/// window, sidebar and panel are plain neutral surfaces, the cards lose their
-/// breath of the accent and the accent is the system's own. High contrast
-/// ignores it (it has neither wash).
-static MATCH_SYSTEM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
+/// The system look (the Theme card, a local preference): the window, sidebar
+/// and panel are plain surfaces, the cards lose their tint and the accent is
+/// the system's own. High contrast ignores every theme.
 pub(crate) fn set_match_system(on: bool) {
-    MATCH_SYSTEM.store(on, std::sync::atomic::Ordering::Relaxed);
+    set_theme(if on {
+        Theme::System
+    } else if theme() == Theme::System {
+        Theme::Mango
+    } else {
+        theme()
+    });
 }
 
 pub(crate) fn match_system() -> bool {
-    MATCH_SYSTEM.load(std::sync::atomic::Ordering::Relaxed)
+    theme() == Theme::System
 }
 
 /// The accent choice in force: "system" while the system look is matched,
@@ -510,6 +550,26 @@ pub(crate) fn value_in(
     dark: bool,
     contrast: bool,
 ) -> Option<&'static str> {
+    value_th(
+        if matched { Theme::System } else { look() },
+        choice,
+        name,
+        dark,
+        contrast,
+    )
+}
+
+/// The value of a token in a theme (the core of every lookup): the accent
+/// names from the choice (the system's under the system look), high contrast
+/// from its own table, then the theme's palette over the neutral base.
+pub(crate) fn value_th(
+    theme: Theme,
+    choice: &str,
+    name: &str,
+    dark: bool,
+    contrast: bool,
+) -> Option<&'static str> {
+    let matched = theme == Theme::System;
     let choice = if matched { "system" } else { choice };
     if !contrast {
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
@@ -541,8 +601,13 @@ pub(crate) fn value_in(
             return Some(pick(entry));
         }
     }
-    if !matched && !contrast {
+    if theme == Theme::Mango && !contrast {
         if let Some(entry) = MANGO.iter().find(|(n, _, _)| *n == name) {
+            return Some(pick(entry));
+        }
+    }
+    if theme == Theme::Neutral && !contrast {
+        if let Some(entry) = NEUTRAL.iter().find(|(n, _, _)| *n == name) {
             return Some(pick(entry));
         }
     }
@@ -551,7 +616,7 @@ pub(crate) fn value_in(
         // (and, matching the system, the plain surfaces: the window is `dl_bg`,
         // the panel `dl_surface`).
         return if contrast || (matched && name != "dl_panel") {
-            value_in(matched, choice, "dl_bg", dark, contrast)
+            value_th(theme, choice, "dl_bg", dark, contrast)
         } else if matched {
             TOKENS.iter().find(|(n, _, _)| *n == "dl_surface").map(pick)
         } else {
@@ -606,9 +671,9 @@ fn alias_css(
 fn surface_tint(name: &str, dark: bool) -> Option<&'static str> {
     match (name, dark) {
         ("dl_surface", false) => Some("0.02"),
-        ("dl_surface", true) => Some("0.015"),
+        ("dl_surface", true) => Some("0.03"),
         ("dl_surface_2", false) => Some("0.04"),
-        ("dl_surface_2", true) => Some("0.02"),
+        ("dl_surface_2", true) => Some("0.045"),
         _ => None,
     }
 }
@@ -619,7 +684,7 @@ fn tinted_alias(alias: &str, dark: bool, contrast: bool) -> Option<String> {
     use super::accent::{mix, parse_hex, to_hex};
     let token = ADW_ALIASES.iter().find(|(a, _)| *a == alias)?.1;
     let amount: f64 = surface_tint(token, dark)
-        .filter(|_| !contrast)?
+        .filter(|_| !contrast && !match_system() && look() == Theme::Classic)?
         .parse()
         .ok()?;
     let base = parse_hex(value(token, dark, contrast)?);
@@ -637,16 +702,27 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
 
 /// [`css`] with "Match the system look" given.
 pub(crate) fn css_in(matched: bool, dark: bool, modern: bool, contrast: bool) -> String {
+    css_th(
+        if matched { Theme::System } else { look() },
+        dark,
+        modern,
+        contrast,
+    )
+}
+
+/// [`css`] for a theme.
+pub(crate) fn css_th(theme: Theme, dark: bool, modern: bool, contrast: bool) -> String {
+    let matched = theme == Theme::System;
     let mut css = String::new();
     let mut root = String::new();
     for (name, _, _) in TOKENS {
         let choice = super::accent::choice();
-        let value = value_in(matched, &choice, name, dark, contrast).unwrap_or("transparent");
+        let value = value_th(theme, &choice, name, dark, contrast).unwrap_or("transparent");
         // The cards and rows share the shell's tint: the neutral surface with a
         // breath of the accent, so the panel and what is on it are one colour
         // family (high contrast stays plain). The `:root` variable keeps the
         // plain value.
-        let defined = match surface_tint(name, dark).filter(|_| !contrast && !matched) {
+        let defined = match surface_tint(name, dark).filter(|_| !contrast && theme == Theme::Classic) {
             Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
             None => value.to_string(),
         };
@@ -656,7 +732,7 @@ pub(crate) fn css_in(matched: bool, dark: bool, modern: bool, contrast: bool) ->
     if modern {
         css.push_str(&format!(":root {{ {root}}}\n"));
     }
-    css.push_str(&shell_tint_css(matched, dark, contrast));
+    css.push_str(&shell_tint_css(theme, dark, contrast));
     let style = (dark, modern, contrast);
     css.push_str(&alias_css(LEGACY_ALIASES, |_| true, false, style));
     if !contrast {
@@ -1057,6 +1133,105 @@ mod tests {
                     let r = ratio(at(fg), bg);
                     assert!(r >= min, "{fg} on {ground} dark={dark}: {r:.2}");
                 }
+            }
+        }
+    }
+
+    /// Every theme defines every token in light and dark, and its text pairs
+    /// hold: text on the grounds 4.5:1, status text on the grounds and their
+    /// tints, the glyph on a tile, the text on a solid fill.
+    #[test]
+    fn every_theme_resolves_every_token_and_keeps_its_contrast() {
+        use super::super::accent::{contrast, parse_hex};
+        let shell = ["dl_panel", "dl_window_tint", "dl_window_tint_2"];
+        for theme in Theme::ALL {
+            for dark in [false, true] {
+                let at = |m: &str| format!("{} dark={dark}: {m}", theme.id());
+                for name in TOKENS.iter().map(|(n, _, _)| *n).chain(shell) {
+                    let v = value_th(theme, "system", name, dark, false)
+                        .unwrap_or_else(|| panic!("{}", at(name)));
+                    assert!(!v.is_empty(), "{}", at(name));
+                }
+                // Expression values (the classic wash) are measured on their base.
+                let hex = |name: &str| -> [f64; 3] {
+                    let v = value_th(theme, "system", name, dark, false).unwrap();
+                    let v = v.strip_prefix("mix(").map_or(v, |m| m.split(',').next().unwrap());
+                    parse_hex(v)
+                };
+                let grounds = ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2", "dl_panel"];
+                for text in ["dl_text", "dl_text_dim", "dl_hint"] {
+                    for ground in grounds {
+                        let r = contrast(hex(text), hex(ground));
+                        assert!(r >= 4.5, "{}", at(&format!("{text} on {ground} {r:.2}")));
+                    }
+                }
+                for status in ["success", "warn", "error", "live"] {
+                    let text = hex(&format!("dl_{status}_text"));
+                    for ground in ["dl_bg", "dl_surface", "dl_surface_2", &format!("dl_{status}_container")] {
+                        let r = contrast(text, hex(ground));
+                        assert!(r >= 4.5, "{}", at(&format!("{status} text on {ground} {r:.2}")));
+                    }
+                }
+                for tile in ["blue", "pink", "green", "amber", "purple", "grey"] {
+                    let r = contrast(hex(&format!("dl_tint_{tile}_fg")), hex(&format!("dl_tint_{tile}")));
+                    assert!(r >= 4.5, "{}", at(&format!("tile {tile} {r:.2}")));
+                }
+                for (fg, bg) in [("dl_on_error", "dl_error_fill"), ("dl_on_fill", "dl_success"), ("dl_on_fill", "dl_warn"), ("dl_on_inverse", "dl_inverse")] {
+                    let r = contrast(hex(fg), hex(bg));
+                    assert!(r >= 4.5, "{}", at(&format!("{fg} on {bg} {r:.2}")));
+                }
+                let r = contrast(hex("dl_outline"), hex("dl_surface"));
+                assert!(r >= 3.0, "{}", at(&format!("outline {r:.2}")));
+            }
+        }
+    }
+
+    /// A fresh config is Mango, style System, accent System; the old
+    /// "match the system look" becomes the System look, an earlier appearance
+    /// choice keeps Classic, a stored theme wins.
+    #[test]
+    fn a_fresh_config_is_mango_and_old_choices_migrate() {
+        use super::super::accent;
+        let dir = std::env::temp_dir().join(format!("desklink-theme-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(accent::load_theme_from(&dir), Theme::Mango);
+        assert_eq!(accent::load_from(&dir), "system", "accent");
+        assert!(!accent::load_match_from(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("appearance"), "dark").unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::Classic);
+        accent::save_match_to(&dir, true).unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::System);
+        accent::save_theme_to(&dir, Theme::Neutral).unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::Neutral);
+        std::fs::write(dir.join("appearance-theme"), "plaid").unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::System, "a bad file migrates");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(theme(), Theme::Mango, "the process default");
+    }
+
+    /// The stylesheets name no fixed blue or green for an accent: what the
+    /// accent colours reads a token, so a swatch recolours everything.
+    #[test]
+    fn the_stylesheets_hold_no_fixed_accent_colour() {
+        use super::super::accent::{parse_hex, to_oklch};
+        for (file, css) in [
+            ("style.css", include_str!("../../style.css")),
+            ("files-ui.css", include_str!("../../files-ui.css")),
+            ("ui-kit.css", include_str!("../../ui-kit.css")),
+            ("wave-c.css", include_str!("../../wave-c.css")),
+        ] {
+            for (at, _) in css.match_indices('#') {
+                let hex = &css[at..(at + 7).min(css.len())];
+                if hex.len() < 7 || !hex[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
+                    continue;
+                }
+                let (_, chroma, hue) = to_oklch(parse_hex(hex));
+                // A saturated blue or green is an accent in disguise.
+                assert!(
+                    chroma < 0.04 || !(120.0..300.0).contains(&hue),
+                    "{file}: fixed colour {hex} (use a token)"
+                );
             }
         }
     }
