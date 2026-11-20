@@ -1162,6 +1162,21 @@ mod tests {
     /// instruction is listed here with what goes with it, or why nothing can
     /// (tested: `every_instruction_to_do_it_by_hand_has_its_action`).
     const BY_HAND: &[(&str, &str)] = &[
+        // The quit notice and the tour's last page are statements, not
+        // instructions to do something by hand: the notice has its End all
+        // terminals button and the page its three exits.
+        (
+            "terminal keeps running in the background. Open DeskLink to see it",
+            "quit notice (one terminal); it carries the End all terminals button",
+        ),
+        (
+            "keep running in the background. Open DeskLink to see",
+            "quit notice; it carries the End all terminals button",
+        ),
+        (
+            "You can replay this tour any time from Settings",
+            "tour's last page; Settings > Help has the Welcome tour row",
+        ),
         // A call notice on a server that draws no buttons: the Answer and
         // Decline buttons exist whenever it does (`with_hint`).
         (

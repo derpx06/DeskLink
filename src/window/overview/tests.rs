@@ -726,8 +726,13 @@ fn the_other_pages_use_a_big_window() {
             for grid in named_widgets(window.upcast_ref(), "terminal-grid") {
                 let grid = grid.downcast::<gtk::FlowBox>().unwrap();
                 // The terminals grid is 3, 2 or 1 columns by its own width
-                // (`ui_kit::grid`), not by the window class.
-                assert_eq!(grid.max_children_per_line(), 3);
+                // (`ui_kit::grid`), not by the window class, and two cards
+                // fill the line instead of sitting at its start.
+                assert!(
+                    (2..=3).contains(&grid.max_children_per_line()),
+                    "{}",
+                    grid.max_children_per_line()
+                );
             }
             // Settings: the pages beside the open one on a big window.
             for side in named_widgets(window.upcast_ref(), "settings-side") {

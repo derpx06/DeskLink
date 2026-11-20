@@ -87,6 +87,8 @@ thread_local! {
 
 // ---- The widgets -------------------------------------------------------------
 
+type LeaveFn = Box<dyn FnOnce(Exit)>;
+
 /// The onboarding view. `root` goes into the window's main stack.
 pub(super) struct Onboarding {
     pub root: adw::ToolbarView,
@@ -110,7 +112,7 @@ pub(super) struct Onboarding {
     setup_body: gtk::Box,
     daemon: DaemonHandle,
     /// Called once when the person leaves the last step or skips out.
-    on_leave: RefCell<Option<Box<dyn FnOnce(Exit)>>>,
+    on_leave: RefCell<Option<LeaveFn>>,
     /// How it was left: only Pair and Done put the pairing page's last step
     /// bar over the pairing page.
     pub left_by: Cell<Exit>,

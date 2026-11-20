@@ -41,6 +41,8 @@ struct Item {
     height: i32,
 }
 
+type FilterFn = Box<dyn Fn(&str) -> bool>;
+
 /// The grid: `root` goes in the page.
 pub(crate) struct Masonry {
     pub(crate) root: gtk::Box,
@@ -48,7 +50,7 @@ pub(crate) struct Masonry {
     min_card: i32,
     items: RefCell<Vec<Item>>,
     count: Cell<u32>,
-    filter: RefCell<Option<Box<dyn Fn(&str) -> bool>>>,
+    filter: RefCell<Option<FilterFn>>,
 }
 
 impl Masonry {

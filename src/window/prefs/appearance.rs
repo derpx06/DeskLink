@@ -373,7 +373,7 @@ fn card_row(title: &str, content: &gtk::Box) -> adw::PreferencesRow {
 /// A row of choices that wraps in a narrow window; its children take no
 /// focus of their own (the choices do).
 fn flow(column_spacing: u32) -> gtk::FlowBox {
-    let flow = gtk::FlowBox::builder()
+    gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(false)
         .column_spacing(column_spacing)
@@ -381,8 +381,7 @@ fn flow(column_spacing: u32) -> gtk::FlowBox {
         .max_children_per_line(12)
         .halign(gtk::Align::Start)
         .css_classes(["dl-choices"])
-        .build();
-    flow
+        .build()
 }
 
 fn add_choice(flow: &gtk::FlowBox, choice: &impl IsA<gtk::Widget>) {
