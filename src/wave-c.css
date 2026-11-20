@@ -71,7 +71,7 @@ button.dl-menu-item { padding: 6px 10px; border-radius: 6px; min-height: 32px; }
 /* The row's "..." button: round, quiet. */
 menubutton.dl-note-more > button { color: @dl_text_dim; }
 /* The phone's own actions, under the reply entry. */
-.dl-note-actions .dl-btn, .dl-btn.dl-note-action { min-height: 32px; min-width: 64px; padding: 0 14px; border-radius: 6px; }
+.dl-note-actions .dl-btn, .dl-btn.dl-note-action { min-height: 32px; min-width: 64px; padding: 0 14px; border-radius: 999px; }
 .dl-reply-bar {
   min-height: 40px;
   padding: 0 4px 0 12px;

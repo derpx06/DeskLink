@@ -277,6 +277,8 @@ fn media_controls(
         .spacing(4)
         .valign(gtk::Align::Center)
         .build();
+    // Previous, play, next keep their order in a right-to-left language.
+    controls.set_direction(gtk::TextDirection::Ltr);
     let can = can_send_feature(device, PACKET_TYPE_MPRIS_REQUEST) && device.feature_transport_ready;
     for (icon, label, action, class) in [
         (

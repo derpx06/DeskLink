@@ -235,6 +235,13 @@ pub(super) fn align_file_rows(list: &gtk::Widget) {
         tile.set_hexpand(false);
         tile.set_size_request(FILE_TILE_PX, FILE_TILE_PX);
         if let Some(glyph) = tile.first_child() {
+            // A folder (the blue tile) has no extension to guess a type from:
+            // it wears the folder glyph, never the unknown-file one.
+            if tile.has_css_class("dl-tint-blue") {
+                if let Some(image) = glyph.downcast_ref::<gtk::Image>() {
+                    image.set_icon_name(Some("desklink-folder-symbolic"));
+                }
+            }
             glyph.set_hexpand(true);
             glyph.set_halign(gtk::Align::Center);
         }

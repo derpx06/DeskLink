@@ -11,7 +11,7 @@ use crate::device_links::daemon::clipboard::ClipboardItem;
 const CLIP_LINES: usize = 3;
 const CLIP_CHARS: usize = 240;
 /// How many earlier copies show under the newest.
-const CLIP_EARLIER: usize = 2;
+const CLIP_EARLIER: usize = 3;
 
 /// What the clipboard widget shows of the newest shared item: the text cut
 /// to a few lines (never a huge copy stretching the card) and whether the

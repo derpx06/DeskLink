@@ -429,7 +429,9 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
   box-shadow: inset 0 0 0 1px @dl_edge;
   color: @dl_text;
 }
+.dl-quick-tile { transition: background-color 140ms ease; }
 .dl-quick-tile:hover { background-color: mix(@dl_surface, @dl_text, 0.06); }
+.dl-quick-tile:active { background-color: mix(@dl_surface, @dl_text, 0.10); }
 .dl-quick-tile:focus-visible { outline: 2px solid @dl_accent_fill; outline-offset: 2px; }
 .dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
 .dl-quick-tile.on { background-color: @dl_accent_container; color: @dl_on_accent_container; }
@@ -444,7 +446,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-tint-grey { background-color: mix(@dl_tint_grey, @dl_surface, 0.35); color: @dl_tint_grey_fg; }
 /* An icon square (quick actions, card heads) is not a file type: one tonal
  * tile of the accent family whatever tint it was given. */
-.dl-tint-square { min-width: 34px; min-height: 34px; border-radius: 10px; }
+.dl-tint-square { min-width: 34px; min-height: 34px; border-radius: 12px; }
 .dl-tint-square, .dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-green,
 .dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
   background-color: @dl_accent_container;
@@ -454,14 +456,14 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 
 /* A notification's avatar on Home: the app's icon, or its initial on a
  * stable colour of six. */
-.home-av { min-width: 36px; min-height: 36px; border-radius: 10px; color: @dl_av_text; font-weight: 600; font-size: 1em; }
+.home-av { min-width: 36px; min-height: 36px; border-radius: 12px; color: @dl_av_text; font-weight: 600; font-size: 1em; }
 .home-av-0 { background-color: @dl_av_0; }
 .home-av-1 { background-color: @dl_av_1; }
 .home-av-2 { background-color: @dl_av_2; }
 .home-av-3 { background-color: @dl_av_3; }
 .home-av-4 { background-color: @dl_av_4; }
 .home-av-5 { background-color: @dl_av_5; }
-image.home-av-icon { border-radius: 10px; }
+image.home-av-icon { border-radius: 12px; box-shadow: 0 0 0 1px @dl_edge; background-color: @dl_surface_2; }
 
 /* A header's actions on a narrow window: no 88 px floor, so a filled button
  * with only its icon does not push the title out. */
@@ -501,12 +503,12 @@ entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_te
 .dl-device-card flowboxchild { padding: 0 8px 4px 0; }
 .dl-device-hint { margin-top: 2px; }
 .dl-now-playing {
-  padding: 8px 12px;
-  border-radius: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
   background-color: alpha(@dl_text, 0.06);
 }
 .dl-now-playing .dl-np-title { font-size: 1em; font-weight: 600; }
-.dl-now-playing .album-art { border-radius: 10px; }
+.dl-now-playing .album-art { border-radius: 12px; }
 .dl-now-playing .album-art image { -gtk-icon-size: 20px; }
 .dl-now-playing button.circular { min-width: 32px; min-height: 32px; padding: 0; }
 .dl-now-playing button.play-button { min-width: 40px; min-height: 40px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
@@ -524,7 +526,7 @@ entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_te
 .home-widget.stale { opacity: 0.6; }
 .home-widget-head { min-height: 36px; }
 flowbox#tile-row > flowboxchild { padding: 0; }
-.home-widget-tile { min-width: 32px; min-height: 32px; border-radius: 10px; }
+.home-widget-tile { min-width: 32px; min-height: 32px; border-radius: 12px; }
 .home-widget-tile image { -gtk-icon-size: 18px; }
 .home-widget-title { font-size: 1em; font-weight: 600; }
 .home-count-pill {
