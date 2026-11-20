@@ -229,7 +229,6 @@ pub(crate) fn from_oklch(l: f64, chroma: f64, hue: f64) -> Rgb {
 /// with light text. The first lightness that keeps each contrast wins.
 fn derive_dark(brand: &str) -> [String; 6] {
     let (_, c0, h) = to_oklch(parse_hex(brand));
-    let g = |name: &str| ground(name, true);
     let pages: Vec<Rgb> = ["dl_bg", "dl_surface"].iter().flat_map(|n| ground_both(n, true)).collect();
     let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
     let up = |from: f64, chroma: f64, ok: &dyn Fn(Rgb) -> bool| {

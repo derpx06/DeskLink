@@ -712,7 +712,6 @@ pub(crate) fn css_in(matched: bool, dark: bool, modern: bool, contrast: bool) ->
 
 /// [`css`] for a theme.
 pub(crate) fn css_th(theme: Theme, dark: bool, modern: bool, contrast: bool) -> String {
-    let matched = theme == Theme::System;
     let mut css = String::new();
     let mut root = String::new();
     for (name, _, _) in TOKENS {
