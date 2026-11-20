@@ -181,7 +181,7 @@ pub(super) struct Page {
     empty_title: gtk::Label,
     empty_body: gtk::Label,
     /// The chips and the list's region (nothing to filter while it is empty).
-    chips: gtk::FlowBox,
+    chips: gtk::ScrolledWindow,
     filter: Rc<Cell<Filter>>,
     history_key: RefCell<String>,
     /// The presence check asked for last; a reply to an older one is
@@ -280,18 +280,8 @@ impl Page {
         let moving_region = region("Moving now", &moving);
         moving_region.set_visible(false);
 
-        // Filter chips: one choice, wrapping onto a second line when they do
-        // not fit (so none is ever cut off).
-        let chips = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .homogeneous(false)
-            .halign(gtk::Align::Start)
-            .min_children_per_line(1)
-            .max_children_per_line(12)
-            .column_spacing(8)
-            .row_spacing(8)
-            .css_classes(["files-chips"])
-            .build();
+        // Filter chips: one choice, scrolling sideways when they do not fit.
+        let chips = gtk::Box::builder().spacing(8).css_classes(["files-chips-row"]).build();
         chips.update_property(&[gtk::accessible::Property::Label("Show")]);
         let mut first: Option<gtk::ToggleButton> = None;
         for choice in Filter::CHIPS {
@@ -309,11 +299,15 @@ impl Page {
                 }
             });
             chips.append(&chip);
-            // The chip is the focus target, not its wrapper.
-            if let Some(wrapper) = chip.parent() {
-                wrapper.set_focusable(false);
-            }
         }
+        let chips = gtk::ScrolledWindow::builder()
+            .child(&chips)
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            // A visible scrollbar is the cue that more chips are beside.
+            .overlay_scrolling(false)
+            .build();
 
         let history = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

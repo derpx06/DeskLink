@@ -223,7 +223,10 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         hint.set_xalign(0.0);
         region.append(&hint);
     } else {
-        let strip = gtk::Box::builder().spacing(12).build();
+        let strip = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["files-strip"])
+            .build();
         for item in level.iter().take(OVERVIEW_ITEMS) {
             strip.append(&preview_tile(win, view, item));
         }

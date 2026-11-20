@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- Files: the Bucket's All files is a grid of cards by default (list kept behind the toggle), one accent family for tiles, card menus on hover or focus, chips and the Bucket strip show a scrollbar cue when narrow, and the Bucket card has one Open (Send files stays the page's one primary).
 - The Bucket's All files is a grid of cards by default (4, 3, 2 or 1 columns as the window narrows; folders as tinted tiles, a select mark on hover or focus), with the table one click away on the same list/grid switch; a saved choice of the table is kept.
 - The open Bucket is a file manager: a search field, Add files and New folder, Sort by name, date or size and a grid or list switch (both remembered), "Recently used" tiles, and All files as a table with checkboxes, sortable columns, a bulk Move, Copy and Remove bar, a breadcrumb, and moved or deleted files muted with Remove from list.
 - The desktop shell has a new look: a window and sidebar tinted from the accent colour, the page in one rounded inset panel, the phone card as a mini card with a glyph tile, Find anything as a pill, PHONE and TOOLS page groups with pill rows (the selected one raised), a Send files button above Settings, an icon rail under 1000sp and an edge-to-edge page when collapsed; high contrast stays plain.
