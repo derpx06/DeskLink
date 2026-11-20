@@ -386,7 +386,6 @@ impl Editor {
             .margin_end(16)
             .margin_top(8)
             .build();
-        head.set_widget_name("responsive");
         head.append(&back);
         head.append(&saved);
         for widget in [

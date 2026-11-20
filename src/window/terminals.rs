@@ -639,7 +639,7 @@ impl Page {
                     screen,
                     &view.styled,
                     info.exit_status.is_none(),
-                    preview_colour(),
+                    preview_colour() && info.exit_status.is_none(),
                 );
             }
             let exact = |prefix: &str| {
@@ -937,7 +937,7 @@ fn card(
         &screen,
         &view.styled,
         info.exit_status.is_none(),
-        preview_colour(),
+        preview_colour() && info.exit_status.is_none(),
     );
 
     let content = gtk::Box::builder()

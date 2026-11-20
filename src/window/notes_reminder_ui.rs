@@ -346,7 +346,8 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)
-        .max_content_height(640)
+        // Never taller than the window leaves room for: it scrolls instead.
+        .max_content_height((window.upcast_ref::<gtk::Widget>().height() - 120).clamp(200, 640))
         .child(&column)
         .build();
     dialog.set_child(Some(&scroll));
