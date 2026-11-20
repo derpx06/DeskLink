@@ -44,7 +44,7 @@ use model::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use cards::{
-    card_tile, fill_preview, forget_pictures, reveal_on_hover, size_and_time, size_cell,
+    card_tile, fill_preview, folder_icon, forget_pictures, reveal_on_hover, size_and_time, size_cell,
     square_tile,
 };
 pub(super) use model::{fraction, glyph_for, when_words, Filter};

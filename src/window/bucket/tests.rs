@@ -464,3 +464,13 @@ fn the_queue_orders_syncing_waiting_failed_then_synced() {
     .collect();
     assert_eq!(ranks, [3, 2, 1, 0, 0, 0]);
 }
+
+#[test]
+fn a_folder_in_the_strip_is_blue_and_keeps_its_name_start() {
+    // The strip once drew folders as FILE tiles: they are tinted blue, and
+    // their names are cut at the end ("Picture…"), file names in the middle.
+    assert_eq!(tint_for("New Folder (2)", true), "blue");
+    assert_eq!(tint_for("notes.txt", false), "grey");
+    assert_eq!(strip_ellipsis(true), gtk::pango::EllipsizeMode::End);
+    assert_eq!(strip_ellipsis(false), gtk::pango::EllipsizeMode::Middle);
+}

@@ -292,14 +292,9 @@ fn empty_card_actions(device: &str) -> gtk::Box {
 fn preview_tile(win: &DesklinkWindow, view: &PairView, item: &Item) -> gtk::Button {
     let path = view.pair.root.join(&item.path);
     let tile = crate::window::transfers::square_tile(88);
+    tile.add_css_class(&format!("dl-tint-{}", tint_for(&item.path, item.dir)));
     if item.dir {
-        crate::window::transfers::fill_preview(
-            &tile,
-            None,
-            &path,
-            "folder",
-            crate::thumbnails::FileKind::Other,
-        );
+        tile.add_overlay(&crate::window::transfers::folder_icon());
     } else {
         let kind = crate::thumbnails::kind_of(&path);
         let key = std::fs::metadata(&path).ok().and_then(|metadata| {
@@ -317,7 +312,7 @@ fn preview_tile(win: &DesklinkWindow, view: &PairView, item: &Item) -> gtk::Butt
         .build();
     content.append(&tile);
     let name = ellipsized(&item.path, &["caption"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    name.set_ellipsize(strip_ellipsis(item.dir));
     name.set_max_width_chars(11);
     name.set_xalign(0.0);
     content.append(&name);
@@ -337,6 +332,16 @@ fn preview_tile(win: &DesklinkWindow, view: &PairView, item: &Item) -> gtk::Butt
         }
     });
     button
+}
+
+/// Folder names keep their start ("Picture…"); file names keep the extension
+/// (middle ellipsis).
+fn strip_ellipsis(dir: bool) -> gtk::pango::EllipsizeMode {
+    if dir {
+        gtk::pango::EllipsizeMode::End
+    } else {
+        gtk::pango::EllipsizeMode::Middle
+    }
 }
 
 /// Items of the Bucket the Files page lists before Open.

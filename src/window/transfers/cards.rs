@@ -87,6 +87,26 @@ fn placeholder(overlay: &gtk::Overlay, name: &str) -> gtk::Widget {
     }
 }
 
+/// The typed tile of a folder: its glyph over the word FOLDER.
+pub(in crate::window) fn folder_icon() -> gtk::Box {
+    let icon = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(6)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .build();
+    icon.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-folder-symbolic")
+            .pixel_size(40)
+            .css_classes(["files-glyph"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    icon.append(&text("FOLDER", &["dl-caption", "type-label"]));
+    icon
+}
+
 /// A typed glyph for a file with no picture: a PDF, a document.
 pub(in crate::window) fn type_icon(name: &str) -> gtk::Box {
     let icon = gtk::Box::builder()
