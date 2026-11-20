@@ -44,10 +44,13 @@ pub(super) mod words {
     use crate::link_glyph::Presentation;
 
     /// The sidebar is a rail at or below this width in sp (`window.ui`).
+    #[cfg(test)] // pinned against window.ui's breakpoints; the live layout is AdwBreakpoint's
     pub(in crate::window) const RAIL_AT_SP: f64 = 1000.0;
     /// ... and folds away behind the header's menu button at or below this.
+    #[cfg(test)] // pinned against window.ui's breakpoints; the live layout is AdwBreakpoint's
     pub(in crate::window) const COLLAPSE_AT_SP: f64 = 860.0;
 
+    #[cfg(test)]
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(in crate::window) enum Layout {
         Full,
@@ -58,6 +61,7 @@ pub(super) mod words {
     /// The layout for a window `width_px` wide at `text_scale` (1.0 normal):
     /// breakpoints are in sp, which grow with the text size, so large text
     /// reaches the rail at a wider window and the labels keep their room.
+    #[cfg(test)] // pinned against window.ui's breakpoints; the live layout is AdwBreakpoint's
     pub(in crate::window) fn layout(width_px: f64, text_scale: f64) -> Layout {
         let sp = width_px / text_scale.max(0.5);
         if sp <= COLLAPSE_AT_SP {
@@ -205,10 +209,8 @@ pub(super) struct Sidebar {
     /// Whether the header showed its title before the rail hid it (a crowded
     /// window-button layout hides it on its own).
     title_before: std::cell::Cell<Option<bool>>,
-    /// Whether the last rail state was rail, and whether the list is growing back.
+    /// Whether the last rail state was a rail.
     last_rail: std::cell::Cell<Option<bool>>,
-    expanding: std::cell::Cell<bool>,
-    width_animation: RefCell<Option<adw::TimedAnimation>>,
     /// The card's lines, link bars and rail ring (shown or hidden by `set_rail`).
     card_parts: RefCell<Option<(gtk::Widget, gtk::Widget, gtk::Widget)>>,
     /// The card's three link-quality bars, lit in place with the round trip.
@@ -664,8 +666,6 @@ impl Sidebar {
             bars: RefCell::default(),
             card_parts: RefCell::default(),
             last_rail: std::cell::Cell::new(None),
-            expanding: std::cell::Cell::new(false),
-            width_animation: RefCell::default(),
             transfer,
             send,
             status,
@@ -682,10 +682,9 @@ impl Sidebar {
     /// tooltip instead (a row greyed for a reason keeps its own tooltip).
     pub(super) fn set_rail(&self, win: &DesklinkWindow, rail: bool) {
         let imp = win.imp();
-        self.animate_width(win, rail);
-        // While the sidebar grows back the rail look stays, so no name is
-        // cut by the narrow column; the names come with the last frame.
-        let rail = rail || self.expanding.get();
+        // Leaving the rail the names fade in (below), so none shows cut
+        // while the column is still growing.
+        let leaving = self.last_rail.replace(Some(rail)) == Some(true) && !rail;
         let key = format!(
             "{rail}|{}|{}",
             self.card_key.borrow(),
@@ -790,53 +789,30 @@ impl Sidebar {
             "Switch phone".to_string()
         };
         imp.device_card.set_tooltip_text(Some(&tip));
-    }
-
-    /// The sidebar's width glides between the rail and the full list in
-    /// 180 ms (`AdwBreakpoint` setters change it at once): the breakpoint's
-    /// own width is replaced by a timed animation of the split view's min
-    /// and max, which is instant with animations off (reduced motion).
-    fn animate_width(&self, win: &DesklinkWindow, rail: bool) {
-        let before = self.last_rail.replace(Some(rail));
-        if before.is_none() || before == Some(rail) {
-            return;
-        }
-        let split = win.imp().split_view.get();
-        let (from, to, last) = if rail {
-            (232.0, 76.0, (76, 76))
-        } else {
-            (76.0, 232.0, (232, 300))
-        };
-        self.expanding.set(!rail);
-        let target = {
-            let split = split.clone();
-            adw::CallbackAnimationTarget::new(move |width| {
-                split.set_min_sidebar_width(width);
-                split.set_max_sidebar_width(width);
-            })
-        };
-        let animation = adw::TimedAnimation::builder()
-            .widget(&split)
-            .value_from(from)
-            .value_to(to)
-            .duration(180)
-            .easing(adw::Easing::EaseOutCubic)
-            .target(&target)
-            .build();
-        let window = win.downgrade();
-        animation.connect_done(move |_| {
-            split.set_min_sidebar_width(f64::from(last.0));
-            split.set_max_sidebar_width(f64::from(last.1));
-            if let Some(window) = window.upgrade() {
-                if let Some(sidebar) = window.imp().sidebar.borrow().as_ref() {
-                    sidebar.expanding.set(false);
-                    sidebar.rail_key.replace(String::new());
-                    sidebar.set_rail(&window, window.imp().rail.get());
-                }
+        // Names coming back after a rail: from transparent to opaque in
+        // 180 ms (`.dl-fade-in` and its transition; instant with animations
+        // off), so the widening column never shows a name cut.
+        if leaving {
+            let mut labels = Vec::new();
+            for widget in [
+                imp.nav_list.upcast_ref::<gtk::Widget>(),
+                imp.footer_list.upcast_ref(),
+                imp.device_card.upcast_ref(),
+                imp.sidebar_search.upcast_ref(),
+                self.send.upcast_ref(),
+                self.status.upcast_ref(),
+            ] {
+                labels.extend(labels_in(widget));
             }
-        });
-        animation.play();
-        self.width_animation.replace(Some(animation));
+            for label in &labels {
+                label.add_css_class("dl-fade-in");
+            }
+            glib::idle_add_local_once(move || {
+                for label in &labels {
+                    label.remove_css_class("dl-fade-in");
+                }
+            });
+        }
     }
 
     /// Selects page `name`'s row, and no row in the other list.

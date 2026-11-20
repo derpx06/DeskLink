@@ -110,6 +110,9 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
   color: @dl_on_accent_container;
   transition: opacity 180ms ease-out;
 }
+/* Names coming back after the rail fade in (set by `Sidebar::set_rail`). */
+.navigation-sidebar label, menubutton.device-card label, .dl-side-search label, .dl-side-send label, .dl-side-status label { transition: opacity 180ms ease-out; }
+.dl-fade-in { opacity: 0; }
 /* Away: the tile recedes (the status line carries the reason). */
 .dl-card-glyph.off { opacity: 0.55; }
 /* The battery chip: percent, a bolt while charging; amber when low. */
