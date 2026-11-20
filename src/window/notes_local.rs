@@ -66,6 +66,7 @@ impl Local {
         self.labels.get(id).map(String::as_str)
     }
 
+    #[cfg(any(debug_assertions, test))]
     pub(super) fn set_label(&mut self, id: &str, key: Option<&str>) {
         match key.filter(|k| tone_of(k).is_some()) {
             Some(key) => {

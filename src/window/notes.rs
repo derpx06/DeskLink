@@ -45,6 +45,7 @@ impl View {
         }
     }
 
+    #[cfg(any(debug_assertions, test))]
     fn key(self) -> &'static str {
         match self {
             Self::All => "all",
@@ -54,6 +55,7 @@ impl View {
         }
     }
 
+    #[cfg(any(debug_assertions, test))]
     fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|view| view.key() == key)
     }
