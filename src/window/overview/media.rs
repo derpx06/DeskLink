@@ -23,7 +23,11 @@ pub(super) fn media_to_show(
 /// tinted tile when the phone sent none), the title, "artist · app", the
 /// controls, and under them the timeline with both times when the length is
 /// known. The player's volume sits in a small popover.
-pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
+pub(super) fn now_playing_panel(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    stacked: bool,
+) -> Option<gtk::Box> {
     let media = media_to_show(device)?;
     let panel = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -49,12 +53,22 @@ pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> O
     source.set_width_chars(8);
     words.append(&source);
     top.append(&words);
+    // Narrow (the preview above the words): the title and the artist get the
+    // whole line, the controls their own row under it.
+    let keys = if stacked {
+        gtk::Box::builder().spacing(4).halign(gtk::Align::Center).build()
+    } else {
+        top.clone()
+    };
     let controls = media_controls(daemon, device, &media.player, media.is_playing);
-    top.append(&controls);
+    keys.append(&controls);
     if let Some(volume) = media.volume {
-        top.append(&volume_button(daemon, device, &media.player, volume));
+        keys.append(&volume_button(daemon, device, &media.player, volume));
     }
     panel.append(&top);
+    if stacked {
+        panel.append(&keys);
+    }
     if let Some(length) = media.length.filter(|l| *l > 0) {
         let progress = gtk::Box::builder().spacing(10).build();
         let at = shown_position(media, std::time::Instant::now());

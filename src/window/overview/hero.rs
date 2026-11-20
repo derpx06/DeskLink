@@ -32,7 +32,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
         ..device.clone()
     };
     let words = Presentation::of(&steady);
-    let panel = now_playing_panel(daemon, device);
+    let panel = now_playing_panel(daemon, device, !wide);
     let root = gtk::Box::builder()
         .spacing(22)
         .orientation(if wide {
