@@ -320,6 +320,27 @@ fn confirm(device: &str, typed: &str, siblings: &[String], own: Option<&str>) {
     redraw();
 }
 
+#[cfg(debug_assertions)]
+pub(super) fn debug(what: &str) {
+    match what {
+        "rename" | "rename-error" => begin_rename(&root().join("Sunset at the pier.jpg")),
+        _ => begin_create(),
+    }
+    if what.ends_with("-error") {
+        EDIT.with(|edit| {
+            if let Some(edit) = edit.borrow_mut().as_mut() {
+                edit.selected = true;
+                edit.text = "Trips".into();
+                edit.error = Some(if what == "new-error" {
+                    "A folder with this name already exists".into()
+                } else {
+                    "Something with that name is already there".into()
+                });
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

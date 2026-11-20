@@ -697,6 +697,12 @@ fn mark_danger(button: &gtk::Button) {
     button.add_css_class("dl-btn-danger");
 }
 
+/// Debug e2e: starts a naming (see `naming`), for shots.
+#[cfg(debug_assertions)]
+pub(super) fn debug_name(what: &str) {
+    naming::debug(what);
+}
+
 /// Debug e2e: `dialog rename|move|remove` over `anchor`, with made-up names.
 #[cfg(debug_assertions)]
 pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
