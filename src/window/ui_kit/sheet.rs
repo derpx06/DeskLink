@@ -387,3 +387,154 @@ pub(crate) fn present_sheet(parent: &impl IsA<gtk::Window>, width: i32, height: 
         .build();
     window.present();
 }
+
+/// Every illustrated empty, offline and error state at both sizes, in its own
+/// window (the `empty-gallery` verb of a debug build; the screenshot harness).
+pub(crate) fn present_empties(
+    parent: &impl IsA<gtk::Window>,
+    width: i32,
+    height: i32,
+    compact: bool,
+) {
+    use super::banner::{empty_state_sized, EmptySize};
+    use super::empty_scenes::EmptyKind as K;
+    let words: [(K, &str, &str); 20] = [
+        (
+            K::Files,
+            "No files yet",
+            "Files you send or receive show up here.",
+        ),
+        (
+            K::Bucket,
+            "Nothing in the Bucket yet",
+            "Add files or drop them here. They show up on Pixel 9 too.",
+        ),
+        (
+            K::Notes,
+            "No notes yet",
+            "Notes you write here also appear on your phone.",
+        ),
+        (K::NoResults, "No matching notes", "Try other words."),
+        (
+            K::NotificationsQuiet,
+            "You're all caught up",
+            "Your phone's notifications show up here.",
+        ),
+        (
+            K::NotificationsOff,
+            "Notifications are off",
+            "Turn them on to read and reply here.",
+        ),
+        (
+            K::NotificationsLocked,
+            "Allow notification access",
+            "Pixel 9 needs your OK before it can share them.",
+        ),
+        (
+            K::Terminals,
+            "No terminals open",
+            "Start one here and pick it up on the phone.",
+        ),
+        (
+            K::TerminalsLocked,
+            "Terminal access is off",
+            "Turn on access to open terminals from the phone.",
+        ),
+        (
+            K::Contacts,
+            "No contacts yet",
+            "Contacts from the phone show here.",
+        ),
+        (
+            K::ContactsLocked,
+            "Contacts are off",
+            "Allow contacts on the phone to see them here.",
+        ),
+        (
+            K::Clipboard,
+            "Nothing copied yet",
+            "Text you copy here or on the phone appears here.",
+        ),
+        (
+            K::NoPhone,
+            "No phone paired",
+            "Pair a phone to send files and more.",
+        ),
+        (
+            K::Searching,
+            "Looking for phones\u{2026}",
+            "Open DeskLink on your phone, on the same Wi-Fi.",
+        ),
+        (
+            K::Offline,
+            "Pixel 9 is offline",
+            "DeskLink reconnects by itself when it is back.",
+        ),
+        (
+            K::CantReach,
+            "Can't reach Pixel 9",
+            "Check that it is on and nearby, then try again.",
+        ),
+        (
+            K::TransferFailed,
+            "photo.jpg wasn't sent",
+            "The phone went to sleep. Wake it and try again.",
+        ),
+        (
+            K::UpdateFailed,
+            "Couldn't check for updates",
+            "Check your connection and try again.",
+        ),
+        (
+            K::FileMissing,
+            "This file is gone",
+            "It was moved or deleted on the phone.",
+        ),
+        (
+            K::Activity,
+            "No activity yet",
+            "Connections from your phones are listed here.",
+        ),
+    ];
+    let flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(1)
+        .max_children_per_line(5)
+        .homogeneous(true)
+        .margin_top(16)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    for (kind, title, body) in words {
+        let size = if compact {
+            EmptySize::Compact
+        } else {
+            EmptySize::Hero
+        };
+        let state = empty_state_sized(kind, size, title, body);
+        if matches!(
+            kind,
+            K::CantReach | K::Offline | K::UpdateFailed | K::TransferFailed
+        ) {
+            state
+                .root
+                .append(&button(ButtonKind::Primary, "Try again", None));
+        }
+        flow.insert(&state.root, -1);
+    }
+    let window = adw::Window::builder()
+        .title("Empty states")
+        .default_width(width)
+        .default_height(height)
+        .transient_for(parent)
+        .content(
+            &gtk::ScrolledWindow::builder()
+                .child(&flow)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .css_classes(["dl-sheet"])
+                .build(),
+        )
+        .build();
+    window.present();
+}

@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- Empty, offline and error states have a quiet illustration (a file sliding to a phone, an open Bucket, a blank note with a pencil, a calm or muted bell, a terminal with a prompt, a locked card, a broken link) in the accent family: flat outlines in high contrast, still when animations are off, hidden from screen readers, with one friendly line and one action.
 - Files: one accent family for file and folder tiles, card menus on hover or focus, a scrollbar cue on the filter chips and the Bucket strip when narrow, and one Open on the Bucket card (Send files stays the page's primary).
 - The Bucket's All files is a grid of cards by default (4, 3, 2 or 1 columns as the window narrows; folders as tinted tiles, a select mark on hover or focus), with the table one click away on the same list/grid switch; a saved choice of the table is kept.
 - Settings: a "Match the system look" switch in Appearance (off by default; this computer only) gives plain neutral window, sidebar and panel surfaces and exactly the system accent while the swatches show disabled; the tray icon and GNOME extension rows have their own Desktop integration tab; the System swatch is a light/dark split disc; the Preview sits flat under the swatches; the section list stays put while a page scrolls; the overview shows the phone, its connection and a status line per section.

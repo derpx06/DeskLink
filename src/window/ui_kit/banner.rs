@@ -280,12 +280,8 @@ pub(crate) fn empty_state_sized(
         state.root.remove(&circle);
     }
     let (w, h) = size.px();
-    let art = super::illustration::illustration(
-        super::empty_scenes::CANVAS,
-        kind.scene(),
-        false,
-        0.0,
-    );
+    let art =
+        super::illustration::illustration(super::empty_scenes::CANVAS, kind.scene(), false, 0.0);
     art.set_content_width(w);
     art.set_content_height(h);
     art.set_hexpand(false);

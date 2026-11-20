@@ -190,7 +190,13 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
     flip(cr);
     ground(cr, p, 1.0);
     let d = phone(cr, p, (150.0, 30.0, 66.0, 112.0), m.enter(0));
-    dashed(cr, p, (d.0 + 8.0, d.1 + d.3 - 36.0, d.2 - 16.0, 24.0), 8.0, 0.8);
+    dashed(
+        cr,
+        p,
+        (d.0 + 8.0, d.1 + d.3 - 36.0, d.2 - 16.0, 24.0),
+        8.0,
+        0.8,
+    );
     let f = if m.still {
         0.62
     } else {
@@ -264,7 +270,14 @@ fn no_results(cr: &Context, p: &Pal, m: Motion) {
 fn bell_quiet(cr: &Context, p: &Pal, m: Motion) {
     ground(cr, p, 1.0);
     disc(cr, p, (120.0, 80.0), 46.0, p.tile(), m.enter(0));
-    glyph(cr, Glyph::Bell, (120.0, 80.0), 58.0, p.tile_fg(), m.enter(1));
+    glyph(
+        cr,
+        Glyph::Bell,
+        (120.0, 80.0),
+        58.0,
+        p.tile_fg(),
+        m.enter(1),
+    );
     ring_pulse(cr, p, (120.0, 80.0), 50.0, m, 1.0);
 }
 
@@ -316,7 +329,14 @@ fn terminals_locked(cr: &Context, p: &Pal, m: Motion) {
 
 fn contacts(cr: &Context, p: &Pal, m: Motion) {
     ground(cr, p, 1.0);
-    card(cr, p, (62.0, 28.0, 116.0, 104.0), 14.0, p.surface, m.enter(0));
+    card(
+        cr,
+        p,
+        (62.0, 28.0, 116.0, 104.0),
+        14.0,
+        p.surface,
+        m.enter(0),
+    );
     let a = m.enter(1);
     cr.new_sub_path();
     cr.arc(120.0, 62.0, 14.0, 0.0, 2.0 * PI);
@@ -455,7 +475,13 @@ fn activity(cr: &Context, p: &Pal, m: Motion) {
     for i in 0..3 {
         let a = m.enter(i);
         let y = 38.0 + 32.0 * (i as f64);
-        dashed(cr, p, (64.0, y, 112.0, 24.0), 9.0, a * (1.0 - 0.2 * (i as f64)));
+        dashed(
+            cr,
+            p,
+            (64.0, y, 112.0, 24.0),
+            9.0,
+            a * (1.0 - 0.2 * (i as f64)),
+        );
         cr.new_sub_path();
         cr.arc(78.0, y + 12.0, 3.0, 0.0, 2.0 * PI);
         col(cr, p.line(), a);
@@ -478,14 +504,22 @@ mod tests {
                 style.set_color_scheme(scheme);
                 let p = Pal::load();
                 for kind in EmptyKind::ALL {
-                    for (t, still) in [(super::super::illustration::STILL_T, true), (0.3, false), (1.7, false), (2.9, false)] {
+                    for (t, still) in [
+                        (super::super::illustration::STILL_T, true),
+                        (0.3, false),
+                        (1.7, false),
+                        (2.9, false),
+                    ] {
                         let surface = RecordingSurface::create(Content::ColorAlpha, None).unwrap();
                         let cr = Context::new(&surface).unwrap();
                         (kind.scene())(&cr, &p, Motion { t, still });
                         let (x, y, w, h) = surface.ink_extents();
                         let eps = 0.5;
                         assert!(
-                            x >= -eps && y >= -eps && x + w <= CANVAS.0 + eps && y + h <= CANVAS.1 + eps,
+                            x >= -eps
+                                && y >= -eps
+                                && x + w <= CANVAS.0 + eps
+                                && y + h <= CANVAS.1 + eps,
                             "{kind:?} at {t}: {x},{y} {w}x{h}"
                         );
                         assert!(w > 20.0 && h > 20.0, "{kind:?} draws something");

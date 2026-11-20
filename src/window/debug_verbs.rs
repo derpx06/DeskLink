@@ -1130,6 +1130,16 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             let size = |text: &str, default| text.parse().unwrap_or(default);
             ui_kit::present_sheet(win, size(id, 1100), size(arg, 1500));
         }
+        // "empty-gallery[-compact] [W H]": every illustrated empty state.
+        "empty-gallery" | "empty-gallery-compact" => {
+            let size = |text: &str, default| text.parse().unwrap_or(default);
+            ui_kit::present_empties(
+                win,
+                size(id, 1100),
+                size(arg, 1500),
+                verb.ends_with("compact"),
+            );
+        }
         "window-size" => {
             if let (Ok(width), Ok(height)) = (id.parse(), arg.parse()) {
                 win.unmaximize();
