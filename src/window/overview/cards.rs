@@ -269,6 +269,9 @@ pub(super) fn align_file_rows(list: &gtk::Widget) {
             label.set_hexpand(false);
             // "Pixel 9", "This computer": the row has little width and the
             // name is what it is for; the whole words are the tooltip.
+            // Dim, not faint: "This computer" must read on the card.
+            label.remove_css_class("text-faint");
+            label.add_css_class("dl-secondary");
             let words = label.label().to_string();
             if let Some(short) = words.strip_prefix("From ") {
                 let mut short = short.to_string();
@@ -569,7 +572,7 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
         .css_classes(["dl-flat-list"])
         .build();
     if shown && !device.notifications.is_empty() {
-        for newest in device.notifications.iter().take(3) {
+        for newest in device.notifications.iter().take(4) {
             // The app's avatar at the top, then the heading, two lines of
             // the words and Reply under them (never centred beside them).
             let row = gtk::Box::builder()

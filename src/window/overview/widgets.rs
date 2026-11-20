@@ -148,19 +148,26 @@ pub(super) struct Last {
     pub ts: u64,
 }
 
-pub(super) fn last_file(
+/// This phone's `count` newest files, newest first.
+pub(super) fn last_files(
     log: &[crate::device_links::transfer_log::LoggedFile],
     device_id: &str,
-) -> Option<Last> {
-    log.iter()
+    count: usize,
+) -> Vec<Last> {
+    let mut mine: Vec<_> = log
+        .iter()
         .filter(|file| file.device_id == device_id)
-        .max_by_key(|file| file.ts)
+        .collect();
+    mine.sort_by_key(|file| std::cmp::Reverse(file.ts));
+    mine.into_iter()
+        .take(count)
         .map(|file| Last {
             name: file.name.clone(),
             incoming: file.incoming,
             size: file.size,
             ts: file.ts,
         })
+        .collect()
 }
 
 /// "Received · 4.8 MiB · 5 min ago".
@@ -186,15 +193,24 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
         .spacing(10)
         .build();
     let mut subtitle = String::new();
+    let now = gtk::glib::DateTime::now_local().ok();
+    let mut rows = 0;
     if let Some(moving) = transfer_progress(daemon, device) {
         subtitle = "Moving now".to_string();
         body.append(&moving);
-    } else if let Some(last) = last_file(&crate::device_links::transfer_log::recent(), &device.id) {
-        let now = gtk::glib::DateTime::now_local().ok();
-        subtitle = now
+        rows += 1;
+    }
+    // Up to two lines in all: what is moving, then the newest that came or
+    // went (never a card with one line and a hole under it).
+    let log = crate::device_links::transfer_log::recent();
+    for last in last_files(&log, &device.id, 2 - rows) {
+        let words = now
             .as_ref()
             .map(|now| last_words(&last, now))
             .unwrap_or_default();
+        if rows == 0 {
+            subtitle = words.clone();
+        }
         let row = gtk::Box::builder()
             .spacing(10)
             .css_classes(["home-last-file"])
@@ -210,9 +226,15 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
         let name = ellipsized(&last.name, &["mono"]);
         name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
         name.set_hexpand(true);
+        name.set_tooltip_text(Some(&format!("{} · {words}", last.name)));
         row.append(&name);
+        if rows > 0 || subtitle != words {
+            row.append(&text(&words, &["caption", "dl-secondary"]));
+        }
         body.append(&row);
-    } else {
+        rows += 1;
+    }
+    if rows == 0 {
         body.append(&empty_note(
             "Nothing has moved yet. Files you send or receive show here.",
         ));
@@ -224,7 +246,7 @@ pub(super) fn activity_widget(daemon: &DaemonHandle, device: &DeviceView) -> gtk
             title: "Activity",
             count: None,
             subtitle: &subtitle,
-            end: Some(page_button("Files", "files").upcast_ref()),
+            end: Some(page_button("All files", "files").upcast_ref()),
             stale: false,
         },
         &body,
@@ -283,10 +305,11 @@ mod tests {
             file("b", "other", 9),
             file("a", "new", 5),
         ];
-        assert_eq!(
-            last_file(&log, "a").map(|l| l.name),
-            Some("new".to_string())
-        );
-        assert_eq!(last_file(&log, "c"), None);
+        let names = |id: &str, count| -> Vec<String> {
+            last_files(&log, id, count).into_iter().map(|l| l.name).collect()
+        };
+        assert_eq!(names("a", 1), ["new"]);
+        assert_eq!(names("a", 2), ["new", "old"], "newest first, two at most");
+        assert!(names("c", 2).is_empty());
     }
 }

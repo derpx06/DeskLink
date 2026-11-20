@@ -416,7 +416,6 @@ banner.dl-banner-host > revealer > widget button:focus-visible { outline: 2px so
   box-shadow: none;
 }
 .home-note {
-  background-image: linear-gradient(135deg, alpha(@dl_tint_amber_fg, 0.09), transparent 55%);
   min-height: 52px;
   padding: 8px 14px;
   border-radius: 12px;
@@ -431,11 +430,6 @@ banner.dl-banner-host > revealer > widget button:focus-visible { outline: 2px so
 }
 /* A faint tint wash at a card's top-left (6-10%), one hue per feature:
  * Files blue, Bucket green, Notes amber, Terminals violet, links pink. */
-.wash-blue { background-image: linear-gradient(135deg, alpha(@dl_tint_blue_fg, 0.10), transparent 55%); }
-.wash-green { background-image: linear-gradient(135deg, alpha(@dl_tint_green_fg, 0.10), transparent 55%); }
-.wash-amber { background-image: linear-gradient(135deg, alpha(@dl_tint_amber_fg, 0.09), transparent 55%); }
-.wash-purple { background-image: linear-gradient(135deg, alpha(@dl_tint_purple_fg, 0.10), transparent 55%); }
-.wash-pink { background-image: linear-gradient(135deg, alpha(@dl_tint_pink_fg, 0.09), transparent 55%); }
 .files-bucket { padding: 16px 18px; border-radius: 14px; }
 .files-strip-item { padding: 4px; border: none; border-radius: 12px; background: none; box-shadow: none; }
 .files-strip-item:hover { background-color: alpha(@dl_text, 0.06); }

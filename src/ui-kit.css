@@ -503,7 +503,7 @@ entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_te
 .dl-device-card flowboxchild { padding: 0 8px 4px 0; }
 .dl-device-hint { margin-top: 2px; }
 .dl-now-playing {
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 12px;
   background-color: alpha(@dl_text, 0.06);
 }
@@ -539,7 +539,7 @@ flowbox#tile-row > flowboxchild { padding: 0; }
 }
 .home-tall { min-height: 0; }
 .home-empty { margin: 4px 0; }
-.home-clip-earlier { padding: 6px 12px; background-color: alpha(@dl_text, 0.04); color: @dl_text_dim; }
+.home-clip-earlier { padding: 8px 12px; background-color: alpha(@dl_text, 0.04); color: @dl_text_dim; }
 .home-clip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); font-size: 0.93em; }
 .home-term { padding: 12px; border-radius: 12px; background-color: @dl_terminal_bg; }
 .home-term label { font-size: 0.86em; color: @dl_terminal_fg; }
@@ -563,3 +563,34 @@ entry#home-note-entry { border-radius: 12px; min-height: 36px; }
 /* A folder in Home's Files is the same tonal accent tile as every other mark
  * there, not a blue one beside the green family. */
 .home-card-files .bucket-recent .home-file-tile.dl-tint-blue { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+
+/* The strip's face opens the player: a soft hover, a chevron that follows. */
+.dl-np-head { padding: 4px; border-radius: 12px; transition: background-color 140ms ease; }
+.dl-np-head:hover { background-color: alpha(@dl_text, 0.05); }
+.dl-np-expand image { -gtk-icon-size: 16px; }
+
+/* The expanded player (a popover on the strip): large cover, round primary. */
+popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
+.dl-player { padding: 12px; }
+.dl-art-big { border-radius: 18px; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-art-big image { -gtk-icon-size: 48px; }
+.dl-now-playing .dl-art-big, .dl-player .dl-art-big { border-radius: 18px; }
+.dl-player-title { font-size: 1.57em; font-weight: 600; }
+.dl-player .dl-big button.circular { min-width: 44px; min-height: 44px; }
+.dl-player .dl-big button.circular image { -gtk-icon-size: 20px; }
+.dl-player .dl-big button.play-button { min-width: 64px; min-height: 64px; }
+.dl-player .dl-big button.play-button image { -gtk-icon-size: 28px; }
+.dl-player button.circular { transition: background-color 140ms ease; }
+
+/* ── One card surface for every card on Home ─────────────────────────────── */
+/* The same soft diagonal wash (top left, the accent through `dl_card_wash`),
+ * the same 1 px edge (each class's own inset ring), the same 135 degrees on
+ * the device card, Clipboard, the six tiles, Notifications, Files, Notes,
+ * Terminals, Activity, a note row and the banners. High contrast and the
+ * system look make the token transparent (and `HIGH_CONTRAST_RULES` clears
+ * the image), so nothing is added there. */
+.home-widget, .dl-quick-tile, .dl-banner, .home-note {
+  background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%);
+}
+.dl-device-card { background-image: linear-gradient(135deg, @dl_card_glow, transparent 70%); }
+.dl-quick-tile:hover { background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%); }

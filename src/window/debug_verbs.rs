@@ -1214,6 +1214,14 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     })
             });
         }
+        // "open-player": the music strip's chevron, as a click on it.
+        "open-player" => {
+            for widget in named_widgets(win.upcast_ref(), "np-expand") {
+                if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                    button.emit_clicked();
+                }
+            }
+        }
         "size-info" => {
             let imp = win.imp();
             debug_log!(

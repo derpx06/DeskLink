@@ -1,0 +1,304 @@
+//! The expanded player: a popover anchored to the now-playing strip. The
+//! strip's chevron, or a click on its cover and words, opens it; Esc, a click
+//! outside, or its Close button closes it. The card behind never changes
+//! (nothing is resized or moved), and the popover's own animation follows the
+//! system's animation switch, so with reduced motion it is instant.
+//!
+//! The phone's media data has no shuffle or repeat state, so there are no
+//! such buttons. The seek bar and times carry the strip's names
+//! (`media-seek:`, `media-pos:`), so the page's in-place refresh moves both.
+//!
+//! Sibling edges: `media` (the strip, its controls, seek and volume).
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use super::media::{art, clock, media_controls, media_to_show, seek_scale, shown_position};
+use super::media::{track_source, track_title, volume_scale};
+use super::*;
+
+/// The strip's chevron. It also wires the strip's face (`head`) to open the
+/// player on a click; the chevron is the keyboard's way in (Enter, Space).
+pub(super) fn expand_button(
+    panel: &gtk::Box,
+    head: &gtk::Box,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name("desklink-expand-less-symbolic")
+        .tooltip_text("Open player")
+        .valign(gtk::Align::Center)
+        .css_classes(["circular", "flat", "dl-np-expand"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Open player")]);
+    button.set_widget_name("np-expand");
+    let open: Rc<dyn Fn()> = {
+        // The track as the page was built with it (the page is built again
+        // when the track, the state or the link changes; the time moves on).
+        let (panel, daemon, device) = (panel.downgrade(), daemon.clone(), device.clone());
+        let shown: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
+        Rc::new(move || {
+            let Some(panel) = panel.upgrade() else {
+                return;
+            };
+            if shown.borrow().as_ref().is_some_and(|p| p.is_visible()) {
+                return;
+            }
+            let Some(popover) = build(&daemon, &device) else {
+                return;
+            };
+            popover.set_parent(&panel);
+            // Unparented once closed (a popover keeps its parent's child list).
+            popover.connect_closed(|popover| {
+                let popover = popover.clone();
+                gtk::glib::idle_add_local_once(move || popover.unparent());
+            });
+            popover.popup();
+            *shown.borrow_mut() = Some(popover);
+        })
+    };
+    {
+        let open = open.clone();
+        button.connect_clicked(move |_| open());
+    }
+    head.set_cursor_from_name(Some("pointer"));
+    let click = gtk::GestureClick::new();
+    click.connect_released(move |gesture, _, _, _| {
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        open();
+    });
+    head.add_controller(click);
+    button
+}
+
+/// The player for `device`'s current track; `None` when nothing shows.
+pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Popover> {
+    let media = media_to_show(device)?;
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(16)
+        .width_request(320)
+        .css_classes(["dl-player"])
+        .build();
+    body.set_widget_name("player");
+
+    let top = gtk::Box::builder().spacing(8).build();
+    let label = text("Now playing", &["dl-secondary", "caption-strong"]);
+    label.set_hexpand(true);
+    label.set_xalign(0.0);
+    top.append(&label);
+    let close = gtk::Button::builder()
+        .icon_name("desklink-expand-more-symbolic")
+        .tooltip_text("Close player")
+        .css_classes(["circular", "flat"])
+        .build();
+    close.update_property(&[gtk::accessible::Property::Label("Close player")]);
+    top.append(&close);
+    body.append(&top);
+
+    let cover = art(224, media.album_art.as_ref());
+    cover.add_css_class("dl-art-big");
+    cover.set_halign(gtk::Align::Center);
+    body.append(&cover);
+
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    let title = ellipsized(&track_title(media), &["dl-player-title"]);
+    title.set_xalign(0.5);
+    title.set_justify(gtk::Justification::Center);
+    title.set_tooltip_text(Some(&track_title(media)));
+    title.set_widget_name("player-title");
+    words.append(&title);
+    let source = track_source(media, &device.name);
+    let artist = ellipsized(&source, &["dl-secondary"]);
+    artist.set_xalign(0.5);
+    artist.set_tooltip_text(Some(&source));
+    words.append(&artist);
+    body.append(&words);
+
+    if let Some(length) = media.length.filter(|l| *l > 0) {
+        let at = shown_position(media, std::time::Instant::now());
+        let line = gtk::Box::builder().spacing(10).build();
+        let pos = text(&clock(at), &["dl-mono", "caption", "dl-secondary"]);
+        pos.set_widget_name(&format!("media-pos:{}", device.id));
+        let left = text(
+            &format!("-{}", clock(length - at)),
+            &["dl-mono", "caption", "dl-secondary"],
+        );
+        left.set_widget_name(&format!("media-left:{}", device.id));
+        line.append(&pos);
+        line.append(&seek_scale(daemon, device, media, &pos, at, length));
+        line.append(&left);
+        body.append(&line);
+    }
+
+    let controls = media_controls(daemon, device, &media.player, media.is_playing);
+    controls.add_css_class("dl-big");
+    controls.set_halign(gtk::Align::Center);
+    controls.set_spacing(12);
+    body.append(&controls);
+
+    if let Some(volume) = media.volume {
+        let line = gtk::Box::builder().spacing(8).build();
+        let scale = volume_scale(daemon, device, &media.player, volume);
+        scale.set_hexpand(true);
+        scale.set_width_request(-1);
+        let mute = gtk::Button::builder()
+            .icon_name(if volume == 0 {
+                "desklink-volume-mute-symbolic"
+            } else {
+                "desklink-volume-up-symbolic"
+            })
+            .tooltip_text("Mute")
+            .css_classes(["circular", "flat"])
+            .build();
+        mute.update_property(&[gtk::accessible::Property::Label("Mute")]);
+        mute.set_sensitive(scale.is_sensitive());
+        let before = Rc::new(Cell::new(if volume > 0 { volume } else { 50 }));
+        {
+            let (scale, daemon, id, player) = (
+                scale.clone(),
+                daemon.clone(),
+                device.id.clone(),
+                media.player.clone(),
+            );
+            mute.connect_clicked(move |button| {
+                let now = scale.value().round() as i64;
+                let target = if now > 0 {
+                    before.set(now);
+                    0
+                } else {
+                    before.get()
+                };
+                scale.set_value(target as f64);
+                button.set_icon_name(if target == 0 {
+                    "desklink-volume-mute-symbolic"
+                } else {
+                    "desklink-volume-up-symbolic"
+                });
+                daemon.send(DaemonCommand::SendMprisSetVolume(
+                    id.clone(),
+                    player.clone(),
+                    target,
+                ));
+            });
+        }
+        line.append(&mute);
+        line.append(&scale);
+        body.append(&line);
+    }
+
+    let on = text(
+        &format!("Playing on {}", device.name),
+        &["dl-secondary", "caption"],
+    );
+    on.set_halign(gtk::Align::Center);
+    body.append(&on);
+
+    let popover = gtk::Popover::builder()
+        .child(&body)
+        .autohide(true)
+        .has_arrow(false)
+        .css_classes(["dl-popover", "dl-player-pop"])
+        .build();
+    {
+        let popover = popover.downgrade();
+        close.connect_clicked(move |_| {
+            if let Some(popover) = popover.upgrade() {
+                popover.popdown();
+            }
+        });
+    }
+    Some(popover)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device_links::device::MediaStatus;
+
+    fn playing(title: &str, is_playing: bool, ready: bool) -> DeviceView {
+        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel 9".into());
+        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        device.feature_transport_ready = ready;
+        device.media_status = Some(MediaStatus {
+            player: "Spotify".into(),
+            title: title.into(),
+            artist: "Arijit Singh".into(),
+            is_playing,
+            volume: Some(40),
+            length: Some(281_000),
+            position: Some(72_000),
+            can_seek: true,
+            player_list: Vec::new(),
+            album: String::new(),
+            position_at: None,
+            seek_hold: None,
+            album_art_url: None,
+            album_art: None,
+        });
+        device
+    }
+
+    /// The player opens exactly when the strip shows: playing or paused with a
+    /// title, on a live link; not an empty player, not a link that is down.
+    #[test]
+    fn the_player_opens_only_while_the_strip_shows() {
+        assert!(media_to_show(&playing("Kesariya", true, true)).is_some());
+        assert!(media_to_show(&playing("Kesariya", false, true)).is_some(), "paused too");
+        assert!(media_to_show(&playing("", false, true)).is_none(), "an empty player");
+        assert!(media_to_show(&playing("Kesariya", true, false)).is_none(), "link down");
+    }
+
+    /// The expanded player names the track, the phone, every control, and
+    /// carries the strip's seek names; it has no shuffle or repeat. (Needs a
+    /// display.)
+    #[test]
+    fn the_expanded_player_has_named_controls_and_no_shuffle() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
+            let device = playing("A very long track title that has to be cut somewhere", true, true);
+            let popover = build(&daemon, &device).expect("a player");
+            let root = popover.child().unwrap();
+            let labels: Vec<String> = named_widgets(&root, "")
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                .map(|l| l.label().to_string())
+                .collect();
+            assert!(labels.iter().any(|l| l.starts_with("A very long")));
+            assert!(labels.contains(&"Playing on Pixel 9".to_string()));
+            assert!(labels.contains(&"1:12".to_string()));
+            assert!(labels.contains(&"-3:29".to_string()));
+            let tips: Vec<String> = named_widgets(&root, "")
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .filter_map(|b| b.tooltip_text().map(|t| t.to_string()))
+                .collect();
+            for name in ["Close player", "Previous", "Pause", "Next", "Mute"] {
+                assert!(tips.contains(&name.to_string()), "{name} in {tips:?}");
+            }
+            assert!(!tips.iter().any(|t| t.contains("huffle") || t.contains("epeat")));
+            assert_eq!(named_widgets(&root, "media-seek:").len(), 1);
+            assert!(build(&daemon, &playing("", false, true)).is_none());
+        });
+    }
+
+    /// The strip has its chevron, named for the keyboard and a screen reader.
+    #[test]
+    fn the_strip_has_an_open_player_button() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
+            let device = playing("Kesariya", true, true);
+            let panel = now_playing_panel(&daemon, &device, false).expect("the strip");
+            let tips: Vec<String> = named_widgets(panel.upcast_ref(), "")
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Button>().ok())
+                .filter_map(|b| b.tooltip_text().map(|t| t.to_string()))
+                .collect();
+            assert!(tips.contains(&"Open player".to_string()), "{tips:?}");
+        });
+    }
+}

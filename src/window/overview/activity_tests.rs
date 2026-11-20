@@ -109,7 +109,7 @@ fn the_activity_widget_has_a_link_and_no_second_send_files() {
             .filter_map(|w| w.downcast::<gtk::Button>().ok())
             .filter_map(|b| b.label().map(|l| l.to_string()))
             .collect();
-        assert_eq!(buttons, ["Files"], "one link, no Send files button");
+        assert_eq!(buttons, ["All files"], "one link, no Send files button");
     });
 }
 
