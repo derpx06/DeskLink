@@ -116,7 +116,7 @@ impl DesklinkWindow {
                 &device.name,
                 &notification.app_name,
                 &notification.title,
-                &super::notifications::body(notification),
+                super::notifications::body(notification),
                 crate::desktop_env::locked(),
                 settings.caller_on_lock_screen,
             );
