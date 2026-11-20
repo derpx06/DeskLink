@@ -1,12 +1,13 @@
-//! The Notes page (F6): the user's notes, here and on the phone. Quick links
-//! (views of the notes), a list of note cards (search, tags, colour, time)
-//! beside the editor (`notes_editor`): Markdown as the text, shown styled as
-//! you write it. Tags, tasks, highlights and links are read out of the text,
-//! so they sync as text; pins sync as before; colours, reminders and saved
-//! searches stay on this computer (`notes_local`).
+//! The Notes page (F6): the user's notes, here and on the phone, as a grid
+//! of note cards (or a list beside the editor, chosen in the header and
+//! remembered). A slim row of filters (All, Pinned, Reminders, Tasks) and a
+//! search sit above them. A card opens the editor (`notes_editor`): the note
+//! shown rendered as you write it. Tasks are read out of the text, so they
+//! sync as text; pins sync as before; colours and reminders stay on this
+//! computer (`notes_local`, `notes_reminder`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -14,69 +15,60 @@ use gtk::{gio, glib};
 
 use super::notes_editor::{self as ed, Editor, Event};
 use super::notes_local as local;
-use super::notes_md::{self as md, Highlight, Query, Task};
+use super::notes_md::{self as md, Query, Task};
+use super::notes_reminder as rem;
 use super::ui_kit::{self, ButtonKind};
 use super::{clipboard, text, toast_from, DesklinkWindow};
-use crate::device_links::daemon::DaemonCommand;
-use crate::device_links::device::DeviceView;
 use crate::device_links::notes::{self, Note};
 
-/// The page is wide enough for Quick links as a column of their own.
-const WIDE: i32 = 1180;
 /// Reminders are checked this often.
 const REMIND_EVERY: u32 = 15;
 
-/// Which notes the list shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Which notes the page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
     All,
     Pinned,
-    Recent,
     Reminders,
     Tasks,
-    Highlights,
-    Tag(String),
-    Saved(String),
 }
 
 impl View {
-    fn title(&self) -> String {
+    const ALL: [View; 4] = [View::All, View::Pinned, View::Reminders, View::Tasks];
+
+    fn title(self) -> &'static str {
         match self {
-            Self::All => "All notes".into(),
-            Self::Pinned => "Pinned".into(),
-            Self::Recent => "Recent".into(),
-            Self::Reminders => "Reminders".into(),
-            Self::Tasks => "Tasks".into(),
-            Self::Highlights => "Highlights".into(),
-            Self::Tag(tag) => format!("#{tag}"),
-            Self::Saved(query) => query.clone(),
+            Self::All => "All notes",
+            Self::Pinned => "Pinned",
+            Self::Reminders => "Reminders",
+            Self::Tasks => "Tasks",
         }
     }
 
-    fn key(&self) -> String {
+    fn key(self) -> &'static str {
         match self {
-            Self::All => "all".into(),
-            Self::Pinned => "pinned".into(),
-            Self::Recent => "recent".into(),
-            Self::Reminders => "reminders".into(),
-            Self::Tasks => "tasks".into(),
-            Self::Highlights => "highlights".into(),
-            Self::Tag(tag) => format!("tag:{tag}"),
-            Self::Saved(query) => format!("saved:{query}"),
+            Self::All => "all",
+            Self::Pinned => "pinned",
+            Self::Reminders => "reminders",
+            Self::Tasks => "tasks",
         }
     }
 
-    /// Lists of tasks or highlights, not of notes.
-    fn is_items(&self) -> bool {
-        matches!(self, Self::Tasks | Self::Highlights)
+    fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|view| view.key() == key)
+    }
+
+    /// Lists of tasks or reminders, not of notes.
+    fn is_items(self) -> bool {
+        matches!(self, Self::Tasks | Self::Reminders)
     }
 
     /// What an empty list says: (title, words).
-    fn empty(&self) -> (&'static str, &'static str) {
+    fn empty(self) -> (&'static str, &'static str) {
         match self {
             Self::Pinned => (
                 "Nothing pinned",
-                "Pin a note from its header to keep it at the top.",
+                "Pin a note from its card or header to keep it first.",
             ),
             Self::Reminders => (
                 "No reminders",
@@ -84,13 +76,8 @@ impl View {
             ),
             Self::Tasks => (
                 "No tasks",
-                "Lines like - [ ] call the bank in a note appear here.",
+                "Checklist items in a note appear here.",
             ),
-            Self::Highlights => (
-                "No highlights",
-                "Wrap words in ==double equals== to highlight them.",
-            ),
-            Self::Tag(_) => ("No notes with this tag", "Type #tag in a note to tag it."),
             _ => ("No matching notes", "Try other words."),
         }
     }
@@ -103,69 +90,16 @@ enum TaskShow {
     All,
 }
 
-/// What is read out of one note's text, kept until the note changes.
 #[derive(Debug, Default)]
 struct NoteIndex {
     tags: Vec<String>,
     tasks: Vec<Task>,
-    highlights: Vec<Highlight>,
 }
 
 /// A note is read for tags and tasks only up to this size.
 const INDEX_LIMIT: usize = 400_000;
 
-/// Shows another tab of the page the notes are in ("snippets", "clipboard").
-type TabSwitch = Rc<dyn Fn(&str)>;
 
-struct Inner {
-    shell: gtk::Stack,
-    split: adw::NavigationSplitView,
-    list: gtk::ListBox,
-    items: gtk::ListBox,
-    list_stack: gtk::Stack,
-    search: gtk::SearchEntry,
-    editor: Rc<Editor>,
-    tidy: gtk::Button,
-    save_search: gtk::Button,
-    tasks_bar: gtk::Box,
-    title_button: gtk::MenuButton,
-    title_label: gtk::Label,
-    title_plain: gtk::Label,
-    count: gtk::Label,
-    quick: gtk::ListBox,
-    quick_scroll: gtk::ScrolledWindow,
-    links_col: gtk::Box,
-    quick_popover: gtk::Popover,
-    none_title: gtk::Label,
-    none_body: gtk::Label,
-    view: RefCell<View>,
-    query: RefCell<Query>,
-    task_show: Cell<TaskShow>,
-    index: RefCell<HashMap<String, (i64, Rc<NoteIndex>)>>,
-    item_text: RefCell<HashMap<String, String>>,
-    tags_open: Cell<bool>,
-    tab: RefCell<Option<TabSwitch>>,
-    clipboard_tab: Cell<bool>,
-    shown: Cell<u64>,
-    wide: Cell<bool>,
-}
-
-#[derive(Clone)]
-pub(super) struct Page {
-    pub(super) root: gtk::Widget,
-    /// "New note": the page's one filled action. The window puts it in the
-    /// header bar (the solo view in its own).
-    pub(super) add: gtk::Button,
-    inner: Rc<Inner>,
-}
-
-impl std::fmt::Debug for Page {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("notes::Page")
-    }
-}
-
-/// A line of a note as plain words for the list: its list, task and heading
 /// marks and its bold, italic and code marks left out.
 pub(in crate::window) fn plain_words(line: &str) -> String {
     md::plain_line(line)
@@ -225,56 +159,468 @@ fn icon(name: &str) -> gtk::Image {
         .build()
 }
 
-/// The words a row of Quick links reads out, with its count.
-fn quick_row(key: &str, glyph: &str, words: &str, count: Option<usize>) -> gtk::ListBoxRow {
-    let line = gtk::Box::builder().spacing(10).build();
-    line.append(&icon(glyph));
-    line.append(
-        &gtk::Label::builder()
-            .label(words)
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .build(),
-    );
-    if let Some(count) = count.filter(|c| *c > 0) {
-        line.append(
-            &gtk::Label::builder()
-                .label(count.to_string())
-                .css_classes(["dl-secondary", "dl-when"])
-                .build(),
-        );
-    }
-    let row = gtk::ListBoxRow::builder()
-        .child(&line)
-        .css_classes(["dl-quick-row"])
-        .build();
-    row.set_widget_name(key);
-    let name = match count {
-        Some(count) if count > 0 => format!("{words}, {count}"),
-        _ => words.to_string(),
-    };
-    row.update_property(&[gtk::accessible::Property::Label(&name)]);
-    row
+
+
+/// How the notes are laid out: a grid of cards (the default), or a list
+/// beside the editor. Kept as the local pref `list_view`.
+fn grid_wanted() -> bool {
+    !local::read(|l| l.list_view())
 }
 
-fn quick_header(words: &str, key: Option<&str>) -> gtk::ListBoxRow {
-    let label = gtk::Label::builder()
-        .label(words)
-        .xalign(0.0)
-        .css_classes(["dl-section"])
+struct Inner {
+    shell: gtk::Stack,
+    split: adw::NavigationSplitView,
+    list: gtk::ListBox,
+    grid: gtk::FlowBox,
+    items: gtk::ListBox,
+    list_stack: gtk::Stack,
+    search: gtk::SearchEntry,
+    editor: Rc<Editor>,
+    tidy: gtk::Button,
+    tasks_bar: gtk::Box,
+    title_label: gtk::Label,
+    count: gtk::Label,
+    filters: Vec<(View, gtk::ToggleButton)>,
+    none_title: gtk::Label,
+    none_body: gtk::Label,
+    mode_button: gtk::Button,
+    view: Cell<View>,
+    query: RefCell<Query>,
+    task_show: Cell<TaskShow>,
+    index: RefCell<HashMap<String, (i64, Rc<NoteIndex>)>>,
+    item_text: RefCell<HashMap<String, String>>,
+    /// The notes the current view lists (by id), in order.
+    listed: RefCell<Vec<String>>,
+    grid_mode: Cell<bool>,
+    shown: Cell<u64>,
+}
+
+#[derive(Clone)]
+pub(super) struct Page {
+    pub(super) root: gtk::Widget,
+    /// The header's actions: the grid/list switch and "New note" (the one
+    /// filled action). The window puts them in the header bar (the solo
+    /// view in its own).
+    pub(super) bar: gtk::Box,
+    pub(super) add: gtk::Button,
+    inner: Rc<Inner>,
+}
+
+impl std::fmt::Debug for Page {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("notes::Page")
+    }
+}
+
+/// A card's longer preview: the words of the first lines after the title, a
+/// line each (up to 8 lines, 600 characters), no Markdown marks.
+fn grid_preview(note: &Note) -> String {
+    let mut out = String::new();
+    for line in body_lines(note).take(12) {
+        let words = plain_words(line);
+        if words.is_empty() {
+            continue;
+        }
+        if out.lines().count() >= 8 || out.chars().count() > 600 {
+            break;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.extend(words.chars().take(160));
+    }
+    out.chars().take(600).collect()
+}
+
+/// The soft tint class of a note's colour label ("" for none).
+fn tint_class(label: Option<&str>) -> &'static str {
+    match label {
+        Some("blue") => "dl-note-blue",
+        Some("green") => "dl-note-green",
+        Some("amber") => "dl-note-amber",
+        Some("red") => "dl-note-red",
+        Some("orange") => "dl-note-orange",
+        Some("grey") => "dl-note-grey",
+        _ => "",
+    }
+}
+
+fn menu_item(label: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .label(label)
+        .css_classes(["flat", "dl-menu-item"])
         .build();
-    let row = gtk::ListBoxRow::builder()
-        .child(&label)
-        .selectable(false)
-        .activatable(key.is_some())
-        .css_classes(["dl-quick-head"])
-        .build();
-    row.set_widget_name(key.unwrap_or(""));
-    row
+    if let Some(child) = button.child().and_downcast::<gtk::Label>() {
+        child.set_xalign(0.0);
+    }
+    button
 }
 
 impl Inner {
+    /// The reminder chip's words and tone for a note's card, if it has one.
+    fn reminder_chip(local: &local::Local, id: &str) -> Option<(String, &'static str)> {
+        let r = local.reminder(id)?;
+        let now = now_secs();
+        let words = rem::chip_words(&r, now, &glib::TimeZone::local(), rem::clock_12h());
+        Some((words, if rem::overdue(&r, now) { "error" } else { "accent" }))
+    }
+
+    /// What a screen reader says of a card.
+    fn spoken(note: &Note, local: &local::Local, chip: Option<&str>) -> String {
+        let mut spoken = vec![note.label()];
+        if note.pinned {
+            spoken.push("pinned".into());
+        }
+        if let Some((name, _)) = local.label(&note.id).and_then(local::tone_of) {
+            spoken.push(name.to_string());
+        }
+        spoken.extend(chip.map(str::to_string));
+        spoken.push(modified_words(note.modified));
+        spoken.join(", ")
+    }
+
+    /// A note's foot line: its reminder chip, and when it changed.
+    fn foot(note: &Note, local: &local::Local) -> (gtk::Box, Option<String>) {
+        let foot = gtk::Box::builder().spacing(6).build();
+        foot.set_widget_name("note-line");
+        let chips = gtk::Box::builder().spacing(4).hexpand(true).build();
+        let chip = Self::reminder_chip(local, &note.id);
+        if let Some((words, tone)) = &chip {
+            let label = ed::chip(words, tone);
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            chips.append(&label);
+        }
+        foot.append(&chips);
+        foot.append(
+            &gtk::Label::builder()
+                .label(modified_words(note.modified))
+                .valign(gtk::Align::Center)
+                .css_classes(["dl-secondary", "dl-when"])
+                .build(),
+        );
+        (foot, chip.map(|(words, _)| words))
+    }
+
+    /// A note's card in the list beside the editor.
+    fn card(&self, note: &Note, local: &local::Local) -> gtk::ListBoxRow {
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(4)
+            .build();
+        let head = gtk::Box::builder().spacing(6).build();
+        let title = super::ellipsized(&note.label(), &["dl-note-title"]);
+        title.set_xalign(0.0);
+        title.set_hexpand(true);
+        head.append(&title);
+        if note.pinned {
+            head.append(&pin_mark());
+        }
+        column.append(&head);
+        let preview = card_preview(note);
+        if !preview.is_empty() {
+            column.append(
+                &gtk::Label::builder()
+                    .label(&preview)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .lines(3)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .css_classes(["dl-secondary", "dl-note-preview"])
+                    .build(),
+            );
+        }
+        let (foot, chip) = Self::foot(note, local);
+        column.append(&foot);
+        let row = gtk::ListBoxRow::builder()
+            .child(&column)
+            .css_classes(["dl-note-card"])
+            .build();
+        let tint = tint_class(local.label(&note.id));
+        if !tint.is_empty() {
+            row.add_css_class(tint);
+        }
+        row.set_widget_name(&note.id);
+        row.update_property(&[gtk::accessible::Property::Label(&Self::spoken(
+            note,
+            local,
+            chip.as_deref(),
+        ))]);
+        row
+    }
+
+    /// A note's card in the grid: title, a longer preview, its reminder and
+    /// time, a soft wash of its colour; Preview, Pin and a menu on hover or
+    /// focus (and always in the keyboard order).
+    fn grid_card(self: &Rc<Self>, note: &Note, local: &local::Local) -> gtk::FlowBoxChild {
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .css_classes(["dl-gcard"])
+            .build();
+        let tint = tint_class(local.label(&note.id));
+        if !tint.is_empty() {
+            column.add_css_class(tint);
+        }
+        let title = super::ellipsized(&note.label(), &["dl-note-title"]);
+        title.set_xalign(0.0);
+        title.set_hexpand(true);
+        let head = gtk::Box::builder().spacing(2).build();
+        head.append(&title);
+
+        let id = note.id.clone();
+        let peek = ui_kit::icon_button("desklink-visibility-symbolic", "Preview this note");
+        let pin = gtk::ToggleButton::builder()
+            .icon_name(if note.pinned {
+                "desklink-keep-filled-symbolic"
+            } else {
+                "desklink-keep-symbolic"
+            })
+            .active(note.pinned)
+            .css_classes(["dl-icon-btn"])
+            .build();
+        let pin_words = if note.pinned { "Unpin" } else { "Pin to the top" };
+        pin.set_tooltip_text(Some(pin_words));
+        pin.update_property(&[gtk::accessible::Property::Label(pin_words)]);
+        let menu = gtk::MenuButton::builder()
+            .icon_name("desklink-more-vert-symbolic")
+            .tooltip_text("More")
+            .css_classes(["dl-icon-btn"])
+            .build();
+        menu.update_property(&[gtk::accessible::Property::Label("More")]);
+        for (button, extra) in [
+            (peek.upcast_ref::<gtk::Widget>(), ""),
+            (pin.upcast_ref(), if note.pinned { "pinned" } else { "" }),
+            (menu.upcast_ref(), ""),
+        ] {
+            button.add_css_class("dl-gcard-act");
+            if !extra.is_empty() {
+                button.add_css_class(extra);
+            }
+            head.append(button);
+        }
+        column.append(&head);
+
+        let preview = grid_preview(note);
+        if !preview.is_empty() {
+            column.append(
+                &gtk::Label::builder()
+                    .label(&preview)
+                    .xalign(0.0)
+                    .yalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .lines(8)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .vexpand(true)
+                    .css_classes(["dl-note-preview", "dl-gcard-preview"])
+                    .build(),
+            );
+        } else {
+            column.append(&gtk::Box::builder().vexpand(true).build());
+        }
+        let (foot, chip) = Self::foot(note, local);
+        column.append(&foot);
+
+        let child = gtk::FlowBoxChild::builder()
+            .child(&column)
+            .css_classes(["dl-gcard-child"])
+            .build();
+        child.set_widget_name(&note.id);
+        child.update_property(&[gtk::accessible::Property::Label(&Self::spoken(
+            note,
+            local,
+            chip.as_deref(),
+        ))]);
+
+        // The card's actions.
+        let weak = Rc::downgrade(self);
+        {
+            let (weak, id, child) = (weak.clone(), id.clone(), child.clone());
+            peek.connect_clicked(move |_| {
+                if let Some(inner) = weak.upgrade() {
+                    inner.peek(&id, child.upcast_ref());
+                }
+            });
+        }
+        {
+            let (weak, id) = (weak.clone(), id.clone());
+            pin.connect_clicked(move |_| {
+                if let Some(inner) = weak.upgrade() {
+                    inner.toggle_pin(&id);
+                }
+            });
+        }
+        let popover = gtk::Popover::new();
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let entries: [(&str, u8); 5] = [
+            ("Preview", 0),
+            ("Open", 1),
+            (if note.pinned { "Unpin" } else { "Pin to the top" }, 2),
+            ("Reminder\u{2026}", 3),
+            ("Copy note", 4),
+        ];
+        for (label, action) in entries {
+            let item = menu_item(label);
+            let (weak, id, popover, child) =
+                (weak.clone(), id.clone(), popover.clone(), child.clone());
+            item.connect_clicked(move |_| {
+                popover.popdown();
+                let Some(inner) = weak.upgrade() else { return };
+                match action {
+                    0 => inner.peek(&id, child.upcast_ref()),
+                    1 => inner.open_note(&id, None),
+                    2 => inner.toggle_pin(&id),
+                    3 => inner.edit_reminder(&id, child.upcast_ref()),
+                    _ => {
+                        if let Some(note) = notes::note(&id) {
+                            child
+                                .clipboard()
+                                .set_text(&ed::note_text(&note.title, &note.body));
+                            toast_from(&child, "Note copied");
+                        }
+                    }
+                }
+            });
+            list.append(&item);
+        }
+        popover.set_child(Some(&list));
+        menu.set_popover(Some(&popover));
+        child
+    }
+
+    /// Pins or unpins note `id`: the same flag the phone has, so it syncs.
+    fn toggle_pin(self: &Rc<Self>, id: &str) {
+        let open = self.editor.open.borrow().as_ref().map(|(open, _)| open.clone());
+        if open.as_deref() == Some(id) {
+            // The editor's own toggle saves what is typed and the flag together.
+            self.editor.pin.set_active(!self.editor.pin.is_active());
+            return;
+        }
+        if let Some(note) = notes::note(id) {
+            if let Err(error) = notes::edit_note(id, |n| n.pinned = !note.pinned) {
+                toast_from(&self.list, &error);
+            }
+        }
+        self.refresh_now();
+    }
+
+    /// The reminder form for note `id`.
+    fn edit_reminder(self: &Rc<Self>, id: &str, anchor: &gtk::Widget) {
+        let title = notes::note(id).map(|n| n.label()).unwrap_or_default();
+        let weak = Rc::downgrade(self);
+        super::notes_reminder_ui::open(anchor, id, &title, move || {
+            if let Some(inner) = weak.upgrade() {
+                inner.refresh_now();
+                inner.editor.refresh_chips();
+            }
+        });
+    }
+
+    /// The complete note, read-only and rendered, in a popover on `anchor`:
+    /// Esc closes it, Edit opens the editor. Not an editor mode.
+    fn peek(self: &Rc<Self>, id: &str, anchor: &gtk::Widget) {
+        let Some(note) = notes::note(id) else { return };
+        let buffer = gtk::TextBuffer::new(None);
+        self.editor.render_markdown(&buffer, &note.body);
+        let view = gtk::TextView::builder()
+            .buffer(&buffer)
+            .editable(false)
+            .cursor_visible(false)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .left_margin(4)
+            .right_margin(4)
+            .pixels_below_lines(3)
+            .css_classes(["note-body", "note-preview"])
+            .build();
+        view.update_property(&[gtk::accessible::Property::Label("Complete note")]);
+        let scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .min_content_width(440)
+            .min_content_height(260)
+            .max_content_height(480)
+            .propagate_natural_height(true)
+            .child(&view)
+            .build();
+        let title = super::ellipsized(&note.label(), &["dl-note-title"]);
+        title.set_xalign(0.0);
+        title.set_hexpand(true);
+        let edit = ui_kit::button(ButtonKind::Tonal, "Edit", Some("desklink-edit-symbolic"));
+        let head = gtk::Box::builder().spacing(8).margin_bottom(8).build();
+        head.append(&title);
+        head.append(&edit);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .margin_top(12)
+            .margin_bottom(12)
+            .margin_start(14)
+            .margin_end(14)
+            .build();
+        column.append(&head);
+        column.append(&scroll);
+        let popover = gtk::Popover::builder().child(&column).build();
+        popover.set_parent(anchor);
+        popover.connect_closed(|popover| {
+            let popover = popover.clone();
+            glib::idle_add_local_once(move || popover.unparent());
+        });
+        let (weak, id, popover_edit) = (Rc::downgrade(self), id.to_string(), popover.clone());
+        edit.connect_clicked(move |_| {
+            popover_edit.popdown();
+            if let Some(inner) = weak.upgrade() {
+                inner.open_note(&id, None);
+            }
+        });
+        popover.popup();
+        edit.grab_focus();
+    }
+
+    fn set_view(self: &Rc<Self>, view: View) {
+        self.view.set(view);
+        self.rebuild();
+        self.split.set_show_content(false);
+    }
+
+    /// Grid or list beside the editor; remembered.
+    fn set_grid_mode(self: &Rc<Self>, grid: bool) {
+        local::change(|l| l.set_list_view(!grid));
+        self.apply_mode();
+        self.rebuild();
+        if self.editor.open.borrow().is_some() {
+            self.split.set_show_content(true);
+        }
+    }
+
+    /// The layout the pref asks for: single pane (grid) or split (list).
+    fn apply_mode(&self) {
+        let grid = grid_wanted();
+        self.grid_mode.set(grid);
+        if grid {
+            self.split.add_css_class("dl-grid-mode");
+        } else {
+            self.split.remove_css_class("dl-grid-mode");
+        }
+        self.mode_button.set_icon_name(if grid {
+            "desklink-view-list-symbolic"
+        } else {
+            "desklink-grid-view-symbolic"
+        });
+        let words = if grid {
+            "Show as a list beside the note"
+        } else {
+            "Show as a grid of cards"
+        };
+        self.mode_button.set_tooltip_text(Some(words));
+        self.mode_button
+            .update_property(&[gtk::accessible::Property::Label(words)]);
+        // The window sets `collapsed` from its width (`apply_layout`); the grid is one pane at any width.
+        if let Some(window) = self.split.root().and_downcast::<DesklinkWindow>() {
+            window.apply_layout();
+        } else if grid {
+            self.split.set_collapsed(true);
+        }
+    }
+
     fn index_of(&self, note: &Note) -> Rc<NoteIndex> {
         if let Some((modified, index)) = self.index.borrow().get(&note.id) {
             if *modified == note.modified {
@@ -288,7 +634,6 @@ impl Inner {
             NoteIndex {
                 tags: md::hashtags(&all),
                 tasks: md::tasks(&note.body),
-                highlights: md::highlights(&note.body),
             }
         };
         let index = Rc::new(index);
@@ -296,266 +641,6 @@ impl Inner {
             .borrow_mut()
             .insert(note.id.clone(), (note.modified, Rc::clone(&index)));
         index
-    }
-
-    fn set_view(self: &Rc<Self>, view: View) {
-        self.view.replace(view);
-        self.rebuild();
-        self.quick_popover.popdown();
-        self.split.set_show_content(false);
-    }
-
-    fn select_key(self: &Rc<Self>, key: &str) {
-        match key {
-            "all" => self.set_view(View::All),
-            "pinned" => self.set_view(View::Pinned),
-            "recent" => self.set_view(View::Recent),
-            "reminders" => self.set_view(View::Reminders),
-            "tasks" => self.set_view(View::Tasks),
-            "highlights" => self.set_view(View::Highlights),
-            "tags-toggle" => {
-                self.tags_open.set(!self.tags_open.get());
-                self.rebuild_links(&self.last_counts());
-            }
-            "snippets" | "clipboard" => {
-                let handler = self.tab.borrow().clone();
-                self.quick_popover.popdown();
-                if let Some(handler) = handler {
-                    handler(key);
-                }
-            }
-            _ => {
-                if let Some(tag) = key.strip_prefix("tag:") {
-                    self.set_view(View::Tag(tag.to_string()));
-                } else if let Some(query) = key.strip_prefix("saved:") {
-                    self.set_view(View::Saved(query.to_string()));
-                }
-            }
-        }
-    }
-
-    fn last_counts(&self) -> Counts {
-        let notes = notes::notes();
-        self.counts(&notes)
-    }
-
-    fn counts(&self, notes: &[Note]) -> Counts {
-        let mut counts = Counts {
-            all: notes.len(),
-            ..Counts::default()
-        };
-        let local = local::read(|l| l.clone());
-        for note in notes {
-            let index = self.index_of(note);
-            counts.pinned += usize::from(note.pinned);
-            counts.open_tasks += index.tasks.iter().filter(|t| !t.done).count();
-            counts.highlights += index.highlights.len();
-            counts.reminders += usize::from(local.reminder(&note.id).is_some());
-            for tag in &index.tags {
-                *counts.tags.entry(tag.clone()).or_default() += 1;
-            }
-        }
-        counts.saved = local.searches().to_vec();
-        counts
-    }
-
-    /// Quick links: the views, the tags, the saved searches, the other tabs.
-    fn rebuild_links(self: &Rc<Self>, counts: &Counts) {
-        while let Some(row) = self.quick.row_at_index(0) {
-            self.quick.remove(&row);
-        }
-        self.quick.append(&quick_header("Quick links", None));
-        for (key, glyph, words, count) in [
-            (
-                "all",
-                "desklink-description-symbolic",
-                "All notes",
-                Some(counts.all),
-            ),
-            (
-                "pinned",
-                "desklink-keep-symbolic",
-                "Pinned",
-                Some(counts.pinned),
-            ),
-            ("recent", "desklink-history-symbolic", "Recent", None),
-            (
-                "reminders",
-                "desklink-notifications-symbolic",
-                "Reminders",
-                Some(counts.reminders),
-            ),
-            (
-                "tasks",
-                "desklink-check-box-symbolic",
-                "Tasks",
-                Some(counts.open_tasks),
-            ),
-            (
-                "highlights",
-                "desklink-edit-symbolic",
-                "Highlights",
-                Some(counts.highlights),
-            ),
-        ] {
-            self.quick.append(&quick_row(key, glyph, words, count));
-        }
-        if !counts.tags.is_empty() {
-            let header = quick_header(
-                if self.tags_open.get() {
-                    "Tags  \u{25BE}"
-                } else {
-                    "Tags  \u{25B8}"
-                },
-                Some("tags-toggle"),
-            );
-            header.update_property(&[gtk::accessible::Property::Label("Tags, show or hide")]);
-            self.quick.append(&header);
-            if self.tags_open.get() {
-                for (tag, count) in &counts.tags {
-                    self.quick.append(&quick_row(
-                        &format!("tag:{tag}"),
-                        "desklink-badge-symbolic",
-                        &format!("#{tag}"),
-                        Some(*count),
-                    ));
-                }
-            }
-        }
-        if !counts.saved.is_empty() {
-            self.quick.append(&quick_header("Saved searches", None));
-            for query in &counts.saved {
-                let row = quick_row(
-                    &format!("saved:{query}"),
-                    "desklink-search-symbolic",
-                    query,
-                    None,
-                );
-                // A saved search can be taken away again.
-                if let Some(line) = row.child().and_downcast::<gtk::Box>() {
-                    let remove = ui_kit::icon_button(
-                        "desklink-close-symbolic",
-                        &format!("Remove saved search {query}"),
-                    );
-                    let (weak, query) = (Rc::downgrade(self), query.clone());
-                    remove.connect_clicked(move |_| {
-                        let Some(inner) = weak.upgrade() else { return };
-                        local::change(|l| l.remove_search(&query));
-                        if *inner.view.borrow() == View::Saved(query.clone()) {
-                            inner.view.replace(View::All);
-                        }
-                        // After this click: it removes the button's own row.
-                        glib::idle_add_local_once(move || inner.rebuild());
-                    });
-                    line.append(&remove);
-                }
-                self.quick.append(&row);
-            }
-        }
-        self.quick.append(&quick_header("Other", None));
-        self.quick.append(&quick_row(
-            "snippets",
-            "desklink-keep-symbolic",
-            "Snippets",
-            None,
-        ));
-        if self.clipboard_tab.get() {
-            self.quick.append(&quick_row(
-                "clipboard",
-                "desklink-content-paste-symbolic",
-                "Clipboard",
-                None,
-            ));
-        }
-        let key = self.view.borrow().key();
-        let mut index = 0;
-        while let Some(row) = self.quick.row_at_index(index) {
-            if row.widget_name() == key {
-                self.quick.select_row(Some(&row));
-            }
-            index += 1;
-        }
-    }
-
-    fn card(&self, note: &Note, local: &local::Local) -> gtk::ListBoxRow {
-        let index = self.index_of(note);
-        let column = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(4)
-            .build();
-        let head = gtk::Box::builder().spacing(6).build();
-        let title = super::ellipsized(&note.label(), &["dl-note-title"]);
-        title.set_xalign(0.0);
-        title.set_hexpand(true);
-        head.append(&title);
-        if note.pinned {
-            head.append(
-                &gtk::Image::builder()
-                    .icon_name("desklink-keep-filled-symbolic")
-                    .pixel_size(14)
-                    .valign(gtk::Align::Center)
-                    .tooltip_text("Pinned")
-                    .css_classes(["dl-glyph"])
-                    .build(),
-            );
-        }
-        column.append(&head);
-        let preview = card_preview(note);
-        if !preview.is_empty() {
-            let label = gtk::Label::builder()
-                .label(&preview)
-                .xalign(0.0)
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
-                .lines(3)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["dl-secondary", "dl-note-preview"])
-                .build();
-            column.append(&label);
-        }
-        let foot = gtk::Box::builder().spacing(6).build();
-        foot.set_widget_name("note-line");
-        let chips = gtk::Box::builder().spacing(4).hexpand(true).build();
-        let mut spoken = vec![note.label()];
-        if let Some((name, tone)) = local.label(&note.id).and_then(local::tone_of) {
-            chips.append(&ed::chip(name, tone));
-            spoken.push(name.to_string());
-        }
-        for tag in index.tags.iter().take(2) {
-            chips.append(&ed::chip(&format!("#{tag}"), local::tag_tone(tag)));
-            spoken.push(format!("tag {tag}"));
-        }
-        if index.tags.len() > 2 {
-            chips.append(&ed::chip(&format!("+{}", index.tags.len() - 2), "neutral"));
-        }
-        if let Some(reminder) = local.reminder(&note.id) {
-            let overdue = reminder.at <= now_secs();
-            let words = if overdue {
-                "Overdue".to_string()
-            } else {
-                ed::reminder_words(reminder.at)
-            };
-            chips.append(&ed::chip(&words, if overdue { "error" } else { "accent" }));
-            spoken.push(format!("reminder {words}"));
-        }
-        foot.append(&chips);
-        let when = modified_words(note.modified);
-        foot.append(
-            &gtk::Label::builder()
-                .label(&when)
-                .valign(gtk::Align::Center)
-                .css_classes(["dl-secondary", "dl-when"])
-                .build(),
-        );
-        spoken.push(when);
-        column.append(&foot);
-        let row = gtk::ListBoxRow::builder()
-            .child(&column)
-            .css_classes(["dl-note-card"])
-            .build();
-        row.set_widget_name(&note.id);
-        row.update_property(&[gtk::accessible::Property::Label(&spoken.join(", "))]);
-        row
     }
 
     fn task_row(self: &Rc<Self>, note: &Note, task: &Task) -> gtk::ListBoxRow {
@@ -617,59 +702,64 @@ impl Inner {
         row
     }
 
-    fn highlight_row(&self, note: &Note, highlight: &Highlight, number: usize) -> gtk::ListBoxRow {
-        let words = gtk::Label::builder()
-            .label(&highlight.text)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dl-hl-text"])
-            .build();
-        let from = gtk::Label::builder()
-            .label(note.label())
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .css_classes(["dl-secondary"])
-            .build();
+    /// A reminder's row in the Reminders list: what it is about, its chip,
+    /// the note it belongs to; a click opens the note, the bell edits it.
+    fn reminder_row(self: &Rc<Self>, note: &Note, r: &rem::Reminder) -> gtk::ListBoxRow {
+        let now = now_secs();
+        let words = rem::chip_words(r, now, &glib::TimeZone::local(), rem::clock_12h());
+        let what = if r.text.trim().is_empty() { note.label() } else { r.text.trim().to_string() };
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(4)
+            .spacing(3)
+            .hexpand(true)
             .build();
-        column.append(&words);
-        column.append(&from);
+        column.append(&super::ellipsized(&what, &["dl-note-title"]));
+        let chip = ed::chip(&words, if rem::overdue(r, now) { "error" } else { "accent" });
+        chip.set_halign(gtk::Align::Start);
+        column.append(&chip);
+        if what != note.label() {
+            column.append(&super::ellipsized(&note.label(), &["dl-secondary"]));
+        }
+        let edit = ui_kit::icon_button("desklink-notifications-symbolic", "Edit reminder");
+        let line = gtk::Box::builder().spacing(8).build();
+        line.append(&column);
+        line.append(&edit);
         let row = gtk::ListBoxRow::builder()
-            .child(&column)
+            .child(&line)
             .css_classes(["dl-note-card"])
             .build();
-        let name = format!("{}\t{}\t{number}", note.id, highlight.line);
+        let name = format!("{}\treminder", note.id);
         row.set_widget_name(&name);
-        self.item_text.borrow_mut().insert(
-            name,
-            format!("{} {}", highlight.text, note.label()).to_lowercase(),
-        );
+        row.update_property(&[gtk::accessible::Property::Label(&format!("{what}, {words}"))]);
+        self.item_text
+            .borrow_mut()
+            .insert(name, format!("{what} {}", note.label()).to_lowercase());
+        let (weak, id) = (Rc::downgrade(self), note.id.clone());
+        edit.connect_clicked(move |button| {
+            if let Some(inner) = weak.upgrade() {
+                inner.edit_reminder(&id, button.upcast_ref());
+            }
+        });
         row
     }
-}
 
-#[derive(Debug, Default)]
-struct Counts {
-    all: usize,
-    pinned: usize,
-    reminders: usize,
-    open_tasks: usize,
-    highlights: usize,
-    tags: BTreeMap<String, usize>,
-    saved: Vec<String>,
-}
+    fn group_row(words: &str) -> gtk::ListBoxRow {
+        let row = gtk::ListBoxRow::builder()
+            .child(&gtk::Label::builder().label(words).xalign(0.0).css_classes(["dl-section"]).build())
+            .selectable(false)
+            .activatable(false)
+            .build();
+        row.set_widget_name("");
+        row
+    }
 
-impl Inner {
-    /// Redraws the list and Quick links from the notes.
+    /// Redraws the cards (or list rows) and the filters from the notes.
     fn rebuild(self: &Rc<Self>) {
         let all = notes::notes();
-        let counts = self.counts(&all);
         let local = local::read(|l| l.clone());
-        let view = self.view.borrow().clone();
-        self.title_label.set_label(&view.title());
-        self.title_plain.set_label(&view.title());
+        let view = self.view.get();
+        let grid = self.grid_mode.get();
+        self.title_label.set_label(view.title());
         let (title, words) = view.empty();
         self.none_title.set_label(title);
         self.none_body.set_label(words);
@@ -685,74 +775,63 @@ impl Inner {
                 list.remove(&row);
             }
         }
-        self.list_stack
-            .set_visible_child_name(if view.is_items() { "items" } else { "notes" });
+        while let Some(child) = self.grid.child_at_index(0) {
+            self.grid.remove(&child);
+        }
         self.tasks_bar.set_visible(view == View::Tasks);
         let mut shown = 0;
-        if view.is_items() {
+        let mut listed = Vec::new();
+        if view == View::Tasks {
             for note in &all {
-                let index = self.index_of(note);
-                if view == View::Tasks {
-                    for task in &index.tasks {
-                        let wanted = match self.task_show.get() {
-                            TaskShow::Open => !task.done,
-                            TaskShow::Done => task.done,
-                            TaskShow::All => true,
-                        };
-                        if wanted {
-                            self.items.append(&self.task_row(note, task));
-                            shown += 1;
-                        }
-                    }
-                } else {
-                    for (number, highlight) in index.highlights.iter().enumerate() {
-                        self.items
-                            .append(&self.highlight_row(note, highlight, number));
+                for task in &self.index_of(note).tasks {
+                    let wanted = match self.task_show.get() {
+                        TaskShow::Open => !task.done,
+                        TaskShow::Done => task.done,
+                        TaskShow::All => true,
+                    };
+                    if wanted {
+                        self.items.append(&self.task_row(note, task));
                         shown += 1;
                     }
                 }
             }
-            self.items.invalidate_filter();
-        } else {
-            let mut chosen: Vec<&Note> = all
-                .iter()
-                .filter(|note| match &view {
-                    View::Pinned => note.pinned,
-                    View::Reminders => local.reminder(&note.id).is_some(),
-                    View::Tag(tag) => {
-                        let query = Query {
-                            terms: Vec::new(),
-                            tags: vec![tag.clone()],
-                        };
-                        query.matches("", "", &self.index_of(note).tags)
-                    }
-                    View::Saved(text) => {
-                        let tags = self.index_of(note).tags.clone();
-                        md::parse_query(text).matches(&note.title, &note.body, &tags)
-                    }
-                    _ => true,
-                })
-                .collect();
-            match view {
-                View::Recent => {
-                    chosen.sort_by_key(|n| std::cmp::Reverse(n.modified));
-                    chosen.truncate(30);
+        } else if view == View::Reminders {
+            let now = now_secs();
+            let tz = glib::TimeZone::local();
+            let mut last = None;
+            for (id, r) in local.reminders_by_time(now) {
+                let Some(note) = all.iter().find(|n| n.id == id) else { continue };
+                let group = rem::group_of(&r, now, &tz);
+                if last != Some(group) {
+                    self.items.append(&Self::group_row(group.words()));
+                    last = Some(group);
                 }
-                View::Reminders => {
-                    chosen.sort_by_key(|n| local.reminder(&n.id).map_or(i64::MAX, |r| r.at))
-                }
-                _ => {}
-            }
-            for note in chosen {
-                let row = self.card(note, &local);
-                self.list.append(&row);
+                self.items.append(&self.reminder_row(note, &r));
                 shown += 1;
-                if open.as_ref().is_some_and(|(id, _)| *id == note.id) {
-                    self.list.select_row(Some(&row));
+            }
+        } else {
+            for note in all.iter().filter(|n| view != View::Pinned || n.pinned) {
+                if grid {
+                    let card = self.grid_card(note, &local);
+                    self.grid.append(&card);
+                    if open.as_ref().is_some_and(|(id, _)| *id == note.id) {
+                        self.grid.select_child(&card);
+                    }
+                } else {
+                    let row = self.card(note, &local);
+                    self.list.append(&row);
+                    if open.as_ref().is_some_and(|(id, _)| *id == note.id) {
+                        self.list.select_row(Some(&row));
+                    }
                 }
+                listed.push(note.id.clone());
+                shown += 1;
             }
             self.list.invalidate_filter();
+            self.grid.invalidate_filter();
         }
+        self.items.invalidate_filter();
+        self.listed.replace(listed);
         self.count.set_label(&if shown == 0 {
             String::new()
         } else {
@@ -762,9 +841,24 @@ impl Inner {
         self.tidy.set_visible(removable + kept > 0);
         self.shell
             .set_visible_child_name(if all.is_empty() { "blank" } else { "notes" });
-        self.save_search
-            .set_visible(!self.query.borrow().is_empty() && !view.is_items());
-        self.rebuild_links(&counts);
+        for (v, chip) in &self.filters {
+            chip.set_active(*v == view);
+        }
+        self.sync_stack();
+    }
+
+    /// Which of the page's lists shows: the cards, the list, the items, or
+    /// the empty words when the view or the search finds nothing.
+    fn sync_stack(&self) {
+        let view = self.view.get();
+        let page = if view.is_items() {
+            "items"
+        } else if self.listed.borrow().iter().any(|id| self.visible(id)) {
+            if self.grid_mode.get() { "grid" } else { "notes" }
+        } else {
+            "none"
+        };
+        self.list_stack.set_visible_child_name(page);
     }
 
     fn toggle_task(self: &Rc<Self>, id: &str, line: usize) {
@@ -793,7 +887,7 @@ impl Inner {
         }
         // Colours and reminders of notes that are gone.
         let all = notes::notes();
-        if local::read(|l| l.reminders_by_time().len()) > 0
+        if local::read(|l| l.reminders_by_time(0).len()) > 0
             || local::read(|l| all.iter().any(|n| l.label(&n.id).is_some()))
         {
             let known: std::collections::HashSet<&str> =
@@ -814,36 +908,6 @@ impl Inner {
                 Some(note) if note.modified != modified && !typing => self.editor.load(Some(&note)),
                 _ => {}
             }
-        }
-    }
-
-    /// Opens the note `id` in the editor, whatever view is shown.
-    fn open_note(self: &Rc<Self>, id: &str, line: Option<usize>) {
-        self.editor.save();
-        self.update();
-        let Some(note) = notes::note(id) else { return };
-        let listed = |inner: &Inner| {
-            let mut at = 0;
-            while let Some(row) = inner.list.row_at_index(at) {
-                if row.widget_name() == id {
-                    return Some(row);
-                }
-                at += 1;
-            }
-            None
-        };
-        if listed(self).is_none() || !self.query.borrow().is_empty() && !self.visible(id) {
-            self.search.set_text("");
-            self.view.replace(View::All);
-            self.rebuild();
-        }
-        self.editor.load(Some(&note));
-        if let Some(row) = listed(self) {
-            self.list.select_row(Some(&row));
-        }
-        self.split.set_show_content(true);
-        if let Some(line) = line {
-            self.editor.goto_line(line);
         }
     }
 
@@ -876,8 +940,8 @@ impl Inner {
         if !title.is_empty() {
             let _ = notes::edit_note(&id, |n| n.title = title.to_string());
         }
-        if !matches!(*self.view.borrow(), View::All | View::Recent) {
-            self.view.replace(View::All);
+        if self.view.get() != View::All {
+            self.view.set(View::All);
         }
         self.refresh_now();
         self.open_note(&id, None);
@@ -888,36 +952,94 @@ impl Inner {
         }
     }
 
-    /// Notes whose reminder has come: a desktop notification each, once.
+    /// Opens the note `id` in the editor, whatever view is shown.
+    fn open_note(self: &Rc<Self>, id: &str, line: Option<usize>) {
+        self.editor.save();
+        self.update();
+        let Some(note) = notes::note(id) else { return };
+        let listed = self.listed.borrow().iter().any(|l| l == id);
+        if !listed || !self.query.borrow().is_empty() && !self.visible(id) {
+            self.search.set_text("");
+            self.view.set(View::All);
+            self.rebuild();
+        }
+        self.editor.load(Some(&note));
+        let mut at = 0;
+        while let Some(row) = self.list.row_at_index(at) {
+            if row.widget_name() == id {
+                self.list.select_row(Some(&row));
+            }
+            at += 1;
+        }
+        let mut at = 0;
+        while let Some(child) = self.grid.child_at_index(at) {
+            if child.widget_name() == id {
+                self.grid.select_child(&child);
+            }
+            at += 1;
+        }
+        self.split.set_show_content(true);
+        if let Some(line) = line {
+            self.editor.goto_line(line);
+        }
+    }
+
+    /// The id of the card that has the keyboard focus, if one has.
+    fn focused_card(&self) -> Option<String> {
+        let mut widget = gtk::prelude::RootExt::focus(&self.grid.root()?);
+        while let Some(candidate) = widget {
+            if candidate.parent().as_ref() == Some(self.grid.upcast_ref()) {
+                return Some(candidate.widget_name().to_string());
+            }
+            widget = candidate.parent();
+        }
+        None
+    }
+
+    /// Reminders that have come, a notification each (once; one that was
+    /// missed while the app was closed too), with Snooze and Open note.
     fn remind(self: &Rc<Self>) {
-        let due = local::read(|l| l.due(now_secs()));
+        let (now, tz, clock12) = (now_secs(), glib::TimeZone::local(), rem::clock_12h());
+        let due: Vec<(String, i64)> = local::read(|l| {
+            l.reminders_by_time(now)
+                .into_iter()
+                .filter_map(|(id, r)| rem::due(&r, &tz, now).map(|fire| (id, fire)))
+                .collect()
+        });
         if due.is_empty() {
             return;
         }
-        for id in due {
-            match notes::note(&id) {
-                Some(note) => {
-                    let notification = crate::application::desk_notification(&format!(
-                        "Reminder: {}",
-                        note.label()
-                    ));
-                    let preview = card_preview(&note);
-                    if !preview.is_empty() {
-                        notification.set_body(Some(&preview));
-                    }
+        for (id, fire) in due {
+            match (notes::note(&id), local::read(|l| l.reminder(&id))) {
+                (Some(note), Some(r)) => {
+                    let (title, body) =
+                        rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(&note));
+                    let notification = crate::application::desk_notification(&title);
+                    notification.set_body(Some(&body));
+                    let target = id.to_variant();
+                    notification.add_button_with_target_value(
+                        "Snooze 10 min",
+                        "app.note-snooze",
+                        Some(&target),
+                    );
+                    notification.add_button_with_target_value(
+                        "Open note",
+                        "app.note-open",
+                        Some(&target),
+                    );
+                    notification.set_default_action_and_target_value("app.note-open", Some(&target));
                     if let Some(app) = gio::Application::default() {
                         app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
                     }
-                    local::change(|l| l.mark_fired(&id));
+                    local::change(|l| l.with_reminder(&id, |r| rem::mark_told(r, fire)));
                 }
-                None => local::change(|l| l.set_reminder(&id, None)),
+                _ => local::change(|l| l.set_reminder(&id, None)),
             }
         }
         self.rebuild();
         self.editor.refresh_chips();
     }
 
-    /// Ctrl+P: type a few letters of a title, Enter.
     fn quick_switcher(self: &Rc<Self>) {
         let Some(window) = self.list.root().and_downcast::<DesklinkWindow>() else {
             return;
@@ -1019,40 +1141,8 @@ impl Inner {
         entry.grab_focus();
     }
 
-    /// Quick links as a column when the page is wide, else behind the title.
-    fn place_links(&self, wide: bool) {
-        if self.wide.replace(wide) == wide {
-            return;
-        }
-        if wide {
-            self.quick_popover.set_child(None::<&gtk::Widget>);
-            self.links_col.append(&self.quick_scroll);
-            self.title_button.set_popover(None::<&gtk::Popover>);
-            self.title_button.set_visible(false);
-            self.title_plain.set_visible(true);
-        } else {
-            self.links_col.remove(&self.quick_scroll);
-            self.quick_popover.set_child(Some(&self.quick_scroll));
-            self.title_button.set_popover(Some(&self.quick_popover));
-            self.title_button.set_visible(true);
-            self.title_plain.set_visible(false);
-        }
-        self.links_col.set_visible(wide);
-    }
 }
 
-fn pin_save_search(inner: &Rc<Inner>) {
-    let query = inner.search.text().trim().to_string();
-    if query.is_empty() {
-        return;
-    }
-    local::change(|l| l.add_search(&query));
-    toast_from(&inner.list, "Search saved in Quick links");
-    inner.rebuild();
-}
-
-/// Asks, with the counts, before deleting duplicate conflicted copies. A copy
-/// with text found nowhere else is never deleted; it is only counted.
 fn confirm_remove_duplicates(button: &gtk::Button) {
     let (removable, kept) = notes::duplicate_copies_preview();
     let Some(window) = button.root().and_downcast::<DesklinkWindow>() else {
@@ -1091,6 +1181,16 @@ fn confirm_remove_duplicates(button: &gtk::Button) {
     dialog.present(Some(&window));
 }
 
+fn pin_mark() -> gtk::Image {
+    gtk::Image::builder()
+        .icon_name("desklink-keep-filled-symbolic")
+        .pixel_size(14)
+        .valign(gtk::Align::Center)
+        .tooltip_text("Pinned")
+        .css_classes(["dl-glyph", "dl-pin-mark"])
+        .build()
+}
+
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
         let search = gtk::SearchEntry::builder()
@@ -1106,23 +1206,18 @@ impl Page {
         );
         super::transfers::mark_compact(&add);
         add.set_tooltip_text(Some("New note (Ctrl+N)"));
+        let mode_button = ui_kit::icon_button("desklink-view-list-symbolic", "Show as a list");
+        let bar = gtk::Box::builder().spacing(6).build();
+        bar.append(&mode_button);
+        bar.append(&add);
 
-        // The head of the list: the view, its count, new from a template.
+        // The head of the page: the view, its count, new from a template.
         let title_label = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["dl-list-title"])
             .ellipsize(gtk::pango::EllipsizeMode::End)
+            .label("All notes")
             .build();
-        let chevron = icon("desklink-expand-more-symbolic");
-        let title_box = gtk::Box::builder().spacing(4).build();
-        title_box.append(&title_label);
-        title_box.append(&chevron);
-        let title_button = gtk::MenuButton::builder()
-            .child(&title_box)
-            .tooltip_text("Quick links")
-            .css_classes(["flat", "dl-title-button"])
-            .build();
-        title_button.update_property(&[gtk::accessible::Property::Label("Quick links")]);
         let count = gtk::Label::builder()
             .css_classes(["dl-secondary", "dl-when"])
             .valign(gtk::Align::Center)
@@ -1143,15 +1238,7 @@ impl Page {
             .margin_end(10)
             .margin_top(10)
             .build();
-        let title_plain = gtk::Label::builder()
-            .xalign(0.0)
-            .css_classes(["dl-list-title"])
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .visible(false)
-            .margin_start(8)
-            .build();
-        top.append(&title_button);
-        top.append(&title_plain);
+        top.append(&title_label);
         top.append(&count);
         top.append(&gtk::Box::builder().hexpand(true).build());
         top.append(&templates);
@@ -1163,24 +1250,61 @@ impl Page {
             .build();
         search_row.append(&search);
 
+        // The filters: a slim row of chips, one choice, wrapping when narrow.
+        let chip_row = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .min_children_per_line(1)
+            .max_children_per_line(8)
+            .column_spacing(6)
+            .row_spacing(6)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(8)
+            .build();
+        chip_row.set_widget_name("notes-filters");
+        let mut filters: Vec<(View, gtk::ToggleButton)> = Vec::new();
+        for view in View::ALL {
+            let chip = ui_kit::chip(view.title(), None, view == View::All);
+            if let Some((_, first)) = filters.first() {
+                chip.set_group(Some(first));
+            }
+            chip_row.append(&chip);
+            if let Some(cell) = chip.parent() {
+                cell.set_focusable(false);
+            }
+            filters.push((view, chip));
+        }
+
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .css_classes(["dl-cards"])
             .build();
         list.update_property(&[gtk::accessible::Property::Label("Notes")]);
+        let grid = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::Single)
+            .activate_on_single_click(true)
+            .column_spacing(14)
+            .row_spacing(14)
+            .valign(gtk::Align::Start)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_top(4)
+            .margin_bottom(20)
+            .css_classes(["dl-grid"])
+            .build();
+        grid.set_widget_name("notes-grid");
+        grid.update_property(&[gtk::accessible::Property::Label("Notes")]);
+        super::ui_kit::grid::follow_width(&grid, 240, 4);
         let items = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["dl-cards"])
             .build();
-        items.update_property(&[gtk::accessible::Property::Label("Tasks and highlights")]);
-        // A search with no hits says so (no notes at all is the whole page's
-        // empty state, `blank`).
+        items.update_property(&[gtk::accessible::Property::Label("Tasks and reminders")]);
         let none = clipboard::empty_state(
             "desklink-search-symbolic",
             "No matching notes",
             "Try other words.",
         );
-        list.set_placeholder(Some(&none.root));
         let none_items = clipboard::empty_state(
             "desklink-check-box-symbolic",
             "Nothing here",
@@ -1209,16 +1333,6 @@ impl Page {
         tidy.set_margin_bottom(6);
         tidy.set_visible(false);
         tidy.connect_clicked(confirm_remove_duplicates);
-        let save_search = ui_kit::button(
-            ButtonKind::Text,
-            "Save this search",
-            Some("desklink-search-symbolic"),
-        );
-        save_search.set_margin_start(12);
-        save_search.set_margin_end(12);
-        save_search.set_margin_bottom(6);
-        save_search.set_halign(gtk::Align::Start);
-        save_search.set_visible(false);
         let tasks_bar_inner = gtk::Box::builder()
             .margin_start(12)
             .margin_end(12)
@@ -1228,7 +1342,11 @@ impl Page {
         tasks_bar.append(&tasks_bar_inner);
 
         let list_stack = gtk::Stack::new();
-        for (name, widget) in [("notes", &list), ("items", &items)] {
+        for (name, widget) in [
+            ("grid", grid.upcast_ref::<gtk::Widget>()),
+            ("notes", list.upcast_ref()),
+            ("items", items.upcast_ref()),
+        ] {
             list_stack.add_named(
                 &gtk::ScrolledWindow::builder()
                     .hscrollbar_policy(gtk::PolicyType::Never)
@@ -1238,6 +1356,7 @@ impl Page {
                 Some(name),
             );
         }
+        list_stack.add_named(&none.root, Some("none"));
         let sidebar_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["dl-note-list-pane"])
@@ -1245,8 +1364,8 @@ impl Page {
         for widget in [
             top.upcast_ref::<gtk::Widget>(),
             search_row.upcast_ref(),
+            chip_row.upcast_ref(),
             tidy.upcast_ref(),
-            save_search.upcast_ref(),
             tasks_bar.upcast_ref(),
             list_stack.upcast_ref(),
         ] {
@@ -1258,7 +1377,7 @@ impl Page {
         let empty = clipboard::empty_state(
             "desklink-edit-note-symbolic",
             "No note selected",
-            "Pick a note on the left, or use New note.",
+            "Pick a note, or use New note.",
         );
         editor.stack.add_named(&editor.root, Some("editor"));
         editor.stack.add_named(&empty.root, Some("none"));
@@ -1269,6 +1388,7 @@ impl Page {
             .content(&adw::NavigationPage::new(&editor.stack, "Note"))
             .min_sidebar_width(240.0)
             .max_sidebar_width(340.0)
+            .hexpand(true)
             .build();
         split.set_widget_name("notes-split");
         split
@@ -1283,88 +1403,47 @@ impl Page {
                 }
             });
         }
-
-        // Quick links.
-        let quick = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::Single)
-            .css_classes(["dl-quick-links"])
-            .build();
-        quick.update_property(&[gtk::accessible::Property::Label("Quick links")]);
-        let quick_scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .propagate_natural_width(true)
-            .child(&quick)
-            .build();
-        let quick_popover = gtk::Popover::new();
-        quick_popover.set_child(Some(&quick_scroll));
-        title_button.set_popover(Some(&quick_popover));
-        let links_col = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .width_request(200)
-            .visible(false)
-            .css_classes(["dl-note-links"])
-            .build();
-
-        let outer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        outer.append(&links_col);
-        split.set_hexpand(true);
-        outer.append(&split);
         let shell = gtk::Stack::new();
-        shell.add_named(&outer, Some("notes"));
+        shell.add_named(&split, Some("notes"));
         shell.add_named(&blank.root, Some("blank"));
 
         let inner = Rc::new(Inner {
             shell: shell.clone(),
             split,
             list,
+            grid,
             items,
             list_stack,
             search,
             editor,
             tidy,
-            save_search,
             tasks_bar,
-            title_button,
             title_label,
-            title_plain,
             count,
-            quick,
-            quick_scroll,
-            links_col,
-            quick_popover,
+            filters,
             none_title: none.title.clone(),
             none_body: none.body.clone(),
-            view: RefCell::new(View::All),
+            mode_button,
+            view: Cell::new(View::All),
             query: RefCell::new(Query::default()),
             task_show: Cell::new(TaskShow::Open),
             index: RefCell::default(),
             item_text: RefCell::default(),
-            tags_open: Cell::new(true),
-            tab: RefCell::new(None),
-            clipboard_tab: Cell::new(true),
+            listed: RefCell::default(),
+            grid_mode: Cell::new(true),
             shown: Cell::new(u64::MAX),
-            wide: Cell::new(false),
         });
-        inner.title_label.set_label("All notes");
+        inner.apply_mode();
         let page = Self {
             root: shell.upcast(),
+            bar,
             add: add.clone(),
             inner: Rc::clone(&inner),
         };
-        page.connect(
-            win,
-            &first,
-            &templates,
-            &template_pop,
-            &template_list,
-            &tasks_bar_inner,
-            &outer,
-        );
+        page.connect(win, &first, &templates, &template_pop, &template_list, &tasks_bar_inner);
         page
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn connect(
         &self,
         win: &DesklinkWindow,
@@ -1373,7 +1452,6 @@ impl Page {
         template_pop: &gtk::Popover,
         template_list: &gtk::Box,
         tasks_bar: &gtk::Box,
-        outer: &gtk::Box,
     ) {
         let inner = &self.inner;
         let weak = |inner: &Rc<Inner>| Rc::downgrade(inner);
@@ -1394,13 +1472,7 @@ impl Page {
             .map(|s| s.to_string())
             .unwrap_or_default();
         for (name, title, body) in md::templates(&today) {
-            let item = gtk::Button::builder()
-                .label(name)
-                .css_classes(["flat", "dl-menu-item"])
-                .build();
-            if let Some(label) = item.child().and_downcast::<gtk::Label>() {
-                label.set_xalign(0.0);
-            }
+            let item = menu_item(name);
             let (w, popover) = (weak(inner), template_pop.clone());
             item.connect_clicked(move |_| {
                 popover.popdown();
@@ -1413,12 +1485,32 @@ impl Page {
         template_pop.set_child(Some(template_list));
         templates.set_popover(Some(template_pop));
 
+        // Grid or list.
+        let w = weak(inner);
+        inner.mode_button.connect_clicked(move |_| {
+            if let Some(inner) = w.upgrade() {
+                inner.set_grid_mode(!inner.grid_mode.get());
+            }
+        });
+        // The filters.
+        for (view, chip) in &inner.filters {
+            let (w, view) = (weak(inner), *view);
+            chip.connect_clicked(move |_| {
+                let w = w.clone();
+                // After this click: the chips are set by the rebuild.
+                glib::idle_add_local_once(move || {
+                    if let Some(inner) = w.upgrade() {
+                        inner.set_view(view);
+                    }
+                });
+            });
+        }
+
         // The editor's own events and buttons.
         let w = weak(inner);
         editor.set_events(Rc::new(move |event| {
             let Some(inner) = w.upgrade() else { return };
             match event {
-                Event::OpenTag(tag) => inner.set_view(View::Tag(tag)),
                 Event::OpenTitle(title) => inner.open_title(&title),
                 Event::Changed => inner.refresh_now(),
             }
@@ -1452,32 +1544,15 @@ impl Page {
                 toast_from(button, "Note copied");
             }
         });
-        let w = weak(inner);
-        editor.send.connect_clicked(move |button| {
-            let Some(inner) = w.upgrade() else { return };
-            let Some(window) = button.root().and_downcast::<DesklinkWindow>() else {
-                return;
-            };
-            let words = inner.editor.words();
-            if words.is_empty() {
-                return;
-            }
-            // Fire and forget: the phone's answer is not waited for, so
-            // it says it is sending, not that it was sent.
-            if let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) {
-                daemon.send(DaemonCommand::SendShareText(id, words));
-                toast_from(button, "Sending your note to the phone");
-            }
-        });
 
-        // Search filters the list as you type.
+        // Search filters the cards as you type.
         let w = weak(inner);
-        inner.list.set_filter_func(move |row| {
-            let Some(inner) = w.upgrade() else {
-                return true;
-            };
-            inner.visible(row.widget_name().as_str())
-        });
+        let visible = move |name: &str| w.upgrade().is_none_or(|inner| inner.visible(name));
+        let v = visible.clone();
+        inner.list.set_filter_func(move |row| v(row.widget_name().as_str()));
+        inner
+            .grid
+            .set_filter_func(move |child| visible(child.widget_name().as_str()));
         let w = weak(inner);
         inner.items.set_filter_func(move |row| {
             let Some(inner) = w.upgrade() else {
@@ -1496,16 +1571,9 @@ impl Page {
             if let Some(inner) = w.upgrade() {
                 inner.query.replace(md::parse_query(&entry.text()));
                 inner.list.invalidate_filter();
+                inner.grid.invalidate_filter();
                 inner.items.invalidate_filter();
-                inner.save_search.set_visible(
-                    !inner.query.borrow().is_empty() && !inner.view.borrow().is_items(),
-                );
-            }
-        });
-        let w = weak(inner);
-        inner.save_search.connect_clicked(move |_| {
-            if let Some(inner) = w.upgrade() {
-                pin_save_search(&inner);
+                inner.sync_stack();
             }
         });
         let w = weak(inner);
@@ -1515,25 +1583,46 @@ impl Page {
             }
         });
         let w = weak(inner);
+        inner.grid.connect_child_activated(move |_, child| {
+            if let Some(inner) = w.upgrade() {
+                inner.open_note(child.widget_name().as_str(), None);
+            }
+        });
+        // Space on a card: the complete note, read-only.
+        let space = gtk::EventControllerKey::new();
+        space.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let w = weak(inner);
+        space.connect_key_pressed(move |_, key, _, state| {
+            let Some(inner) = w.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            let plain = !state.intersects(
+                gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK,
+            );
+            if key == gtk::gdk::Key::space && plain {
+                let card = inner.grid.root().and_then(|root| gtk::prelude::RootExt::focus(&root));
+                if let Some(card) = card.filter(|c| c.parent().as_ref() == Some(inner.grid.upcast_ref())) {
+                    inner.peek(card.widget_name().as_str(), &card);
+                    return glib::Propagation::Stop;
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        inner.grid.add_controller(space);
+        let w = weak(inner);
         inner.items.connect_row_activated(move |_, row| {
             let Some(inner) = w.upgrade() else { return };
             let name = row.widget_name();
             let mut parts = name.split('\t');
-            if let (Some(id), Some(line)) =
-                (parts.next(), parts.next().and_then(|l| l.parse().ok()))
-            {
-                inner.open_note(id, Some(line));
-            }
-        });
-        let w = weak(inner);
-        inner.quick.connect_row_activated(move |_, row| {
-            // After this signal: the rows are rebuilt by the choice.
-            let (w, key) = (w.clone(), row.widget_name().to_string());
-            glib::idle_add_local_once(move || {
-                if let Some(inner) = w.upgrade() {
-                    inner.select_key(&key);
+            match (parts.next(), parts.next()) {
+                (Some(id), Some("reminder")) => inner.open_note(id, None),
+                (Some(id), Some(line)) => {
+                    if let Ok(line) = line.parse() {
+                        inner.open_note(id, Some(line));
+                    }
                 }
-            });
+                _ => {}
+            }
         });
 
         // Open and done tasks.
@@ -1549,10 +1638,10 @@ impl Page {
         seg.update_property(&[gtk::accessible::Property::Label("Show tasks")]);
         tasks_bar.append(&seg);
 
-        // Keys: new note, quick switcher.
+        // Keys: new note, quick switcher, pin.
         let keys = gtk::ShortcutController::new();
         keys.set_scope(gtk::ShortcutScope::Local);
-        for (accel, act) in [("<Control>n", 0), ("<Control>p", 1)] {
+        for (accel, act) in [("<Control>n", 0), ("<Control>p", 1), ("<Control><Shift>p", 2)] {
             let w = weak(inner);
             let win = win.downgrade();
             let action = gtk::CallbackAction::new(move |_, _| {
@@ -1562,9 +1651,17 @@ impl Page {
                             win.new_note();
                         }
                     }
-                    _ => {
+                    1 => {
                         if let Some(inner) = w.upgrade() {
                             inner.quick_switcher();
+                        }
+                    }
+                    _ => {
+                        if let Some(inner) = w.upgrade() {
+                            let open = inner.editor.open.borrow().as_ref().map(|(id, _)| id.clone());
+                            if let Some(id) = inner.focused_card().or(open) {
+                                inner.toggle_pin(&id);
+                            }
                         }
                     }
                 }
@@ -1577,15 +1674,8 @@ impl Page {
         }
         self.root.add_controller(keys);
 
-        // Quick links as a column when the page is wide.
-        let w = weak(inner);
-        outer.add_tick_callback(move |outer, _| {
-            if let Some(inner) = w.upgrade() {
-                inner.place_links(outer.width() >= WIDE);
-            }
-            glib::ControlFlow::Continue
-        });
-        // Reminders come due while the app runs.
+        // Reminders come due while the app runs (and any missed while it was
+        // closed, a moment after it starts).
         let w = weak(inner);
         glib::timeout_add_seconds_local(REMIND_EVERY, move || match w.upgrade() {
             Some(inner) => {
@@ -1594,36 +1684,12 @@ impl Page {
             }
             None => glib::ControlFlow::Break,
         });
-    }
-
-    /// With a phone to show the page for: "Send to phone" is there, and
-    /// works while the phone can be reached. (`None`: the solo view.)
-    pub(super) fn set_phone(&self, device: Option<&DeviceView>) {
-        let editor = &self.inner.editor;
-        let (send, away) = (&editor.send, &editor.away);
-        send.set_visible(device.is_some());
-        let reason = device.and_then(super::unavailable_reason);
-        editor.phone_ready.set(device.is_some() && reason.is_none());
-        if let Some(device) = device {
-            let words = match &reason {
-                Some(reason) => format!("{reason}. Send to phone works again once it is back."),
-                None => format!("Send this note to {}", device.name),
-            };
-            send.set_tooltip_text(Some(&words));
-            send.update_property(&[gtk::accessible::Property::Description(&words)]);
-            away.set_label(&words);
-        }
-        // The reason is on the page, not only in a tooltip.
-        away.set_visible(reason.is_some());
-        editor.sync_share();
-    }
-
-    /// Where the Snippets and Clipboard quick links go (`clipboard`: there is
-    /// a Clipboard tab).
-    pub(super) fn set_tabs(&self, go: TabSwitch, clipboard: bool) {
-        self.inner.tab.replace(Some(go));
-        self.inner.clipboard_tab.set(clipboard);
-        self.inner.shown.set(u64::MAX);
+        let w = weak(inner);
+        glib::timeout_add_seconds_local_once(3, move || {
+            if let Some(inner) = w.upgrade() {
+                inner.remind();
+            }
+        });
     }
 
     /// Saves what is typed but not yet saved (the window is closing).
@@ -1639,7 +1705,7 @@ impl Page {
         self.inner.update();
     }
 
-    /// Opens the note `id`, as if its row were chosen ("Find anything").
+    /// Opens the note `id`, as if its card were chosen ("Find anything").
     pub(super) fn open_id(&self, id: &str) {
         self.inner.update();
         self.inner.open_note(id, None);
@@ -1648,27 +1714,38 @@ impl Page {
     /// Opens the `index`th note listed (debug e2e).
     #[cfg(debug_assertions)]
     pub(super) fn open_nth(&self, index: i32) {
-        if let Some(row) = self.inner.list.row_at_index(index) {
+        if let Some(child) = self.inner.grid.child_at_index(index) {
+            self.inner.grid.emit_by_name::<()>("child-activated", &[&child]);
+        } else if let Some(row) = self.inner.list.row_at_index(index) {
             row.emit_activate();
         }
     }
 
-    /// Debug e2e: `view` ("all", "tasks", "tag:work"...), the search text, the
-    /// preview, find, the outline: what a shot of the page needs.
+    /// Debug e2e: `view` ("all", "tasks"...), `mode` (grid, list), the search
+    /// text, `peek N`, `pin N`, the reminder form: what a shot needs.
     #[cfg(debug_assertions)]
     pub(super) fn debug(&self, what: &str, arg: &str) {
         let inner = &self.inner;
+        let nth = || arg.parse::<i32>().unwrap_or(0);
         match what {
-            "view" => inner.select_key(arg),
-            "search" => inner.search.set_text(arg),
-            "save-search" => {
-                inner.search.set_text(arg);
-                pin_save_search(inner);
+            "view" => {
+                if let Some(view) = View::from_key(arg) {
+                    inner.set_view(view);
+                }
             }
-            "preview" => inner.editor.set_preview_button(arg == "on"),
+            "mode" => inner.set_grid_mode(arg != "list"),
+            "search" => inner.search.set_text(arg),
+            "peek" => {
+                if let Some(child) = inner.grid.child_at_index(nth()) {
+                    inner.peek(child.widget_name().as_str(), child.upcast_ref());
+                }
+            }
+            "pin" => {
+                if let Some(child) = inner.grid.child_at_index(nth()) {
+                    inner.toggle_pin(child.widget_name().as_str());
+                }
+            }
             "popup" => inner.editor.debug_popup(arg),
-            "outline" => inner.editor.outline_toggle.set_active(arg == "on"),
-            "find" => inner.editor.debug_find(arg),
             "select" => inner.editor.debug_select(arg),
             "colour" => {
                 if let Some((id, _)) = inner.editor.open.borrow().clone() {
@@ -1677,12 +1754,28 @@ impl Page {
                     inner.editor.refresh_chips();
                 }
             }
+            // "remind SECONDS [meeting]": a reminder on the open note that long from now.
             "remind" => {
                 if let Some((id, _)) = inner.editor.open.borrow().clone() {
-                    let at = now_secs() + arg.parse::<i64>().unwrap_or(3600);
-                    local::change(|l| l.set_reminder(&id, Some(at)));
+                    let mut parts = arg.split_whitespace();
+                    let at = now_secs() + parts.next().and_then(|s| s.parse::<i64>().ok()).unwrap_or(3600);
+                    let mut r = rem::Reminder::new(at);
+                    if parts.next() == Some("meeting") {
+                        r.kind = rem::Kind::Meeting;
+                        r.lead = vec![10];
+                        r.place = "Room 4".into();
+                    }
+                    if parts.next() == Some("overdue") {
+                        r.at = now_secs() - 7200;
+                    }
+                    local::change(|l| l.set_reminder(&id, Some(r)));
                     inner.refresh_now();
                     inner.editor.refresh_chips();
+                }
+            }
+            "remind-form" => {
+                if let Some((id, _)) = inner.editor.open.borrow().clone() {
+                    inner.edit_reminder(&id, inner.grid.upcast_ref());
                 }
             }
             "switcher" => inner.quick_switcher(),
@@ -1723,7 +1816,7 @@ mod tests {
         .unwrap()
     }
 
-    /// A card shows up to three lines of the words after the title.
+    /// A list card shows up to three lines' worth of the words after the title.
     #[test]
     fn a_card_previews_the_words_after_the_title() {
         let n = note("Plan", "# Plan\n\nFirst **line**.\n- [ ] second\n\n> third");
@@ -1732,43 +1825,34 @@ mod tests {
         assert_eq!(card_preview(&note("Only a title", "")), "");
     }
 
-    /// An empty note has nothing to copy or send; with words, Copy works and
-    /// Send needs the phone, and says why while it is away, in words on the
-    /// page. (Needs a display.)
+    /// A grid card shows more: a line each, up to 8 lines, never the marks,
+    /// and a long line is cut.
     #[test]
-    fn copy_and_send_need_words_and_send_needs_the_phone() {
-        crate::test_display::run(|| {
-            let resources = crate::load_resources().expect("the bundled resources");
-            gtk::gio::resources_register(&resources);
-            let app = adw::Application::builder()
-                .application_id("derx06.desklink.com.test")
-                .build();
-            let window = DesklinkWindow::new(&app);
-            let page = Page::new(&window);
-            let editor = &page.inner.editor;
-            let away = super::super::debug_fake_device("unreachable", "Pixel 9");
-            let here = super::super::debug_fake_device("paired", "Pixel 9");
-            page.set_phone(Some(&here));
-            editor.load(None);
-            assert!(!editor.copy.is_sensitive() && !editor.send.is_sensitive());
-            editor.body.buffer().set_text("Chapters 4 to 7");
-            editor.sync_share();
-            assert!(editor.copy.is_sensitive() && editor.send.is_sensitive());
-            assert!(!editor.away.is_visible());
-            page.set_phone(Some(&away));
-            assert!(editor.copy.is_sensitive() && !editor.send.is_sensitive());
-            assert!(editor.away.is_visible());
-            assert_eq!(
-                editor.away.label(),
-                "Pixel 9 is offline. Send to phone works again once it is back."
-            );
-            editor.body.buffer().set_text("  \n");
-            editor.sync_share();
-            assert!(!editor.copy.is_sensitive());
-        });
+    fn a_grid_card_previews_up_to_eight_lines() {
+        let n = note("Plan", "# Plan\n\nFirst **line**.\n- [ ] second\n\n> third");
+        assert_eq!(grid_preview(&n), "First line.\nsecond\nthird");
+        let body: String = (1..=12).map(|i| format!("line {i}\n")).collect();
+        let long = grid_preview(&note("T", &body));
+        assert_eq!(long.lines().count(), 8);
+        assert!(long.ends_with("line 8"));
+        let wide = grid_preview(&note("T", &"x".repeat(500)));
+        assert_eq!(wide.chars().count(), 160);
+        assert_eq!(grid_preview(&note("Only a title", "")), "");
     }
 
-    /// Copy and Send to phone give the title, a blank line and the words.
+    /// Each colour label has its own soft wash; none, none.
+    #[test]
+    fn a_colour_label_tints_the_card() {
+        assert_eq!(tint_class(Some("blue")), "dl-note-blue");
+        assert_eq!(tint_class(Some("orange")), "dl-note-orange");
+        assert_eq!(tint_class(Some("purple")), "");
+        assert_eq!(tint_class(None), "");
+        for (key, _, _) in local::LABELS {
+            assert!(!tint_class(Some(key)).is_empty(), "{key}");
+        }
+    }
+
+    /// Copy gives the title, a blank line and the words.
     #[test]
     fn a_note_as_text_is_its_title_then_its_words() {
         assert_eq!(
@@ -1780,13 +1864,32 @@ mod tests {
         assert_eq!(ed::note_text("", ""), "");
     }
 
+    /// Four filters, each with a key that finds it again; the lists of items
+    /// are Tasks and Reminders.
     #[test]
     fn views_have_keys_titles_and_empty_words() {
-        assert_eq!(View::Tag("work".into()).title(), "#work");
-        assert_eq!(View::Tag("work".into()).key(), "tag:work");
-        assert_eq!(View::Saved("a #b".into()).key(), "saved:a #b");
-        assert!(View::Tasks.is_items() && !View::All.is_items());
+        for view in View::ALL {
+            assert_eq!(View::from_key(view.key()), Some(view));
+        }
+        assert_eq!(View::from_key("tag:work"), None);
+        assert_eq!(View::from_key("highlights"), None);
+        assert!(View::Tasks.is_items() && View::Reminders.is_items() && !View::All.is_items());
         assert_eq!(View::Pinned.empty().0, "Nothing pinned");
+        assert_eq!(View::Reminders.title(), "Reminders");
+    }
+
+    /// The layout pref is a local pref: grid unless the list was chosen.
+    #[test]
+    fn the_view_pref_round_trips_and_defaults_to_the_grid() {
+        let mut l = local::Local::default();
+        assert!(!l.list_view());
+        l.set_list_view(true);
+        let json = serde_json::to_string(&l).unwrap();
+        assert!(json.contains("\"list_view\":true"));
+        let back: local::Local = serde_json::from_str(&json).unwrap();
+        assert!(back.list_view());
+        l.set_list_view(false);
+        assert!(!serde_json::to_string(&l).unwrap().contains("list_view"));
     }
 }
 
@@ -1832,17 +1935,6 @@ impl Solo {
             "Snippets",
             "desklink-keep-symbolic",
         );
-        {
-            let stack = stack.downgrade();
-            notes.set_tabs(
-                Rc::new(move |tab| {
-                    if let Some(stack) = stack.upgrade() {
-                        stack.set_visible_child_name(tab);
-                    }
-                }),
-                false,
-            );
-        }
         let back = gtk::Button::builder()
             .icon_name("go-previous-symbolic")
             .tooltip_text("Back")
@@ -1866,9 +1958,9 @@ impl Solo {
         let header = adw::HeaderBar::builder().title_widget(&switcher).build();
         header.pack_start(&back);
         // New note is the notes tab's action only.
-        header.pack_end(&notes.add);
+        header.pack_end(&notes.bar);
         {
-            let add = notes.add.clone();
+            let add = notes.bar.clone();
             stack.connect_visible_child_name_notify(move |stack| {
                 add.set_visible(stack.visible_child_name().as_deref() == Some("notes"));
             });
@@ -1904,3 +1996,4 @@ impl Solo {
         }
     }
 }
+

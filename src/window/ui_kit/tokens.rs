@@ -111,6 +111,25 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_terminal_dim", "#7c818b", "#7c818b"),
     ("dl_terminal_prompt", "#86d3a8", "#86d3a8"),
     ("dl_terminal_coral", "#ff9a88", "#ff9a88"),
+    // The 16 ANSI colours of a terminal preview, drawn on `dl_terminal_bg`
+    // (dark in both styles, so one column): each >= 4.5:1 there. "Black" is a
+    // readable grey, never invisible.
+    ("dl_ansi_0", "#8b919c", "#8b919c"),
+    ("dl_ansi_1", "#ff7b72", "#ff7b72"),
+    ("dl_ansi_2", "#7ee787", "#7ee787"),
+    ("dl_ansi_3", "#f2cc60", "#f2cc60"),
+    ("dl_ansi_4", "#79b8ff", "#79b8ff"),
+    ("dl_ansi_5", "#d2a8ff", "#d2a8ff"),
+    ("dl_ansi_6", "#56d4dd", "#56d4dd"),
+    ("dl_ansi_7", "#d9dbe0", "#d9dbe0"),
+    ("dl_ansi_8", "#a0a6b1", "#a0a6b1"),
+    ("dl_ansi_9", "#ffa198", "#ffa198"),
+    ("dl_ansi_10", "#a5f3b0", "#a5f3b0"),
+    ("dl_ansi_11", "#ffe08a", "#ffe08a"),
+    ("dl_ansi_12", "#a5d6ff", "#a5d6ff"),
+    ("dl_ansi_13", "#e6ccff", "#e6ccff"),
+    ("dl_ansi_14", "#8de9ef", "#8de9ef"),
+    ("dl_ansi_15", "#ffffff", "#ffffff"),
     // The Files viewer's stage: dark in both styles, like the terminal.
     ("dl_stage", "#111214", "#111214"),
     ("dl_on_stage", "#f2f2f3", "#f2f2f3"),

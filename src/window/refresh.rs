@@ -728,25 +728,6 @@ impl DesklinkWindow {
                 // ... and the overview does not repeat the six sections or
                 // the search that the side list has.
                 "settings-overview-rows" | "settings-overview-search" => widget.set_visible(!wide),
-                // A terminal's row: the status pill beside the words, or under
-                // them (its words wrapping, never cut) when compact or large.
-                "term-body" => {
-                    if let Some(body) = widget.downcast_ref::<gtk::Box>() {
-                        let stacked = compact || large;
-                        body.set_orientation(if stacked {
-                            gtk::Orientation::Vertical
-                        } else {
-                            gtk::Orientation::Horizontal
-                        });
-                        if let Some(label) = body
-                            .last_child()
-                            .and_then(|pill| pill.last_child())
-                            .and_downcast::<gtk::Label>()
-                        {
-                            label.set_wrap(stacked);
-                        }
-                    }
-                }
                 // The open terminal's bar: one line on a wide window, the name
                 // over the actions (which wrap) otherwise.
                 "term-bar" => {
@@ -803,7 +784,8 @@ impl DesklinkWindow {
                 // on a big window a wider list (the note keeps its measure).
                 "notes-split" => {
                     if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
-                        split.set_collapsed(compact);
+                        // The grid of cards is one pane at any width.
+                        split.set_collapsed(compact || split.has_css_class("dl-grid-mode"));
                         split.set_max_sidebar_width(if wide { 420.0 } else { 320.0 });
                         split.set_sidebar_width_fraction(if wide { 0.32 } else { 0.25 });
                     }
@@ -904,7 +886,7 @@ impl DesklinkWindow {
         })));
     }
 
-    pub(super) fn refresh_soon(&self) {
+    pub(crate) fn refresh_soon(&self) {
         let window = self.downgrade();
         // Guarded like the tick: events (`wake_ui`) refresh through here, and a
         // panic cannot unwind into GLib.

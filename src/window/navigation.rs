@@ -172,7 +172,7 @@ impl DesklinkWindow {
     }
 
     /// Opens the note `id` in the notes list (from "Find anything").
-    pub(super) fn open_note(&self, id: &str) {
+    pub(crate) fn open_note(&self, id: &str) {
         self.show_page("notes");
         let imp = self.imp();
         if imp.main_stack.visible_child_name().as_deref() == Some("solo") {

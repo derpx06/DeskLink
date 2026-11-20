@@ -17,6 +17,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use super::notes_local as local;
+use super::notes_reminder as reminder;
 use super::notes_md::{self as md, Block, Edit, LineKind, Style};
 use super::toast_from;
 use super::ui_kit::{self, ButtonKind};
@@ -35,8 +36,6 @@ type When = fn(&glib::DateTime) -> Option<glib::DateTime>;
 /// What the editor tells the page.
 #[derive(Debug, Clone)]
 pub(super) enum Event {
-    /// A #tag was clicked: show the notes with it.
-    OpenTag(String),
     /// A `[[title]]` was followed.
     OpenTitle(String),
     /// A label, reminder or pin changed: the list should redraw.
@@ -53,11 +52,6 @@ pub(super) struct Editor {
     pub(super) pin: gtk::ToggleButton,
     pub(super) delete: gtk::Button,
     pub(super) copy: gtk::Button,
-    /// "Send to phone": only with a phone to send to.
-    pub(super) send: gtk::Button,
-    /// Why Send to phone is off while the phone is away, as words.
-    pub(super) away: gtk::Label,
-    pub(super) phone_ready: Cell<bool>,
     /// "Saving…", "Saved": where the autosave stands.
     pub(super) saved: gtk::Label,
     pub(super) stack: gtk::Stack,
@@ -67,8 +61,7 @@ pub(super) struct Editor {
     toolbar_box: gtk::Widget,
     preview_toggle: gtk::ToggleButton,
     pub(super) outline_toggle: gtk::ToggleButton,
-    reminder_button: gtk::MenuButton,
-    reminder_when: gtk::Label,
+    reminder_button: gtk::Button,
     colour_buttons: Vec<(String, gtk::ToggleButton)>,
     more: gtk::MenuButton,
     float: gtk::Box,
@@ -101,8 +94,6 @@ pub(super) struct Editor {
     float_dismissed: Cell<bool>,
     force_float: Cell<bool>,
     plain: Cell<bool>,
-    /// The note's tags, as the text has them.
-    pub(super) tags: RefCell<Vec<String>>,
 }
 
 #[derive(Debug)]
@@ -244,21 +235,12 @@ impl Editor {
         title.update_property(&[gtk::accessible::Property::Label("Note title")]);
         let pin = gtk::ToggleButton::builder()
             .icon_name("desklink-keep-symbolic")
-            .tooltip_text("Pin to the top")
+            .tooltip_text("Pin to the top (Ctrl+Shift+P)")
             .valign(gtk::Align::Center)
             .css_classes(["dl-icon-btn"])
             .build();
         pin.update_property(&[gtk::accessible::Property::Label("Pin to the top")]);
         let copy = popover_item("Copy note");
-        let send = ui_kit::button(
-            ButtonKind::Text,
-            "Send to phone",
-            Some("desklink-upload-symbolic"),
-        );
-        send.set_valign(gtk::Align::Center);
-        send.set_visible(false);
-        super::transfers::mark_compact(&send);
-        send.set_tooltip_text(Some("Send to phone"));
         let delete = popover_item("Delete note");
         delete.add_css_class("destructive-action");
         let back = ui_kit::icon_button("desklink-arrow-back-symbolic", "All notes");
@@ -274,7 +256,7 @@ impl Editor {
 
         let preview_toggle = gtk::ToggleButton::builder()
             .label("Preview")
-            .tooltip_text("Show the note formatted (Ctrl+Shift+P)")
+            .tooltip_text("Show the note formatted (Ctrl+Alt+P)")
             .valign(gtk::Align::Center)
             .css_classes(["dl-btn", "dl-btn-text", "dl-compact"])
             .build();
@@ -287,17 +269,13 @@ impl Editor {
         outline_toggle.update_property(&[gtk::accessible::Property::Label("Outline and links")]);
 
         // The reminder popover.
-        let reminder_button = gtk::MenuButton::builder()
+        let reminder_button = gtk::Button::builder()
             .icon_name("desklink-notifications-symbolic")
-            .tooltip_text("Remind me")
+            .tooltip_text("Reminder")
             .valign(gtk::Align::Center)
             .css_classes(["dl-icon-btn"])
             .build();
-        reminder_button.update_property(&[gtk::accessible::Property::Label("Remind me")]);
-        let reminder_when = gtk::Label::builder()
-            .xalign(0.0)
-            .css_classes(["dl-secondary"])
-            .build();
+        reminder_button.update_property(&[gtk::accessible::Property::Label("Reminder")]);
 
         // The more menu: colour, export, copy as.
         let more = gtk::MenuButton::builder()
@@ -511,7 +489,6 @@ impl Editor {
             outline_toggle.upcast_ref(),
             reminder_button.upcast_ref(),
             pin.upcast_ref(),
-            send.upcast_ref(),
             more.upcast_ref(),
         ] {
             actions.append(widget);
@@ -525,15 +502,6 @@ impl Editor {
         head.set_widget_name("responsive");
         head.append(&left);
         head.append(&actions);
-        let away = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .visible(false)
-            .margin_start(20)
-            .margin_end(16)
-            .css_classes(["dl-secondary"])
-            .build();
-
         let meta_row = gtk::Box::builder().spacing(8).build();
         meta_row.append(&meta);
         let top = gtk::Box::builder()
@@ -558,7 +526,6 @@ impl Editor {
             .hexpand(true)
             .build();
         column.append(&head);
-        column.append(&away);
         column.append(&clamp);
         column.append(&view);
         column.append(&probes);
@@ -577,9 +544,6 @@ impl Editor {
             pin,
             delete,
             copy,
-            send,
-            away,
-            phone_ready: Cell::new(false),
             saved,
             stack,
             back,
@@ -589,7 +553,6 @@ impl Editor {
             preview_toggle,
             outline_toggle,
             reminder_button,
-            reminder_when,
             colour_buttons,
             more,
             float,
@@ -623,12 +586,11 @@ impl Editor {
             float_dismissed: Cell::new(false),
             force_float: Cell::new(false),
             plain: Cell::new(false),
-            tags: RefCell::new(Vec::new()),
         });
         editor.build_toolbar(&toolbar);
         editor.build_floating();
         editor.build_menus();
-        editor.build_reminder_popover();
+        editor.connect_reminder();
         editor.build_find(&prev, &next, &one, &all, &close);
         editor.connect_text();
         editor.connect_keys();
@@ -805,7 +767,7 @@ impl Editor {
         self.sync_share();
     }
 
-    /// The note as text to copy or send: its title, a blank line, its words.
+    /// The note as text to copy: its title, a blank line, its words.
     pub(super) fn words(&self) -> String {
         note_text(&self.title.text(), &self.text())
     }
@@ -827,12 +789,9 @@ impl Editor {
         }
     }
 
-    /// Copy and Send to phone are for a note with words; Send also needs the
-    /// phone.
+    /// Copy is for a note with words.
     pub(super) fn sync_share(&self) {
-        let empty = self.words().is_empty();
-        self.copy.set_sensitive(!empty);
-        self.send.set_sensitive(!empty && self.phone_ready.get());
+        self.copy.set_sensitive(!self.words().is_empty());
     }
 
     pub(super) fn cancel_save(&self) {
@@ -1045,39 +1004,6 @@ impl Editor {
         }
     }
 
-    fn click_in_preview(self: &Rc<Self>, x: f64, y: f64) {
-        let buffer = self.preview.buffer();
-        if buffer.has_selection() {
-            return;
-        }
-        let Some((line, index)) = Self::line_at(&self.preview, x, y) else {
-            return;
-        };
-        let Some(text) = Self::line_text(&buffer, line) else {
-            return;
-        };
-        let doc = md::preview_doc(&self.text());
-        let Some((_, kind, source)) = doc.get(line as usize) else {
-            return;
-        };
-        if matches!(kind, LineKind::Task { .. }) && index <= 6 {
-            if let Some(new) = md::toggle_task_in(&self.text(), *source) {
-                self.set_text_from(&new);
-                self.render_preview();
-            }
-            return;
-        }
-        if let Some(span) = md::inline_spans(&text, 0).into_iter().find(|s| {
-            matches!(s.style, Style::Link | Style::Url | Style::Wiki | Style::Tag)
-                && (s.start..s.end).contains(&(index as usize))
-        }) {
-            if span.style == Style::Tag {
-                self.emit(Event::OpenTag(span.data.unwrap_or_default()));
-            } else {
-                self.follow(&span);
-            }
-        }
-    }
 
     /// Puts `text` in the editor as one edit (undoable) and saves it.
     fn set_text_from(&self, text: &str) {
@@ -1181,31 +1107,7 @@ impl Editor {
         }
     }
 
-    fn render_preview(&self) {
-        let buffer = self.preview.buffer();
-        self.ensure_tags(&buffer);
-        let doc = md::preview_doc(&self.text());
-        let shown: Vec<&str> = doc.iter().map(|(line, _, _)| line.as_str()).collect();
-        buffer.set_text(&shown.join("\n"));
-        for (number, (line, kind, _)) in doc.iter().enumerate() {
-            style_line(&buffer, number as i32, line, *kind, true);
-        }
-    }
 
-    pub(super) fn set_preview(&self, on: bool) {
-        if on {
-            self.render_preview();
-        }
-        self.view
-            .set_visible_child_name(if on { "preview" } else { "edit" });
-        self.toolbar_box.set_sensitive(!on);
-        if on {
-            self.hide_float();
-            self.find.bar.set_reveal_child(false);
-        } else {
-            self.body.grab_focus();
-        }
-    }
 
     // ── Debounced refresh: counts, tags, outline, links ─────────────────────
 
@@ -1243,16 +1145,11 @@ impl Editor {
             parts.push("Large note: shown as plain text".to_string());
         }
         self.meta.set_label(&parts.join(" · "));
-        self.tags.replace(if text.len() > md::STYLE_LIMIT * 4 {
-            Vec::new()
-        } else {
-            md::hashtags(&text)
-        });
         self.refresh_chips();
         self.refresh_side(&text);
     }
 
-    /// The colour, the tags and the reminder, as chips under the title.
+    /// The colour and the reminder, as chips under the title.
     pub(super) fn refresh_chips(self: &Rc<Self>) {
         while let Some(child) = self.chips.first_child() {
             self.chips.remove(&child);
@@ -1266,34 +1163,21 @@ impl Editor {
         {
             self.chips.append(&chip(name, tone));
         }
-        for tag in self.tags.borrow().iter().take(8) {
-            let button = gtk::Button::builder()
-                .label(format!("#{tag}"))
-                .css_classes(["dl-tag", local::tag_tone(tag)])
-                .tooltip_text(format!("Show notes tagged {tag}"))
-                .build();
-            let (weak, tag) = (Rc::downgrade(self), tag.clone());
-            button.connect_clicked(move |_| {
-                if let Some(editor) = weak.upgrade() {
-                    editor.emit(Event::OpenTag(tag.clone()));
-                }
-            });
-            self.chips.append(&button);
-        }
-        let reminder = local::read(|l| l.reminder(&id));
-        match reminder {
+        match local::read(|l| l.reminder(&id)) {
             Some(r) => {
-                let words = reminder_words(r.at);
-                self.reminder_when.set_label(&words);
+                let now = glib::real_time() / 1_000_000;
+                let words = reminder::chip_words(&r, now, &glib::TimeZone::local(), reminder::clock_12h());
                 self.chips.append(&chip(
-                    &format!("Remind me · {words}"),
-                    if r.fired { "error" } else { "accent" },
+                    &words,
+                    if reminder::overdue(&r, now) { "error" } else { "accent" },
                 ));
                 self.reminder_button.add_css_class("on");
+                self.reminder_button
+                    .set_tooltip_text(Some(&format!("Reminder: {words}")));
             }
             None => {
-                self.reminder_when.set_label("");
                 self.reminder_button.remove_css_class("on");
+                self.reminder_button.set_tooltip_text(Some("Reminder"));
             }
         }
         let current = local::read(|l| l.label(&id).map(str::to_string));
@@ -1305,76 +1189,6 @@ impl Editor {
         self.chips.set_visible(self.chips.first_child().is_some());
     }
 
-    fn refresh_side(self: &Rc<Self>, text: &str) {
-        for list in [&self.outline, &self.links] {
-            while let Some(child) = list.first_child() {
-                list.remove(&child);
-            }
-        }
-        let headings = md::headings(text);
-        if headings.is_empty() {
-            let none = super::text("Headings appear here.", &["dl-secondary"]);
-            none.set_wrap(true);
-            self.outline.append(&none);
-        }
-        for heading in headings {
-            let button = gtk::Button::builder()
-                .label(&heading.text)
-                .css_classes(["flat", "dl-outline-row"])
-                .build();
-            if let Some(label) = button.child().and_downcast::<gtk::Label>() {
-                label.set_xalign(0.0);
-                label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            }
-            button.set_margin_start(((heading.level as i32) - 1) * 10);
-            let (weak, line) = (Rc::downgrade(self), heading.line);
-            button.connect_clicked(move |_| {
-                if let Some(editor) = weak.upgrade() {
-                    editor.goto_line(line);
-                }
-            });
-            self.outline.append(&button);
-        }
-        let (title, id) = match self.open.borrow().clone() {
-            Some((id, _)) => (self.title.text().to_string(), id),
-            None => return,
-        };
-        let label = if title.trim().is_empty() {
-            text.lines()
-                .find(|l| !l.trim().is_empty())
-                .unwrap_or("")
-                .trim_start_matches(['#', ' '])
-                .to_string()
-        } else {
-            title
-        };
-        let mut any = false;
-        for note in notes::notes() {
-            if note.id != id && md::links_to(&note.body, &label) {
-                any = true;
-                let button = gtk::Button::builder()
-                    .label(note.label())
-                    .css_classes(["flat", "dl-outline-row"])
-                    .build();
-                if let Some(l) = button.child().and_downcast::<gtk::Label>() {
-                    l.set_xalign(0.0);
-                    l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                }
-                let (weak, title) = (Rc::downgrade(self), note.label());
-                button.connect_clicked(move |_| {
-                    if let Some(editor) = weak.upgrade() {
-                        editor.emit(Event::OpenTitle(title.clone()));
-                    }
-                });
-                self.links.append(&button);
-            }
-        }
-        if !any {
-            let none = super::text("No notes link here with [[this title]].", &["dl-secondary"]);
-            none.set_wrap(true);
-            self.links.append(&none);
-        }
-    }
 
     pub(super) fn goto_line(&self, line: usize) {
         if self.view.visible_child_name().as_deref() == Some("preview") {
@@ -1564,69 +1378,10 @@ impl Editor {
         );
     }
 
-    fn build_floating(self: &Rc<Self>) {
-        let add = |markup: &str, name: &str, act: Action| {
-            let button = tool(markup, name);
-            button.add_css_class("dl-float-btn");
-            wire(&button, self, act);
-            self.float.append(&button);
-        };
-        add("<b>B</b>", "Bold", Box::new(|e| e.wrap("**", "**")));
-        add("<i>I</i>", "Italic", Box::new(|e| e.wrap("*", "*")));
-        add(
-            "<s>S</s>",
-            "Strikethrough",
-            Box::new(|e| e.wrap("~~", "~~")),
-        );
-        add("<tt>&lt;/&gt;</tt>", "Code", Box::new(|e| e.wrap("`", "`")));
-        add("==", "Highlight", Box::new(|e| e.wrap("==", "==")));
-        add("Link", "Link", Box::new(|e| e.edit_with(md::insert_link)));
-    }
 
-    fn schedule_float(self: &Rc<Self>) {
-        if self.float_timer.borrow().is_some() {
-            return;
-        }
-        let weak = Rc::downgrade(self);
-        let source = glib::timeout_add_local_once(Duration::from_millis(120), move || {
-            if let Some(editor) = weak.upgrade() {
-                editor.float_timer.replace(None);
-                editor.update_float();
-            }
-        });
-        self.float_timer.replace(Some(source));
-    }
 
-    fn hide_float(&self) {
-        self.float.set_visible(false);
-    }
 
-    fn update_float(&self) {
-        self.update_float_for(false);
-    }
 
-    fn update_float_for(&self, force: bool) {
-        let buffer = self.body.buffer();
-        let selected = buffer
-            .selection_bounds()
-            .filter(|(a, b)| b.offset() - a.offset() <= 4000);
-        let show = selected.is_some()
-            && (force || self.force_float.get() || self.body.has_focus())
-            && !self.dragging.get()
-            && !self.float_dismissed.get()
-            && !self.loading.get()
-            && self.view.visible_child_name().as_deref() == Some("edit");
-        let Some((start, _)) = selected.filter(|_| show) else {
-            self.hide_float();
-            return;
-        };
-        let rect = self.body.iter_location(&start);
-        let (_, natural, _, _) = self.float.measure(gtk::Orientation::Horizontal, -1);
-        let x = rect.x().max(0).min((self.body.width() - natural).max(0));
-        let y = (rect.y() - 44).max(0);
-        self.float.set_visible(true);
-        self.body.move_overlay(&self.float, x, y);
-    }
 
     // ── Wiki link autocomplete ─────────────────────────────────────────────
 
@@ -1717,7 +1472,7 @@ impl Editor {
             }
         });
         self.body.add_controller(keys);
-        // Ctrl+F and Ctrl+Shift+P anywhere in the pane.
+        // Ctrl+F, Ctrl+Shift+P (pin) and Ctrl+Alt+P (formatted) anywhere in the pane.
         let pane = gtk::EventControllerKey::new();
         pane.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
@@ -1733,6 +1488,11 @@ impl Editor {
                     glib::Propagation::Stop
                 }
                 gdk::Key::p | gdk::Key::P if ctrl && shift => {
+                    let on = !editor.pin.is_active();
+                    editor.pin.set_active(on);
+                    glib::Propagation::Stop
+                }
+                gdk::Key::p | gdk::Key::P if ctrl && state.contains(gdk::ModifierType::ALT_MASK) => {
                     let on = !editor.preview_toggle.is_active();
                     editor.preview_toggle.set_active(on);
                     glib::Propagation::Stop
@@ -2080,177 +1840,45 @@ impl Editor {
         wire(&export, self, |e| e.export());
     }
 
-    fn export(self: &Rc<Self>) {
-        let mut name: String = self
-            .title
-            .text()
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == ' ' || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        if name.trim().is_empty() {
-            name = "Note".to_string();
-        }
-        let dialog = gtk::FileDialog::builder()
-            .title("Export note")
-            .initial_name(format!("{}.md", name.trim()))
-            .build();
-        let window = self.body.root().and_downcast::<gtk::Window>();
+
+    /// The bell opens the reminder form for the open note.
+    fn connect_reminder(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        dialog.save(window.as_ref(), None::<&gio::Cancellable>, move |result| {
-            let (Some(editor), Ok(file)) = (weak.upgrade(), result) else {
-                return;
-            };
-            let Some(path) = file.path() else { return };
-            match std::fs::write(&path, editor.markdown()) {
-                Ok(()) => toast_from(&editor.body, "Note exported"),
-                Err(error) => toast_from(&editor.body, &format!("Could not export: {error}")),
+        self.reminder_button.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.edit_reminder();
             }
         });
     }
 
-    fn build_reminder_popover(self: &Rc<Self>) {
-        let popover = gtk::Popover::new();
-        let column = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .width_request(260)
-            .build();
-        column.append(&super::text("Remind me", &["dl-section"]));
-        column.append(&super::text(
-            "On this computer. It is not sent to your phone.",
-            &["dl-secondary"],
-        ));
-        column.append(&self.reminder_when);
-        let set_at = |editor: &Rc<Editor>, popover: &gtk::Popover, at: i64| {
-            let Some((id, _)) = editor.open.borrow().clone() else {
-                return;
-            };
-            local::change(|l| l.set_reminder(&id, Some(at)));
-            popover.popdown();
-            editor.refresh_chips();
-            editor.emit(Event::Changed);
+    pub(super) fn edit_reminder(self: &Rc<Self>) {
+        let Some((id, _)) = self.open.borrow().clone() else {
+            return;
         };
-        let presets: [(&str, When); 4] = [
-            ("In 1 hour", |now| now.add_hours(1).ok()),
-            ("This evening, 18:00", |now| at_hour(now, 0, 18)),
-            ("Tomorrow, 9:00", |now| at_hour(now, 1, 9)),
-            ("Next week, 9:00", |now| at_hour(now, 7, 9)),
-        ];
-        for (name, when) in presets {
-            let item = popover_item(name);
-            let (weak, popover) = (Rc::downgrade(self), popover.clone());
-            item.connect_clicked(move |_| {
-                if let (Some(editor), Ok(now)) = (weak.upgrade(), glib::DateTime::now_local()) {
-                    if let Some(at) = when(&now) {
-                        set_at(&editor, &popover, at.to_unix());
-                    }
-                }
-            });
-            column.append(&item);
-        }
-        let calendar = gtk::Calendar::new();
-        let hour = gtk::SpinButton::with_range(0.0, 23.0, 1.0);
-        hour.set_value(9.0);
-        hour.set_wrap(true);
-        hour.update_property(&[gtk::accessible::Property::Label("Hour")]);
-        let minute = gtk::SpinButton::with_range(0.0, 59.0, 5.0);
-        minute.set_wrap(true);
-        minute.update_property(&[gtk::accessible::Property::Label("Minute")]);
-        let time = gtk::Box::builder().spacing(6).build();
-        time.append(&gtk::Label::new(Some("At")));
-        time.append(&hour);
-        time.append(&gtk::Label::new(Some(":")));
-        time.append(&minute);
-        let set = ui_kit::button(ButtonKind::Primary, "Set reminder", None);
-        let clear = ui_kit::button(ButtonKind::Text, "Remove reminder", None);
-        column.append(&calendar);
-        column.append(&time);
-        column.append(&set);
-        column.append(&clear);
-        {
-            let (weak, set_popover) = (Rc::downgrade(self), popover.clone());
-            set.connect_clicked(move |_| {
-                let Some(editor) = weak.upgrade() else { return };
-                let date = calendar.date();
-                let made = glib::DateTime::new(
-                    &glib::TimeZone::local(),
-                    date.year(),
-                    date.month(),
-                    date.day_of_month(),
-                    hour.value() as i32,
-                    minute.value() as i32,
-                    0.0,
-                );
-                if let Ok(when) = made {
-                    set_at(&editor, &set_popover, when.to_unix());
-                }
-            });
-            let (weak, popover) = (Rc::downgrade(self), popover.clone());
-            clear.connect_clicked(move |_| {
-                let Some(editor) = weak.upgrade() else { return };
-                if let Some((id, _)) = editor.open.borrow().clone() {
-                    local::change(|l| l.set_reminder(&id, None));
-                }
-                popover.popdown();
+        let title = self.title.text().to_string();
+        let weak = Rc::downgrade(self);
+        super::notes_reminder_ui::open(&self.root, &id, &title, move || {
+            if let Some(editor) = weak.upgrade() {
                 editor.refresh_chips();
                 editor.emit(Event::Changed);
-            });
+            }
+        });
+    }
+
+    /// Draws `text` formatted into `buffer` (a preview elsewhere: the Notes
+    /// grid's complete preview), with this editor's colours.
+    pub(super) fn render_markdown(&self, buffer: &gtk::TextBuffer, text: &str) {
+        if !self.root.is_mapped() {
+            self.read_look();
         }
-        popover.set_child(Some(&column));
-        self.reminder_button.set_popover(Some(&popover));
+        self.ensure_tags(buffer);
+        let doc = md::preview_doc(text);
+        let shown: Vec<&str> = doc.iter().map(|(line, _, _)| line.as_str()).collect();
+        buffer.set_text(&shown.join("\n"));
+        for (number, (line, kind, _)) in doc.iter().enumerate() {
+            style_line(buffer, number as i32, line, *kind, true);
+        }
     }
-}
-
-fn at_hour(now: &glib::DateTime, days: i32, hour: i32) -> Option<glib::DateTime> {
-    let day = now.add_days(days).ok()?;
-    let when = glib::DateTime::new(
-        &glib::TimeZone::local(),
-        day.year(),
-        day.month(),
-        day.day_of_month(),
-        hour,
-        0,
-        0.0,
-    )
-    .ok()?;
-    // "This evening" after six is tomorrow's.
-    if when.to_unix() <= now.to_unix() {
-        when.add_days(1).ok()
-    } else {
-        Some(when)
-    }
-}
-
-/// "Fri 17:00", "Today 17:00".
-pub(super) fn reminder_words(at: i64) -> String {
-    let now = glib::DateTime::now_local().ok();
-    glib::DateTime::from_unix_local(at)
-        .ok()
-        .zip(now.as_ref())
-        .map(|(when, now)| {
-            let day = if when.ymd() == now.ymd() {
-                "Today".to_string()
-            } else if now.add_days(1).is_ok_and(|t| t.ymd() == when.ymd()) {
-                "Tomorrow".to_string()
-            } else {
-                when.format("%a %-d %b")
-                    .map(|s| s.to_string())
-                    .unwrap_or_default()
-            };
-            format!(
-                "{day} {}",
-                when.format("%H:%M")
-                    .map(|s| s.to_string())
-                    .unwrap_or_default()
-            )
-        })
-        .unwrap_or_default()
 }
 
 /// A tinted chip: the words, the tone.
@@ -2348,24 +1976,14 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
 
 #[cfg(debug_assertions)]
 impl Editor {
-    pub(super) fn set_preview_button(&self, on: bool) {
-        self.preview_toggle.set_active(on);
-    }
 
-    pub(super) fn debug_find(self: &Rc<Self>, query: &str) {
-        self.open_find();
-        self.find.entry.set_text(query);
-    }
 
     /// Opens the "more" menu or the reminder popover.
     pub(super) fn debug_popup(&self, which: &str) {
         match which {
             "more" => self.more.popup(),
-            "remind" => self.reminder_button.popup(),
-            _ => {
-                self.more.popdown();
-                self.reminder_button.popdown();
-            }
+            "remind" => self.reminder_button.emit_clicked(),
+            _ => self.more.popdown(),
         }
     }
 
@@ -2420,7 +2038,6 @@ mod tests {
             assert!(tagged(&editor, "mark", 12), "the stars are marks");
             assert!(tagged(&editor, "hashtag", 26));
             assert!(tagged(&editor, "done", 37));
-            assert_eq!(*editor.tags.borrow(), vec!["tag"]);
             // Typing turns the next line into a heading.
             let buffer = editor.body.buffer();
             let mut end = buffer.end_iter();
