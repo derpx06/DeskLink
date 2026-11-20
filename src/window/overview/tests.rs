@@ -1,6 +1,7 @@
 //! Tests of Home: tile columns, words, links to send, terminals and notifications cards, and the page on a real GTK display (Xvfb).
 
 use super::*;
+use crate::device_links::packet::PACKET_TYPE_PING;
 
 /// No open terminal is a question with an answer, not a dead end.
 #[test]
@@ -86,14 +87,6 @@ fn only_web_addresses_and_site_names_become_links() {
     ] {
         assert_eq!(link_to_send(typed), None, "{typed}");
     }
-}
-
-#[test]
-fn the_more_tile_names_what_is_in_it() {
-    assert_eq!(
-        more_label("Pixel 9", &["Lock phone", "Send a link…"]),
-        "More actions for Pixel 9: Lock phone, Send a link…"
-    );
 }
 
 /// Six tiles in a row, then three by two, then two by three: never one
@@ -382,17 +375,30 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
         let silent = hero(&daemon, &device, true);
         assert!(named_widgets(silent.upcast_ref(), "now-playing").is_empty());
-        assert_eq!(
-            silent.observe_children().n_items(),
-            1,
-            "the identity alone, no panel"
-        );
+        // The preview and the identity; the music is the identity's last
+        // part, and with none there is nothing in its place.
+        assert_eq!(silent.observe_children().n_items(), 2);
+        let parts = |card: &gtk::Box| card.last_child().unwrap().observe_children().n_items();
+        let without = parts(&silent);
         device.media_status = Some(track("Kesariya", true));
         let card = hero(&daemon, &device, true);
         let (words, _) = words_and(card.upcast_ref(), "");
         assert!(words.iter().any(|w| w == "Kesariya"), "{words:?}");
         assert!(words.iter().any(|w| w.starts_with("Arijit Singh")));
         assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
+        assert_eq!(
+            parts(&card),
+            without + 1,
+            "the music adds one strip, no gap"
+        );
+        assert_eq!(
+            card.last_child()
+                .unwrap()
+                .last_child()
+                .unwrap()
+                .widget_name(),
+            "now-playing"
+        );
         assert_eq!(card.orientation(), gtk::Orientation::Horizontal);
         assert_eq!(
             hero(&daemon, &device, false).orientation(),
@@ -520,43 +526,35 @@ fn shown(window: &super::super::DesklinkWindow, name: &str) -> Option<gtk::Widge
         .find(|widget| widget.is_mapped())
 }
 
-/// A big window shows Home in two columns, the phone and its actions on the
-/// left and what needs a look on the right; below the breakpoint, one
-/// column in reading order. At every width the page fits: nothing is wider
-/// than the window (the owner's 1920 px window had 400 px empty each side
-/// and tiles five, then More alone). The test display is 1280 px wide, so
-/// the two-column state is set as the breakpoint sets it, and the
-/// breakpoint's own condition is checked. (Needs a display.)
+/// Home is a bento grid: twelve columns on a big window, two on a middling
+/// one, one on a narrow one, chosen from the page's width (`grid_columns`),
+/// every widget in its row at full width and the tiles never orphaned. At
+/// every width the page fits: nothing is wider than the window. The test
+/// display is 1280 px wide, so the wide state is set as the breakpoint sets
+/// it, and the breakpoint's own condition is checked. (Needs a display.)
 #[test]
 fn home_uses_a_big_window_and_fits_every_width() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     crate::test_display::run(|| {
-        let check = |window: &super::super::DesklinkWindow, width: i32, two: bool| {
-            let split = shown(window, "home-split").expect("Home's columns");
-            let split = split.downcast::<gtk::Box>().unwrap();
-            let horizontal = split.orientation() == gtk::Orientation::Horizontal;
-            // Two columns from 780 px of page (the approved design's 960 px
-            // column at its narrowest two-column width), not only on the
-            // wide breakpoint: the page's own width decides.
-            let _ = two;
+        let check = |window: &super::super::DesklinkWindow, width: i32| {
+            // The grid is placed once the page's width is known.
+            spin();
+            let grid = shown(window, "home-bento").expect("Home's grid");
             let page = window.imp().page_stack.width();
-            assert_eq!(
-                horizontal,
-                page >= 780,
-                "{width} px (page {page}): two columns"
+            let columns = bento::grid_columns(content_width(window));
+            assert!(
+                grid.has_css_class(&format!("cols-{columns}")),
+                "{width} px (page {page}): {columns} columns"
             );
-            // The quick actions sit above the columns, across the page (the
-            // redesign: the columns hold only the lists of what came in).
+            // The quick actions are in the grid, across its width.
             let tiles = shown(window, "tile-row").expect("the quick actions");
-            let section = tiles.parent().expect("the Quick actions section");
-            assert_eq!(
-                section.parent(),
-                split.parent(),
-                "{width} px: the actions are on the page with the columns, not in one"
+            assert!(
+                tiles.is_ancestor(&grid),
+                "{width} px: the actions are in the grid"
             );
-            let (min, _, _, _) = split.measure(gtk::Orientation::Horizontal, -1);
+            let (min, _, _, _) = grid.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= width, "{width} px: Home needs {min} px");
-            if let Some(tiles) = shown(window, "tile-row").and_downcast::<gtk::FlowBox>() {
+            if let Some(tiles) = tiles.downcast_ref::<gtk::FlowBox>() {
                 let columns = tiles.max_children_per_line();
                 assert_eq!(
                     6 % columns,
@@ -567,7 +565,7 @@ fn home_uses_a_big_window_and_fits_every_width() {
         };
         for width in [360, 800, 1100] {
             let window = home_window("paired", width);
-            check(&window, width, false);
+            check(&window, width);
             window.close();
         }
         // The page area at the breakpoint: 1200 px (a window of about 1500).
@@ -583,14 +581,14 @@ fn home_uses_a_big_window_and_fits_every_width() {
         imp.compact.set(false);
         imp.wide.set(true);
         window.apply_layout();
-        check(&window, 1200, true);
+        check(&window, 1200);
         let clamp = shown(&window, "home-clamp")
             .and_downcast::<adw::Clamp>()
             .unwrap();
         assert_eq!(clamp.maximum_size(), HOME_WIDE_WIDTH);
         imp.wide.set(false);
         window.apply_layout();
-        check(&window, 1200, false);
+        check(&window, 1200);
         assert_eq!(clamp.maximum_size(), HOME_WIDTH);
         window.close();
     });
@@ -663,11 +661,12 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
                 "columns from the width the row has now ({column} px)"
             );
         };
+        // The grid's columns follow the page's width as it is now.
         let columns = |window: &super::super::DesklinkWindow| {
-            shown(window, "home-split")
-                .and_downcast::<gtk::Box>()
-                .unwrap()
-                .orientation()
+            let grid = shown(window, "home-bento").expect("the grid");
+            [12, 2, 1]
+                .into_iter()
+                .find(|n| grid.has_css_class(&format!("cols-{n}")))
         };
         for (width, wide) in [(1280, true), (700, false), (1280, true)] {
             window.set_visible(false);
@@ -675,12 +674,11 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
             window.present();
             spin();
             assert_eq!(window.imp().wide.get(), wide, "{width} px");
-            let expected = if wide {
-                gtk::Orientation::Horizontal
-            } else {
-                gtk::Orientation::Vertical
-            };
-            assert_eq!(columns(&window), expected, "{width} px");
+            assert_eq!(
+                columns(&window),
+                Some(bento::grid_columns(content_width(&window))),
+                "{width} px"
+            );
             tiles_fit(&window);
         }
         window.close();
@@ -944,14 +942,12 @@ fn the_notes_card_lists_notes_and_saves_a_quick_one() {
     let _shelf = fresh_notes();
     crate::test_display::run(|| {
         let window = home_window("paired", 1920);
-        assert!(
-            all_words(&window).contains(&"No notes yet".to_string()),
-            "empty subtitle"
-        );
+        // The empty widget says it as its one friendly line (no count under
+        // the head repeating it).
         assert!(
             all_words(&window)
                 .iter()
-                .any(|w| w.starts_with("Type one below")),
+                .any(|w| w.starts_with("No notes yet. Write one below")),
             "the friendly line"
         );
         let entry = shown(&window, "home-note-entry")
@@ -1043,12 +1039,12 @@ fn a_half_typed_note_survives_a_redraw_unselected() {
     });
 }
 
-/// A populated wide Home: its two columns end near each other (the owner's
-/// right column was nearly empty beside a long left; placed the old way the
-/// columns here differ by 105 px, balanced by 17: the bound is about 68),
-/// and every card is there once. (Needs a display.)
+/// A populated wide Home: the grid has twelve columns, the four rows of the
+/// design (device card and clipboard, the quick actions, three lists, two
+/// more widgets), every widget exactly once and the cells of a row as tall
+/// as each other. (Needs a display.)
 #[test]
-fn the_wide_homes_columns_are_fixed_and_every_card_is_there_once() {
+fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     let _shelf = fresh_notes();
     for body in [
@@ -1067,21 +1063,54 @@ fn the_wide_homes_columns_are_fixed_and_every_card_is_there_once() {
             window.refresh_devices();
             spin();
             spin();
-            let split = shown(&window, "home-split")
-                .and_downcast::<gtk::Box>()
-                .expect("Home's columns");
-            let left = split.first_child().expect("the left column");
-            let right = split.last_child().expect("the right column");
-            // The columns are fixed (Notifications left; Files, Notes and
-            // Terminals right: the approved design), not balanced by height.
-            let _ = (&left, &right);
+            let grid = shown(&window, "home-bento")
+                .and_downcast::<gtk::Grid>()
+                .expect("Home's grid");
+            assert!(grid.has_css_class("cols-12"), "{width}: twelve columns");
             let all = named_widgets(window.upcast_ref(), "");
-            for card in ["notifications", "files", "notes", "terminals"] {
+            for card in [
+                "clipboard",
+                "notifications",
+                "files",
+                "notes",
+                "terminals",
+                "activity",
+            ] {
                 let class = format!("home-card-{card}");
                 assert_eq!(
                     all.iter().filter(|w| w.has_css_class(&class)).count(),
                     1,
-                    "{width}: the {card} card is there once"
+                    "{width}: the {card} widget is there once"
+                );
+            }
+            // Rows: (row, columns spanned) of every cell, each row full, and
+            // the cells of a row the same height.
+            let mut rows: std::collections::BTreeMap<i32, Vec<(i32, i32)>> = Default::default();
+            let mut child = grid.first_child();
+            while let Some(cell) = child {
+                child = cell.next_sibling();
+                let (width_px, height_px) = (cell.width(), cell.height());
+                assert!(
+                    width_px > 0 && height_px > 0,
+                    "{width}: {} is shown",
+                    cell.widget_name()
+                );
+                let (_, row, span, _) = grid.query_child(&cell);
+                rows.entry(row).or_default().push((span, height_px));
+            }
+            let spans: Vec<Vec<i32>> = rows
+                .values()
+                .map(|cells| cells.iter().map(|(w, _)| *w).collect())
+                .collect();
+            assert_eq!(
+                spans,
+                vec![vec![8, 4], vec![12], vec![5, 4, 3], vec![6, 6]],
+                "{width}"
+            );
+            for cells in rows.values() {
+                assert!(
+                    cells.windows(2).all(|c| c[0].1 == c[1].1),
+                    "{width}: equal heights"
                 );
             }
             window.close();
@@ -1089,8 +1118,7 @@ fn the_wide_homes_columns_are_fixed_and_every_card_is_there_once() {
     });
 }
 
-/// Home is rebuilt under the quick-note entry (the columns are fixed:
-/// Notifications left, Notes right): the entry that has the focus keeps it,
+/// Home is rebuilt under the quick-note entry (the grid's cells are fixed): the entry that has the focus keeps it,
 /// with its text and cursor, and no other widget (a Reply button, New note)
 /// takes it.
 /// (Needs a display.)
@@ -1115,24 +1143,25 @@ fn the_quick_note_entry_keeps_the_focus_when_home_is_rebuilt() {
                 .and_downcast::<gtk::Entry>()
                 .expect("the quick entry")
         };
-        // Which column of Home's split the entry is in.
+        // Which cell of Home's grid the entry is in.
         let column = |entry: &gtk::Entry| {
-            let split = shown(&window, "home-split").expect("Home's columns");
+            let grid = shown(&window, "home-bento").expect("Home's grid");
             let mut widget = entry.clone().upcast::<gtk::Widget>();
             while let Some(parent) = widget.parent() {
-                if parent == split {
-                    return split.first_child().is_some_and(|left| left == widget);
+                if parent == grid {
+                    return widget.widget_name().to_string();
                 }
                 widget = parent;
             }
-            panic!("the entry is not under Home's columns");
+            panic!("the entry is not in Home's grid");
         };
         let focused = |entry: &gtk::Entry| {
             gtk::prelude::RootExt::focus(&window).is_some_and(|focus| focus.is_ancestor(entry))
         };
         rebuild("first");
         let before = entry();
-        let was_left = column(&before);
+        let was_in = column(&before);
+        assert_eq!(was_in, "home-w-notes");
         gtk::prelude::GtkWindowExt::set_focus(&window, Some(&before));
         before.set_text("half typed");
         before.set_position(4);
@@ -1140,11 +1169,7 @@ fn the_quick_note_entry_keeps_the_focus_when_home_is_rebuilt() {
         rebuild("second");
         let after = entry();
         assert_ne!(before, after, "Home was rebuilt");
-        assert_eq!(
-            column(&after),
-            was_left,
-            "the Notes card stays in its column"
-        );
+        assert_eq!(column(&after), was_in, "the Notes widget stays in its cell");
         // Wait for the condition, not for one pass of the main loop: the
         // focus change may land late, so the cursor must settle and then
         // stay (a late focus-in must not move it again).
@@ -1698,9 +1723,10 @@ fn buttons_labelled(root: &gtk::Widget, label: &str, out: &mut Vec<gtk::Button>)
     }
 }
 
-/// The Terminals card has "View all" like Notes and Notifications, left of
-/// "New terminal", opening the Terminals page. The card exists only for a trusted phone
-/// (`overview::build`), so the link has no state of its own.
+/// The Terminals widget has "View all" in its head like Notes and
+/// Notifications, opening the Terminals page, and "New terminal" under its
+/// preview. The card exists only for a trusted phone (`overview::build`), so
+/// the link has no state of its own.
 #[test]
 fn the_terminals_card_has_a_view_all_link_to_the_terminals_page() {
     crate::test_display::run(|| {
@@ -1726,9 +1752,6 @@ fn the_terminals_card_has_a_view_all_link_to_the_terminals_page() {
         buttons_labelled(&card, "", &mut new);
         new.retain(|b| b.action_name().as_deref() == Some("win.new-terminal"));
         assert_eq!(new.len(), 1);
-        // Left of New terminal: same parent, earlier sibling.
-        assert_eq!(links[0].parent(), new[0].parent());
-        assert!(links[0].next_sibling().as_ref() == Some(new[0].upcast_ref()));
         window.close();
     });
 }

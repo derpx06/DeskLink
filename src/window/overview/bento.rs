@@ -83,6 +83,26 @@ pub(super) fn place(columns: i32, widths: &[i32]) -> Vec<(i32, i32, i32)> {
         .collect()
 }
 
+/// Applies the window's layout once the page stack has a width (it has none
+/// before its first allocation), trying again every 40 ms, `tries` times.
+fn settle(grid: gtk::glib::WeakRef<gtk::Grid>, tries: u32) {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(40), move || {
+        let Some(window) = grid
+            .upgrade()
+            .and_then(|grid| grid.root())
+            .and_downcast::<crate::window::DesklinkWindow>()
+        else {
+            return;
+        };
+        if window.imp().page_stack.width() > 0 || tries == 0 {
+            window.apply_layout();
+        } else {
+            settle(grid, tries - 1);
+        }
+    });
+}
+
 /// An empty grid for Home's widgets.
 pub(super) fn grid() -> gtk::Grid {
     let grid = gtk::Grid::builder()
@@ -92,6 +112,9 @@ pub(super) fn grid() -> gtk::Grid {
         .hexpand(true)
         .build();
     grid.set_widget_name("home-bento");
+    // The page's width is known once the grid has been on screen for a
+    // frame or two: place it again then.
+    grid.connect_map(|grid| settle(grid.downgrade(), 20));
     grid
 }
 

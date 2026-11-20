@@ -1831,18 +1831,22 @@ mod tests {
                 find(&card, &|w| w.is::<gtk::Label>() && w.is_focusable()).is_none(),
                 "no label in the card is a Tab stop"
             );
-            // The needs line comes before the quick actions in reading order
-            // (one line, so it never pushes them below the fold), both above
-            // the columns of what came in.
+            // The needs line comes before the widgets in reading order (one
+            // line, so it never pushes them below the fold): it is on Home's
+            // page above the bento grid, which holds the quick actions.
+            let grid = find(&root, &|w| w.widget_name() == "home-bento").expect("the grid");
             let tiles = find(&root, &|w| w.widget_name() == "tile-row" && w.is_mapped())
                 .expect("the tile row");
-            let section = tiles.parent().expect("the Quick actions section");
+            assert!(
+                tiles.is_ancestor(&grid),
+                "the quick actions are in the grid"
+            );
             assert_eq!(
-                section.parent().as_ref(),
+                grid.parent().as_ref(),
                 card.parent().as_ref(),
                 "both on Home's page"
             );
-            let page = section.parent().expect("Home's page");
+            let page = grid.parent().expect("Home's page");
             let at = |widget: &gtk::Widget| {
                 let mut n = 0;
                 let mut child = page.first_child();
@@ -1855,12 +1859,7 @@ mod tests {
                 }
                 usize::MAX
             };
-            assert!(at(&card) < at(&section), "the needs line comes first");
-            let split = find(&root, &|w| w.widget_name() == "home-split").expect("the columns");
-            assert!(
-                at(&section) < at(&split),
-                "the actions come before the lists"
-            );
+            assert!(at(&card) < at(&grid), "the needs line comes first");
             assert_eq!(
                 card.observe_children().n_items(),
                 2,
