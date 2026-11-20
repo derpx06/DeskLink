@@ -897,7 +897,25 @@ fn build_view(
         .spacing(8)
         .build();
     help.append(&ui_kit::section_header("Help"));
-    help.append(&ui_kit::row_group(&[guide]));
+    // The first-run tour, to see again.
+    let tour = ui_kit::list_row(
+        "desklink-info-symbolic",
+        Tone::Neutral,
+        "Welcome tour",
+        Some("The short tour of what DeskLink does, and how to look and start"),
+    );
+    tour.set_widget_name("settings-tour");
+    tour.set_activatable(true);
+    tour.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("desklink-chevron-right-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    tour.connect_activated(|row| {
+        row.activate_action("win.welcome-tour", None).ok();
+    });
+    help.append(&ui_kit::row_group(&[guide, tour]));
     list.append(&help);
 
     // Search: the matching rows themselves, under their group's name.

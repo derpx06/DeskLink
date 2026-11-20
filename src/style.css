@@ -763,6 +763,21 @@ progressbar.thin > trough { background-color: @surface_2; }
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Key caps of the "Try it" step: a raised, rounded key in the accent family. */
+.ob-keycap {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_outline, 0 2px 0 0 @dl_outline;
+  font-weight: 600;
+  font-size: 0.93em;
+}
+.ob-key-words { color: @dl_text; }
+.ob-note-line { font-size: 0.93em; }
+.ob-note-mark { color: @dl_text_dim; }
+.ob-look { margin-top: 12px; }
 /* The three steps to start: numbered pills in a strip. */
 .ob-strip { padding-top: 4px; }
 .ob-step-chip {
