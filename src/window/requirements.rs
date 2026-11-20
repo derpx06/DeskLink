@@ -1162,6 +1162,12 @@ mod tests {
     /// instruction is listed here with what goes with it, or why nothing can
     /// (tested: `every_instruction_to_do_it_by_hand_has_its_action`).
     const BY_HAND: &[(&str, &str)] = &[
+        // A call notice on a server that draws no buttons: the Answer and
+        // Decline buttons exist whenever it does (`with_hint`).
+        (
+            "Open DeskLink to answer",
+            "notification server without action buttons; the notice has Answer/Decline otherwise",
+        ),
         // An older phone, which cannot be asked (no Ask report): the words alone.
         (
             "open DeskLink, then Settings, Control",
