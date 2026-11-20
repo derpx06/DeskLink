@@ -1755,3 +1755,61 @@ fn the_terminals_card_has_a_view_all_link_to_the_terminals_page() {
         window.close();
     });
 }
+
+#[test]
+fn the_track_line_names_the_artist_and_the_app() {
+    let mut media = track("", true);
+    assert_eq!(track_title(&media), "Playing", "no title yet");
+    media.title = "Kesariya".into();
+    assert_eq!(track_title(&media), "Kesariya");
+    assert_eq!(track_source(&media, "Pixel 9"), "Arijit Singh · Spotify");
+    media.artist.clear();
+    assert_eq!(track_source(&media, "Pixel 9"), "Spotify", "no artist");
+    media.player.clear();
+    assert_eq!(
+        track_source(&media, "Pixel 9"),
+        "Pixel 9",
+        "no app: the phone"
+    );
+}
+
+/// The owner's music never showed on Home: the phone sends no player at all
+/// until its Music controls are turned on (off by default there, and they need
+/// notification access), and the card said nothing about it. Now the card
+/// says it, once, with the ask; and with the music on and playing, the strip
+/// is there and the line is not. (Needs a display.)
+#[test]
+fn the_card_says_when_the_phone_has_its_music_controls_off() {
+    crate::test_display::run(|| {
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            "music-off-phone".into(),
+            "Pixel".into(),
+        );
+        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        device.status = DeviceStatus::Paired;
+        device.feature_transport_ready = true;
+        device.connection_path = Some("lan".into());
+        let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
+        let report = |media: bool| {
+            let mut packet = crate::device_links::packet::NetworkPacket::new(
+                crate::device_links::packet::PACKET_TYPE_SETTINGS,
+            );
+            packet.set("features", serde_json::json!({ "media": media }));
+            packet.set("prompts", "on");
+            crate::device_links::asks::on_phone_report(&device.id, &packet);
+        };
+        report(false);
+        let card = hero(&daemon, &device, true);
+        assert_eq!(
+            named_widgets(card.upcast_ref(), "device-media-off").len(),
+            1,
+            "off on the phone: the card says so"
+        );
+        assert!(named_widgets(card.upcast_ref(), "now-playing").is_empty());
+        report(true);
+        device.media_status = Some(track("Kesariya", true));
+        let card = hero(&daemon, &device, true);
+        assert!(named_widgets(card.upcast_ref(), "device-media-off").is_empty());
+        assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
+    });
+}
