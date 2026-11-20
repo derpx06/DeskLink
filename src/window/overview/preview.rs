@@ -144,7 +144,12 @@ struct Anim {
     playing: bool,
     motion: bool,
     dark: bool,
-    colours: Option<[gtk::gdk::RGBA; 5]>,
+    colours: Option<[gtk::gdk::RGBA; 6]>,
+    /// Lit link bars when the link is up (`dynamic::link_bars`).
+    bars: usize,
+    scale: f64,
+    /// Up to two notification cards for the screen (`dynamic::screen_cards`).
+    cards: Vec<(String, String)>,
 }
 
 impl Anim {
@@ -174,9 +179,16 @@ impl Anim {
 }
 
 /// The preview for `device`, `playing`: whether music is playing.
-pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
+pub(super) fn preview(
+    device: &DeviceView,
+    playing: bool,
+    scale: f64,
+    cards: Vec<(String, String)>,
+) -> gtk::DrawingArea {
     let shape = shape_of(&device.device_type);
     let (w, h) = shape.area();
+    // The hero draws it larger (the same drawing, scaled).
+    let (w, h) = ((f64::from(w) * scale) as i32, (f64::from(h) * scale) as i32);
     let area = gtk::DrawingArea::builder()
         .content_width(w)
         .content_height(h)
@@ -214,6 +226,13 @@ pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
         motion: animations_on(),
         dark: false,
         colours: None,
+        bars: super::dynamic::link_bars(
+            link == Link::Up,
+            matches!(LinkState::of(device), LinkState::Relay),
+            device.rtt_ms.map(i64::from),
+        ),
+        scale,
+        cards,
     }));
     let label = format!(
         "{} {}",
@@ -240,9 +259,12 @@ pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
                     c("dl_error"),
                     c(&format!("dl_tint_{}", a.tint)),
                     c("dl_text"),
+                    c("dl_warn"),
                 ]);
             }
-            draw(cr, f64::from(width), f64::from(height), &a);
+            let k = a.scale;
+            cr.scale(k, k);
+            draw(cr, f64::from(width) / k, f64::from(height) / k, &a);
             let shown = a.level();
             KEPT.with(|k| {
                 let mut k = k.borrow_mut();
@@ -352,7 +374,7 @@ fn rgba(cr: &gtk::cairo::Context, c: &gtk::gdk::RGBA, alpha: f64) {
 }
 
 fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
-    let Some([tint, mint, error, _wash, _text]) = a.colours else {
+    let Some([tint, mint, error, _wash, _text, warn]) = a.colours else {
         return;
     };
     let dim = if a.link == Link::Down { 0.5 } else { 1.0 };
@@ -432,9 +454,9 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
     let lit = match a.link {
         Link::Up => {
             if a.motion {
-                ((since / 80) as usize).min(3)
+                ((since / 80) as usize).min(a.bars)
             } else {
-                3
+                a.bars
             }
         }
         Link::Connecting => {
@@ -473,10 +495,13 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
     let (bcx, bcy) = (cx, sy + sh * 0.46);
     let (cl, ct) = (bcx - cw / 2.0, bcy - ch / 2.0);
     let level = a.level();
-    let fill_colour = if level <= 0.2 && !a.charging {
-        error
-    } else {
-        mint
+    // Green from 40 %, amber from 15, red under 15 (`dynamic::battery_step`);
+    // a charging phone stays green.
+    let fill_colour = match super::dynamic::battery_step((level * 100.0).round() as i64) {
+        _ if a.charging => mint,
+        super::dynamic::BatteryStep::Good => mint,
+        super::dynamic::BatteryStep::Low => warn,
+        super::dynamic::BatteryStep::Critical => error,
     };
     if a.link == Link::Connecting {
         // A spinner while the link is set up.
@@ -562,6 +587,38 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
             cr.set_source_rgba(1.0, 1.0, 1.0, 0.85);
             rounded(cr, cx - 11.0 + i as f64 * 6.0, baseline - hh, 3.0, hh, 1.5);
             let _ = cr.fill();
+        }
+    }
+    // Up to two notification cards under the cell (the app and the first
+    // words; only when `dynamic::screen_cards` allowed them).
+    if sh > 100.0 && a.shape == Shape::Phone {
+        cr.select_font_face(
+            "Sans",
+            gtk::cairo::FontSlant::Normal,
+            gtk::cairo::FontWeight::Bold,
+        );
+        for (i, (app, words)) in a.cards.iter().enumerate() {
+            let y = sy + sh * 0.835 + i as f64 * 10.5;
+            rounded(cr, sx + 6.0, y, sw - 12.0, 9.0, 3.0);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.16 * dim);
+            let _ = cr.fill();
+            cr.set_font_size(3.6);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.95 * dim);
+            cr.move_to(sx + 9.0, y + 3.8);
+            let _ = cr.show_text(app);
+            cr.select_font_face(
+                "Sans",
+                gtk::cairo::FontSlant::Normal,
+                gtk::cairo::FontWeight::Normal,
+            );
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.8 * dim);
+            cr.move_to(sx + 9.0, y + 7.6);
+            let _ = cr.show_text(words);
+            cr.select_font_face(
+                "Sans",
+                gtk::cairo::FontSlant::Normal,
+                gtk::cairo::FontWeight::Bold,
+            );
         }
     }
     // The home bar.

@@ -49,44 +49,6 @@ pub(super) fn wrapped(label: &str, classes: &[&str]) -> gtk::Label {
     label
 }
 
-/// A rounded square with an icon in it: a card's or row's badge.
-pub(super) fn icon_square(icon: &str, size: i32, class: &str) -> gtk::Box {
-    let square = gtk::Box::builder()
-        .width_request(size)
-        .height_request(size)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::Center)
-        .css_classes([class])
-        .build();
-    square.set_hexpand(false);
-    square.append(
-        &gtk::Image::builder()
-            .icon_name(icon)
-            .hexpand(true)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    square
-}
-
-/// "View All ›": an accent link to another page.
-pub(super) fn page_link(label: &str, page: &str) -> gtk::Button {
-    let content = gtk::Box::builder().spacing(2).build();
-    content.append(&gtk::Label::new(Some(label)));
-    content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-    let button = gtk::Button::builder()
-        .child(&content)
-        .valign(gtk::Align::Center)
-        .action_name("win.show-page")
-        .action_target(&page.to_variant())
-        .css_classes(["link-button"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
-}
-
 /// Asks before `confirm`ing something that cuts the phone off.
 pub(crate) fn confirm(
     parent: &impl IsA<gtk::Widget>,

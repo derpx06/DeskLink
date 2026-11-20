@@ -90,210 +90,6 @@ pub(super) fn reconnecting_row(device: &DeviceView) -> gtk::Box {
     .root
 }
 
-/// The Files widget: the Bucket's summary line and live bar, its three
-/// newest items as aligned rows, and Add files. The Bucket page owns the
-/// pieces (`bucket::overview_card`); they are taken apart here and set in the
-/// widget's frame, which gives them one head like the others.
-pub(super) fn files_card(device: &DeviceView) -> gtk::Box {
-    let source = crate::window::bucket::overview_card(device);
-    let body = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .build();
-    let mut link: Option<gtk::Button> = None;
-    let mut on = false;
-    if let Some(head) = source.first_child().and_downcast::<gtk::Box>() {
-        // The head is [icon, words(title, summary), what comes at the end].
-        let words = head
-            .first_child()
-            .and_then(|icon| icon.next_sibling())
-            .and_downcast::<gtk::Box>();
-        let mut ends = Vec::new();
-        let mut next = words.as_ref().and_then(|w| w.next_sibling());
-        while let Some(end) = next {
-            next = end.next_sibling();
-            ends.push(end);
-        }
-        for end in &ends {
-            head.remove(end);
-        }
-        if let Some(summary) = words.as_ref().and_then(|w| w.last_child()) {
-            if let Some(words) = words.as_ref() {
-                words.remove(&summary);
-            }
-            summary.add_css_class("home-files-summary");
-            body.append(&summary);
-        }
-        // One end widget is the link (Open, Set up); the Bucket's question
-        // (Not now, Turn on) is two, and stays with the words.
-        match ends.len() {
-            // The Bucket's own link is its page's: ours is the widgets' one.
-            1 => link = ends.pop().map(|_| page_button("", "files")),
-            _ => {
-                let asking = gtk::Box::builder().spacing(8).build();
-                for end in &ends {
-                    asking.append(end);
-                }
-                body.append(&asking);
-            }
-        }
-    }
-    let mut next = source.first_child().and_then(|head| head.next_sibling());
-    while let Some(part) = next {
-        next = part.next_sibling();
-        source.remove(&part);
-        if part.has_css_class("bucket-recent") {
-            on = true;
-            align_file_rows(&part);
-        }
-        body.append(&part);
-    }
-    if on {
-        let add = button(
-            ButtonKind::Primary,
-            "Add files",
-            Some("desklink-add-symbolic"),
-        );
-        add.set_halign(gtk::Align::Start);
-        add.set_valign(gtk::Align::End);
-        add.set_vexpand(true);
-        let id = device.id.clone();
-        add.connect_clicked(move |button| add_to_bucket(button, &id));
-        body.append(&add);
-    }
-    // Off: the one line says so and the one action sits right under it (not
-    // a link far away in the head with an empty card below).
-    if !on && link.is_some() {
-        link = None;
-        let set_up = button(ButtonKind::Tonal, "Set up Files", None);
-        set_up.set_halign(gtk::Align::Start);
-        set_up.set_valign(gtk::Align::Start);
-        set_up.set_action_name(Some("win.show-page"));
-        set_up.set_action_target_value(Some(&"files".to_variant()));
-        body.append(&set_up);
-    }
-    if let Some(link) = link.as_ref() {
-        link.set_label("Open");
-    }
-    let card = widget_card(
-        Head {
-            icon: "desklink-folder-symbolic",
-            tone: "blue",
-            title: "Files",
-            count: None,
-            subtitle: "",
-            end: link.as_ref().map(|link| link.upcast_ref()),
-            stale: false,
-        },
-        &body,
-    );
-    // The Bucket takes drops on the card (the source's own handler was on
-    // the card it came in).
-    card.add_css_class("home-card-files");
-    card
-}
-
-/// Add files: the picker, then into the top of `device`'s Bucket.
-fn add_to_bucket(anchor: &gtk::Button, device: &str) {
-    let Some(root) = anchor.root().and_downcast::<gtk::Window>() else {
-        return;
-    };
-    let device = device.to_string();
-    let dialog = gtk::FileDialog::builder()
-        .title("Add files to the Bucket")
-        .modal(true)
-        .build();
-    dialog.open_multiple(Some(&root), gtk::gio::Cancellable::NONE, move |result| {
-        if let Ok(files) = result {
-            let paths: Vec<std::path::PathBuf> = files
-                .iter::<gtk::gio::File>()
-                .flatten()
-                .filter_map(|file| file.path())
-                .collect();
-            if !paths.is_empty() {
-                crate::device_links::folders::import(&device, paths, "");
-            }
-        }
-    });
-}
-
-/// A file row's tile: one size for every row.
-pub(super) const FILE_TILE_PX: i32 = 36;
-/// No file row is taller than this.
-#[cfg(test)]
-pub(super) const FILE_ROW_MAX_PX: i32 = 44;
-
-/// Lays the rows of the recent-files list out the same way: the type's tile
-/// at one fixed size and one x (the glyph's expand made some tiles
-/// stretch), the name left-aligned at one x and cut in the middle, the
-/// source ("From this computer") whole, muted, on a line under the name.
-pub(super) fn align_file_rows(list: &gtk::Widget) {
-    let mut row = list.first_child();
-    while let Some(current) = row {
-        row = current.next_sibling();
-        let (Some(tile), Some(name), Some(source)) = (
-            current.first_child(),
-            current.first_child().and_then(|t| t.next_sibling()),
-            current.last_child(),
-        ) else {
-            continue;
-        };
-        if !tile.has_css_class("home-file-tile") {
-            continue;
-        }
-        tile.set_halign(gtk::Align::Start);
-        tile.set_valign(gtk::Align::Center);
-        tile.set_hexpand(false);
-        tile.set_size_request(FILE_TILE_PX, FILE_TILE_PX);
-        if let Some(glyph) = tile.first_child() {
-            // A folder (the blue tile) has no extension to guess a type from:
-            // it wears the folder glyph, never the unknown-file one.
-            if tile.has_css_class("dl-tint-blue") {
-                if let Some(image) = glyph.downcast_ref::<gtk::Image>() {
-                    image.set_icon_name(Some("desklink-folder-symbolic"));
-                }
-            }
-            glyph.set_hexpand(true);
-            glyph.set_halign(gtk::Align::Center);
-        }
-        if let Some(label) = name.downcast_ref::<gtk::Label>() {
-            label.set_xalign(0.0);
-            label.set_halign(gtk::Align::Fill);
-            label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-            label.set_width_chars(8);
-            label.set_hexpand(true);
-        }
-        // The source goes on a second muted line under the name, whole: the
-        // row's width is for the name (cut in the middle, tooltip), never for
-        // "This com...".
-        if let (Some(row), Some(name), Some(source)) = (
-            current.downcast_ref::<gtk::Box>(),
-            name.downcast_ref::<gtk::Label>(),
-            source.downcast_ref::<gtk::Label>(),
-        ) {
-            let words = source.label().to_string();
-            let stack = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .valign(gtk::Align::Center)
-                .hexpand(true)
-                .build();
-            row.remove(name);
-            row.remove(source);
-            name.set_tooltip_text(Some(&name.label()));
-            stack.append(name);
-            source.set_xalign(0.0);
-            source.set_halign(gtk::Align::Start);
-            source.set_hexpand(false);
-            source.remove_css_class("text-faint");
-            source.add_css_class("dl-secondary");
-            source.set_tooltip_text(Some(&words));
-            stack.append(source);
-            row.append(&stack);
-        }
-        current.set_size_request(-1, FILE_TILE_PX);
-    }
-}
-
 /// A tinted square with `icon`: a widget's mark, one size everywhere.
 pub(super) fn icon_tile(icon: &str, tone: &str) -> gtk::Box {
     let tile = gtk::Box::builder()
@@ -448,66 +244,90 @@ pub(super) fn set_term_line(label: &gtk::Label, line: &str) {
 /// How many lines the mini terminal shows.
 pub(super) const TERM_LINES: usize = 4;
 
-/// The Terminals widget: a small colourful preview of the newest terminal
-/// (a button that opens it) and New terminal; or one line and the button
-/// when none is open.
+/// How many terminals the card shows (three to a row, more wrap).
+const TERMINALS_SHOWN: usize = 6;
+
+/// The Terminals card: one small dark preview per open terminal (its name and
+/// where it is above it, the last lines coloured below; a click opens it),
+/// New terminal; or one line and the button when none is open.
 pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let sessions = crate::terminal_previews::sessions();
-    let shared = sessions
-        .iter()
-        .filter(|info| attached_devices(&info.id).contains(&device.id))
-        .count();
-    let words = if sessions.is_empty() {
-        String::new()
-    } else {
-        terminals_words(sessions.len(), shared, &device.name)
-    };
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .build();
-    if let Some(info) = sessions.first() {
-        let screen = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .css_classes(["home-term"])
-            .build();
-        // Terminal output reads left to right in any language.
-        screen.set_direction(gtk::TextDirection::Ltr);
-        let lines = term_lines(info);
-        screen.append(&text(
-            &crate::terminal_previews::display_title(&info.title),
-            &["home-term-title"],
-        ));
-        // Always the same number of lines, so the card keeps its height and
-        // each is refreshed in place (`refresh_in_place`).
-        for (index, line) in padded_lines(lines, TERM_LINES).iter().enumerate() {
-            let label = ellipsized(line, &["mono", LineKind::class(line_kind(line))]);
-            label.set_widget_name(&format!("strip-line:{}:{index}", info.id));
-            screen.append(&label);
-        }
-        let open = gtk::Button::builder()
-            .child(&screen)
-            .css_classes(["term-strip", "home-term-open"])
-            .build();
-        open.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Open the {} terminal",
-            crate::terminal_previews::display_title(&info.title)
-        ))]);
-        let (window, id) = (win.downgrade(), info.id.clone());
-        open.connect_clicked(move |_| {
-            if let Some(window) = window.upgrade() {
-                window.show_page("terminals");
-                if let Some(page) = window.imp().terminals.borrow().as_ref() {
-                    page.open_detail(&window, &id);
-                }
-            }
-        });
-        body.append(&open);
-    } else {
+    if sessions.is_empty() {
         body.append(&empty_note(
             "No terminals open. Start one and a live preview shows here.",
         ));
+    } else {
+        let grid = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .homogeneous(true)
+            .min_children_per_line(1)
+            .max_children_per_line(3)
+            .column_spacing(12)
+            .row_spacing(12)
+            .build();
+        grid.set_widget_name("terminal-previews");
+        for info in sessions.iter().take(TERMINALS_SHOWN) {
+            let cell = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .build();
+            let head = gtk::Box::builder().spacing(8).build();
+            let name = ellipsized(
+                &crate::terminal_previews::display_title(&info.title),
+                &["heading"],
+            );
+            name.set_hexpand(true);
+            name.set_xalign(0.0);
+            head.append(&name);
+            let status = ellipsized(&terminal_status(info, device), &["dl-secondary", "caption"]);
+            status.set_xalign(1.0);
+            head.append(&status);
+            cell.append(&head);
+            let screen = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .css_classes(["home-term"])
+                .build();
+            // Terminal output reads left to right in any language.
+            screen.set_direction(gtk::TextDirection::Ltr);
+            // Always the same number of lines, so the card keeps its height
+            // and each is refreshed in place (`refresh_in_place`).
+            for (index, line) in padded_lines(term_lines(info), TERM_LINES)
+                .iter()
+                .enumerate()
+            {
+                let label = ellipsized(line, &["mono", LineKind::class(line_kind(line))]);
+                label.set_widget_name(&format!("strip-line:{}:{index}", info.id));
+                screen.append(&label);
+            }
+            let open = gtk::Button::builder()
+                .child(&screen)
+                .css_classes(["term-strip", "home-term-open"])
+                .build();
+            open.update_property(&[gtk::accessible::Property::Label(&format!(
+                "Open the {} terminal",
+                crate::terminal_previews::display_title(&info.title)
+            ))]);
+            let (window, id) = (win.downgrade(), info.id.clone());
+            open.connect_clicked(move |_| {
+                if let Some(window) = window.upgrade() {
+                    window.show_page("terminals");
+                    if let Some(page) = window.imp().terminals.borrow().as_ref() {
+                        page.open_detail(&window, &id);
+                    }
+                }
+            });
+            cell.append(&open);
+            grid.append(&cell);
+            if let Some(child) = cell.parent() {
+                child.set_focusable(false);
+            }
+        }
+        body.append(&grid);
     }
     let new = button(
         ButtonKind::Tonal,
@@ -515,14 +335,6 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
         Some("desklink-add-symbolic"),
     );
     new.set_halign(gtk::Align::Start);
-    // With a preview above it the button is the card's foot; without, it
-    // follows the one line.
-    new.set_valign(if sessions.is_empty() {
-        gtk::Align::Start
-    } else {
-        gtk::Align::End
-    });
-    new.set_vexpand(!sessions.is_empty());
     new.set_action_name(Some("win.new-terminal"));
     new.set_action_target_value(Some(&"shell".to_variant()));
     body.append(&new);
@@ -533,7 +345,7 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
             tone: "purple",
             title: "Terminals",
             count: None,
-            subtitle: &words,
+            subtitle: "",
             end: Some(link.upcast_ref()),
             stale: false,
         },
@@ -543,13 +355,19 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
     card
 }
 
-/// "1 open", "2 open · 1 shared with Pixel 9".
-pub(super) fn terminals_words(open: usize, shared: usize, phone: &str) -> String {
-    let mut words = format!("{open} open");
-    if shared > 0 {
-        words.push_str(&format!(" · {shared} shared with {phone}"));
+/// Where a terminal is: "Ended · exit 0", "Open on Pixel 9" or "Only on
+/// this computer".
+pub(super) fn terminal_status(
+    info: &crate::device_links::pty::registry::SessionInfo,
+    device: &DeviceView,
+) -> String {
+    match info.exit_status {
+        Some(code) => format!("Ended · exit {code}"),
+        None if attached_devices(&info.id).contains(&device.id) => {
+            format!("Open on {}", device.name)
+        }
+        None => "Only on this computer".to_string(),
     }
-    words
 }
 
 /// At most 200 characters of one line, so a huge copy cannot stretch a row.
@@ -559,105 +377,6 @@ pub(in crate::window) fn preview_line(text: &str) -> String {
         Some((at, _)) => format!("{}…", &line[..at]),
         None => line.to_string(),
     }
-}
-
-/// The Notifications widget: the newest three, each with Reply when the
-/// phone takes one; or why there is nothing.
-pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
-    let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
-    let count = (shown && !device.notifications.is_empty())
-        .then(|| format!("{} new", device.notifications.len()));
-    let subtitle = if !shown {
-        "Hidden on this computer".to_string()
-    } else {
-        crate::window::last_seen_words(device).unwrap_or_default()
-    };
-    let body = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .css_classes(["dl-flat-list"])
-        .build();
-    if shown && !device.notifications.is_empty() {
-        for newest in device.notifications.iter().take(4) {
-            // The app's avatar at the top, then the heading, two lines of
-            // the words and Reply under them (never centred beside them).
-            let row = gtk::Box::builder()
-                .spacing(12)
-                .css_classes(["dl-flat-row"])
-                .build();
-            row.append(&super::avatar::avatar(newest));
-            let words = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(2)
-                .hexpand(true)
-                .build();
-            // The title on its own line (cut only when it is really long,
-            // with a tooltip), then the app and the age muted under it.
-            let (title, dim) = crate::window::notifications::heading_parts(
-                newest,
-                &gtk::glib::DateTime::now_local().ok(),
-            );
-            let heading = ellipsized(&title, &["heading"]);
-            heading.set_xalign(0.0);
-            heading.set_tooltip_text(Some(&title));
-            words.append(&heading);
-            if !dim.is_empty() {
-                let dim = ellipsized(&dim, &["dl-secondary", "caption"]);
-                dim.set_xalign(0.0);
-                words.append(&dim);
-            }
-            words.append(&crate::window::notifications::body_label(newest, 3));
-            row.append(&words);
-            // Away, Reply could not be sent: it is left out, not greyed.
-            if newest.request_reply_id.is_some() && !phone_away(device) {
-                let reply = button(ButtonKind::Text, "Reply", Some("desklink-reply-symbolic"));
-                reply.set_halign(gtk::Align::Start);
-                reply.add_css_class("dl-note-action");
-                // Replies go to the phone: only while it is connected.
-                reply.set_sensitive(device.feature_transport_ready);
-                let id = newest.id.clone();
-                reply.connect_clicked(move |button| {
-                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                        window.show_page("notifications");
-                        if let Some(page) = window.imp().notifications.borrow().as_ref() {
-                            page.open_reply(&id);
-                        }
-                    }
-                });
-                words.append(&reply);
-            }
-            body.append(&row);
-        }
-    } else if shown {
-        body.append(&empty_note(&format!(
-            "{}'s notifications show up here.",
-            device.name
-        )));
-    } else {
-        body.append(&empty_note(&format!(
-            "Notifications from {} are turned off.",
-            device.name
-        )));
-        let turn_on = button(ButtonKind::Tonal, "Turn on", None);
-        turn_on.set_halign(gtk::Align::Start);
-        turn_on.set_action_name(Some("win.show-page"));
-        turn_on.set_action_target_value(Some(&"settings".to_variant()));
-        body.append(&turn_on);
-    }
-    let link = page_button("View all", "notifications");
-    let card = widget_card(
-        Head {
-            icon: "desklink-notifications-symbolic",
-            tone: "green",
-            title: "Notifications",
-            count: count.as_deref(),
-            subtitle: &subtitle,
-            end: Some(link.upcast_ref()),
-            stale: shown && !device.feature_transport_ready,
-        },
-        &body,
-    );
-    card.add_css_class("home-card-notifications");
-    card
 }
 
 /// One friendly line for an empty widget (its one button follows it).

@@ -140,6 +140,14 @@ pub(super) fn install_brand_styles() {
 /// resources) available to this process, for `.mono` text. Fontconfig needs
 /// a file, so the font is copied once into DeskLink's cache directory.
 pub(super) fn register_bundled_fonts() {
+    // JetBrains Mono for `.mono`; Fraunces (the display serif of Home's device
+    // name, SIL OFL 1.1 as well) for the name only.
+    for file in ["JetBrainsMono.ttf", "Fraunces.ttf"] {
+        register_font(file);
+    }
+}
+
+fn register_font(file_name: &str) {
     #[link(name = "fontconfig")]
     extern "C" {
         fn FcConfigAppFontAddFile(
@@ -148,7 +156,7 @@ pub(super) fn register_bundled_fonts() {
         ) -> std::os::raw::c_int;
     }
     let Ok(bytes) = gio::resources_lookup_data(
-        "/derx06/desklink/com/fonts/JetBrainsMono.ttf",
+        &format!("/derx06/desklink/com/fonts/{file_name}"),
         gio::ResourceLookupFlags::NONE,
     ) else {
         return;
@@ -156,12 +164,12 @@ pub(super) fn register_bundled_fonts() {
     let Some(dir) = dirs::cache_dir().map(|dir| dir.join("desklink")) else {
         return;
     };
-    let path = dir.join("JetBrainsMono.ttf");
+    let path = dir.join(file_name);
     let current = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == bytes.len() as u64);
     if !current
         && (std::fs::create_dir_all(&dir).is_err() || std::fs::write(&path, &*bytes).is_err())
     {
-        eprintln!("[UI] Could not cache the bundled monospace font");
+        eprintln!("[UI] Could not cache the bundled font {file_name}");
         return;
     }
     let Ok(file) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
@@ -171,7 +179,7 @@ pub(super) fn register_bundled_fonts() {
     // valid NUL-terminated string that outlives the call, which copies it.
     let added = unsafe { FcConfigAppFontAddFile(std::ptr::null_mut(), file.as_ptr().cast()) };
     if added == 0 {
-        eprintln!("[UI] Fontconfig did not accept the bundled monospace font");
+        eprintln!("[UI] Fontconfig did not accept the bundled font {file_name}");
     }
 }
 

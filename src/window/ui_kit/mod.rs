@@ -52,10 +52,10 @@ pub(crate) const RADII_V2: [i32; 6] = [6, 10, 12, 14, 18, 22];
 
 /// The type scale (px at a 14 px window font; stylesheets write it in `em`
 /// of the window font, so 13 px is `0.93em`).
-pub(crate) const FONT_PX: [f64; 7] = [12.0, 12.5, 13.0, 14.0, 16.0, 22.0, 28.0];
+pub(crate) const FONT_PX: [f64; 10] = [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0];
 
 /// The font weights (`normal` is 400).
-pub(crate) const WEIGHTS: [i32; 4] = [400, 500, 600, 650];
+pub(crate) const WEIGHTS: [i32; 5] = [400, 500, 600, 650, 700];
 
 /// The window font size `em` sizes are measured against, px.
 pub(crate) const BASE_FONT_PX: f64 = 14.0;
@@ -530,15 +530,15 @@ pub(crate) fn quick_action(icon_name: &str, label: &str) -> gtk::Button {
 pub(crate) fn quick_tile(icon_name: &str, label: &str, tint: &str) -> gtk::Button {
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .halign(gtk::Align::Start)
+        .spacing(8)
+        .halign(gtk::Align::Center)
         .build();
     let square = gtk::Box::builder()
-        .halign(gtk::Align::Start)
+        .halign(gtk::Align::Center)
         .valign(gtk::Align::Start)
         .hexpand(false)
-        .width_request(34)
-        .height_request(34)
+        .width_request(52)
+        .height_request(52)
         .css_classes(["dl-tint-square", &format!("dl-tint-{tint}")])
         .build();
     square.append(
@@ -554,7 +554,8 @@ pub(crate) fn quick_tile(icon_name: &str, label: &str, tint: &str) -> gtk::Butto
     content.append(
         &gtk::Label::builder()
             .label(label)
-            .xalign(0.0)
+            .xalign(0.5)
+            .justify(gtk::Justification::Center)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["dl-quick-label"])
             .build(),

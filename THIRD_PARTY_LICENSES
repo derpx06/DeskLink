@@ -9409,3 +9409,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+== Fonts ==
+
+JetBrains Mono (SIL OFL 1.1), bundled for technical text: src/fonts/JetBrainsMono-OFL.txt
+Fraunces (SIL OFL 1.1, Copyright 2018 The Fraunces Project Authors), bundled as the display face
+of the phone name on Home: src/fonts/Fraunces-OFL.txt (https://github.com/undercasetype/Fraunces)

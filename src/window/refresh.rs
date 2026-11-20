@@ -604,14 +604,6 @@ impl DesklinkWindow {
             if width <= 0 {
                 continue;
             }
-            // Never more than the page has: the cell's own width is what an
-            // earlier, wider choice of columns made it (three tiles in a
-            // 396 px page pushed the whole page 14 px past the window).
-            let edges = if imp.narrow.get() { 24 } else { 64 };
-            let width = match imp.page_stack.width() {
-                0 => width,
-                page => width.min(page - edges),
-            };
             let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() else {
                 continue;
             };
@@ -691,10 +683,16 @@ impl DesklinkWindow {
                         });
                     }
                 }
-                // Home: the bento grid has twelve columns, two or one by the page's width.
-                "home-bento" => {
-                    if let Some(grid) = widget.downcast_ref::<gtk::Grid>() {
-                        overview::relayout_grid(grid, overview::content_width(self), large);
+                // Home: the shelves are rows that scroll sideways, or lists when narrow.
+                "home-studio" => {
+                    if let Some(shelves) = widget.downcast_ref::<gtk::Box>() {
+                        overview::relayout_shelves(shelves, overview::content_width(self), large);
+                        // A size that changes how the hero and the strip are
+                        // built: Home is built again, at once.
+                        if !shelves.has_css_class(&overview::arrangement_tag(self)) {
+                            self.imp().snapshots.borrow_mut().remove("home");
+                            self.refresh_soon();
+                        }
                     }
                 }
                 // Settings: the pages listed beside the open one on a big window.
