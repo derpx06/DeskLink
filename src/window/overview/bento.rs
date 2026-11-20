@@ -16,9 +16,12 @@ pub(super) const TWELVE_FROM: i32 = 860;
 /// From this content width, two columns; narrower, one.
 pub(super) const TWO_FROM: i32 = 440;
 
-/// How many columns the grid has at a content width of `width` px.
-pub(in crate::window) fn grid_columns(width: i32) -> i32 {
-    if width >= TWELVE_FROM {
+/// How many columns the grid has at a content width of `width` px: one
+/// whatever the width when the text is large (a widget's words need the row).
+pub(in crate::window) fn grid_columns(width: i32, large: bool) -> i32 {
+    if large {
+        1
+    } else if width >= TWELVE_FROM {
         12
     } else if width >= TWO_FROM {
         2
@@ -141,8 +144,8 @@ pub(super) fn add(grid: &gtk::Grid, id: &'static str, widget: &impl IsA<gtk::Wid
 
 /// Places every cell of `grid` for a page `width` px wide. Nothing happens
 /// when the grid already has that many columns.
-pub(in crate::window) fn relayout(grid: &gtk::Grid, width: i32) {
-    let columns = grid_columns(width);
+pub(in crate::window) fn relayout(grid: &gtk::Grid, width: i32, large: bool) {
+    let columns = grid_columns(width, large);
     let class = format!("cols-{columns}");
     if grid.has_css_class(&class) {
         return;
@@ -175,12 +178,14 @@ mod tests {
 
     #[test]
     fn the_columns_follow_the_width_in_three_steps() {
-        assert_eq!(grid_columns(1100), 12);
-        assert_eq!(grid_columns(TWELVE_FROM), 12);
-        assert_eq!(grid_columns(TWELVE_FROM - 1), 2);
-        assert_eq!(grid_columns(TWO_FROM), 2);
-        assert_eq!(grid_columns(TWO_FROM - 1), 1);
-        assert_eq!(grid_columns(0), 1);
+        assert_eq!(grid_columns(1100, false), 12);
+        assert_eq!(grid_columns(TWELVE_FROM, false), 12);
+        assert_eq!(grid_columns(TWELVE_FROM - 1, false), 2);
+        assert_eq!(grid_columns(TWO_FROM, false), 2);
+        assert_eq!(grid_columns(TWO_FROM - 1, false), 1);
+        assert_eq!(grid_columns(0, false), 1);
+        // Large text is one column at any width.
+        assert_eq!(grid_columns(1100, true), 1);
     }
 
     fn rows(columns: i32, ids: &[&str]) -> Vec<Vec<(String, i32)>> {

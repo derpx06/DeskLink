@@ -541,7 +541,8 @@ fn home_uses_a_big_window_and_fits_every_width() {
             spin();
             let grid = shown(window, "home-bento").expect("Home's grid");
             let page = window.imp().page_stack.width();
-            let columns = bento::grid_columns(content_width(window));
+            let columns =
+                bento::grid_columns(content_width(window), super::super::refresh::large_text());
             assert!(
                 grid.has_css_class(&format!("cols-{columns}")),
                 "{width} px (page {page}): {columns} columns"
@@ -676,7 +677,10 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
             assert_eq!(window.imp().wide.get(), wide, "{width} px");
             assert_eq!(
                 columns(&window),
-                Some(bento::grid_columns(content_width(&window))),
+                Some(bento::grid_columns(
+                    content_width(&window),
+                    super::super::refresh::large_text()
+                )),
                 "{width} px"
             );
             tiles_fit(&window);

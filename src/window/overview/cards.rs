@@ -432,6 +432,8 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
             .spacing(2)
             .css_classes(["home-term"])
             .build();
+        // Terminal output reads left to right in any language.
+        screen.set_direction(gtk::TextDirection::Ltr);
         let lines = term_lines(info);
         screen.append(&text(
             &crate::terminal_previews::display_title(&info.title),
