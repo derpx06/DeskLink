@@ -39,18 +39,18 @@ pub(crate) const MIN_HIT: i32 = 40;
 
 /// The radii of the shape scale (px): controls, rows and tiles, panels; 3 is
 /// a progress bar, 999 a stadium.
-pub(crate) const RADII: [i32; 7] = [3, 6, 10, 12, 14, 22, 999];
+pub(crate) const RADII: [i32; 8] = [3, 6, 10, 12, 14, 18, 22, 999];
 
 /// The shape scale of the computer app (px): controls 6, rows and tiles 10,
 /// panels, groups and dialogs 14.
-pub(crate) const RADII_V2: [i32; 5] = [6, 10, 12, 14, 22];
+pub(crate) const RADII_V2: [i32; 6] = [6, 10, 12, 14, 18, 22];
 
 /// The type scale (px at a 14 px window font; stylesheets write it in `em`
 /// of the window font, so 13 px is `0.93em`).
 pub(crate) const FONT_PX: [f64; 7] = [12.0, 12.5, 13.0, 14.0, 16.0, 22.0, 28.0];
 
 /// The font weights (`normal` is 400).
-pub(crate) const WEIGHTS: [i32; 3] = [400, 500, 600];
+pub(crate) const WEIGHTS: [i32; 4] = [400, 500, 600, 650];
 
 /// The window font size `em` sizes are measured against, px.
 pub(crate) const BASE_FONT_PX: f64 = 14.0;

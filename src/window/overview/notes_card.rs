@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use super::cards::{feature_card, page_button};
+use super::cards::{empty_note, widget_card, Head};
 use super::*;
 use crate::device_links::notes;
 
@@ -85,37 +85,9 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         .spacing(8)
         .build();
     if all.is_empty() {
-        let empty = gtk::Box::builder()
-            .spacing(12)
-            .css_classes(["home-panel", "wash-amber"])
-            .build();
-        let tile = gtk::Box::builder()
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Center)
-            .hexpand(false)
-            .width_request(40)
-            .height_request(40)
-            .css_classes(["dl-tint-square", "dl-tint-amber"])
-            .build();
-        tile.append(
-            &gtk::Image::builder()
-                .icon_name("desklink-edit-note-symbolic")
-                .hexpand(true)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        empty.append(&tile);
-        let said = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .valign(gtk::Align::Center)
-            .build();
-        said.append(&text("No notes yet", &["heading"]));
-        said.append(&wrapped(
-            "Type one below, or start a new note.",
-            &["dl-secondary"],
+        body.append(&empty_note(
+            "No notes yet. Write one below and it shows here.",
         ));
-        empty.append(&said);
-        body.append(&empty);
     }
     for note in all.iter().take(SHOWN) {
         let words = gtk::Box::builder()
@@ -155,7 +127,7 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
         body.append(&open);
     }
     let entry = gtk::Entry::builder()
-        .placeholder_text("Type a note and press Enter")
+        .placeholder_text("Write a note…")
         .hexpand(true)
         .build();
     entry.set_widget_name("home-note-entry");
@@ -231,6 +203,8 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
             Err(why) => toast_from(entry, why),
         }
     });
+    entry.set_valign(gtk::Align::End);
+    entry.set_vexpand(true);
     body.append(&entry);
     if phone_away(device) {
         body.append(&wrapped(
@@ -238,23 +212,30 @@ pub(super) fn notes_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box 
             &["dl-secondary"],
         ));
     }
-    let new = button(ButtonKind::Text, "New note", Some("desklink-add-symbolic"));
+    let new = button(ButtonKind::Text, "New", None);
     new.set_valign(gtk::Align::Center);
+    new.set_tooltip_text(Some("A new note"));
     let window = win.downgrade();
     new.connect_clicked(move |_| {
         if let Some(window) = window.upgrade() {
             window.new_note();
         }
     });
-    let end = gtk::Box::builder().spacing(8).build();
-    end.append(page_button("View all", "notes").upcast_ref::<gtk::Widget>());
-    end.append(&new);
-    let card = feature_card(
-        "Notes",
-        &notes_words(all.len()),
-        Some(end.upcast_ref()),
+    let card = widget_card(
+        Head {
+            icon: "desklink-edit-note-symbolic",
+            tone: "amber",
+            title: "Notes",
+            count: None,
+            subtitle: &if all.is_empty() {
+                String::new()
+            } else {
+                notes_words(all.len())
+            },
+            end: Some(new.upcast_ref()),
+            stale: false,
+        },
         &body,
-        false,
     );
     card.set_widget_name("home-notes");
     card.add_css_class("home-card-notes");

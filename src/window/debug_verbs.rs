@@ -31,6 +31,65 @@ use super::*;
 pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &str) -> bool {
     match verb {
         "screenshot" => debug_screenshot(win, id),
+        // "fake-battery PCT charging|idle": the newest fake device's battery.
+        "fake-battery" => {
+            if let Some(device) = win.imp().fake_devices.borrow_mut().last_mut() {
+                if let Some(battery) = device.battery_status.as_mut() {
+                    battery.current_charge = id.parse().unwrap_or(50);
+                    battery.is_charging = arg == "charging";
+                }
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "fake-title TEXT": the newest fake device's track title (and
+        // `fake-pause`): for the long-title and paused shots.
+        "fake-title" | "fake-pause" => {
+            if let Some(device) = win.imp().fake_devices.borrow_mut().last_mut() {
+                if let Some(media) = device.media_status.as_mut() {
+                    if verb == "fake-title" {
+                        media.title = format!("{id} {arg}").trim().replace('_', " ");
+                    } else {
+                        media.is_playing = false;
+                    }
+                }
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "fake-art": the newest fake device's track has a cover (a gradient).
+        "fake-art" => {
+            if let Some(media) = win
+                .imp()
+                .fake_devices
+                .borrow_mut()
+                .last_mut()
+                .and_then(|device| device.media_status.as_mut())
+            {
+                let (w, h) = (96usize, 96usize);
+                let mut rgb = Vec::with_capacity(w * h * 3);
+                for y in 0..h {
+                    for x in 0..w {
+                        rgb.extend_from_slice(&[
+                            (40 + x * 2) as u8,
+                            (60 + y) as u8,
+                            (200 - x) as u8,
+                        ]);
+                    }
+                }
+                media.album_art = Some(crate::device_links::media_art::PhoneArt {
+                    id: "fake".into(),
+                    width: w as i32,
+                    height: h as i32,
+                    has_alpha: false,
+                    stride: w * 3,
+                    pixels: gtk::glib::Bytes::from_owned(rgb),
+                    file: None,
+                });
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
         "fake-device" => {
             let device = debug_fake_device(id, arg);
             // Shown as already seen: no toasts in the screenshots.
