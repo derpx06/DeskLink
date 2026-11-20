@@ -266,7 +266,7 @@ impl Page {
         access.add_action(&open_settings);
 
         let empty = super::clipboard::empty_state(
-            "desklink-terminal-symbolic",
+            super::ui_kit::empty_scenes::EmptyKind::Terminals,
             "No terminals open",
             "Start one here and pick it up on the phone.",
         );
@@ -278,7 +278,7 @@ impl Page {
         empty.root.append(&start);
         empty.root.set_visible(false);
         let off = super::clipboard::empty_state(
-            "desklink-lock-symbolic",
+            super::ui_kit::empty_scenes::EmptyKind::TerminalsLocked,
             "Terminal access is off",
             "Terminals still work here. Turn on access to open them from the phone too.",
         );
@@ -288,7 +288,7 @@ impl Page {
         off.root.append(&turn_on);
         off.root.set_visible(false);
         let none = super::clipboard::empty_state(
-            "desklink-search-symbolic",
+            super::ui_kit::empty_scenes::EmptyKind::NoResults,
             "No terminal matches",
             "Try another word, or clear the search.",
         );

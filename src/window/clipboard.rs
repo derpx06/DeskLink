@@ -45,8 +45,12 @@ impl EmptyState {
     }
 }
 
-pub(super) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
-    let kit = ui_kit::banner::empty_state(icon, title, body);
+pub(super) fn empty_state(
+    kind: ui_kit::empty_scenes::EmptyKind,
+    title: &str,
+    body: &str,
+) -> EmptyState {
+    let kit = ui_kit::banner::empty_state_illustrated(kind, title, body);
     let (root, title, body) = (kit.root, kit.title, kit.body);
     root.set_margin_top(32);
     root.set_margin_bottom(32);
@@ -205,7 +209,7 @@ pub(super) fn history_rows(
     if items.is_empty() {
         let empty = if on {
             let empty = empty_state(
-                "desklink-content-paste-symbolic",
+                ui_kit::empty_scenes::EmptyKind::Clipboard,
                 "Nothing copied yet",
                 "Text you copy here or on the phone appears here, ready to copy again.",
             );
@@ -213,7 +217,7 @@ pub(super) fn history_rows(
             empty
         } else {
             let empty = empty_state(
-                "desklink-content-paste-symbolic",
+                ui_kit::empty_scenes::EmptyKind::Clipboard,
                 "Clipboard sharing is off",
                 "Turn it on to copy on one device and paste on the other. Nothing is shared until you do.",
             );
@@ -330,7 +334,7 @@ pub(super) fn snippets_section() -> gtk::Box {
     let snippets = crate::device_links::notes::snippets();
     if snippets.is_empty() {
         let empty = empty_state(
-            "desklink-keep-symbolic",
+            ui_kit::empty_scenes::EmptyKind::Clipboard,
             "Keep the text you paste often",
             "An address, a sign-off, a meeting link. Add it above, or pin it from the \
              clipboard history, and it is here and on your phone.",

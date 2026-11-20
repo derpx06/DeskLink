@@ -80,8 +80,8 @@ pub(crate) fn history_content(
         .filter(|entry| only.is_none_or(|id| entry.device_id == id))
         .collect();
     if entries.is_empty() {
-        let empty = super::ui_kit::banner::empty_state(
-            "desklink-history-symbolic",
+        let empty = super::ui_kit::banner::empty_state_illustrated(
+            super::ui_kit::empty_scenes::EmptyKind::Activity,
             "No activity yet",
             "Connections from your phones are listed here for 30 days.",
         );

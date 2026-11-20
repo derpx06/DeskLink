@@ -779,6 +779,54 @@ fn the_empty_state_has_one_builder() {
     );
 }
 
+/// Every page's empty, offline or error state uses the shared illustrated
+/// builder: a call of the plain glyph builder (`empty_state("desklink-…"`) is
+/// allowed only on the viewer's dark stage, where the picture's light/dark
+/// tokens would not match.
+#[test]
+fn every_empty_state_is_illustrated() {
+    let mut plain = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            let production = crate::source_scan::production(text);
+            let file = path.display().to_string();
+            if crate::source_scan::is_test_file(path)
+                || file.contains("ui_kit/")
+                || file.ends_with("window/viewer.rs")
+                || file.ends_with("window/pdf_view.rs")
+            {
+                return;
+            }
+            let squeezed: String = production.split_whitespace().collect();
+            if squeezed.contains("empty_state(\"") {
+                plain.push(file);
+            }
+        },
+    );
+    assert!(plain.is_empty(), "{plain:?}");
+}
+
+/// Each kind builds at both sizes: a decorative picture, then the words; the
+/// picture is hidden from assistive technology.
+#[test]
+fn each_illustrated_empty_state_builds_at_both_sizes() {
+    use super::banner::{empty_state_sized, EmptySize};
+    use super::empty_scenes::EmptyKind;
+    crate::test_display::run(|| {
+        for kind in EmptyKind::ALL {
+            for size in [EmptySize::Compact, EmptySize::Hero] {
+                let state = empty_state_sized(kind, size, "Title", "Body");
+                assert_eq!(state.root.observe_children().n_items(), 2, "{kind:?}");
+                let art = state.root.first_child().expect("a picture");
+                assert_eq!(art.accessible_role(), gtk::AccessibleRole::Presentation);
+                assert_eq!(art.height_request(), -1);
+                assert_eq!(state.title.label(), "Title");
+            }
+        }
+    });
+}
+
 #[test]
 fn the_scales_are_the_designs() {
     // 12 (tiles) and 22 (the inset content panel) came with the approved

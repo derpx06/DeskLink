@@ -396,14 +396,14 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
     ));
     if items.is_empty() {
         let state = if searching {
-            ui_kit::banner::empty_state(
-                "desklink-search-symbolic",
+            ui_kit::banner::empty_state_illustrated(
+                ui_kit::empty_scenes::EmptyKind::NoResults,
                 "No match",
                 &format!("Nothing in the Bucket is named like “{}”.", query.trim()),
             )
         } else {
-            ui_kit::banner::empty_state(
-                "desklink-folder-symbolic",
+            ui_kit::banner::empty_state_illustrated(
+                ui_kit::empty_scenes::EmptyKind::Bucket,
                 "This folder is empty",
                 "Drop files here to add them.",
             )

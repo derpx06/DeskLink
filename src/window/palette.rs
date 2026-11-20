@@ -476,8 +476,8 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         .focusable(false)
         .child(&list)
         .build();
-    let empty = ui_kit::banner::empty_state(
-        "desklink-search-symbolic",
+    let empty = ui_kit::banner::empty_state_illustrated(
+        ui_kit::empty_scenes::EmptyKind::NoResults,
         "Nothing matches",
         "Try the name of a phone, a file, a note, a setting or something to do.",
     );
