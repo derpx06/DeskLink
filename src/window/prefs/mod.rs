@@ -126,10 +126,12 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         approved,
         device.terminal_access,
         top_bar_key(),
-        (0..5)
-            .map(|index| section_status(index, &settings, device, &glide_status))
-            .collect::<Vec<_>>(),
-        connection_line(device),
+        (
+            (0..5)
+                .map(|index| section_status(index, &settings, device, &glide_status))
+                .collect::<Vec<_>>(),
+            connection_line(device),
+        ),
         settings.forward_notifications,
         &settings.forward_apps,
         crate::device_links::desk_notifications::seen_apps(),
