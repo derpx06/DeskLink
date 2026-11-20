@@ -298,17 +298,21 @@ fn shell_tint_css(dark: bool, contrast: bool) -> String {
         .collect()
 }
 
-static SYSTEM_ACCENT: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+/// The six accent tokens derived from the system accent, light and dark.
+static SYSTEM_ACCENT: std::sync::Mutex<Option<[&'static [String; 6]; 2]>> =
+    std::sync::Mutex::new(None);
 
 /// The accent colour the system reports (libadwaita 1.6+, as `#rrggbb`), or
-/// `None` for the fallback blue above. It replaces `dl_accent_fill` (the
-/// switch, selection ring and progress, which carry no text) and, on 1.6+,
-/// libadwaita keeps its own accent for its widgets. Text-bearing accents
-/// (`dl_accent`, `dl_accent_text`) stay fixed: they are tuned to 4.5:1.
+/// `None` for the fallback blue above. "System" then goes through the same
+/// tonal mapping as a swatch ([`super::accent::derive`]): all six accent
+/// tokens (button, text, fill, container) and libadwaita's own accent names
+/// follow it, so focus rings, links, selection and buttons are one family.
 pub(crate) fn set_system_accent(hex: Option<String>) {
     // Leaked on purpose: the accent changes a few times a session at most.
-    let hex = hex.map(|hex| &*Box::leak(hex.into_boxed_str()));
-    *SYSTEM_ACCENT.lock().unwrap() = hex;
+    let set = hex.map(|hex| {
+        [false, true].map(|dark| &*Box::leak(Box::new(super::accent::derive(&hex, dark))))
+    });
+    *SYSTEM_ACCENT.lock().unwrap() = set;
 }
 
 /// The value of `name` in a style, high contrast included.
@@ -327,14 +331,13 @@ pub(crate) fn value_with(
 ) -> Option<&'static str> {
     if !contrast {
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
-            if let Some(set) = super::accent::tokens(choice, dark) {
+            let set = super::accent::tokens(choice, dark).or_else(|| {
+                let system = (*SYSTEM_ACCENT.lock().unwrap())?;
+                (choice == "system").then(|| system[usize::from(dark)])
+            });
+            if let Some(set) = set {
                 return Some(set[at].as_str());
             }
-        }
-    }
-    if name == "dl_accent_fill" && !contrast {
-        if let Some(accent) = *SYSTEM_ACCENT.lock().unwrap() {
-            return Some(accent);
         }
     }
     let pick = |&(_, light, dark_value): &(&str, &'static str, &'static str)| {
@@ -387,6 +390,10 @@ fn alias_css(
     let mut root = String::new();
     for (name, _) in aliases.iter().filter(|(name, _)| keep(name)) {
         let value = resolve(name, dark, contrast).unwrap_or("transparent");
+        // The surfaces libadwaita draws itself (dialogs, popovers, views,
+        // cards) carry the same breath of the accent as `dl_surface`, as a
+        // concrete colour (the 1.6 variables cannot hold an expression).
+        let value = tinted_alias(name, dark, contrast).unwrap_or_else(|| value.to_string());
         css.push_str(&format!("@define-color {name} {value};\n"));
         root.push_str(&format!("--{}: {value}; ", name.replace('_', "-")));
     }
@@ -406,6 +413,20 @@ fn surface_tint(name: &str, dark: bool) -> Option<&'static str> {
         ("dl_surface_2", true) => Some("0.07"),
         _ => None,
     }
+}
+
+/// The alias of a tinted surface token as a hex colour: the token's value
+/// with its share of the accent mixed in (what `css` writes as `mix()`).
+fn tinted_alias(alias: &str, dark: bool, contrast: bool) -> Option<String> {
+    use super::accent::{mix, parse_hex, to_hex};
+    let token = ADW_ALIASES.iter().find(|(a, _)| *a == alias)?.1;
+    let amount: f64 = surface_tint(token, dark)
+        .filter(|_| !contrast)?
+        .parse()
+        .ok()?;
+    let base = parse_hex(value(token, dark, contrast)?);
+    let accent = parse_hex(value("dl_accent", dark, contrast)?);
+    Some(to_hex(mix(base, accent, amount)))
 }
 
 /// The tokens as CSS for one style: `@define-color` always, `:root`
@@ -454,9 +475,9 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
 /// DeskLink's buttons, switches and links that colour while the rest stayed
 /// DeskLink's. High contrast keeps libadwaita's.
 pub(crate) fn accent_css(dark: bool, modern: bool, contrast: bool) -> String {
-    // With a system accent (1.6+) libadwaita's own accent stays.
-    let chosen = super::accent::choice() != "system";
-    if contrast || (modern && !chosen && SYSTEM_ACCENT.lock().unwrap().is_some()) {
+    // Always ours (the system accent included, tonally mapped): libadwaita's
+    // own accent would be the raw system colour beside our buttons.
+    if contrast {
         return String::new();
     }
     alias_css(ADW_ALIASES, is_accent, true, (dark, modern, contrast))
@@ -664,20 +685,57 @@ mod tests {
         assert!(!css(false, true, false).contains("accent_bg_color"));
     }
 
-    /// The system accent replaces the switch/selection fill only, and the
-    /// fallback is the blue; libadwaita keeps its own accent then.
+    /// The system accent goes through the swatch mapping: every accent token
+    /// and libadwaita's accent names follow it (one family), and the
+    /// derived pairs keep their contrast.
     #[test]
-    fn the_system_accent_replaces_the_fill_only() {
+    fn the_system_accent_maps_every_accent_token() {
         assert_eq!(value("dl_accent_fill", false, false), Some("#3584e4"));
         assert!(!accent_css(false, true, false).is_empty());
         set_system_accent(Some("#e66100".into()));
-        assert_eq!(value("dl_accent_fill", false, false), Some("#e66100"));
-        assert_eq!(value("dl_accent", false, false), Some("#1c71d8"));
-        assert!(accent_css(false, true, false).is_empty());
-        assert!(!accent_css(false, false, false).is_empty(), "1.5 has none");
+        let orange = super::super::accent::derive("#e66100", false);
+        assert_eq!(
+            value("dl_accent_fill", false, false),
+            Some(orange[3].as_str())
+        );
+        assert_eq!(value("dl_accent", false, false), Some(orange[0].as_str()));
+        assert_eq!(
+            value("dl_accent_text", false, false),
+            Some(orange[2].as_str())
+        );
+        let accent = accent_css(false, true, false);
+        assert!(accent.contains(&format!("@define-color accent_bg_color {};", orange[0])));
+        assert!(accent.contains(&format!("@define-color accent_color {};", orange[2])));
         assert_eq!(value("dl_accent_fill", false, true), Some("#1a5fb4"));
         set_system_accent(None);
         assert_eq!(value("dl_accent_fill", true, false), Some("#3584e4"));
+    }
+
+    /// Dialogs, popovers, views and cards (libadwaita's own surfaces) carry the
+    /// card tint too, as a concrete colour: not the plain neutral surface.
+    #[test]
+    fn libadwaita_surfaces_carry_the_accent_tint() {
+        for dark in [false, true] {
+            let plain = value("dl_surface", dark, false).unwrap();
+            let sheet = css(dark, true, false);
+            for alias in [
+                "dialog_bg_color",
+                "popover_bg_color",
+                "view_bg_color",
+                "card_bg_color",
+            ] {
+                let line = sheet
+                    .lines()
+                    .find(|l| l.starts_with(&format!("@define-color {alias} ")))
+                    .unwrap();
+                assert!(!line.contains(plain), "{alias} is still neutral: {line}");
+            }
+        }
+        let flat = css(false, true, true);
+        assert!(
+            !flat.contains("dialog_bg_color"),
+            "high contrast keeps libadwaita's"
+        );
     }
 
     /// The shell's tint is an expression over the accent (so it follows it)

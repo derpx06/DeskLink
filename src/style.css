@@ -105,8 +105,8 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
   min-width: 34px;
   min-height: 34px;
   border-radius: 11px;
-  background-color: @dl_tint_blue;
-  color: @dl_tint_blue_fg;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
 }
 .navigation-sidebar { padding: 0 12px; background: none; }
 /* The search pill's "Ctrl" and "K" as two small chips (11 px, off the kit's scale): the "+" between them loses its size. */
