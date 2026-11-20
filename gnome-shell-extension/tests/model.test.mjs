@@ -59,13 +59,23 @@ test('the header line: the link, the route with its round trip, charging', () =>
     assert.equal(headerLine(null), 'No phone connected');
 });
 
-test('the four tiles follow what the phone takes and whether it is connected', () => {
-    const tiles = quickTiles(phone());
-    assert.deepEqual(ids(tiles), ['send-files', 'send-clipboard', 'show-screen', 'ring']);
+test('the six tiles follow what the phone takes and whether it is connected', () => {
+    const tiles = quickTiles(phone(), desk());
+    assert.deepEqual(ids(tiles), ['send-files', 'send-clipboard', 'show-screen', 'ring', 'insert-photo', 'sound']);
+    assert.deepEqual(tiles.map(t => t.label), ['Send files', 'Clipboard', 'Phone screen', 'Ring phone', 'Photo', 'Sound']);
     assert.ok(tiles.every(tile => tile.enabled));
-    const without = quickTiles(phone({actions: ['open', 'ring']}));
-    assert.deepEqual(without.filter(t => t.enabled).map(t => t.id), ['ring']);
-    assert.ok(quickTiles(phone({ready: false})).every(tile => !tile.enabled));
+    const without = quickTiles(phone({actions: ['open', 'ring']}), desk());
+    assert.deepEqual(without.filter(t => t.enabled).map(t => t.id), ['ring', 'sound']);
+    assert.ok(quickTiles(phone({ready: false}), desk()).every(tile => !tile.enabled));
+});
+
+test('the Sound tile is the existing phone-sound switch, with its gating', () => {
+    const sound = list => list.find(t => t.id === 'sound');
+    assert.equal(sound(quickTiles(phone(), desk())).key, 'phoneSound');
+    assert.equal(sound(quickTiles(phone({sound: undefined}), desk())), undefined);        // an old app: no tile
+    assert.equal(sound(quickTiles(phone(), desk({soundAvailable: false}))).enabled, false); // no sound system here
+    const on = phone({sound: {deskSound: false, phoneMic: false, phoneSound: true}, ready: false});
+    assert.equal(sound(quickTiles(on, desk())).enabled, true);                             // a running one can always be turned off
 });
 
 test('a connected phone gets every section, in a fixed order', () => {
@@ -221,7 +231,7 @@ test('every action the menu sends is in the table that serves it', () => {
         transfers: [{id: '/f', name: 'f', incoming: true, deviceName: 'Pixel'}],
         linkInClipboard: true,
     }).flatMap(entry => entry.rows).filter(row => row.kind === 'action');
-    const forDevice = [...quickTiles(phone()), ...rows].filter(row => row.device !== false).map(row => row.action);
+    const forDevice = [...quickTiles(phone(), desk()).filter(tile => tile.kind === 'action'), ...rows].filter(row => row.device !== false).map(row => row.action);
     const forDesk = rows.filter(row => row.device === false).map(row => row.action);
     assert.deepEqual(forDesk.sort(), ['lock-hand-off', 'new-note', 'reconnect']);
     for (const action of forDesk)

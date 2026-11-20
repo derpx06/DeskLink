@@ -549,6 +549,15 @@ pub(crate) fn buttons_shown(
     flatpak || gtk_notifications || caps.is_some_and(|caps| caps.iter().any(|cap| cap == "actions"))
 }
 
+/// Whether the server reads a notification body as markup (so a phone's
+/// text must be escaped). Refreshed with [`BUTTONS`].
+static MARKUP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// See [`MARKUP`].
+pub(crate) fn body_markup() -> bool {
+    MARKUP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// 0 unknown (counted as yes), 1 yes, 2 no. Refreshed by the window's tick.
 static BUTTONS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -657,6 +666,10 @@ fn probe_buttons_now(bus: &gtk::gio::DBusConnection) {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    MARKUP.store(
+        crate::application::notice_text::uses_markup(flatpak, gtk_notifications, caps.as_deref()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let shown = buttons_shown(flatpak, gtk_notifications, caps.as_deref());
     let value = if shown { 1 } else { 2 };
     if BUTTONS.swap(value, std::sync::atomic::Ordering::Relaxed) != value {

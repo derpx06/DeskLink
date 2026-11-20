@@ -553,8 +553,15 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
             crate::device_links::logind::locked().unwrap_or(false),
             crate::device_links::config::app_settings().caller_on_lock_screen,
         );
-        let notification = gio::Notification::new(&title);
-        notification.set_body(Some(&body));
+        use crate::application::notice_text as text;
+        let markup = crate::device_links::asks::body_markup();
+        let buttons = crate::device_links::asks::prompts_shown();
+        let notification = gio::Notification::new(&text::safe(&title, text::MAX_TITLE, markup));
+        notification.set_body(Some(&text::safe(
+            &text::with_hint(&body, "Open DeskLink to answer", buttons),
+            text::MAX_BODY,
+            markup,
+        )));
         notification.set_priority(gio::NotificationPriority::Urgent);
         notification.set_icon(&gio::ThemedIcon::new("call-start-symbolic"));
         if can_send_feature(device, PACKET_TYPE_TELEPHONY_REQUEST) {
@@ -605,16 +612,18 @@ pub(super) fn missed(
     } else {
         (caller, number)
     };
+    use crate::application::notice_text as text;
+    let markup = crate::device_links::asks::body_markup();
     let title = match caller.as_ref().or(number.as_ref()) {
         Some(who) => format!("Missed call from {who}"),
         None => "Missed call".to_string(),
     };
-    let notification = gio::Notification::new(&title);
+    let notification = gio::Notification::new(&text::safe(&title, text::MAX_TITLE, markup));
     let mut body = format!("On {device_name}");
     if let (Some(_), Some(number)) = (&caller, &number) {
         body.push_str(&format!(" · {number}"));
     }
-    notification.set_body(Some(&body));
+    notification.set_body(Some(&text::safe(&body, text::MAX_BODY, markup)));
     notification.set_icon(&gio::ThemedIcon::new("call-missed-symbolic"));
     if let Some(number) = &number {
         notification.add_button_with_target_value(

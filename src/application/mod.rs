@@ -43,6 +43,7 @@ use crate::DesklinkWindow;
 
 mod actions;
 mod indicator;
+pub(crate) mod notice_text;
 mod shortcuts;
 mod styles;
 use styles::*;

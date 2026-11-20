@@ -126,18 +126,31 @@ export function timer(unixMillis, nowMs = Date.now()) {
 /// Whether the app offers `action` for `device` (an old app may send no list at all).
 export const has = (device, action) => !!device?.actions?.includes(action);
 
-/// The quick-action tiles: the four most used, in one row of large tiles,
-/// greyed out when the phone does not take one now (and not shown at all
-/// while it is away). Lock and Photo are in More.
-export function quickTiles(device) {
-    const ready = !!device?.ready;
+/// The quick-action tiles: six in a 3x2 grid, each an icon over a short
+/// label, greyed out when the phone does not take one now (and not shown at
+/// all while it is away).
+/// Sound is the existing "Play the phone's sound here" switch (kind
+/// 'switch', same key, same gating as its row in More); it is left out for
+/// an app that sends no sound state. Lock is in More.
+export function quickTiles(device, desk) {
+    const ready = !!device?.ready && !checking(device);
     const name = device?.name ?? 'the phone';
-    return [
-        {id: 'send-files', icon: 'document-send-symbolic', label: 'Files', name: `Send files to ${name}`},
+    const tiles = [
+        {id: 'send-files', icon: 'document-send-symbolic', label: 'Send files', name: `Send files to ${name}`},
         {id: 'send-clipboard', icon: 'edit-paste-symbolic', label: 'Clipboard', name: `Send the clipboard to ${name}`},
-        {id: 'show-screen', icon: 'video-display-symbolic', label: 'Screen', name: `Show the screen of ${name}`},
-        {id: 'ring', icon: 'audio-volume-high-symbolic', label: 'Ring', name: `Ring ${name}`},
-    ].map(tile => ({...tile, action: tile.id, enabled: ready && !checking(device) && has(device, tile.id)}));
+        {id: 'show-screen', icon: 'video-display-symbolic', label: 'Phone screen', name: `Show the screen of ${name}`},
+        {id: 'ring', icon: 'audio-volume-high-symbolic', label: 'Ring phone', name: `Ring ${name}`},
+        {id: 'insert-photo', icon: 'camera-photo-symbolic', label: 'Photo', name: `Take a photo with ${name}`},
+    ].map(tile => ({...tile, kind: 'action', action: tile.id, enabled: ready && has(device, tile.id)}));
+    if (device?.sound) {
+        const on = !!device.sound.phoneSound;
+        tiles.push({
+            id: 'sound', kind: 'switch', key: 'phoneSound', on, icon: 'audio-speakers-symbolic', label: 'Sound',
+            name: `Play the sound of ${name} here`,
+            enabled: (ready && desk?.soundAvailable !== false) || on,
+        });
+    }
+    return tiles;
 }
 
 /// One dim line under the tiles when the phone is connected but takes none of
@@ -145,7 +158,7 @@ export function quickTiles(device) {
 export function tilesNote(device) {
     if (checking(device))
         return `Checking the connection to ${device.name}…`;
-    if (!device?.ready || quickTiles(device).some(tile => tile.enabled))
+    if (!device?.ready || quickTiles(device).some(tile => tile.kind === 'action' && tile.enabled))
         return '';
     return `This version of DeskLink on ${device.name} can't do this yet`;
 }
@@ -532,8 +545,12 @@ export function everythingSent(device, desk, extras = {}) {
     const actions = new Set(['open', 'reconnect', 'try-again', 'end-sessions', 'media-play-pause', 'media-next', 'media-prev',
         'call-answer', 'call-decline', 'call-mute', 'call-unmute', 'call-end', 'new-note', 'lock-hand-off']);
     const keys = new Set();
-    for (const tile of quickTiles(device))
-        actions.add(tile.action);
+    for (const tile of quickTiles(device, desk)) {
+        if (tile.kind === 'switch')
+            keys.add(tile.key);
+        else
+            actions.add(tile.action);
+    }
     for (const section of sections(device, desk, {...extras, linkInClipboard: true})) {
         for (const row of section.rows) {
             if (row.kind === 'action')
