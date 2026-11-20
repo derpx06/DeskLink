@@ -63,13 +63,7 @@ pub(super) fn open(
         let t = (now() + 3600) / 900 * 900 + 900;
         Reminder::new(t)
     });
-    let shown_at = existing.as_ref().map_or(start.at, |r| {
-        if r.repeat == Repeat::Never {
-            r.at
-        } else {
-            r.at
-        }
-    });
+    let shown_at = existing.as_ref().map_or(start.at, |r| r.at);
     let when = glib::DateTime::from_unix_utc(shown_at)
         .and_then(|d| d.to_timezone(&tz))
         .unwrap_or_else(|_| glib::DateTime::now_local().expect("a clock"));
