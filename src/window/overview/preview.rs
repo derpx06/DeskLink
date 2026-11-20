@@ -592,7 +592,11 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
     // Up to two notification cards under the cell (the app and the first
     // words; only when `dynamic::screen_cards` allowed them).
     if sh > 100.0 && a.shape == Shape::Phone {
-        cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+        cr.select_font_face(
+            "Sans",
+            gtk::cairo::FontSlant::Normal,
+            gtk::cairo::FontWeight::Bold,
+        );
         for (i, (app, words)) in a.cards.iter().enumerate() {
             let y = sy + sh * 0.835 + i as f64 * 10.5;
             rounded(cr, sx + 6.0, y, sw - 12.0, 9.0, 3.0);
@@ -602,11 +606,19 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
             cr.set_source_rgba(1.0, 1.0, 1.0, 0.95 * dim);
             cr.move_to(sx + 9.0, y + 3.8);
             let _ = cr.show_text(app);
-            cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Normal);
+            cr.select_font_face(
+                "Sans",
+                gtk::cairo::FontSlant::Normal,
+                gtk::cairo::FontWeight::Normal,
+            );
             cr.set_source_rgba(1.0, 1.0, 1.0, 0.8 * dim);
             cr.move_to(sx + 9.0, y + 7.6);
             let _ = cr.show_text(words);
-            cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+            cr.select_font_face(
+                "Sans",
+                gtk::cairo::FontSlant::Normal,
+                gtk::cairo::FontWeight::Bold,
+            );
         }
     }
     // The home bar.

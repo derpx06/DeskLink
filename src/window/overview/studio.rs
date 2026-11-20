@@ -167,7 +167,10 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
                 dismiss.set_sensitive(device.feature_transport_ready);
                 let (daemon, device_id, id) = (daemon.clone(), device.id.clone(), note.id.clone());
                 dismiss.connect_clicked(move |_| {
-                    daemon.send(DaemonCommand::DismissNotification(device_id.clone(), id.clone()));
+                    daemon.send(DaemonCommand::DismissNotification(
+                        device_id.clone(),
+                        id.clone(),
+                    ));
                 });
                 actions.append(&dismiss);
             }
@@ -286,6 +289,7 @@ fn files_section(device: &DeviceView) -> gtk::Box {
                 .column_spacing(10)
                 .row_spacing(10)
                 .build();
+            row.set_widget_name("home-file-tiles");
             for file in &files {
                 let tile = card_body();
                 tile.append(&thumb(file));
@@ -544,9 +548,14 @@ pub(super) fn body(
         // A transfer that is running: one slim line under the dock.
         if let Some(moving) = transfer_progress(daemon, device) {
             moving.add_css_class("home-moving");
-            moving.set_halign(gtk::Align::Center);
-            moving.set_width_request(420);
-            root.append(&moving);
+            // At most 420 px wide, never wider than the page (a fixed width
+            // would hold a narrow window open).
+            let clamp = adw::Clamp::builder()
+                .maximum_size(420)
+                .tightening_threshold(420)
+                .child(&moving)
+                .build();
+            root.append(&clamp);
         }
     }
     let row = gtk::Grid::builder()
@@ -628,6 +637,17 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
             });
             card.set_halign(gtk::Align::Fill);
             card.set_hexpand(!side);
+        }
+    }
+    // How many file tiles fit a line: about 190 px each in the card's width.
+    for tiles in named_widgets(root.upcast_ref(), "home-file-tiles") {
+        if let Some(tiles) = tiles.downcast_ref::<gtk::FlowBox>() {
+            let card = if columns == 1 {
+                width - 24
+            } else {
+                width * 7 / 12
+            };
+            tiles.set_max_children_per_line(((card - 56) / 190).clamp(1, 3) as u32);
         }
     }
     if let Some(grid) = named_widgets(root.upcast_ref(), "home-row2")

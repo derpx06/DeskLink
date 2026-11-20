@@ -61,7 +61,11 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
                 .map(|n| {
                     (
                         n.app_name.clone(),
-                        if n.title.is_empty() { n.text.clone() } else { n.title.clone() },
+                        if n.title.is_empty() {
+                            n.text.clone()
+                        } else {
+                            n.title.clone()
+                        },
                     )
                 })
                 .collect::<Vec<_>>(),
@@ -140,7 +144,8 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         let said = super::dynamic::status_line(
             reach,
             device.rtt_ms.map(i64::from),
-            seen.as_deref().map(|s| s.trim_start_matches("last seen ").trim()),
+            seen.as_deref()
+                .map(|s| s.trim_start_matches("last seen ").trim()),
         );
         line.set_tooltip_text(Some(&said));
         line.update_property(&[gtk::accessible::Property::Description(&said)]);
@@ -182,7 +187,9 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         let said = super::dynamic::battery_line(
             battery.current_charge,
             battery.is_charging && live,
-            battery.charge_time_remaining.map(|ms| (ms + 59_999) / 60_000),
+            battery
+                .charge_time_remaining
+                .map(|ms| (ms + 59_999) / 60_000),
         );
         line.set_tooltip_text(Some(&said));
         line.update_property(&[gtk::accessible::Property::Description(&said)]);

@@ -137,7 +137,10 @@ pub(super) fn screen_cards(
     let cut = |words: &str, max: usize| {
         let first = words.lines().next().unwrap_or_default().trim();
         if first.chars().count() > max {
-            format!("{}…", first.chars().take(max - 1).collect::<String>().trim_end())
+            format!(
+                "{}…",
+                first.chars().take(max - 1).collect::<String>().trim_end()
+            )
         } else {
             first.to_string()
         }
@@ -249,16 +252,25 @@ mod tests {
     #[test]
     fn the_phone_screen_shows_cards_only_when_notifications_are_shown_and_live() {
         let notes = vec![
-            ("WhatsApp".to_string(), "Anna: see you at six, the room is booked".to_string()),
+            (
+                "WhatsApp".to_string(),
+                "Anna: see you at six, the room is booked".to_string(),
+            ),
             ("Signal".to_string(), "Hi".to_string()),
             ("Gmail".to_string(), "third".to_string()),
         ];
-        assert!(screen_cards(false, true, &notes).is_empty(), "mirroring off");
+        assert!(
+            screen_cards(false, true, &notes).is_empty(),
+            "mirroring off"
+        );
         assert!(screen_cards(true, false, &notes).is_empty(), "link down");
         assert_eq!(
             screen_cards(true, true, &notes),
             vec![
-                ("WhatsApp".to_string(), "Anna: see you at six, t…".to_string()),
+                (
+                    "WhatsApp".to_string(),
+                    "Anna: see you at six, t…".to_string()
+                ),
                 ("Signal".to_string(), "Hi".to_string())
             ]
         );
