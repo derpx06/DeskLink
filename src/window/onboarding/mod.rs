@@ -24,12 +24,13 @@ use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::platform::{Check, Distro, Level};
 use crate::shell_dbus::ExtensionStatus;
 
+mod draw;
 mod scenes;
 mod steps;
 use scenes::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
-pub(super) use scenes::scene;
+pub(super) use draw::{picture, Kind};
 #[cfg(test)]
 pub(super) use steps::GLANCE_START;
 pub(super) use steps::{
@@ -84,11 +85,14 @@ pub(super) struct Onboarding {
     pub back: gtk::Button,
     pub next: gtk::Button,
     pub skip: gtk::Button,
+    /// The card of each step's picture (the glance, then the tour's pages).
     scenes: Vec<gtk::Box>,
+    /// The window's size in px, as the ground last saw it: the stages follow.
+    size: Rc<Cell<(i32, i32)>>,
     /// The name beside the app icon in the header bar: it gives way in a
     /// tight window.
     brand_name: gtk::Label,
-    /// The window is too narrow for a scene at full size: it is drawn smaller.
+    /// The window is under [`TIGHT_WIDTH`]: the name in the header gives way.
     tight: Cell<bool>,
     setup_body: gtk::Box,
     daemon: DaemonHandle,
@@ -100,38 +104,22 @@ pub(super) struct Onboarding {
     poll: Cell<u64>,
 }
 
-/// Below this width (px: the scene is drawn in px, whatever the text size)
-/// a tour scene is drawn at [`TIGHT_SCALE`].
+/// Below this width (px) the window is "tight": the stage is at its smallest.
 const TIGHT_WIDTH: f64 = 480.0;
-/// 360 px of scene becomes 252: with the card and page margins, 348 px.
-const TIGHT_SCALE: f32 = 0.7;
-/// Two columns need 2 x 408 px for the scene's card + 40 + the margins: one
-/// column below this many px, or this many sp (the words grow with the text).
+/// Two columns need this much: one column below this many px, or this many
+/// sp (the words grow with the text).
 const NARROW_WIDTH: f64 = 920.0;
 
-/// A tour scene in a holder that can draw it smaller: a fixed canvas cannot
-/// shrink, but a transformed child of a `gtk::Fixed` is measured at its drawn
-/// size.
-fn fitted_scene(page: usize, still: bool, tight: bool) -> gtk::Fixed {
-    let holder = gtk::Fixed::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .can_target(false)
-        .build();
-    holder.put(&scene(page, still), 0.0, 0.0);
-    fit(&holder, tight);
-    holder
-}
-
-/// Draws the scene in `holder` at full size or at [`TIGHT_SCALE`], in place:
-/// it is not rebuilt, so its animation does not start over.
-fn fit(holder: &gtk::Fixed, tight: bool) {
-    if let Some(canvas) = holder.first_child() {
-        let scale = if tight { TIGHT_SCALE } else { 1.0 };
-        holder.set_child_transform(
-            &canvas,
-            Some(&gtk::gsk::Transform::new().scale(scale, scale)),
-        );
+/// Gives every stage the height the window's size calls for.
+fn set_stage_height(stages: &[gtk::Box], w: i32, h: i32) {
+    if w == 0 || h == 0 {
+        return;
+    }
+    let height = draw::stage_height(f64::from(w), f64::from(h));
+    for stage in stages {
+        if let Some(area) = stage.first_child().and_downcast::<gtk::DrawingArea>() {
+            area.set_content_height(height);
+        }
     }
 }
 
@@ -208,37 +196,16 @@ impl Onboarding {
                 point.add_setter(object, property, Some(&value));
             }
         };
-        stack.add_named(&glance_page(&narrow_set), Some("0"));
         let mut scenes = Vec::new();
+        let (outer, card) = stage_card();
+        scenes.push(card);
+        stack.add_named(&glance_page(&narrow_set, &outer), Some("0"));
         for (index, page) in TOUR.iter().enumerate() {
-            let card = gtk::Box::builder()
-                .halign(gtk::Align::Center)
-                .valign(gtk::Align::Center)
-                .css_classes(["ob-scene-card"])
-                .build();
-            card.update_property(&[gtk::accessible::Property::Label(page.title)]);
-            scenes.push(card.clone());
+            let (outer, card) = stage_card();
+            scenes.push(card);
             let words = words_box(page.kicker, page.title, page.body);
-            words.set_valign(gtk::Align::Center);
-            words.set_hexpand(true);
-            // Two equal columns, so the scene stays put from page to page.
-            let layout = gtk::Box::builder()
-                .spacing(40)
-                .homogeneous(true)
-                .valign(gtk::Align::Center)
-                .vexpand(true)
-                .build();
-            layout.append(&card);
-            layout.append(&words);
-            let layout_widget = layout.upcast_ref::<gtk::Widget>();
-            narrow_set(
-                layout_widget,
-                "orientation",
-                gtk::Orientation::Vertical.to_value(),
-            );
-            narrow_set(layout_widget, "spacing", 24.to_value());
-            narrow_set(layout_widget, "homogeneous", false.to_value());
-            narrow_set(card.upcast_ref(), "halign", gtk::Align::Fill.to_value());
+            let layout = page_layout(&narrow_set, &outer, &words);
+            layout.set_vexpand(true);
             stack.add_named(&layout, Some(&(index + 1).to_string()));
         }
         let setup_body = gtk::Box::builder()
@@ -302,8 +269,8 @@ impl Onboarding {
             .vexpand(true)
             .child(
                 &adw::Clamp::builder()
-                    .maximum_size(960)
-                    .tightening_threshold(600)
+                    .maximum_size(1200)
+                    .tightening_threshold(700)
                     .child(&page)
                     .build(),
             )
@@ -332,11 +299,24 @@ impl Onboarding {
             .build();
         brand.append(&name);
         content.append(&scroller);
-        content.append(&adw::Clamp::builder().maximum_size(960).child(&bar).build());
+        content.append(&adw::Clamp::builder().maximum_size(1200).child(&bar).build());
+        // The window-sized ground behind everything (the stages follow its size).
+        let size = Rc::new(Cell::new((0, 0)));
+        let stages = scenes.clone();
+        let ground = draw::backdrop({
+            let size = size.clone();
+            move |w, h| {
+                size.set((w, h));
+                set_stage_height(&stages, w, h);
+            }
+        });
+        let overlay = gtk::Overlay::builder().child(&ground).build();
+        overlay.add_overlay(&content);
+        overlay.set_measure_overlay(&content, true);
         let bin = adw::BreakpointBin::builder()
             .width_request(320)
             .height_request(280)
-            .child(&content)
+            .child(&overlay)
             .build();
         bin.add_breakpoint(narrow);
         bin.add_breakpoint(tight.clone());
@@ -369,6 +349,7 @@ impl Onboarding {
             next,
             skip,
             scenes,
+            size,
             tight: Cell::new(false),
             brand_name: name.clone(),
             setup_body,
@@ -437,7 +418,6 @@ impl Onboarding {
                 if let Some(this) = weak.upgrade() {
                     this.tight.set(applied);
                     this.brand_name.set_visible(!applied);
-                    this.fit_scene();
                 }
             };
             if applied {
@@ -471,26 +451,23 @@ impl Onboarding {
         }
     }
 
-    /// Resizes the shown scene for the window's width, without rebuilding it.
-    fn fit_scene(&self) {
-        for card in &self.scenes {
-            if let Some(holder) = card.first_child().and_downcast::<gtk::Fixed>() {
-                fit(&holder, self.tight.get());
-            }
-        }
-    }
-
-    /// Draws the shown tour page's scene afresh (its animation plays again),
-    /// smaller in a tight window.
+    /// Draws the shown step's picture afresh (its animation plays again,
+    /// and it rises into place when animations are on).
     fn draw_scene(&self) {
-        // Step 0 is the glance; tour page `n` is step `n + 1`.
-        let page = self.step.get().checked_sub(1);
-        if let Some((page, card)) = page.and_then(|page| Some((page, self.scenes.get(page)?))) {
-            while let Some(child) = card.first_child() {
-                card.remove(&child);
-            }
-            card.append(&fitted_scene(page, !animations_on(), self.tight.get()));
+        let step = self.step.get();
+        let (Some(kind), Some(card)) = (draw::TOUR_KINDS.get(step), self.scenes.get(step)) else {
+            return;
+        };
+        while let Some(child) = card.first_child() {
+            card.remove(&child);
         }
+        let area = picture(*kind, !animations_on());
+        if animations_on() {
+            area.add_css_class("ob-rise");
+        }
+        card.append(&area);
+        let (w, h) = self.size.get();
+        set_stage_height(&self.scenes, w, h);
     }
 
     /// Shows `step`: its page, the bars up to it, its buttons. The scene is
