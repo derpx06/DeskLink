@@ -195,8 +195,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             );
         let hero = hero(daemon, device, wide);
         hero.set_widget_name("home-w-device");
-        page.append(&hero);
-        let shelves = studio::body(win, daemon, device);
+        let shelves = studio::body(win, daemon, device, hero);
         studio::relayout(
             &shelves,
             balance::content_width(win),
@@ -223,7 +222,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
 }
 
 /// Home's width: the design's 1100 px content plus its 32 px edges.
-pub(in crate::window) const HOME_WIDTH: i32 = 1164;
+pub(in crate::window) const HOME_WIDTH: i32 = 1320;
 pub(in crate::window) const HOME_WIDE_WIDTH: i32 = HOME_WIDTH;
 pub(in crate::window) use balance::content_width;
 pub(in crate::window) use studio::relayout as relayout_shelves;

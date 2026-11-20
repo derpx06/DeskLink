@@ -692,7 +692,7 @@ impl DesklinkWindow {
                     }
                 }
                 // Home: the shelves are rows that scroll sideways, or lists when narrow.
-                "home-shelves" => {
+                "home-studio" => {
                     if let Some(shelves) = widget.downcast_ref::<gtk::Box>() {
                         overview::relayout_shelves(shelves, overview::content_width(self), large);
                     }

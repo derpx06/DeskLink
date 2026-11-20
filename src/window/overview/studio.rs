@@ -1,195 +1,26 @@
-//! Home in the Studio layout: the hero (no box, a soft glow), the round action
-//! dock, then shelves of cards: Notifications, Recent files, Notes, Terminals,
-//! Clipboard and Activity. A shelf is a row of cards that scrolls sideways
-//! (arrow keys, wheel, Tab through the cards); on a narrow window, or with
-//! large text, it is a vertical list instead.
+//! Home in the Studio layout. Row one: the hero (no box, a soft glow) with the
+//! round action dock under it, and the Notifications card beside it (fixed
+//! 380 px, 440 on a wide window). Row two: Recent files, Notes and Terminals
+//! in three cards of one height (1.2 : 1 : 1). Under 980 px the first row
+//! stacks and the second is two columns, under 700 one.
 //!
 //! Sibling edges: `cards`, `widgets`, `notes_card`, `avatar`, `hero`, `tiles`.
 
-use super::cards::{empty_note, page_button, terminals_card};
+use super::cards::{empty_note, page_button, terminals_card, widget_card, Head};
 use super::*;
 use crate::device_links::notes;
 
-/// A card's width on a shelf, px.
-const CARD_PX: i32 = 214;
-/// The widget cards (Terminals, Clipboard, Activity) are wider.
-const WIDE_CARD_PX: i32 = 340;
-/// How many cards a shelf holds.
-const SHOWN: usize = 8;
-/// Below this width (px), a shelf is a vertical list.
-pub(super) const VERTICAL_BELOW: i32 = 640;
-
-/// A shelf: a heading with its link or button, and a row of cards.
-fn shelf(
-    id: &'static str,
-    title: &str,
-    count: Option<&str>,
-    end: Option<&gtk::Widget>,
-    cards: &[gtk::Widget],
-) -> gtk::Box {
-    let root = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .css_classes(["home-shelf"])
-        .build();
-    root.set_widget_name(id);
-    let head = gtk::Box::builder().spacing(10).build();
-    let heading = ellipsized(title, &["home-shelf-title"]);
-    head.set_visible(!title.is_empty());
-    heading.set_accessible_role(gtk::AccessibleRole::Heading);
-    heading.update_property(&[gtk::accessible::Property::Level(2)]);
-    head.append(&heading);
-    if let Some(count) = count {
-        let pill = text(count, &["home-count-pill"]);
-        pill.set_valign(gtk::Align::Center);
-        head.append(&pill);
-    }
-    head.append(&gtk::Box::builder().hexpand(true).build());
-    if let Some(end) = end {
-        end.add_css_class("dl-end-link");
-        head.append(end);
-    }
-    root.append(&head);
-    let row = gtk::Box::builder()
-        .spacing(12)
-        .valign(gtk::Align::Start)
-        .build();
-    row.set_widget_name("home-shelf-row");
-    for card in cards {
-        row.append(card);
-    }
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Automatic)
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .overlay_scrolling(true)
-        .child(&row)
-        .css_classes(["home-shelf-scroll"])
-        .build();
-    scroll.set_widget_name("home-shelf-scroll");
-    root.append(&scroll);
-    root
-}
-
-/// A tappable card on a shelf.
-fn card_button(child: &impl IsA<gtk::Widget>, label: &str) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .child(child)
-        .css_classes(["home-shelf-card"])
-        .width_request(CARD_PX)
-        .valign(gtk::Align::Fill)
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
-}
-
-fn card_body() -> gtk::Box {
-    gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .halign(gtk::Align::Fill)
-        .build()
-}
-
-/// A shelf with one friendly line (and its action) instead of cards.
-fn empty_card(words: &str, action: Option<gtk::Button>) -> gtk::Widget {
-    let body = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .css_classes(["home-shelf-card", "home-shelf-empty"])
-        .valign(gtk::Align::Fill)
-        .build();
-    body.append(&empty_note(words));
-    if let Some(action) = action {
-        action.set_halign(gtk::Align::Start);
-        body.append(&action);
-    }
-    body.upcast()
-}
-
-fn notifications_shelf(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
-    let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
-    let away = phone_away(device);
-    let mut cards: Vec<gtk::Widget> = Vec::new();
-    if shown && !device.notifications.is_empty() {
-        for note in device.notifications.iter().take(SHOWN) {
-            let body = card_body();
-            let top = gtk::Box::builder().spacing(8).build();
-            top.append(&super::avatar::avatar(note));
-            let (title, dim) = crate::window::notifications::heading_parts(
-                note,
-                &gtk::glib::DateTime::now_local().ok(),
-            );
-            let words = card_body();
-            words.set_hexpand(true);
-            let heading = ellipsized(&title, &["heading"]);
-            heading.set_xalign(0.0);
-            heading.set_tooltip_text(Some(&title));
-            words.append(&heading);
-            let dim = ellipsized(&dim, &["dl-secondary", "caption"]);
-            dim.set_xalign(0.0);
-            words.append(&dim);
-            top.append(&words);
-            body.append(&top);
-            let first = ellipsized(note.text.lines().next().unwrap_or_default(), &["dl-secondary"]);
-            first.set_xalign(0.0);
-            first.set_wrap(true);
-            first.set_lines(2);
-            first.set_tooltip_text(Some(&note.text));
-            body.append(&first);
-            // Reply shows on hover or focus (CSS), never when it cannot work.
-            if note.request_reply_id.is_some() && !away {
-                let reply = button(ButtonKind::Text, "Reply", Some("desklink-reply-symbolic"));
-                reply.add_css_class("home-reply");
-                reply.set_halign(gtk::Align::Start);
-                reply.set_sensitive(device.feature_transport_ready);
-                let id = note.id.clone();
-                reply.connect_clicked(move |button| {
-                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                        window.show_page("notifications");
-                        if let Some(page) = window.imp().notifications.borrow().as_ref() {
-                            page.open_reply(&id);
-                        }
-                    }
-                });
-                body.append(&reply);
-            }
-            let card = card_button(&body, &format!("{title}, {dim}", dim = dim.label()));
-            card.set_action_name(Some("win.show-page"));
-            card.set_action_target_value(Some(&"notifications".to_variant()));
-            cards.push(card.upcast());
-        }
-    } else if shown {
-        cards.push(empty_card(
-            &format!("{}'s notifications show up here.", device.name),
-            None,
-        ));
-    } else {
-        let turn_on = button(ButtonKind::Tonal, "Turn on", None);
-        turn_on.set_action_name(Some("win.show-page"));
-        turn_on.set_action_target_value(Some(&"settings".to_variant()));
-        cards.push(empty_card(
-            &format!("Notifications from {} are turned off.", device.name),
-            Some(turn_on),
-        ));
-    }
-    let count = (shown && !device.notifications.is_empty())
-        .then(|| format!("{} new", device.notifications.len()));
-    let link = page_button("View all", "notifications");
-    let root = shelf(
-        "home-w-notifications",
-        "Notifications",
-        count.as_deref(),
-        Some(link.upcast_ref()),
-        &cards,
-    );
-    root.add_css_class("home-card-notifications");
-    if shown && !device.feature_transport_ready {
-        root.add_css_class("stale");
-    }
-    let _ = win;
-    root
-}
+/// The notifications card's width, px (wider on a big window).
+const NOTIF_PX: i32 = 380;
+const NOTIF_WIDE_PX: i32 = 440;
+/// The page width from which the notifications sit beside the hero, and
+/// from which the second row has three cards; under `TWO_FROM`, one column.
+pub(super) const SIDE_FROM: i32 = 980;
+pub(super) const TWO_FROM: i32 = 700;
+/// How many notification rows, files and notes the cards hold.
+const NOTIFS: usize = 5;
+const FILES: usize = 3;
+const NOTES: usize = 3;
 
 /// A file's preview: the picture itself when it is a small image, else a
 /// tinted tile with the type's glyph.
@@ -243,92 +74,283 @@ fn thumb(file: &crate::window::bucket::RecentFile) -> gtk::Widget {
     frame.upcast()
 }
 
-fn files_shelf(device: &DeviceView) -> gtk::Box {
-    let mut cards: Vec<gtk::Widget> = Vec::new();
-    let recent = crate::window::bucket::recent_files(device, SHOWN);
+
+fn card_body() -> gtk::Box {
+    gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .halign(gtk::Align::Fill)
+        .build()
+}
+
+/// The raised Notifications card: a head with the count and View all, up to
+/// five rows (avatar, "title · app", first line, time; Reply on hover or
+/// focus), scrolling inside when there are more, and the newest clipboard
+/// item as a footer chip.
+fn notifications_card_studio(device: &DeviceView) -> gtk::Box {
+    let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
+    let away = phone_away(device);
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["home-notif-card"])
+        .build();
+    card.set_widget_name("home-w-notifications");
+    card.add_css_class("home-card-notifications");
+    if shown && !device.feature_transport_ready {
+        card.add_css_class("stale");
+    }
+    let head = gtk::Box::builder().spacing(8).build();
+    let title = text("Notifications", &["home-shelf-title"]);
+    title.set_accessible_role(gtk::AccessibleRole::Heading);
+    title.update_property(&[gtk::accessible::Property::Level(2)]);
+    head.append(&title);
+    if shown && !device.notifications.is_empty() {
+        head.append(&text(
+            &format!("· {} new", device.notifications.len()),
+            &["dl-secondary", "caption"],
+        ));
+    }
+    head.append(&gtk::Box::builder().hexpand(true).build());
+    let link = page_button("View all", "notifications");
+    link.add_css_class("dl-end-link");
+    head.append(&link);
+    card.append(&head);
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["dl-flat-list"])
+        .build();
+    if shown && !device.notifications.is_empty() {
+        for note in device.notifications.iter().take(NOTIFS) {
+            let row = gtk::Box::builder()
+                .spacing(12)
+                .css_classes(["dl-flat-row", "home-notif-row"])
+                .build();
+            row.append(&super::avatar::avatar(note));
+            let words = card_body();
+            words.set_hexpand(true);
+            let (title, dim) = crate::window::notifications::heading_parts(
+                note,
+                &gtk::glib::DateTime::now_local().ok(),
+            );
+            let line = gtk::Box::builder().spacing(6).build();
+            let heading = ellipsized(&title, &["heading"]);
+            heading.set_xalign(0.0);
+            heading.set_tooltip_text(Some(&title));
+            line.append(&heading);
+            let (app, when) = dim.split_once(" · ").unwrap_or((dim.as_str(), ""));
+            let (app, when) = if when.is_empty() && note.time > 0 {
+                ("", app)
+            } else {
+                (app, when)
+            };
+            if !app.is_empty() {
+                let app = ellipsized(&format!("· {app}"), &["dl-secondary"]);
+                line.append(&app);
+            }
+            words.append(&line);
+            let first = ellipsized(note.text.lines().next().unwrap_or_default(), &["dl-secondary"]);
+            first.set_xalign(0.0);
+            first.set_tooltip_text(Some(&note.text));
+            words.append(&first);
+            if note.request_reply_id.is_some() && !away {
+                let reply = button(ButtonKind::Text, "Reply", Some("desklink-reply-symbolic"));
+                reply.add_css_class("home-reply");
+                reply.set_halign(gtk::Align::Start);
+                reply.set_sensitive(device.feature_transport_ready);
+                let id = note.id.clone();
+                reply.connect_clicked(move |button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        window.show_page("notifications");
+                        if let Some(page) = window.imp().notifications.borrow().as_ref() {
+                            page.open_reply(&id);
+                        }
+                    }
+                });
+                words.append(&reply);
+            }
+            row.append(&words);
+            if !when.is_empty() {
+                let when = text(when, &["dl-secondary", "caption"]);
+                when.set_valign(gtk::Align::Start);
+                row.append(&when);
+            }
+            list.append(&row);
+        }
+    } else if shown {
+        list.append(&empty_note(&format!(
+            "{}'s notifications show up here.",
+            device.name
+        )));
+    } else {
+        list.append(&empty_note(&format!(
+            "Notifications from {} are turned off.",
+            device.name
+        )));
+        let turn_on = button(ButtonKind::Tonal, "Turn on", None);
+        turn_on.set_halign(gtk::Align::Start);
+        turn_on.set_action_name(Some("win.show-page"));
+        turn_on.set_action_target_value(Some(&"settings".to_variant()));
+        list.append(&turn_on);
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(420)
+        .vexpand(true)
+        .child(&list)
+        .build();
+    card.append(&scroll);
+    if let Some(chip) = clipboard_chip(device) {
+        card.append(&chip);
+    }
+    card
+}
+
+/// The newest clipboard item as one line, with Send: the old Clipboard
+/// widget, folded into the notifications card's foot.
+fn clipboard_chip(device: &DeviceView) -> Option<gtk::Box> {
+    let history = crate::device_links::daemon::clipboard::history();
+    let newest = history.first()?;
+    let row = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["home-clip-chip"])
+        .build();
+    row.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-content-paste-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let words = ellipsized(&preview_line(&newest.text), &["dl-mono", "dl-secondary"]);
+    words.set_hexpand(true);
+    words.set_xalign(0.0);
+    words.set_tooltip_text(Some(&newest.text.chars().take(400).collect::<String>()));
+    row.append(&words);
+    if newest.from.as_deref() == Some(device.name.as_str()) {
+        let copy = button(ButtonKind::Text, "Copy here", None);
+        let text = newest.text.clone();
+        copy.connect_clicked(move |button| {
+            button.clipboard().set_text(&text);
+            toast_from(button, "Copied");
+        });
+        row.append(&copy);
+    }
+    Some(row)
+}
+
+fn files_section(device: &DeviceView) -> gtk::Box {
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .build();
+    let recent = crate::window::bucket::recent_files(device, FILES);
     let on = recent.is_some();
     match recent {
         Some(files) if !files.is_empty() => {
+            let row = gtk::Box::builder().spacing(10).homogeneous(true).build();
             for file in &files {
-                let body = card_body();
-                body.append(&thumb(file));
+                let tile = card_body();
+                tile.append(&thumb(file));
                 let name = ellipsized(&file.name, &["heading"]);
                 name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
                 name.set_xalign(0.0);
                 name.set_tooltip_text(Some(&file.name));
-                body.append(&name);
+                tile.append(&name);
                 let sub = ellipsized(&file.subtitle, &["dl-secondary", "caption"]);
                 sub.set_xalign(0.0);
                 sub.set_tooltip_text(Some(&file.subtitle));
-                body.append(&sub);
-                let card = card_button(&body, &format!("{}, {}", file.name, file.subtitle));
-                card.set_action_name(Some("win.show-page"));
-                card.set_action_target_value(Some(&"files".to_variant()));
-                cards.push(card.upcast());
+                tile.append(&sub);
+                let open = gtk::Button::builder()
+                    .child(&tile)
+                    .css_classes(["home-file-card"])
+                    .build();
+                open.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "{}, {}",
+                    file.name, file.subtitle
+                ))]);
+                open.set_action_name(Some("win.show-page"));
+                open.set_action_target_value(Some(&"files".to_variant()));
+                row.append(&open);
             }
+            body.append(&row);
         }
-        Some(_) => cards.push(empty_card("Drop files here to put them in the Bucket.", None)),
+        Some(_) => body.append(&empty_note("Drop files here to put them in the Bucket.")),
         None => {
+            body.append(&empty_note(&format!(
+                "Share anything with {} in one place.",
+                device.name
+            )));
             let set_up = button(ButtonKind::Tonal, "Set up Files", None);
+            set_up.set_halign(gtk::Align::Start);
             set_up.set_action_name(Some("win.show-page"));
             set_up.set_action_target_value(Some(&"files".to_variant()));
-            cards.push(empty_card(
-                &format!("Share anything with {} in one place.", device.name),
-                Some(set_up),
-            ));
+            body.append(&set_up);
         }
     }
-    let end = on.then(|| page_button("Open Files", "files"));
-    let root = shelf(
-        "home-w-files",
-        "Recent files",
-        None,
-        end.as_ref().map(|b| b.upcast_ref()),
-        &cards,
+    let link = on.then(|| page_button("Open Files", "files"));
+    let card = widget_card(
+        Head {
+            icon: "desklink-folder-symbolic",
+            tone: "blue",
+            title: "Recent files",
+            count: None,
+            subtitle: "",
+            end: link.as_ref().map(|l| l.upcast_ref()),
+            stale: false,
+        },
+        &body,
     );
-    root.add_css_class("home-card-files");
-    root
+    card.set_widget_name("home-w-files");
+    card.add_css_class("home-card-files");
+    card
 }
 
-fn notes_shelf(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
+fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let all = notes::notes();
-    let mut cards: Vec<gtk::Widget> = Vec::new();
-    for note in all.iter().take(SHOWN) {
-        let body = card_body();
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    for note in all.iter().take(NOTES) {
+        let words = card_body();
         let title = ellipsized(&note.label(), &["heading"]);
         title.set_xalign(0.0);
         title.set_tooltip_text(Some(&note.label()));
-        body.append(&title);
+        words.append(&title);
         let preview = crate::window::notes::preview_of(note);
-        if !preview.is_empty() {
-            let detail = ellipsized(&preview, &["dl-secondary"]);
-            detail.set_xalign(0.0);
-            detail.set_wrap(true);
-            detail.set_lines(2);
-            detail.set_tooltip_text(Some(&preview));
-            body.append(&detail);
-        }
-        let age = text(
-            &crate::window::notes::modified_words(note.modified),
-            &["dl-secondary", "caption"],
-        );
-        age.set_xalign(0.0);
-        body.append(&age);
-        let card = card_button(&body, &format!("Open the note {}", note.label()));
+        let age = crate::window::notes::modified_words(note.modified);
+        let line = if preview.is_empty() {
+            age
+        } else {
+            format!("{preview} · {age}")
+        };
+        let detail = ellipsized(&line, &["dl-secondary"]);
+        detail.set_xalign(0.0);
+        detail.set_tooltip_text(Some(&line));
+        words.append(&detail);
+        let card = gtk::Button::builder()
+            .child(&words)
+            .css_classes(["home-note"])
+            .build();
+        card.update_property(&[gtk::accessible::Property::Label(&format!(
+            "Open the note {}",
+            note.label()
+        ))]);
         let (window, id) = (win.downgrade(), note.id.clone());
         card.connect_clicked(move |_| {
             if let Some(window) = window.upgrade() {
                 window.open_note(&id);
             }
         });
-        cards.push(card.upcast());
+        body.append(&card);
     }
     if all.is_empty() {
-        cards.push(empty_card("No notes yet. Start one and it shows here.", None));
+        body.append(&empty_note("No notes yet. Start one and it shows here."));
     } else if phone_away(device) {
-        cards.push(empty_card(
+        body.append(&wrapped(
             &format!("Notes sync with {} when it is back.", device.name),
-            None,
+            &["dl-secondary", "caption"],
         ));
     }
     let new = button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
@@ -339,98 +361,170 @@ fn notes_shelf(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
             window.new_note();
         }
     });
-    let root = shelf(
-        "home-w-notes",
-        "Notes",
-        None,
-        Some(new.upcast_ref()),
-        &cards,
+    if all.is_empty() {
+        new.set_halign(gtk::Align::Start);
+        body.append(&new);
+    }
+    let link = (!all.is_empty()).then(|| new.clone());
+    let card = widget_card(
+        Head {
+            icon: "desklink-edit-note-symbolic",
+            tone: "amber",
+            title: "Notes",
+            count: None,
+            subtitle: "",
+            end: link.as_ref().map(|l| l.upcast_ref()),
+            stale: false,
+        },
+        &body,
     );
-    root.add_css_class("home-card-notes");
-    root
+    card.set_widget_name("home-w-notes");
+    card.add_css_class("home-card-notes");
+    card
 }
 
-/// A widget card (Terminals, Clipboard, Activity) on a shelf, at its width.
-fn widget_on_shelf(card: gtk::Box) -> gtk::Widget {
-    card.set_width_request(WIDE_CARD_PX);
-    card.set_valign(gtk::Align::Fill);
-    card.set_hexpand(false);
-    card.set_halign(gtk::Align::Start);
-    card.upcast()
-}
-
-/// Everything under the hero: the dock and the shelves.
+/// The page under the call, banners and strips: row one (the hero with the
+/// dock under it, the notifications beside), row two (three cards).
 pub(super) fn body(
     win: &DesklinkWindow,
     daemon: &DaemonHandle,
     device: &DeviceView,
+    hero: gtk::Box,
 ) -> gtk::Box {
     let away = phone_away(device);
     let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(28)
+        .spacing(24)
         .build();
-    root.set_widget_name("home-shelves");
+    root.set_widget_name("home-studio");
+    let top = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(24)
+        .build();
+    top.set_widget_name("home-top");
+    let left = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(16)
+        .hexpand(true)
+        .build();
+    hero.set_vexpand(false);
+    left.append(&hero);
     if !away {
-        root.append(&tiles(daemon, device));
-    }
-    root.append(&notifications_shelf(win, device));
-    root.append(&files_shelf(device));
-    root.append(&notes_shelf(win, device));
-    // The widget cards carry their own headings: one row, no shelf title.
-    let mut cards = vec![widget_on_shelf(terminals_card(win, device))];
-    if !away {
-        if desktop_sends(crate::device_links::packet::PACKET_TYPE_CLIPBOARD) {
-            cards.push(widget_on_shelf(clipboard_card(device)));
+        let dock = tiles(daemon, device);
+        dock.set_halign(gtk::Align::Start);
+        left.append(&dock);
+        // A transfer that is running: one slim line under the dock.
+        if let Some(moving) = transfer_progress(daemon, device) {
+            moving.add_css_class("home-moving");
+            left.append(&moving);
         }
-        cards.push(widget_on_shelf(activity_widget(daemon, device)));
     }
-    root.append(&shelf("home-w-terminals", "", None, None, &cards));
+    top.append(&left);
+    let notifications = notifications_card_studio(device);
+    notifications.set_valign(gtk::Align::Start);
+    top.append(&notifications);
+    root.append(&top);
+    let row = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(16)
+        .row_spacing(16)
+        .hexpand(true)
+        .build();
+    row.set_widget_name("home-row2");
+    let files = files_section(device);
+    let notes = notes_section(win, device);
+    let terminals = terminals_card(win, device);
+    terminals.set_widget_name("home-w-terminals");
+    for card in [&files, &notes, &terminals] {
+        card.set_vexpand(true);
+        card.set_valign(gtk::Align::Fill);
+        card.set_hexpand(true);
+        row.attach(card, 0, 0, 1, 1);
+    }
+    root.append(&row);
     root
 }
 
-/// Shelves are rows of cards that scroll sideways; narrow (or with large
-/// text) they are vertical lists. Only a change of state touches anything.
+/// Places the two rows for a page `width` px wide: sixteen columns for three
+/// cards (6 + 5 + 5 = 1.2 : 1 : 1) from `SIDE_FROM`, two columns (files
+/// across, notes and terminals under) from `TWO_FROM`, else one; the
+/// notifications stack under the hero below `SIDE_FROM`. The layout changes
+/// only 24 px past a threshold (`ui_kit::grid::step_columns`).
 pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
-    let vertical = large || width < VERTICAL_BELOW;
-    if root.has_css_class("vertical") == vertical && root.has_css_class("laid") {
+    let current = ["cols-16", "cols-2", "cols-1"]
+        .iter()
+        .find(|class| root.has_css_class(class))
+        .and_then(|class| class.trim_start_matches("cols-").parse().ok())
+        .unwrap_or(0);
+    let columns = if large {
+        1
+    } else {
+        crate::window::ui_kit::grid::step_columns(
+            width,
+            current,
+            &[(SIDE_FROM, 16), (TWO_FROM, 2), (0, 1)],
+            24,
+        )
+    };
+    let class = format!("cols-{columns}");
+    if root.has_css_class(&class) {
         return;
     }
-    root.add_css_class("laid");
-    if vertical {
-        root.add_css_class("vertical");
-    } else {
-        root.remove_css_class("vertical");
+    for old in ["cols-16", "cols-2", "cols-1"] {
+        root.remove_css_class(old);
     }
-    for scroll in named_widgets(root.upcast_ref(), "home-shelf-scroll") {
-        let Some(scroll) = scroll.downcast_ref::<gtk::ScrolledWindow>() else {
-            continue;
-        };
-        scroll.set_hscrollbar_policy(if vertical {
-            gtk::PolicyType::Never
+    root.add_css_class(&class);
+    if let Some(top) = named_widgets(root.upcast_ref(), "home-top")
+        .into_iter()
+        .next()
+        .and_downcast::<gtk::Box>()
+    {
+        let side = columns == 16;
+        top.set_orientation(if side {
+            gtk::Orientation::Horizontal
         } else {
-            gtk::PolicyType::Automatic
+            gtk::Orientation::Vertical
         });
-        if let Some(row) = scroll
-            .child()
-            .and_then(|c| c.first_child())
-            .and_downcast::<gtk::Box>()
-        {
-            row.set_orientation(if vertical {
-                gtk::Orientation::Vertical
+        if let Some(card) = top.last_child() {
+            card.set_width_request(if !side {
+                -1
+            } else if width >= 1400 {
+                NOTIF_WIDE_PX
             } else {
-                gtk::Orientation::Horizontal
+                NOTIF_PX
             });
-            let mut card = row.first_child();
-            while let Some(c) = card {
-                card = c.next_sibling();
-                c.set_width_request(if vertical {
-                    -1
-                } else if c.has_css_class("home-widget") {
-                    WIDE_CARD_PX
-                } else {
-                    CARD_PX
-                });
+            card.set_halign(if side {
+                gtk::Align::Fill
+            } else {
+                gtk::Align::Fill
+            });
+            card.set_hexpand(!side);
+        }
+    }
+    if let Some(grid) = named_widgets(root.upcast_ref(), "home-row2")
+        .into_iter()
+        .next()
+        .and_downcast::<gtk::Grid>()
+    {
+        let mut cells = Vec::new();
+        let mut child = grid.first_child();
+        while let Some(widget) = child {
+            child = widget.next_sibling();
+            cells.push(widget);
+        }
+        for cell in &cells {
+            grid.remove(cell);
+        }
+        grid.set_column_homogeneous(columns != 16);
+        for (index, cell) in cells.iter().enumerate() {
+            let index = index as i32;
+            match columns {
+                16 => grid.attach(cell, [0, 6, 11][index as usize], 0, [6, 5, 5][index as usize], 1),
+                2 => match index {
+                    0 => grid.attach(cell, 0, 0, 2, 1),
+                    _ => grid.attach(cell, index - 1, 1, 1, 1),
+                },
+                _ => grid.attach(cell, 0, index, 1, 1),
             }
         }
     }
