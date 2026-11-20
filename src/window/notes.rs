@@ -170,7 +170,8 @@ struct Inner {
     filters: Vec<(View, gtk::ToggleButton)>,
     none_title: gtk::Label,
     none_body: gtk::Label,
-    mode_button: gtk::Button,
+    mode_grid: gtk::ToggleButton,
+    mode_list: gtk::ToggleButton,
     view: Cell<View>,
     query: RefCell<Query>,
     task_show: Cell<TaskShow>,
@@ -674,19 +675,16 @@ impl Inner {
         } else {
             self.split.remove_css_class("dl-grid-mode");
         }
-        self.mode_button.set_icon_name(if grid {
-            "desklink-view-list-symbolic"
+        // The switch shows the layout in use (without firing its own signal).
+        let (on, off) = if grid {
+            (&self.mode_grid, &self.mode_list)
         } else {
-            "desklink-grid-view-symbolic"
-        });
-        let words = if grid {
-            "Show as a list beside the note"
-        } else {
-            "Show as a grid of cards"
+            (&self.mode_list, &self.mode_grid)
         };
-        self.mode_button.set_tooltip_text(Some(words));
-        self.mode_button
-            .update_property(&[gtk::accessible::Property::Label(words)]);
+        if !on.is_active() {
+            on.set_active(true);
+        }
+        let _ = off;
         // The window sets `collapsed` from its width (`apply_layout`); the grid is one pane at any width.
         if let Some(window) = self.split.root().and_downcast::<DesklinkWindow>() {
             window.apply_layout();
@@ -1289,9 +1287,22 @@ impl Page {
         );
         super::transfers::mark_compact(&add);
         add.set_tooltip_text(Some("New note (Ctrl+N)"));
-        let mode_button = ui_kit::icon_button("desklink-view-list-symbolic", "Show as a list");
+        // Grid or list: a two-button segmented switch, an icon each.
+        let mode_grid = ui_kit::segment_icon("desklink-grid-view-symbolic", "Grid view");
+        let mode_list = ui_kit::segment_icon("desklink-view-list-symbolic", "List view");
+        mode_list.set_group(Some(&mode_grid));
+        mode_grid.set_active(true);
+        let mode = gtk::Box::builder()
+            .spacing(4)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-segmented"])
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        mode.update_property(&[gtk::accessible::Property::Label("Notes layout")]);
+        mode.append(&mode_grid);
+        mode.append(&mode_list);
         let bar = gtk::Box::builder().spacing(6).build();
-        bar.append(&mode_button);
+        bar.append(&mode);
         bar.append(&add);
 
         // The head of the page: the view and its count.
@@ -1493,7 +1504,8 @@ impl Page {
             filters,
             none_title: none.title.clone(),
             none_body: none.body.clone(),
-            mode_button,
+            mode_grid,
+            mode_list,
             view: Cell::new(View::All),
             query: RefCell::new(Query::default()),
             task_show: Cell::new(TaskShow::Open),
@@ -1530,11 +1542,16 @@ impl Page {
         }
         // Grid or list.
         let w = weak(inner);
-        inner.mode_button.connect_clicked(move |_| {
-            if let Some(inner) = w.upgrade() {
-                inner.set_grid_mode(!inner.grid_mode.get());
-            }
-        });
+        for (button, grid) in [(&inner.mode_grid, true), (&inner.mode_list, false)] {
+            let w = w.clone();
+            button.connect_toggled(move |button| {
+                if let Some(inner) = w.upgrade() {
+                    if button.is_active() && inner.grid_mode.get() != grid {
+                        inner.set_grid_mode(grid);
+                    }
+                }
+            });
+        }
         // The filters.
         for (view, chip) in &inner.filters {
             let (w, view) = (weak(inner), *view);

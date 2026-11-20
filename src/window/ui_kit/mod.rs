@@ -333,6 +333,18 @@ pub(crate) fn segmented(
     track
 }
 
+/// One segment of an icon-only segmented switch: a toggle with a tooltip and
+/// an accessible name (group the segments with `set_group`).
+pub(crate) fn segment_icon(icon_name: &str, name: &str) -> gtk::ToggleButton {
+    let segment = gtk::ToggleButton::builder()
+        .icon_name(icon_name)
+        .tooltip_text(name)
+        .css_classes(["dl-segment"])
+        .build();
+    label_property(&segment, name);
+    segment
+}
+
 /// A quick-action tile: icon, title, one line of hint (the reason, when the
 /// tile is insensitive).
 pub(crate) fn tile(
