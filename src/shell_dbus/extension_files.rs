@@ -74,7 +74,13 @@ pub(super) fn files_digest<'a>(files: impl Iterator<Item = (&'a str, Option<&'a 
 /// lacked counts as empty). The test `a_copy_is_ours_when_stamped_or_a_shipped_build`
 /// prints the digest to add. A copy installed by hand, with no stamp, is
 /// still ours and safe to update.
-pub(super) const KNOWN_BUILDS: [&str; 30] = [
+pub(super) const KNOWN_BUILDS: [&str; 33] = [
+    // The music row sits directly under the header.
+    "39661bd37e429dd1a177b0b7f73b96c14ddeaf8d7fd19f4cbefefe3ca42cc3ec",
+    // The plain header gets the device's tinted glyph tile.
+    "0b9feb8b3595763cbef9f4f264b4e3a0470524e78b3210700c7da9c07ba65a4c",
+    // Six quick tiles (3x2, Photo and Sound added), 18 px cards.
+    "59098b9455ba1e4613673d12ee216d59da78aa211892ac27bb8fe9966f45e0bb",
     // One quiet update row and a dot (ShowUpdate), the narrower Checking... subtitle.
     "b02adfa5665f98d43b86b4356180c3b80e7f2d8804f1f314e4873a3fe89d0e2a",
     // Checking connection...: a ready but quiet phone says so, its tiles grey out.

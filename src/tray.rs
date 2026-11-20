@@ -31,10 +31,13 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-/// The tray icon: DeskLink's link glyph — a phone connected, none, or a
-/// phone using this computer (with a red dot).
+/// The tray icon: DeskLink's link glyph, in four states: connected, connecting
+/// (half faded), offline (faded) and attention (with a red dot). All symbolic
+/// (monochrome, recoloured by the host).
 pub const ICON_CONNECTED: &str = "desklink-tray-connected-symbolic";
 pub const ICON_OFFLINE: &str = "desklink-tray-offline-symbolic";
+pub const ICON_CONNECTING: &str = "desklink-tray-connecting-symbolic";
+/// A phone using this computer, or a question waiting here ("attention").
 pub const ICON_LIVE: &str = "desklink-tray-live-symbolic";
 
 const GLYPH: &str = "M2.5 1H9.5A1.5 1.5 0 0 1 11 2.5V6.5A1.5 1.5 0 0 1 9.5 8H2.5A1.5 1.5 0 0 1 1 6.5V2.5A1.5 1.5 0 0 1 2.5 1ZM10.5 4H12.5A1.5 1.5 0 0 1 14 5.5V12.5A1.5 1.5 0 0 1 12.5 14H10.5A1.5 1.5 0 0 1 9 12.5V5.5A1.5 1.5 0 0 1 10.5 4ZM4.5 9H7.5A0.5 0.5 0 0 1 8 9.5V9.5A0.5 0.5 0 0 1 7.5 10H4.5A0.5 0.5 0 0 1 4 9.5V9.5A0.5 0.5 0 0 1 4.5 9Z";
@@ -52,6 +55,7 @@ fn icon_svg(name: &str) -> String {
     };
     let body = match name {
         ICON_OFFLINE => glyph("0.45"),
+        ICON_CONNECTING => glyph("0.7"),
         ICON_LIVE => format!(
             r##"<mask id="m"><rect width="16" height="16" fill="#fff"/><circle cx="13" cy="3" r="3.5" fill="#000"/></mask><g mask="url(#m)">{}</g><circle class="error" cx="13" cy="3" r="2.5" fill="#e5533d"/>"##,
             glyph("1")
@@ -72,7 +76,7 @@ fn install_icons() -> Option<std::path::PathBuf> {
     let root = glib::user_data_dir().join("icons");
     let dir = root.join("hicolor").join("scalable").join("apps");
     std::fs::create_dir_all(&dir).ok()?;
-    for name in [ICON_CONNECTED, ICON_OFFLINE, ICON_LIVE] {
+    for name in [ICON_CONNECTED, ICON_CONNECTING, ICON_OFFLINE, ICON_LIVE] {
         let svg = icon_svg(name);
         let path = dir.join(format!("{name}.svg"));
         if std::fs::read_to_string(&path).ok().as_deref() != Some(svg.as_str()) {
@@ -840,7 +844,7 @@ mod tests {
             item_property("IconThemePath", &state).str(),
             Some("/tmp/icons")
         );
-        for name in [ICON_CONNECTED, ICON_OFFLINE, ICON_LIVE] {
+        for name in [ICON_CONNECTED, ICON_CONNECTING, ICON_OFFLINE, ICON_LIVE] {
             let svg = icon_svg(name);
             assert!(svg.starts_with("<svg") && svg.contains(GLYPH), "{name}");
         }
@@ -849,7 +853,7 @@ mod tests {
             "the red dot"
         );
         // Recolourable everywhere, and light where nothing recolours (swaybar).
-        for name in [ICON_CONNECTED, ICON_OFFLINE, ICON_LIVE] {
+        for name in [ICON_CONNECTED, ICON_CONNECTING, ICON_OFFLINE, ICON_LIVE] {
             let svg = icon_svg(name);
             assert!(svg.contains("fill=\"currentColor\""), "{name}");
             assert!(svg.contains("class=\"ColorScheme-Text\""), "{name}");

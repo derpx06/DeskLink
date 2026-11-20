@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- The top-bar menu has six tinted quick tiles in a 3x2 grid (Send files, Clipboard, Phone screen, Ring phone, Photo, Sound); desktop notices read "Pixel 9 · New file" with Open and Show in folder, are cut and escaped for any notification server, keep private text off a locked screen, and the tray menu uses plain sentence-case labels, four icon states and the same footer order (Open DeskLink, Pause notifications, Quit); the music row sits right under the phone's header.
 - Files: one accent family for file and folder tiles, card menus on hover or focus, a scrollbar cue on the filter chips and the Bucket strip when narrow, and one Open on the Bucket card (Send files stays the page's primary).
 - Notes, Contacts and Settings: the divider between the list and the page is a draggable handle (a hairline at rest, an accent handle on hover, focus or drag; arrows, Shift+arrows, Home, End, double-click or Enter to reset), kept per page on this computer; the main sidebar is not resizable.
 - The Bucket's All files is a grid of cards by default (4, 3, 2 or 1 columns as the window narrows; folders as tinted tiles, a select mark on hover or focus), with the table one click away on the same list/grid switch; a saved choice of the table is kept.

@@ -3,7 +3,7 @@
 // The top-bar menu's content, drawn from model.js and kept small: the phone's
 // name with its link and a battery ring, a phone switcher with two or more
 // phones, a row for each thing going on now (only while one is), four large
-// quick tiles, one row for the phone's music (its timeline on request), every
+// quick tiles (3x2), one row for the phone's music (its timeline on request), every
 // area folded into More, and a footer. Stock St/PopupMenu widgets
 // and the shell's own button and quick-toggle styles, so it follows
 // light/dark, the accent colour and high contrast; only the mint and coral
@@ -149,18 +149,21 @@ class BatteryRing extends St.Widget {
 
 /// One large tile of the action row: an icon over a short label that is cut
 /// short rather than widening the menu.
-function tile(icon, text, {name = text, enabled = true, variant = '', onClick}) {
+function tile(icon, text, {name = text, enabled = true, variant = '', on = null, onClick}) {
     const content = new St.BoxLayout({vertical: true, x_expand: true, x_align: Clutter.ActorAlign.CENTER, style_class: 'desklink-tile-content'});
     content.add_child(new St.Icon({icon_name: icon, style_class: 'desklink-tile-icon', x_align: Clutter.ActorAlign.CENTER}));
     content.add_child(label(text, 'desklink-tile-label', {x_align: Clutter.ActorAlign.CENTER}));
     const button = new St.Button({
         child: content,
         style_class: `button desklink-tile ${variant}`,
+        // A switch tile says on or off to a screen reader too.
         can_focus: enabled,
         reactive: enabled,
         x_expand: true,
-        accessible_name: enabled ? name : `${name}, not available`,
+        accessible_name: (enabled ? name : `${name}, not available`) + (on === null ? '' : (on ? ', on' : ', off')),
     });
+    if (on)
+        button.add_style_class_name('on');
     if (!enabled)
         button.add_style_pseudo_class('insensitive');
     button.connect('clicked', onClick);
@@ -583,7 +586,7 @@ function seekRow(selected, media, reason, ctx) {
 /// and it stays open across rebuilds while the menu is.
 function mediaCard(selected, media, ctx, variant) {
     const can = action => has(selected, action);
-    const card = column({style_class: 'desklink-media-card'});
+    const card = column({style_class: 'desklink-media-card'}); // joined to the header above it
     const line = box({style_class: 'desklink-media'});
     card.add_child(line);
     line.add_child(new St.Icon({icon_name: 'audio-x-generic-symbolic', style_class: `desklink-art ${variant}`, y_align: Clutter.ActorAlign.CENTER}));
@@ -654,7 +657,8 @@ export function fillMenu(menu, ctx) {
     if (!menu.setHeader && selected) {
         // A plain popup menu has no header: a title row in its place.
         const head = box({style_class: 'desklink-head'});
-        const title = column();
+        head.add_child(new St.Icon({icon_name: headerGlyph(selected).icon, style_class: 'desklink-glyph', y_align: Clutter.ActorAlign.CENTER}));
+        const title = column({x_expand: true});
         title.add_child(label(selected.name, 'desklink-head-title'));
         title.add_child(dim(label(headerLine(selected), 'desklink-row-detail')));
         head.add_child(title);
@@ -779,16 +783,25 @@ export function fillMenu(menu, ctx) {
                 rest.connect('activate', () => invoke('', 'open'));
                 body.addMenuItem(rest);
             }
-            // The four quick actions, one row of large tiles, all the same width.
+            // The quick actions: three tiles a row, all the same width.
             const grid = column({style_class: 'desklink-grid'});
-            const tiles = quickTiles(selected).map(entry => tile(entry.icon, entry.label, {
+            const tiles = quickTiles(selected, desk).map(entry => tile(entry.icon, entry.label, {
                 variant, name: entry.name, enabled: entry.enabled,
-                onClick: () => invoke(selected.id, entry.action),
+                on: entry.kind === 'switch' ? entry.on : null,
+                onClick: () => entry.kind === 'switch'
+                    ? ctx.setSwitch(selected.id, entry.key, !entry.on)
+                    : invoke(selected.id, entry.action),
             }));
-            const line = box({style_class: 'desklink-grid-row'});
-            line.layout_manager.homogeneous = true;
-            tiles.forEach(t => line.add_child(t));
-            grid.add_child(line);
+            for (let at = 0; at < tiles.length; at += 3) {
+                const line = box({style_class: 'desklink-grid-row'});
+                line.layout_manager.homogeneous = true;
+                const group = tiles.slice(at, at + 3);
+                group.forEach(t => line.add_child(t));
+                // A short last row keeps the same tile width.
+                for (let pad = group.length; pad < 3; pad++)
+                    line.add_child(new St.Widget({x_expand: true}));
+                grid.add_child(line);
+            }
             const why = tilesNote(selected);
             if (why)
                 grid.add_child(wrapped(dim(label(why, 'desklink-row-detail'))));

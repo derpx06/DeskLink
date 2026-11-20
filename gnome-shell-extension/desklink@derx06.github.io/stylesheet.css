@@ -100,7 +100,19 @@
 /* A switch row's words start where an icon row's words do. */
 .desklink-icon-space { width: 16px; }
 .desklink-switch-words { spacing: 2px; }
-.desklink-head { padding: 0 0 6px; }
+.desklink-head { padding: 0 0 6px; spacing: 12px; }
+/* The device's glyph tile: the accent at a low wash (GNOME 45 and 46 have no
+   accent colour: the fallback comes first). */
+.desklink-glyph {
+  icon-size: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: #3584e4;
+  background-color: rgba(53, 132, 228, 0.22);
+  color: -st-accent-color;
+  background-color: st-transparentize(-st-accent-color, 0.78);
+}
 .desklink-head-title { font-weight: bold; font-size: 1.1em; }
 .desklink-line { spacing: 6px; }
 .desklink-row-title { font-weight: bold; }
@@ -134,8 +146,8 @@
    the dark style and darker in the light one. */
 .desklink-card {
   spacing: 12px;
-  padding: 6px 6px 6px 12px;
-  border-radius: 12px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 18px;
 }
 .desklink-dark.desklink-card, .desklink-dark.desklink-art, .desklink-dark.desklink-tile,
 .desklink-dark.desklink-chip, .desklink-dark.desklink-round, .desklink-dark.desklink-footer-button,
@@ -189,21 +201,26 @@
 .button.desklink-pill-button { padding: 4px 12px; min-height: 0; border-radius: 999px; }
 .desklink-live { border: 1px solid rgba(229, 83, 61, 0.45); }
 
-/* The quick actions: four large tiles, an icon over a short label. */
+/* The quick actions: six tiles, three a row, an icon over a short label.
+   One accent only: a ring on the Sound switch when it is on. */
 .desklink-grid { spacing: 6px; }
 .desklink-grid-row { spacing: 6px; }
 .button.desklink-tile {
-  border-radius: 16px;
+  border-radius: 12px;
   min-height: 1.3em;
   padding: 10px 4px;
 }
 .desklink-tile-content { spacing: 4px; }
 .desklink-tile-icon { icon-size: 20px; }
 .desklink-tile-label { font-size: 0.86em; font-weight: bold; }
+.desklink-tile.on {
+  box-shadow: inset 0 0 0 2px #3584e4;
+  box-shadow: inset 0 0 0 2px -st-accent-color;
+}
 
 /* The music: one row; the title opens the timeline. */
 .desklink-media { spacing: 6px; }
-.desklink-media-card { spacing: 3px; }
+.desklink-media-card { spacing: 3px; margin-top: -4px; }
 .desklink-media-opener { padding: 3px 6px; border-radius: 8px; }
 /* Not a .button: it draws the shell's focus ring itself (St paints an inset
    shadow only over a background, hence the wash). */

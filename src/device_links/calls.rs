@@ -273,11 +273,11 @@ pub(crate) fn ring_text(
     if locked && !allow_on_lock {
         return ("Incoming call".to_string(), format!("On {phone}"));
     }
-    let mut body = format!("Incoming call on {phone}");
+    let mut body = format!("On {phone}");
     if let (true, Some(number)) = (named, number) {
         body.push_str(&format!(" · {number}"));
     }
-    (caller.to_string(), body)
+    (format!("Call from {caller}"), body)
 }
 
 fn percent_decode(text: &str) -> Option<String> {
@@ -468,7 +468,7 @@ mod tests {
         let ring = |locked, allow| ring_text("Alice", Some("555"), true, "Pixel", locked, allow);
         assert_eq!(
             ring(false, false),
-            ("Alice".into(), "Incoming call on Pixel · 555".into())
+            ("Call from Alice".into(), "On Pixel · 555".into())
         );
         assert_eq!(ring(true, true), ring(false, false));
         assert_eq!(

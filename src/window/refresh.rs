@@ -257,7 +257,7 @@ impl DesklinkWindow {
                 } => {
                     self.send_feature_notification(
                         &format!("desklink-ping-{device_id}-{}", glib::monotonic_time()),
-                        &format!("Nudge from {device_name}"),
+                        &crate::application::notice_text::title(&device_name, "Nudge"),
                         message
                             .as_deref()
                             .unwrap_or("Your phone sent a nudge through DeskLink."),
@@ -270,8 +270,11 @@ impl DesklinkWindow {
                 } => {
                     self.send_feature_notification(
                         &format!("desklink-find-phone-{device_id}-{}", glib::monotonic_time()),
-                        &format!("Find Phone request from {device_name}"),
-                        "Your phone asked DeskLink to ring this computer.",
+                        &crate::application::notice_text::title(
+                            &device_name,
+                            "Looking for this computer",
+                        ),
+                        "Your phone asked this computer to ring.",
                     );
                     self.show_feature_toast(&format!("Find Phone request from {device_name}"));
                 }

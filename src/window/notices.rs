@@ -73,7 +73,7 @@ impl DesklinkWindow {
                     });
                 self.send_app_notification(
                     &format!("pair-request-{}", device.id),
-                    &format!("Pairing request from {}", device.name),
+                    &crate::application::notice_text::title(&device.name, "Pairing request"),
                     &body,
                 );
             }
@@ -110,15 +110,16 @@ impl DesklinkWindow {
         );
         for (device, notification) in announce {
             let unique_id = format!("{}:{}", device.id, notification.id);
-            let title = if notification.title.is_empty() {
-                format!("{} on {}", notification.app_name, device.name)
-            } else {
-                format!("{}: {}", notification.app_name, notification.title)
-            };
-            // One paragraph: the desktop's banner and the toast cap lines
-            // per paragraph, or not at all.
-            let body =
-                super::notifications::one_paragraph(super::notifications::body(notification));
+            let settings = crate::device_links::config::app_settings();
+            // One paragraph, cut, and private text kept off a locked screen.
+            let (title, body) = crate::application::notice_text::mirrored(
+                &device.name,
+                &notification.app_name,
+                &notification.title,
+                super::notifications::body(notification),
+                crate::desktop_env::locked(),
+                settings.caller_on_lock_screen,
+            );
             // In front of the user: a toast; otherwise the desktop's own.
             if self.is_active() && self.is_visible() {
                 let toast = adw::Toast::new(&banner_line(&format!("{title} — {body}")));
@@ -183,8 +184,17 @@ impl DesklinkWindow {
         let Some(application) = self.application() else {
             return;
         };
-        let notification = gio::Notification::new(title);
-        notification.set_body(Some(body));
+        let markup = crate::device_links::asks::body_markup();
+        let notification = gio::Notification::new(&crate::application::notice_text::safe(
+            title,
+            crate::application::notice_text::MAX_TITLE,
+            markup,
+        ));
+        notification.set_body(Some(&crate::application::notice_text::safe(
+            body,
+            crate::application::notice_text::MAX_BODY,
+            markup,
+        )));
         notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
         match page {
             Some(page) => crate::application::open_on_click(
@@ -203,8 +213,17 @@ impl DesklinkWindow {
         let Some(application) = self.application() else {
             return;
         };
-        let notification = gio::Notification::new(title);
-        notification.set_body(Some(body));
+        let markup = crate::device_links::asks::body_markup();
+        let notification = gio::Notification::new(&crate::application::notice_text::safe(
+            title,
+            crate::application::notice_text::MAX_TITLE,
+            markup,
+        ));
+        notification.set_body(Some(&crate::application::notice_text::safe(
+            body,
+            crate::application::notice_text::MAX_BODY,
+            markup,
+        )));
         match icon.and_then(crate::device_links::app_icons::png) {
             Some(png) => notification.set_icon(&gio::BytesIcon::new(&glib::Bytes::from(&*png))),
             None => notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic")),
@@ -221,8 +240,17 @@ impl DesklinkWindow {
         let Some(application) = self.application() else {
             return;
         };
-        let notification = gio::Notification::new(title);
-        notification.set_body(Some(body));
+        let markup = crate::device_links::asks::body_markup();
+        let notification = gio::Notification::new(&crate::application::notice_text::safe(
+            title,
+            crate::application::notice_text::MAX_TITLE,
+            markup,
+        ));
+        notification.set_body(Some(&crate::application::notice_text::safe(
+            body,
+            crate::application::notice_text::MAX_BODY,
+            markup,
+        )));
         notification.set_priority(gio::NotificationPriority::High);
         notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
         crate::application::open_on_click(&notification, "app.show-window", None);
@@ -288,12 +316,40 @@ impl DesklinkWindow {
         }
         self.queue_toast(&toast);
         if notify {
-            self.send_app_notification(
-                &format!("desklink-transfer-{}", done.id),
-                "DeskLink",
-                &message,
+            self.notify_transfer(done, device);
+        }
+    }
+
+    /// The desktop's own notice for a finished transfer: the phone and what
+    /// happened in the title, "Open" and "Show in folder" for a received file.
+    fn notify_transfer(&self, done: &Finished, device: &str) {
+        use crate::application::notice_text as text;
+        let Some(application) = self.application() else {
+            return;
+        };
+        let markup = crate::device_links::asks::body_markup();
+        let (title, body) = match &done.outcome {
+            Outcome::Received(path) => text::file_received(device, &done.name, &saved_in(path)),
+            Outcome::Failed(reason) => text::file_failed(device, &done.name, reason, done.incoming),
+            _ => return,
+        };
+        let notification =
+            crate::application::desk_notification(&text::safe(&title, text::MAX_TITLE, markup));
+        notification.set_body(Some(&text::safe(&body, text::MAX_BODY, markup)));
+        crate::application::open_on_click(&notification, "app.show-window", None);
+        if let Outcome::Received(path) = &done.outcome {
+            let target = path.to_string_lossy().to_variant();
+            notification.add_button_with_target_value("Open", "app.open-received", Some(&target));
+            notification.add_button_with_target_value(
+                "Show in folder",
+                "app.show-received",
+                Some(&target),
             );
         }
+        application.send_notification(
+            Some(&format!("desklink-transfer-{}", done.id)),
+            &notification,
+        );
     }
 
     /// Shows the standing problem, if any, in the banner and keeps it there

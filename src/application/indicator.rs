@@ -393,7 +393,7 @@ impl DesklinkApplication {
                             Some(&target),
                         );
                         notification.add_button_with_target_value(
-                            "Show in Files",
+                            "Show in folder",
                             "app.show-received",
                             Some(&target),
                         );
