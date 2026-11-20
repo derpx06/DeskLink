@@ -14,29 +14,29 @@
 /// shadows or glows). The phone has its own Material 3 column.
 pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // bg (content), side, surface (groups, panels), raised (buttons, fills).
-    ("dl_bg", "#fafafa", "#1e1e1e"),
-    ("dl_sidebar", "#ebebeb", "#242424"),
-    ("dl_surface", "#ffffff", "#2a2a2a"),
-    ("dl_surface_2", "#f0f0f0", "#353535"),
+    ("dl_bg", "#fafafa", "#161619"),
+    ("dl_sidebar", "#ebebeb", "#111114"),
+    ("dl_surface", "#ffffff", "#212124"),
+    ("dl_surface_2", "#f0f0f0", "#2c2c30"),
     // An inner split view's list (Notes): between the sidebar and the window.
-    ("dl_sidebar_2", "#f2f2f2", "#212121"),
+    ("dl_sidebar_2", "#f2f2f2", "#131316"),
     // line: the hairline, decorative. outline: fields, the switch's off
     // track (3:1).
-    ("dl_hairline", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
+    ("dl_hairline", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.07)"),
     (
         "dl_hairline_strong",
         "rgba(0,0,0,0.18)",
-        "rgba(255,255,255,0.16)",
+        "rgba(255,255,255,0.13)",
     ),
-    ("dl_outline", "#8a8a8a", "#7a7a7a"),
+    ("dl_outline", "#8a8a8a", "#76767a"),
     // text, text2, text3; text_faint is for glyphs only, never text.
-    ("dl_text", "#1c1c1c", "#f2f2f2"),
-    ("dl_text_dim", "#5a5a5a", "#b8b8b8"),
-    ("dl_hint", "#666666", "#9a9a9a"),
-    ("dl_text_faint", "#8f8f97", "#8a8a8a"),
+    ("dl_text", "#1c1c1c", "#e2e3e6"),
+    ("dl_text_dim", "#5a5a5a", "#a4a4a8"),
+    ("dl_hint", "#666666", "#8b8c8f"),
+    ("dl_text_faint", "#8f8f97", "#747477"),
     // inverse / onInverse: the toast.
-    ("dl_inverse", "#323232", "#e6e6e6"),
-    ("dl_on_inverse", "#f2f2f2", "#1c1c1c"),
+    ("dl_inverse", "#323232", "#dddee1"),
+    ("dl_on_inverse", "#f2f2f2", "#161618"),
     // accent: the primary button (white text, 4.77:1); accent_text for text
     // and icons; accent_fill for the switch, selection ring and progress (a
     // shape: 3.8:1); the system accent colour replaces it where libadwaita
@@ -48,62 +48,66 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_accent_container", "#e4ecf7", "#2c353f"),
     ("dl_on_accent_container", "#1a5fb4", "#78aeed"),
     // ok = connected, done.
-    ("dl_success", "#0a6b42", "#57e389"),
-    ("dl_success_text", "#0a6b42", "#57e389"),
-    ("dl_success_container", "#e2eee9", "#25382c"),
-    ("dl_on_success_container", "#0a6b42", "#57e389"),
+    ("dl_success", "#0a6b42", "#82cb9b"),
+    ("dl_success_text", "#0a6b42", "#82cb9b"),
+    ("dl_success_container", "#e2eee9", "#1a2b20"),
+    ("dl_on_success_container", "#0a6b42", "#82cb9b"),
     // warn = waiting on you.
-    ("dl_warn", "#7d5200", "#f8c64a"),
-    ("dl_warn_text", "#7d5200", "#f8c64a"),
-    ("dl_warn_container", "#f2e9da", "#3a3424"),
-    ("dl_on_warn_container", "#7d5200", "#f8c64a"),
+    ("dl_warn", "#7d5200", "#d8b260"),
+    ("dl_warn_text", "#7d5200", "#d8b260"),
+    ("dl_warn_container", "#f2e9da", "#2e2513"),
+    ("dl_on_warn_container", "#7d5200", "#d8b260"),
     // bad = failed, stop, unpair. error_fill: the solid button (white text).
-    ("dl_error", "#c01c28", "#ff7b63"),
-    ("dl_on_error", "#ffffff", "#ffffff"),
-    ("dl_error_fill", "#c01c28", "#c01c28"),
-    ("dl_error_text", "#c01c28", "#ff7b63"),
-    ("dl_error_container", "#f5e6e7", "#3e2b28"),
-    ("dl_on_error_container", "#c01c28", "#ff7b63"),
+    ("dl_error", "#c01c28", "#f19e97"),
+    ("dl_on_error", "#2b1412", "#2b1412"),
+    ("dl_error_fill", "#e3928b", "#e3928b"),
+    ("dl_error_text", "#c01c28", "#f19e97"),
+    ("dl_error_container", "#f5e6e7", "#34211f"),
+    ("dl_on_error_container", "#c01c28", "#f19e97"),
     // live = the other device is using this one. Always with an End.
-    ("dl_live", "#a84300", "#ffa348"),
-    ("dl_live_text", "#a84300", "#ffa348"),
-    ("dl_live_container", "#f5e8df", "#3d3023"),
-    ("dl_on_live_container", "#a84300", "#ffa348"),
+    ("dl_live", "#a84300", "#eca56f"),
+    ("dl_live_text", "#a84300", "#eca56f"),
+    ("dl_live_container", "#f5e8df", "#332216"),
+    ("dl_on_live_container", "#a84300", "#eca56f"),
     (
         "dl_live_edge",
         "rgba(168,67,0,0.25)",
-        "rgba(255,163,72,0.30)",
+        "rgba(236,165,111,0.28)",
     ),
     // Soft tints for a tile's icon square (Home's quick actions): the fill
     // and the glyph on it (>= 4.5:1; 7:1 in high contrast).
-    ("dl_tint_blue", "#dbe4ff", "#1f3566"),
-    ("dl_tint_blue_fg", "#2f55b8", "#7aa7ff"),
-    ("dl_tint_pink", "#ffdce9", "#4a2336"),
-    ("dl_tint_pink_fg", "#a8326a", "#f0a8c8"),
-    ("dl_tint_green", "#cdf2df", "#173d2e"),
-    ("dl_tint_green_fg", "#13744c", "#7ddab0"),
-    ("dl_tint_amber", "#ffe9b8", "#46361a"),
-    ("dl_tint_amber_fg", "#8a5a00", "#f2c46d"),
-    ("dl_tint_purple", "#e8dcff", "#35275a"),
-    ("dl_tint_purple_fg", "#6a43b8", "#c5a8ff"),
-    ("dl_tint_grey", "#e6e6ea", "#3a3a3e"),
-    ("dl_tint_grey_fg", "#3a3a40", "#f2f2f2"),
+    ("dl_tint_blue", "#dbe4ff", "#1c293f"),
+    ("dl_tint_blue_fg", "#2f55b8", "#a4c6fc"),
+    ("dl_tint_pink", "#ffdce9", "#391f2c"),
+    ("dl_tint_pink_fg", "#a8326a", "#efaecc"),
+    ("dl_tint_green", "#cdf2df", "#152f1f"),
+    ("dl_tint_green_fg", "#13744c", "#98d5ac"),
+    ("dl_tint_amber", "#ffe9b8", "#33270c"),
+    ("dl_tint_amber_fg", "#8a5a00", "#ddc084"),
+    ("dl_tint_purple", "#e8dcff", "#2e233b"),
+    ("dl_tint_purple_fg", "#6a43b8", "#d1b7f1"),
+    ("dl_tint_grey", "#e6e6ea", "#2d2e30"),
+    ("dl_tint_grey_fg", "#3a3a40", "#dddee1"),
     // An app's initial tile on a notification: six solid fills, white text
     // on each (>= 4.5:1), the same in both styles.
-    ("dl_av_0", "#1f6f43", "#1f6f43"),
-    ("dl_av_1", "#2b5fd9", "#2b5fd9"),
-    ("dl_av_2", "#a8326a", "#a8326a"),
-    ("dl_av_3", "#6a43b8", "#6a43b8"),
-    ("dl_av_4", "#9a5200", "#9a5200"),
-    ("dl_av_5", "#4b4f58", "#4b4f58"),
+    ("dl_av_0", "#266741", "#266741"),
+    ("dl_av_1", "#39588a", "#39588a"),
+    ("dl_av_2", "#7d415f", "#7d415f"),
+    ("dl_av_3", "#644a80", "#644a80"),
+    ("dl_av_4", "#784e14", "#784e14"),
+    ("dl_av_5", "#525864", "#525864"),
     ("dl_av_text", "#ffffff", "#ffffff"),
     // The edge of cards, tiles and fields: the hairline, a solid line in
     // high contrast (see HIGH_CONTRAST below).
-    ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
+    ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.07)"),
     // Text on a solid status fill (libadwaita's success/warning fills).
-    ("dl_on_fill", "#ffffff", "#1e1e1e"),
+    ("dl_on_fill", "#ffffff", "#161618"),
     // Flat: a card has no shadow in either style.
     ("dl_card_shadow", "transparent", "transparent"),
+    // The inset panel's top-left highlight edge and the shadow under it:
+    // dark only a lit edge (light keeps its soft hairline look: no edge).
+    ("dl_panel_hi", "rgba(255,255,255,0)", "rgba(255,255,255,0.09)"),
+    ("dl_panel_shadow", "rgba(14,15,17,0.6)", "rgba(0,0,0,0.7)"),
     // The terminal stays dark in both styles: it is the hero object.
     ("dl_terminal_bg", "#0e0f11", "#0e0f11"),
     ("dl_terminal_fg", "#d9dbe0", "#d9dbe0"),
@@ -275,17 +279,17 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
     (
         "dl_panel",
         "mix(#ffffff, @dl_accent, 0.01)",
-        "mix(#212124, @dl_accent, 0.05)",
+        "mix(#1c1d20, @dl_accent, 0.015)",
     ),
     (
         "dl_window_tint",
         "mix(#f6f6f8, @dl_accent, 0.05)",
-        "mix(#1b1b1d, @dl_accent, 0.10)",
+        "mix(#1e1e21, @dl_accent, 0.02)",
     ),
     (
         "dl_window_tint_2",
         "mix(#f1f1f4, @dl_accent, 0.08)",
-        "mix(#141416, @dl_accent, 0.08)",
+        "mix(#0e0e11, @dl_accent, 0.015)",
     ),
 ];
 
@@ -412,6 +416,13 @@ pub(crate) fn value_in(
                 let system = system_accent()?;
                 (choice == "system").then(|| system[usize::from(dark)])
             });
+            // No GNOME accent reported: dark takes the Blue swatch's tonal
+            // set (the literal dark column is for the docs and high contrast).
+            let set = set.or_else(|| {
+                (dark && choice == "system")
+                    .then(|| super::accent::tokens("blue", true))
+                    .flatten()
+            });
             if let Some(set) = set {
                 return Some(set[at].as_str());
             }
@@ -489,9 +500,9 @@ fn alias_css(
 fn surface_tint(name: &str, dark: bool) -> Option<&'static str> {
     match (name, dark) {
         ("dl_surface", false) => Some("0.02"),
-        ("dl_surface", true) => Some("0.05"),
+        ("dl_surface", true) => Some("0.015"),
         ("dl_surface_2", false) => Some("0.04"),
-        ("dl_surface_2", true) => Some("0.07"),
+        ("dl_surface_2", true) => Some("0.02"),
         _ => None,
     }
 }

@@ -81,7 +81,7 @@ window.dl-shell navigation-split-view > widget > .sidebar-pane { background: non
   border-radius: 22px;
   border: 1px solid @dl_hairline;
   background-color: @dl_panel;
-  box-shadow: 0 10px 30px -20px alpha(@dl_terminal_bg, 0.6);
+  box-shadow: inset 1px 1px 0 @dl_panel_hi, 0 10px 30px -20px @dl_panel_shadow;
 }
 window.dl-collapsed .dl-panel { margin: 0; border-radius: 0; border: none; box-shadow: none; }
 headerbar.dl-side-header { background: none; box-shadow: none; }

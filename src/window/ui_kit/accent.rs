@@ -152,9 +152,105 @@ fn nearest(base: Rgb, dark: bool, ok: impl Fn(Rgb) -> bool) -> Rgb {
     mix(base, ways[0], 1.0)
 }
 
+
+/// sRGB (0..1) to OKLCH: lightness, chroma, hue in degrees.
+fn to_oklch(rgb: Rgb) -> (f64, f64, f64) {
+    let lin = |c: f64| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let [r, g, b] = rgb.map(lin);
+    let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
+    let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_9 * b).cbrt();
+    let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
+    let lab_l = 0.210_454_255_3 * l + 0.793_617_785 * m - 0.004_072_046_8 * s;
+    let a = 1.977_998_495_1 * l - 2.428_592_205 * m + 0.450_593_709_9 * s;
+    let bb = 0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766 * s;
+    (lab_l, a.hypot(bb), bb.atan2(a).to_degrees().rem_euclid(360.0))
+}
+
+/// OKLCH to sRGB; the chroma is lowered until the colour is in gamut.
+pub(crate) fn from_oklch(l: f64, chroma: f64, hue: f64) -> Rgb {
+    let gamma = |c: f64| {
+        let c = c.clamp(0.0, 1.0);
+        if c <= 0.003_130_8 {
+            12.92 * c
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    let mut c = chroma;
+    loop {
+        let (a, b) = (c * hue.to_radians().cos(), c * hue.to_radians().sin());
+        let l_ = (l + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
+        let m_ = (l - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
+        let s_ = (l - 0.089_484_177_5 * a - 1.291_485_548 * b).powi(3);
+        let lin = [
+            4.076_741_662_1 * l_ - 3.307_711_591_3 * m_ + 0.230_969_929_2 * s_,
+            -1.268_438_004_6 * l_ + 2.609_757_401_1 * m_ - 0.341_319_396_5 * s_,
+            -0.004_196_086_3 * l_ - 0.703_418_614_7 * m_ + 1.707_614_701 * s_,
+        ];
+        if c <= 0.0 || lin.iter().all(|v| (-0.0005..=1.0005).contains(v)) {
+            return parse_hex(&to_hex(lin.map(gamma)));
+        }
+        c = (c - 0.002).max(0.0);
+    }
+}
+
+/// Dark: a tonal accent (Material-3-like, in OKLCH) instead of the light
+/// swatch shifted: a lighter, calmer button (about 0.68x the chroma) with
+/// dark text on it, a link/selected-label tone, a quiet low-chroma container
+/// with light text. The first lightness that keeps each contrast wins.
+fn derive_dark(brand: &str) -> [String; 6] {
+    let (_, c0, h) = to_oklch(parse_hex(brand));
+    let g = |name: &str| ground(name, true);
+    let pages = [g("dl_bg"), g("dl_surface")];
+    let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
+    let up = |from: f64, chroma: f64, ok: &dyn Fn(Rgb) -> bool| {
+        let mut l = from;
+        loop {
+            let c = from_oklch(l, chroma, h);
+            if ok(c) || l >= 0.97 {
+                return c;
+            }
+            l += 0.01;
+        }
+    };
+    let on_button = from_oklch(0.21, (c0 * 0.25).min(0.03), h);
+    let button = up(0.70, (c0 * 0.68).min(0.13), &|c| {
+        seen(c) && contrast(c, on_button) >= 4.5
+    });
+    let fill = up(0.62, (c0 * 0.66).min(0.12), &seen);
+    let container = from_oklch(0.30, (c0 * 0.35).min(0.055), h);
+    let grounds = [
+        g("dl_bg"),
+        g("dl_sidebar"),
+        g("dl_surface"),
+        g("dl_surface_2"),
+        container,
+    ];
+    let ok = |c: Rgb| grounds.iter().all(|b| contrast(c, *b) >= 4.5);
+    let text = up(0.80, (c0 * 0.55).min(0.10), &ok);
+    let on_container = up(0.89, (c0 * 0.25).min(0.04), &ok);
+    [
+        to_hex(button),
+        to_hex(on_button),
+        to_hex(text),
+        to_hex(fill),
+        to_hex(container),
+        to_hex(on_container),
+    ]
+}
+
 /// The six tokens of [`NAMES`] for a swatch's brand colour, as `#rrggbb`,
 /// in light or dark.
 pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
+    if dark {
+        return derive_dark(brand);
+    }
     let base = parse_hex(brand);
     let g = |name: &str| ground(name, dark);
     let pages = [g("dl_bg"), g("dl_surface")];
