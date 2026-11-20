@@ -100,14 +100,47 @@ menubutton.device-card > button {
 menubutton.device-card > button:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .device-name { font-size: 0.92em; font-weight: 600; }
-.dl-label.card-status { font-size: 0.82em; font-weight: 500; }
+.dl-label.card-status { font-size: 12px; font-weight: 500; color: @dl_text_dim; }
+.dl-label.card-status.ok { color: @dl_success_text; }
 .dl-card-glyph {
   min-width: 34px;
   min-height: 34px;
   border-radius: 11px;
   background-color: @dl_accent_container;
   color: @dl_on_accent_container;
+  transition: opacity 180ms ease-out;
 }
+/* Away: the tile recedes (the status line carries the reason). */
+.dl-card-glyph.off { opacity: 0.55; }
+/* The battery chip: percent, a bolt while charging; amber when low. */
+.dl-batt {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
+  font-size: 11px;
+  font-weight: 600;
+}
+.dl-batt.low { color: @dl_warn_text; background-color: @dl_warn_container; }
+/* The rail: the card is the tile alone, ringed with the battery. */
+menubutton.device-card.rail > button { padding: 5px; }
+/* A count that has no number: a quiet accent dot. */
+.dl-quiet-dot { min-width: 8px; min-height: 8px; border-radius: 4px; background-color: @dl_accent; }
+/* The transfers mini-status: a quiet row above "Send files". */
+button.dl-side-status {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background-color: alpha(@dl_accent, 0.10);
+  color: @dl_text;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+button.dl-side-status:hover { background-color: alpha(@dl_accent, 0.16); }
+button.dl-side-status:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+button.dl-side-status.rail { padding: 0; min-width: 0; }
+.dl-side-status-percent { color: @dl_text_dim; font-size: 12px; }
 .navigation-sidebar { padding: 0 12px; background: none; }
 /* The search pill's "Ctrl" and "K" as two small chips (11 px, off the kit's scale): the "+" between them loses its size. */
 .dl-search-field .dl-palette-keys { background: none; font-size: 0.78em; }
@@ -115,8 +148,8 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
 .dl-search-field .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; margin: 0; background: none; }
 /* Group headings: PHONE, TOOLS. */
 .dl-side-heading {
-  padding: 12px 12px 4px;
-  font-size: 0.75em;
+  padding: 14px 14px 4px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.4px;
   color: @dl_text_dim;
@@ -124,15 +157,16 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
 /* Rows are fully rounded pills; the selected one is raised (surface, a soft
  * shadow, a 1 px edge). */
 .navigation-sidebar > row {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 38px;
+  padding: 0 14px;
   margin: 1px 0;
   border-radius: 999px;
   color: @dl_text_dim;
-  font-size: 0.92em;
+  font-size: 13.5px;
   font-weight: 500;
 }
-.navigation-sidebar > row:hover { background-color: alpha(@dl_text, 0.06); }
+.navigation-sidebar > row:hover { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
+.navigation-sidebar > row:selected .nav-icon { color: @dl_accent_text; }
 .navigation-sidebar > row:selected {
   background-color: @dl_panel;
   color: @dl_text;
@@ -140,8 +174,9 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
 }
 /* The rail (860-1000sp): icons and counts only, centred, no room for padding. */
 .navigation-sidebar.rail { padding: 0 12px; }
-.navigation-sidebar.rail > row { padding: 0; min-width: 0; }
-.navigation-sidebar.rail .count-badge { min-width: 14px; min-height: 14px; font-size: 0.7em; padding: 0 2px; }
+.navigation-sidebar.rail > row { padding: 0; min-width: 0; min-height: 40px; }
+.navigation-sidebar.rail .count-badge { min-width: 14px; min-height: 14px; font-size: 10px; padding: 0 3px; border-radius: 7px; box-shadow: 0 0 0 2px @dl_window_tint; }
+.navigation-sidebar.rail .dl-quiet-dot { box-shadow: 0 0 0 2px @dl_window_tint; }
 .dl-side-heading-box.rail { margin: 8px 8px 4px; border-top: 1px solid @dl_hairline; min-height: 0; }
 .dl-side-heading-box.first.rail { border-top: none; margin-top: 0; }
 .navigation-sidebar > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }

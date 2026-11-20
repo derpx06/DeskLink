@@ -62,6 +62,9 @@
 .dl-btn-primary { background-color: @dl_accent; color: @dl_on_accent; }
 /* Send files, the sidebar's one primary button: a 42 px pill (after `.dl-btn`, which sets 40 and 6). */
 button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 0.92em; font-weight: 600; }
+/* Off: no phone can take files. Quiet, but the words stay readable (3:1). */
+button.dl-btn.dl-side-send:disabled { opacity: 1; background-image: none; background-color: alpha(@dl_text, 0.08); color: @dl_text_dim; box-shadow: none; }
+button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-btn-tonal { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-btn-outline {
   background-color: transparent;

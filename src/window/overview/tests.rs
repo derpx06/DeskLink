@@ -873,7 +873,7 @@ fn the_sidebar_is_a_narrow_rail_on_a_middling_window() {
             .into_iter()
             .next()
             .expect("the Home row");
-        assert_eq!(home.tooltip_text().as_deref(), Some("Home"));
+        assert_eq!(home.tooltip_text().as_deref(), Some("Home (Ctrl+1)"));
         let words = switcher_words();
         assert!(
             words.iter().any(|(text, _)| text == "Pair another phone"),
