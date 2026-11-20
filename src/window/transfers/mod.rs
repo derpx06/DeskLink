@@ -172,7 +172,7 @@ pub(super) struct Page {
     pub(super) sections: gtk::Box,
     /// Where the Bucket and the phone's photos go: under what moves.
     pub(super) slot: gtk::Box,
-    /// The header bar's two actions: Open Downloads, Send files.
+    /// The header bar's two actions: Open received files, Send files.
     open_downloads: gtk::Button,
     choose: gtk::Button,
     /// The rows of the history.
@@ -257,7 +257,7 @@ impl Page {
         WINDOW.with(|window| window.replace(win.downgrade()));
         let filter = Rc::new(Cell::new(Filter::All));
 
-        // The header bar's actions: Open Downloads (secondary), Send files
+        // The header bar's actions: Open received files (secondary), Send files
         // (the one filled button). Their words go to icons on a narrow window.
         let open_downloads = open_downloads_button();
         let choose = ui_kit::button(
@@ -414,7 +414,7 @@ impl Page {
         self.kick.run();
     }
 
-    /// Puts the page's actions in the header bar: Open Downloads, then
+    /// Puts the page's actions in the header bar: Open received files, then
     /// Send files.
     pub(super) fn install_actions(&self, win: &DesklinkWindow) {
         win.set_page_actions(&[
@@ -582,14 +582,14 @@ pub(super) fn mark_compact(button: &gtk::Button) {
     }
 }
 
-/// "Open Downloads": the secondary header action.
+/// "Open received files": the secondary header action.
 fn open_downloads_button() -> gtk::Button {
     let button = ui_kit::button(
         ButtonKind::Text,
-        "Open Downloads",
+        "Open received files",
         Some("desklink-folder-symbolic"),
     );
-    button.set_tooltip_text(Some("Open the Downloads folder"));
+    button.set_tooltip_text(Some("Open the folder your received files are saved in (Downloads/DeskLink)"));
     mark_narrow(&button);
     button
 }
@@ -598,12 +598,14 @@ fn open_downloads_folder(button: &gtk::Button) {
     let Some(dir) = crate::device_links::transfer_log::downloads_dir() else {
         return;
     };
+    // Nothing received yet: the folder is made on the first file, not before.
+    let _ = std::fs::create_dir_all(&dir);
     gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
         button.root().and_downcast_ref::<gtk::Window>(),
         gio::Cancellable::NONE,
         |result| {
             if let Err(error) = result {
-                eprintln!("[UI] Could not open Downloads: {error}");
+                eprintln!("[UI] Could not open received files: {error}");
             }
         },
     );

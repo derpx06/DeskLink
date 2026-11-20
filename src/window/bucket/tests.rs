@@ -372,3 +372,37 @@ fn select_all_follows_the_filtered_order() {
         ["a.txt", "c.txt"]
     );
 }
+
+/// The card's Add split button and the empty card carry the plain names and
+/// tooltips, and both go through the page's own add paths.
+#[test]
+fn the_bucket_card_has_add_actions_with_plain_names() {
+    crate::test_display::run(|| {
+        let split = add_split("no-such-phone");
+        assert_eq!(split.tooltip_text().as_deref(), Some("Add files to the Bucket"));
+        let empty = empty_card_actions("no-such-phone");
+        let mut words = Vec::new();
+        let mut child = empty.first_child();
+        while let Some(widget) = child {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                words.push(button.tooltip_text().map(|t| t.to_string()));
+            }
+            child = widget.next_sibling();
+        }
+        assert_eq!(
+            words,
+            [
+                Some("Add files to the Bucket".to_string()),
+                Some("Add a folder to the Bucket".to_string())
+            ]
+        );
+    });
+}
+
+/// On the Bucket card a drop goes to the Bucket's top, whatever page folder
+/// was last shown; elsewhere the explicit target wins and else the one shown.
+#[test]
+fn the_card_drops_into_the_top_of_the_bucket() {
+    assert_eq!(drop_folder(Some(""), "photos"), "");
+    assert_eq!(drop_folder(None, "photos"), "photos");
+}

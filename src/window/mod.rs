@@ -367,7 +367,7 @@ pub(crate) fn saved_in(path: &std::path::Path) -> String {
     )
 }
 
-/// [`saved_in`] given the Downloads folder. A Downloads that is a link is
+/// [`saved_in`] given the received-files folder. A Downloads that is a link is
 /// the same folder as the one its files were put in (the real directory).
 fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) -> String {
     let folder = path.parent();
@@ -380,6 +380,11 @@ fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) ->
                     .is_some_and(|(a, b)| a == b)
         };
         if same(folder, downloads) {
+            // The received-files folder, inside Downloads.
+            return format!("Downloads/{}", crate::device_links::transfer_log::RECEIVED_FOLDER);
+        }
+        if downloads.parent().is_some_and(|parent| same(folder, parent)) {
+            // A file received before the folder existed: loose in Downloads.
             return "Downloads".to_string();
         }
     }

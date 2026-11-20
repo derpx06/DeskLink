@@ -203,6 +203,7 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         }
     });
     head.append(&open);
+    head.append(&add_split(&device.id));
     region.append(&head);
     if let Some(banner) = problem_banner(view) {
         region.append(&banner);
@@ -215,13 +216,7 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         .collect();
     level.sort_by_key(|item| std::cmp::Reverse(item.mtime));
     if level.is_empty() {
-        let hint = text(
-            "Nothing in it yet. Open it to add files, or drop files on this card.",
-            &["dl-secondary"],
-        );
-        hint.set_wrap(true);
-        hint.set_xalign(0.0);
-        region.append(&hint);
+        region.append(&empty_card_actions(&device.id));
     } else {
         let strip = gtk::Box::builder()
             .spacing(12)
@@ -250,6 +245,29 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
     }
     accept_drops(&region, &device.id, Some(""));
     region
+}
+
+/// The empty Bucket card: the two ways in, and the drop.
+fn empty_card_actions(device: &str) -> gtk::Box {
+    let row = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["bucket-empty-actions"])
+        .build();
+    row.set_widget_name("responsive");
+    let files = ui_kit::button(ButtonKind::Primary, "Add files", Some("desklink-add-symbolic"));
+    files.set_tooltip_text(Some(ADD_FILES_TIP));
+    let folder = ui_kit::button(ButtonKind::Tonal, "Add folder", Some("desklink-folder-symbolic"));
+    folder.set_tooltip_text(Some(ADD_FOLDER_TIP));
+    let id = device.to_string();
+    files.connect_clicked(move |button| choose(button, &id));
+    let id = device.to_string();
+    folder.connect_clicked(move |button| choose_folder(button, &id));
+    let or = text("or drop them here", &["dl-secondary"]);
+    or.set_valign(gtk::Align::Center);
+    for widget in [files.upcast_ref::<gtk::Widget>(), folder.upcast_ref(), or.upcast_ref()] {
+        row.append(widget);
+    }
+    row
 }
 
 /// One item of the strip: its picture (or a typed tile), its name under it;

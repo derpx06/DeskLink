@@ -203,7 +203,7 @@ pub(super) fn clipboard_row(daemon: &DaemonHandle, settings: &AppSettings) -> ad
 pub(super) fn downloads_row() -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title("Downloads folder")
-        .subtitle("Files from your phone are saved in your Downloads folder. Click to open it.")
+        .subtitle("Files from your phone are saved in Downloads/DeskLink. Click to open it.")
         .activatable(true)
         .build();
     with_icon(&row, "folder-download-symbolic");
@@ -217,6 +217,7 @@ pub(super) fn downloads_row() -> adw::ActionRow {
         let Some(dir) = crate::device_links::transfer_log::downloads_dir() else {
             return;
         };
+        let _ = std::fs::create_dir_all(&dir);
         gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
             row.root().and_downcast_ref::<gtk::Window>(),
             gio::Cancellable::NONE,
