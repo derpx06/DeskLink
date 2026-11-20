@@ -67,18 +67,20 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
 /* Off: no phone can take files. Quiet, but the words stay readable (3:1). */
 button.dl-btn.dl-side-send:disabled { opacity: 1; background-image: none; background-color: alpha(@dl_text, 0.08); color: @dl_text_dim; box-shadow: none; }
 button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
-.dl-btn-tonal { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-btn-tonal { background-color: alpha(@dl_text, 0.07); color: @dl_text; }
+.dl-btn-tonal:hover { background-color: alpha(@dl_text, 0.12); }
 .dl-btn-outline {
   background-color: transparent;
-  color: @dl_accent_text;
+  color: @dl_text;
   box-shadow: inset 0 0 0 1.5px @dl_outline;
 }
 .dl-btn-text {
   min-width: 40px;
   padding: 0 12px;
   background-color: transparent;
-  color: @dl_accent_text;
+  color: @dl_text_dim;
 }
+.dl-btn-text:hover, .dl-btn-text:focus-visible { color: @dl_accent_text; }
 .dl-btn-danger { background-color: @dl_error_container; color: @dl_on_error_container; }
 /* The confirm button of a destructive dialog. */
 .dl-btn-danger.solid { background-color: @dl_error_fill; color: @dl_on_error; }
@@ -295,9 +297,9 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 /* Cancel (any response that is neither the action nor destructive) is the
    tinted secondary pill, like the kit's tonal button, not flat grey. */
 .alert button:not(.suggested):not(.destructive):not(.suggested-action):not(.destructive-action) {
-  background-color: @dl_accent_container;
+  background-color: alpha(@dl_text, 0.07);
   background-image: none;
-  color: @dl_on_accent_container;
+  color: @dl_text;
   font-weight: 600;
 }
 .alert .boxed-list {

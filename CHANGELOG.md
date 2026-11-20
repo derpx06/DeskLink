@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- Calmer colour everywhere: icon tiles, count badges, links, secondary buttons, the selected Settings row and the About version pill are neutral (colour is kept for status and the one primary action), cards, lists and dialogs are flat surfaces with no hue gradient, and only the Home hero keeps a very soft glow; every theme and accent follows through the tokens.
 - The sidebar is refined: the phone card shows its glyph, battery (with a bolt while charging) and a plain status line ("Connected · Wi-Fi", "Can't reach · 21:55"); page rows have counts or a quiet dot, tooltips with their shortcut and a clearer hover; a small status above Send files shows sending, receiving, syncing or waiting for the phone, and Send files is quiet when no phone can take files; the narrow rail puts counts on the icons and rings the phone's tile with its battery.
 - Terminals keep running when DeskLink quits or updates
 - The top-bar menu has six tinted quick tiles in a 3x2 grid (Send files, Clipboard, Phone screen, Ring phone, Photo, Sound); desktop notices read "Pixel 9 · New file" with Open and Show in folder, are cut and escaped for any notification server, keep private text off a locked screen, and the tray menu uses plain sentence-case labels, four icon states and the same footer order (Open DeskLink, Pause notifications, Quit); the music row sits right under the phone's header.
