@@ -37,7 +37,12 @@ const MAX_DEPTH: usize = 3;
 /// How deep a list line is nested: two spaces (or a tab) a level.
 fn depth_of(line: &str) -> usize {
     let indent = &line[..line.len() - line.trim_start().len()];
-    (indent.chars().map(|c| if c == '\t' { 2 } else { 1 }).sum::<usize>() / 2).min(MAX_DEPTH)
+    (indent
+        .chars()
+        .map(|c| if c == '\t' { 2 } else { 1 })
+        .sum::<usize>()
+        / 2)
+    .min(MAX_DEPTH)
 }
 
 type EventHandler = Rc<dyn Fn(Event)>;
@@ -597,8 +602,7 @@ impl Editor {
         // A list line rendered: its marker is hidden and a widget (a box or a
         // dot) sits in the room the margin leaves, a step further in per level.
         for depth in 0..=MAX_DEPTH {
-            tag(&format!("list{depth}"))
-                .set_left_margin(side + MARKER_ROOM + STEP * depth as i32);
+            tag(&format!("list{depth}")).set_left_margin(side + MARKER_ROOM + STEP * depth as i32);
         }
         tag("invisible").set_invisible(true);
         let found = tag("find");
@@ -897,7 +901,9 @@ impl Editor {
             }
             self.sync_checks_soon();
         }
-        let kind = md::classify(&Self::line_text(&self.body.buffer(), self.cursor_line()).unwrap_or_default());
+        let kind = md::classify(
+            &Self::line_text(&self.body.buffer(), self.cursor_line()).unwrap_or_default(),
+        );
         self.style_label.set_label(style_words(kind));
     }
 
@@ -1152,7 +1158,11 @@ impl Editor {
 
     #[cfg(test)]
     fn check_count(&self) -> usize {
-        self.checks.borrow().iter().filter(|(c, _)| c.is_visible()).count()
+        self.checks
+            .borrow()
+            .iter()
+            .filter(|(c, _)| c.is_visible())
+            .count()
     }
 
     pub(super) fn goto_line(&self, line: usize) {
@@ -1180,7 +1190,11 @@ impl Editor {
                     reminder::chip_words(&r, now, &glib::TimeZone::local(), reminder::clock_12h());
                 self.chips.append(&chip(
                     &words,
-                    if reminder::overdue(&r, now) { "error" } else { "accent" },
+                    if reminder::overdue(&r, now) {
+                        "error"
+                    } else {
+                        "accent"
+                    },
                 ));
                 self.reminder_button.add_css_class("on");
                 self.reminder_button
@@ -1894,23 +1908,34 @@ mod tests {
     fn the_rendered_note_hides_marks_off_the_cursor_line() {
         crate::test_display::run(|| {
             let editor = editor();
-            editor.load(Some(&note("# Head
+            editor.load(Some(&note(
+                "# Head
 some **bold** end
-> quoted")));
+> quoted",
+            )));
             // The cursor opens on line 0: its `# ` shows, line 1's stars hide.
             assert!(tagged(&editor, "h1", 2));
-            assert!(tagged(&editor, "mark", 0), "the cursor line shows its marks");
+            assert!(
+                tagged(&editor, "mark", 0),
+                "the cursor line shows its marks"
+            );
             assert!(!tagged(&editor, "invisible", 0));
-            assert!(tagged(&editor, "invisible", 12), "the stars of line 1 are hidden");
+            assert!(
+                tagged(&editor, "invisible", 12),
+                "the stars of line 1 are hidden"
+            );
             assert!(tagged(&editor, "bold", 14));
             assert!(tagged(&editor, "invisible", 25), "the quote mark is hidden");
             // Moving onto line 1 shows its stars and hides line 0's mark.
             put_cursor(&editor, 10);
             assert!(tagged(&editor, "mark", 12));
             assert!(tagged(&editor, "invisible", 0));
-            assert_eq!(editor.text(), "# Head
+            assert_eq!(
+                editor.text(),
+                "# Head
 some **bold** end
-> quoted");
+> quoted"
+            );
         });
     }
 
@@ -1920,18 +1945,23 @@ some **bold** end
     fn task_lines_get_real_checkboxes_that_edit_the_text() {
         crate::test_display::run(|| {
             let editor = editor();
-            editor.load(Some(&note("plain
+            editor.load(Some(&note(
+                "plain
 - [ ] one
-- [x] two")));
+- [x] two",
+            )));
             editor.sync_checks();
             assert_eq!(editor.check_count(), 2);
             assert!(tagged(&editor, "list0", 9));
             assert!(tagged(&editor, "invisible", 6));
             let first = editor.checks.borrow()[0].0.clone();
             first.set_active(true);
-            assert_eq!(editor.text(), "plain
+            assert_eq!(
+                editor.text(),
+                "plain
 - [x] one
-- [x] two");
+- [x] two"
+            );
             // On a task line the box gives way to the raw marks.
             put_cursor(&editor, 8);
             editor.sync_checks();
@@ -1948,18 +1978,32 @@ some **bold** end
             editor.load(Some(&note("")));
             let buffer = editor.body.buffer();
             let mut end = buffer.end_iter();
-            buffer.insert(&mut end, "## Sub
+            buffer.insert(
+                &mut end,
+                "## Sub
 - item
-");
+",
+            );
             editor.refresh_caret();
             assert!(tagged(&editor, "h2", 4));
             assert!(tagged(&editor, "invisible", 0));
             assert!(tagged(&editor, "list0", 8));
             editor.sync_checks();
-            assert_eq!(editor.dots.borrow().iter().filter(|d| d.is_visible()).count(), 1);
-            assert_eq!(editor.text(), "## Sub
+            assert_eq!(
+                editor
+                    .dots
+                    .borrow()
+                    .iter()
+                    .filter(|d| d.is_visible())
+                    .count(),
+                1
+            );
+            assert_eq!(
+                editor.text(),
+                "## Sub
 - item
-");
+"
+            );
         });
     }
 
@@ -1976,8 +2020,14 @@ some **bold** end
     #[test]
     fn the_text_style_follows_the_line() {
         assert_eq!(
-            [LineKind::Text, LineKind::Heading(1), LineKind::Heading(2), LineKind::Heading(3), LineKind::Heading(5)]
-                .map(style_words),
+            [
+                LineKind::Text,
+                LineKind::Heading(1),
+                LineKind::Heading(2),
+                LineKind::Heading(3),
+                LineKind::Heading(5)
+            ]
+            .map(style_words),
             ["Text", "Title", "Heading", "Subheading", "Subheading"]
         );
     }

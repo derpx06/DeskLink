@@ -34,7 +34,13 @@ pub(crate) struct Span {
 impl Span {
     fn same_look(&self, other: &Span) -> bool {
         (self.fg, self.bold, self.italic, self.underline, self.dim)
-            == (other.fg, other.bold, other.italic, other.underline, other.dim)
+            == (
+                other.fg,
+                other.bold,
+                other.italic,
+                other.underline,
+                other.dim,
+            )
     }
 }
 
@@ -309,7 +315,9 @@ mod tests {
         let p = screen(
             b"\x1b]0;evil title\x07\x1b]8;;http://evil.example\x07link\x1b]8;;\x07 \x1b[2Jok\x1b[?25l\x1b[6n\x1b_apc\x1b\\!",
         );
-        let all: Vec<String> = (0..6).map(|r| plain(&row_spans(p.screen(), r, 120))).collect();
+        let all: Vec<String> = (0..6)
+            .map(|r| plain(&row_spans(p.screen(), r, 120)))
+            .collect();
         let text = all.join("|");
         assert!(!text.contains('\x1b') && !text.contains("evil") && !text.contains("http"));
         assert!(text.contains("ok"), "{text:?}");
@@ -382,8 +390,16 @@ mod tests {
         let ground = accent::parse_hex(token("dl_terminal_bg"));
         let mut tints: Vec<Tint> = (0..16).map(Tint::Ansi).collect();
         tints.push(Tint::Prompt);
-        tints.extend([(0, 0, 0), (0, 0, 128), (40, 40, 40), (255, 0, 0), (255, 255, 255)]
-            .map(|(r, g, b)| Tint::Rgb(r, g, b)));
+        tints.extend(
+            [
+                (0, 0, 0),
+                (0, 0, 128),
+                (40, 40, 40),
+                (255, 0, 0),
+                (255, 255, 255),
+            ]
+            .map(|(r, g, b)| Tint::Rgb(r, g, b)),
+        );
         for tint in tints {
             let ratio = accent::contrast(accent::parse_hex(&hex(tint)), ground);
             assert!(ratio >= 4.5, "{tint:?} is {ratio:.2}:1");

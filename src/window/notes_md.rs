@@ -980,8 +980,12 @@ mod tests {
     fn sp(line: &str) -> Vec<(usize, usize, Style)> {
         let kind = classify(line);
         let prefix = prefix_len(line, kind);
-        let mark = (prefix > 0 && !matches!(kind, LineKind::Fence | LineKind::Code | LineKind::Table | LineKind::Rule))
-            .then(|| Span::new(0, prefix, Style::Mark));
+        let mark = (prefix > 0
+            && !matches!(
+                kind,
+                LineKind::Fence | LineKind::Code | LineKind::Table | LineKind::Rule
+            ))
+        .then(|| Span::new(0, prefix, Style::Mark));
         mark.into_iter()
             .chain(inline_spans(line, prefix))
             .map(|s| (s.start, s.end, s.style))
@@ -1312,5 +1316,4 @@ mod tests {
         assert_eq!(doc[0].1, LineKind::Heading(1));
         assert_eq!(doc[4].2, 5);
     }
-
 }

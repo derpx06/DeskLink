@@ -1694,7 +1694,12 @@ mod tests {
             let mut lines = Vec::new();
             let mut child = screen.first_child();
             while let Some(line) = child {
-                lines.push(line.downcast_ref::<gtk::Label>().unwrap().text().to_string());
+                lines.push(
+                    line.downcast_ref::<gtk::Label>()
+                        .unwrap()
+                        .text()
+                        .to_string(),
+                );
                 child = line.next_sibling();
             }
             assert_eq!(lines.len(), CARD_LINES);
@@ -1741,7 +1746,11 @@ mod tests {
                 for _ in 0..n {
                     child = child.and_then(|c| c.next_sibling());
                 }
-                child.and_downcast::<gtk::Label>().unwrap().text().to_string()
+                child
+                    .and_downcast::<gtk::Label>()
+                    .unwrap()
+                    .text()
+                    .to_string()
             };
             fill_screen(&screen, &lines, true, true);
             assert_eq!(text(0), "ok done");
@@ -1751,7 +1760,10 @@ mod tests {
             let first = screen.first_child().and_downcast::<gtk::Label>().unwrap();
             assert!(first.label().contains("foreground=\"#7ee787\""));
             fill_screen(&screen, &lines, false, false);
-            assert!(!first.label().contains("foreground"), "plain in high contrast");
+            assert!(
+                !first.label().contains("foreground"),
+                "plain in high contrast"
+            );
         });
     }
 

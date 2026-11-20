@@ -74,10 +74,7 @@ impl View {
                 "No reminders",
                 "Use the bell in a note to be reminded on this computer.",
             ),
-            Self::Tasks => (
-                "No tasks",
-                "Checklist items in a note appear here.",
-            ),
+            Self::Tasks => ("No tasks", "Checklist items in a note appear here."),
             _ => ("No matching notes", "Try other words."),
         }
     }
@@ -97,7 +94,6 @@ struct NoteIndex {
 
 /// A note is read for tasks only up to this size.
 const INDEX_LIMIT: usize = 400_000;
-
 
 /// marks and its bold, italic and code marks left out.
 pub(in crate::window) fn plain_words(line: &str) -> String {
@@ -251,7 +247,14 @@ impl Inner {
         let r = local.reminder(id)?;
         let now = now_secs();
         let words = rem::chip_words(&r, now, &glib::TimeZone::local(), rem::clock_12h());
-        Some((words, if rem::overdue(&r, now) { "error" } else { "accent" }))
+        Some((
+            words,
+            if rem::overdue(&r, now) {
+                "error"
+            } else {
+                "accent"
+            },
+        ))
     }
 
     /// What a screen reader says of a card.
@@ -374,7 +377,11 @@ impl Inner {
             .active(note.pinned)
             .css_classes(["dl-icon-btn"])
             .build();
-        let pin_words = if note.pinned { "Unpin" } else { "Pin to the top" };
+        let pin_words = if note.pinned {
+            "Unpin"
+        } else {
+            "Pin to the top"
+        };
         pin.set_tooltip_text(Some(pin_words));
         pin.update_property(&[gtk::accessible::Property::Label(pin_words)]);
         let menu = gtk::MenuButton::builder()
@@ -451,7 +458,14 @@ impl Inner {
         let entries: [(&str, u8); 5] = [
             ("Preview", 0),
             ("Open", 1),
-            (if note.pinned { "Unpin" } else { "Pin to the top" }, 2),
+            (
+                if note.pinned {
+                    "Unpin"
+                } else {
+                    "Pin to the top"
+                },
+                2,
+            ),
             ("Reminder\u{2026}", 3),
             ("Copy note", 4),
         ];
@@ -486,7 +500,12 @@ impl Inner {
 
     /// Pins or unpins note `id`: the same flag the phone has, so it syncs.
     fn toggle_pin(self: &Rc<Self>, id: &str) {
-        let open = self.editor.open.borrow().as_ref().map(|(open, _)| open.clone());
+        let open = self
+            .editor
+            .open
+            .borrow()
+            .as_ref()
+            .map(|(open, _)| open.clone());
         if open.as_deref() == Some(id) {
             // The editor's own toggle saves what is typed and the flag together.
             self.editor.pin.set_active(!self.editor.pin.is_active());
@@ -700,14 +719,25 @@ impl Inner {
     fn reminder_row(self: &Rc<Self>, note: &Note, r: &rem::Reminder) -> gtk::ListBoxRow {
         let now = now_secs();
         let words = rem::chip_words(r, now, &glib::TimeZone::local(), rem::clock_12h());
-        let what = if r.text.trim().is_empty() { note.label() } else { r.text.trim().to_string() };
+        let what = if r.text.trim().is_empty() {
+            note.label()
+        } else {
+            r.text.trim().to_string()
+        };
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(3)
             .hexpand(true)
             .build();
         column.append(&super::ellipsized(&what, &["dl-note-title"]));
-        let chip = ed::chip(&words, if rem::overdue(r, now) { "error" } else { "accent" });
+        let chip = ed::chip(
+            &words,
+            if rem::overdue(r, now) {
+                "error"
+            } else {
+                "accent"
+            },
+        );
         chip.set_halign(gtk::Align::Start);
         column.append(&chip);
         if what != note.label() {
@@ -723,7 +753,9 @@ impl Inner {
             .build();
         let name = format!("{}\treminder", note.id);
         row.set_widget_name(&name);
-        row.update_property(&[gtk::accessible::Property::Label(&format!("{what}, {words}"))]);
+        row.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{what}, {words}"
+        ))]);
         self.item_text
             .borrow_mut()
             .insert(name, format!("{what} {}", note.label()).to_lowercase());
@@ -738,7 +770,13 @@ impl Inner {
 
     fn group_row(words: &str) -> gtk::ListBoxRow {
         let row = gtk::ListBoxRow::builder()
-            .child(&gtk::Label::builder().label(words).xalign(0.0).css_classes(["dl-section"]).build())
+            .child(
+                &gtk::Label::builder()
+                    .label(words)
+                    .xalign(0.0)
+                    .css_classes(["dl-section"])
+                    .build(),
+            )
             .selectable(false)
             .activatable(false)
             .build();
@@ -793,7 +831,9 @@ impl Inner {
             let tz = glib::TimeZone::local();
             let mut last = None;
             for (id, r) in local.reminders_by_time(now) {
-                let Some(note) = all.iter().find(|n| n.id == id) else { continue };
+                let Some(note) = all.iter().find(|n| n.id == id) else {
+                    continue;
+                };
                 let group = rem::group_of(&r, now, &tz);
                 if last != Some(group) {
                     self.items.append(&Self::group_row(group.words()));
@@ -844,7 +884,11 @@ impl Inner {
         let page = if view.is_items() {
             "items"
         } else if self.listed.borrow().iter().any(|id| self.visible(id)) {
-            if self.grid_mode.get() { "grid" } else { "notes" }
+            if self.grid_mode.get() {
+                "grid"
+            } else {
+                "notes"
+            }
         } else {
             "none"
         };
@@ -903,9 +947,7 @@ impl Inner {
 
     fn visible(&self, id: &str) -> bool {
         let query = self.query.borrow();
-        query.is_empty()
-            || notes::note(id)
-                .is_some_and(|n| query.matches(&n.title, &n.body))
+        query.is_empty() || notes::note(id).is_some_and(|n| query.matches(&n.title, &n.body))
     }
 
     fn open_title(self: &Rc<Self>, title: &str) {
@@ -995,8 +1037,14 @@ impl Inner {
         for (id, fire) in due {
             match (notes::note(&id), local::read(|l| l.reminder(&id))) {
                 (Some(note), Some(r)) => {
-                    let (title, body) =
-                        rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(&note));
+                    let (title, body) = rem::notification(
+                        &r,
+                        &note.label(),
+                        now,
+                        &tz,
+                        clock12,
+                        &card_preview(&note),
+                    );
                     let notification = crate::application::desk_notification(&title);
                     notification.set_body(Some(&body));
                     let target = id.to_variant();
@@ -1010,7 +1058,8 @@ impl Inner {
                         "app.note-open",
                         Some(&target),
                     );
-                    notification.set_default_action_and_target_value("app.note-open", Some(&target));
+                    notification
+                        .set_default_action_and_target_value("app.note-open", Some(&target));
                     if let Some(app) = gio::Application::default() {
                         app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
                     }
@@ -1123,7 +1172,6 @@ impl Inner {
         dialog.present(Some(&window));
         entry.grab_focus();
     }
-
 }
 
 fn confirm_remove_duplicates(button: &gtk::Button) {
@@ -1417,12 +1465,7 @@ impl Page {
         page
     }
 
-    fn connect(
-        &self,
-        win: &DesklinkWindow,
-        first: &gtk::Button,
-        tasks_bar: &gtk::Box,
-    ) {
+    fn connect(&self, win: &DesklinkWindow, first: &gtk::Button, tasks_bar: &gtk::Box) {
         let inner = &self.inner;
         let weak = |inner: &Rc<Inner>| Rc::downgrade(inner);
         let editor = &inner.editor;
@@ -1500,7 +1543,9 @@ impl Page {
         let w = weak(inner);
         let visible = move |name: &str| w.upgrade().is_none_or(|inner| inner.visible(name));
         let v = visible.clone();
-        inner.list.set_filter_func(move |row| v(row.widget_name().as_str()));
+        inner
+            .list
+            .set_filter_func(move |row| v(row.widget_name().as_str()));
         inner
             .grid
             .set_filter_func(move |child| visible(child.widget_name().as_str()));
@@ -1551,8 +1596,13 @@ impl Page {
                 gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK,
             );
             if key == gtk::gdk::Key::space && plain {
-                let card = inner.grid.root().and_then(|root| gtk::prelude::RootExt::focus(&root));
-                if let Some(card) = card.filter(|c| c.parent().as_ref() == Some(inner.grid.upcast_ref())) {
+                let card = inner
+                    .grid
+                    .root()
+                    .and_then(|root| gtk::prelude::RootExt::focus(&root));
+                if let Some(card) =
+                    card.filter(|c| c.parent().as_ref() == Some(inner.grid.upcast_ref()))
+                {
                     inner.peek(card.widget_name().as_str(), &card);
                     return glib::Propagation::Stop;
                 }
@@ -1592,7 +1642,11 @@ impl Page {
         // Keys: new note, quick switcher, pin.
         let keys = gtk::ShortcutController::new();
         keys.set_scope(gtk::ShortcutScope::Local);
-        for (accel, act) in [("<Control>n", 0), ("<Control>p", 1), ("<Control><Shift>p", 2)] {
+        for (accel, act) in [
+            ("<Control>n", 0),
+            ("<Control>p", 1),
+            ("<Control><Shift>p", 2),
+        ] {
             let w = weak(inner);
             let win = win.downgrade();
             let action = gtk::CallbackAction::new(move |_, _| {
@@ -1609,7 +1663,12 @@ impl Page {
                     }
                     _ => {
                         if let Some(inner) = w.upgrade() {
-                            let open = inner.editor.open.borrow().as_ref().map(|(id, _)| id.clone());
+                            let open = inner
+                                .editor
+                                .open
+                                .borrow()
+                                .as_ref()
+                                .map(|(id, _)| id.clone());
                             if let Some(id) = inner.focused_card().or(open) {
                                 inner.toggle_pin(&id);
                             }
@@ -1666,7 +1725,9 @@ impl Page {
     #[cfg(debug_assertions)]
     pub(super) fn open_nth(&self, index: i32) {
         if let Some(child) = self.inner.grid.child_at_index(index) {
-            self.inner.grid.emit_by_name::<()>("child-activated", &[&child]);
+            self.inner
+                .grid
+                .emit_by_name::<()>("child-activated", &[&child]);
         } else if let Some(row) = self.inner.list.row_at_index(index) {
             row.emit_activate();
         }
@@ -1709,7 +1770,11 @@ impl Page {
             "remind" => {
                 if let Some((id, _)) = inner.editor.open.borrow().clone() {
                     let mut parts = arg.split_whitespace();
-                    let at = now_secs() + parts.next().and_then(|s| s.parse::<i64>().ok()).unwrap_or(3600);
+                    let at = now_secs()
+                        + parts
+                            .next()
+                            .and_then(|s| s.parse::<i64>().ok())
+                            .unwrap_or(3600);
                     let mut r = rem::Reminder::new(at);
                     if parts.next() == Some("meeting") {
                         r.kind = rem::Kind::Meeting;
@@ -1972,4 +2037,3 @@ impl Solo {
         }
     }
 }
-

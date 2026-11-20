@@ -40,13 +40,20 @@ fn lead_choices(none_first: bool) -> Vec<String> {
     words.extend(rem::LEADS.iter().map(|m| {
         let w = rem::lead_words(*m);
         let mut c = w.chars();
-        c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or(w)
+        c.next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or(w)
     }));
     words
 }
 
 /// Opens the form for note `id` (titled `title`); `done` runs after a change.
-pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: impl Fn() + 'static) {
+pub(super) fn open(
+    parent: &impl IsA<gtk::Widget>,
+    id: &str,
+    title: &str,
+    done: impl Fn() + 'static,
+) {
     let Some(window) = parent.root() else { return };
     let tz = glib::TimeZone::local();
     let clock12 = rem::clock_12h();
@@ -56,16 +63,24 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
         let t = (now() + 3600) / 900 * 900 + 900;
         Reminder::new(t)
     });
-    let shown_at = existing
-        .as_ref()
-        .map_or(start.at, |r| if r.repeat == Repeat::Never { r.at } else { r.at });
+    let shown_at = existing.as_ref().map_or(start.at, |r| {
+        if r.repeat == Repeat::Never {
+            r.at
+        } else {
+            r.at
+        }
+    });
     let when = glib::DateTime::from_unix_utc(shown_at)
         .and_then(|d| d.to_timezone(&tz))
         .unwrap_or_else(|_| glib::DateTime::now_local().expect("a clock"));
 
     // What.
     let what = gtk::Entry::builder()
-        .text(if start.text.is_empty() { title } else { &start.text })
+        .text(if start.text.is_empty() {
+            title
+        } else {
+            &start.text
+        })
         .placeholder_text(title)
         .hexpand(true)
         .build();
@@ -95,14 +110,22 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
             usize::from(meeting.get()),
             move |index| {
                 meeting.set(index == 1);
-                what_label.set_label(if index == 1 { "Meeting about" } else { "Remind me about" });
+                what_label.set_label(if index == 1 {
+                    "Meeting about"
+                } else {
+                    "Remind me about"
+                });
                 when_label.set_label(if index == 1 { "Meeting at" } else { "When" });
                 details.set_visible(index == 1);
             },
         )
     };
     kind.update_property(&[gtk::accessible::Property::Label("Type")]);
-    what_label.set_label(if meeting.get() { "Meeting about" } else { "Remind me about" });
+    what_label.set_label(if meeting.get() {
+        "Meeting about"
+    } else {
+        "Remind me about"
+    });
 
     // When: a date (calendar in a popover) and a time.
     let calendar = gtk::Calendar::new();
@@ -113,13 +136,17 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
         .css_classes(["dl-btn", "dl-btn-outline"])
         .build();
     let date_words = |d: &glib::DateTime| {
-        d.format("%a %-d %b %Y").map(|s| s.to_string()).unwrap_or_default()
+        d.format("%a %-d %b %Y")
+            .map(|s| s.to_string())
+            .unwrap_or_default()
     };
     date_button.set_label(&date_words(&when));
     date_button.update_property(&[gtk::accessible::Property::Label("Date")]);
     {
         let date_button = date_button.clone();
-        calendar.connect_day_selected(move |calendar| date_button.set_label(&date_words(&calendar.date())));
+        calendar.connect_day_selected(move |calendar| {
+            date_button.set_label(&date_words(&calendar.date()))
+        });
     }
     let (hour24, minute) = (when.hour() as u32, when.minute());
     let hour = if clock12 {
@@ -128,7 +155,11 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
         gtk::SpinButton::with_range(0.0, 23.0, 1.0)
     };
     hour.set_wrap(true);
-    hour.set_value(f64::from(if clock12 { rem::to_12h(hour24).0 } else { hour24 }));
+    hour.set_value(f64::from(if clock12 {
+        rem::to_12h(hour24).0
+    } else {
+        hour24
+    }));
     hour.update_property(&[gtk::accessible::Property::Label("Hour")]);
     let mins = gtk::SpinButton::with_range(0.0, 59.0, 1.0);
     mins.set_wrap(true);
@@ -147,7 +178,12 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
     pm.update_property(&[gtk::accessible::Property::Label("AM or PM")]);
     let time = gtk::Box::builder().spacing(6).build();
     let colon = gtk::Label::new(Some(":"));
-    for widget in [hour.upcast_ref::<gtk::Widget>(), colon.upcast_ref(), mins.upcast_ref(), pm.upcast_ref()] {
+    for widget in [
+        hour.upcast_ref::<gtk::Widget>(),
+        colon.upcast_ref(),
+        mins.upcast_ref(),
+        pm.upcast_ref(),
+    ] {
         time.append(widget);
     }
     let date_row = gtk::Box::builder().spacing(8).build();
@@ -156,18 +192,32 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
 
     // Repeat.
     let repeat = dropdown(&Repeat::ALL.map(|r| r.words().to_string()));
-    repeat.set_selected(Repeat::ALL.iter().position(|r| *r == start.repeat).unwrap_or(0) as u32);
+    repeat.set_selected(
+        Repeat::ALL
+            .iter()
+            .position(|r| *r == start.repeat)
+            .unwrap_or(0) as u32,
+    );
     repeat.update_property(&[gtk::accessible::Property::Label("Repeat")]);
 
     // A meeting's extras.
     let length = dropdown(
         &rem::LENGTHS
             .iter()
-            .map(|m| if *m == 0 { "No end time".to_string() } else { format!("{m} min") })
+            .map(|m| {
+                if *m == 0 {
+                    "No end time".to_string()
+                } else {
+                    format!("{m} min")
+                }
+            })
             .collect::<Vec<_>>(),
     );
     length.set_selected(
-        rem::LENGTHS.iter().position(|m| Some(*m) == start.minutes.or(Some(0))).unwrap_or(0) as u32,
+        rem::LENGTHS
+            .iter()
+            .position(|m| Some(*m) == start.minutes.or(Some(0)))
+            .unwrap_or(0) as u32,
     );
     length.update_property(&[gtk::accessible::Property::Label("Length")]);
     let place = gtk::Entry::builder()
@@ -208,11 +258,17 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
         .margin_end(20)
         .build();
     column.append(&kind);
-    let what_field = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
+    let what_field = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
     what_field.append(&what_label);
     what_field.append(&what);
     column.append(&what_field);
-    let when_field = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
+    let when_field = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
     when_field.append(&when_label);
     when_field.append(&date_row);
     column.append(&when_field);
@@ -247,7 +303,11 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
         Rc::new(move || {
             let date = calendar.date();
             let h = hour.value() as u32;
-            let h24 = if clock12 { rem::from_12h(h, pm.selected() == 1) } else { h };
+            let h24 = if clock12 {
+                rem::from_12h(h, pm.selected() == 1)
+            } else {
+                h
+            };
             let at = glib::DateTime::new(
                 &tz,
                 date.year(),
@@ -265,11 +325,14 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
             r.repeat = Repeat::ALL[repeat.selected() as usize % Repeat::ALL.len()];
             if meeting.get() {
                 r.kind = Kind::Meeting;
-                r.minutes = Some(rem::LENGTHS[length.selected() as usize % rem::LENGTHS.len()]).filter(|m| *m > 0);
+                r.minutes = Some(rem::LENGTHS[length.selected() as usize % rem::LENGTHS.len()])
+                    .filter(|m| *m > 0);
                 r.place = place.text().trim().to_string();
-                r.lead.push(rem::LEADS[first.selected() as usize % rem::LEADS.len()]);
+                r.lead
+                    .push(rem::LEADS[first.selected() as usize % rem::LEADS.len()]);
                 if second.selected() > 0 {
-                    r.lead.push(rem::LEADS[(second.selected() as usize - 1) % rem::LEADS.len()]);
+                    r.lead
+                        .push(rem::LEADS[(second.selected() as usize - 1) % rem::LEADS.len()]);
                 }
             }
             // Unchanged times stay told; a new time asks again.
@@ -324,7 +387,8 @@ pub(super) fn open(parent: &impl IsA<gtk::Widget>, id: &str, title: &str, done: 
         let tz2 = tz.clone();
         for (label, minutes) in [("5 min", 5), ("1 hour", 60), ("Tomorrow", 0)] {
             let b = ui_kit::button(ButtonKind::Tonal, label, None);
-            let (dialog, id, done, tz) = (dialog.clone(), id.clone(), Rc::clone(&done), tz2.clone());
+            let (dialog, id, done, tz) =
+                (dialog.clone(), id.clone(), Rc::clone(&done), tz2.clone());
             b.connect_clicked(move |_| {
                 let t = now();
                 local::change(|l| {

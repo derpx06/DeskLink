@@ -142,7 +142,11 @@ impl From<Raw> for Reminder {
             minutes: raw.minutes,
             place: raw.place,
             // A reminder the old form had told is told at its own time.
-            notified: if raw.fired { raw.at.max(raw.notified) } else { raw.notified },
+            notified: if raw.fired {
+                raw.at.max(raw.notified)
+            } else {
+                raw.notified
+            },
             snooze: raw.snooze,
         }
     }
@@ -213,8 +217,8 @@ pub(super) fn event_at_or_after(r: &Reminder, tz: &TimeZone, t: i64) -> i64 {
         let Some(at) = occurrence(&base, r.repeat, n) else {
             return r.at;
         };
-        let weekend = r.repeat == Repeat::Weekdays
-            && local(at, tz).is_some_and(|d| d.day_of_week() >= 6);
+        let weekend =
+            r.repeat == Repeat::Weekdays && local(at, tz).is_some_and(|d| d.day_of_week() >= 6);
         if at >= t && !weekend {
             return at;
         }
@@ -339,7 +343,9 @@ pub(super) fn day_and_time(at: i64, now: i64, tz: &TimeZone, clock12: bool) -> S
     } else if today.add_days(1).is_ok_and(|t| t.ymd() == when.ymd()) {
         "Tomorrow".to_string()
     } else {
-        when.format("%a %-d %b").map(|s| s.to_string()).unwrap_or_default()
+        when.format("%a %-d %b")
+            .map(|s| s.to_string())
+            .unwrap_or_default()
     };
     let time = when
         .format(if clock12 { "%-I:%M %p" } else { "%H:%M" })
@@ -360,7 +366,12 @@ pub(super) fn chip_words(r: &Reminder, now: i64, tz: &TimeZone, clock12: bool) -
         format!("Remind \u{b7} {when}")
     };
     if r.kind == Kind::Meeting {
-        let leads: Vec<String> = r.lead.iter().filter(|m| **m > 0).map(|m| lead_words(*m)).collect();
+        let leads: Vec<String> = r
+            .lead
+            .iter()
+            .filter(|m| **m > 0)
+            .map(|m| lead_words(*m))
+            .collect();
         if !leads.is_empty() {
             out.push_str(&format!(" \u{b7} reminder {}", leads.join(", ")));
         }
@@ -381,7 +392,11 @@ pub(super) fn notification(
     clock12: bool,
     note_words: &str,
 ) -> (String, String) {
-    let title = if r.text.trim().is_empty() { note_title } else { r.text.trim() };
+    let title = if r.text.trim().is_empty() {
+        note_title
+    } else {
+        r.text.trim()
+    };
     let body = if r.kind == Kind::Meeting {
         let at = shown_event(r, tz, now);
         let time = local(at, tz)
@@ -529,7 +544,10 @@ mod tests {
     #[test]
     fn the_old_file_format_reads() {
         let told: Reminder = serde_json::from_str(r#"{"at":100,"fired":true}"#).unwrap();
-        assert_eq!((told.at, told.notified, told.kind), (100, 100, Kind::Reminder));
+        assert_eq!(
+            (told.at, told.notified, told.kind),
+            (100, 100, Kind::Reminder)
+        );
         assert_eq!(due(&told, &utc(), 500), None);
         let waiting: Reminder = serde_json::from_str(r#"{"at":100}"#).unwrap();
         assert_eq!(due(&waiting, &utc(), 500), Some(100));
@@ -703,7 +721,10 @@ mod tests {
         );
         assert_eq!(
             notification(&meeting, "Sprint", now, &tz, false, "words"),
-            ("Sprint".to_string(), "Meeting at 17:00 \u{b7} Room 4".to_string())
+            (
+                "Sprint".to_string(),
+                "Meeting at 17:00 \u{b7} Room 4".to_string()
+            )
         );
         let named = Reminder {
             text: "Call the bank".into(),
@@ -715,7 +736,13 @@ mod tests {
         );
         assert_eq!(
             [0, 5, 60, 120, 1440].map(lead_words),
-            ["at the time", "5 min before", "1 hour before", "2 hours before", "1 day before"]
+            [
+                "at the time",
+                "5 min before",
+                "1 hour before",
+                "2 hours before",
+                "1 day before"
+            ]
         );
     }
 
@@ -724,13 +751,17 @@ mod tests {
         let now = 1_000_000;
         assert_eq!(problem(&Reminder::new(now + 60), now), None);
         assert_eq!(problem(&Reminder::new(now - 30), now), None, "now is fine");
-        assert!(problem(&Reminder::new(now - 120), now).unwrap().contains("passed"));
+        assert!(problem(&Reminder::new(now - 120), now)
+            .unwrap()
+            .contains("passed"));
         let meeting = Reminder {
             kind: Kind::Meeting,
             lead: vec![60],
             ..Reminder::new(now + 600)
         };
-        assert!(problem(&meeting, now).unwrap().contains("before the meeting"));
+        assert!(problem(&meeting, now)
+            .unwrap()
+            .contains("before the meeting"));
         let twice = Reminder {
             kind: Kind::Meeting,
             lead: vec![5, 5],
@@ -743,7 +774,17 @@ mod tests {
 
     #[test]
     fn twelve_hour_clock() {
-        assert_eq!([0, 1, 11, 12, 13, 23].map(to_12h), [(12, false), (1, false), (11, false), (12, true), (1, true), (11, true)]);
+        assert_eq!(
+            [0, 1, 11, 12, 13, 23].map(to_12h),
+            [
+                (12, false),
+                (1, false),
+                (11, false),
+                (12, true),
+                (1, true),
+                (11, true)
+            ]
+        );
         for hour in 0..24 {
             let (h, pm) = to_12h(hour);
             assert_eq!(from_12h(h, pm), hour);
