@@ -681,6 +681,14 @@ pub(crate) fn section_header(text: &str) -> gtk::Label {
     header
 }
 
+/// The kit's `AdwAlertDialog`: one footer convention (Cancel left, the action
+/// right; `dialog_tests`). The dialog sits side by side while both labels
+/// fit its width (about 300 px: keep response labels to a few words) and
+/// stacks itself when the window is narrow or the text large.
+pub(crate) fn alert(heading: Option<&str>, body: Option<&str>) -> adw::AlertDialog {
+    adw::AlertDialog::new(heading, body)
+}
+
 /// An `AdwToast` as the kit has it: 4 s, plain text. Say what happened in
 /// the past tense, no full stop: "File sent to arch-desk".
 pub(crate) fn toast(text: &str) -> adw::Toast {

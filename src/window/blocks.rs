@@ -95,7 +95,7 @@ pub(crate) fn confirm(
     action: &str,
     confirm: impl Fn() + 'static,
 ) {
-    let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+    let dialog = crate::window::ui_kit::alert(Some(heading), Some(body));
     dialog.add_responses(&[("cancel", "_Cancel"), ("go", action)]);
     dialog.set_response_appearance("go", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));

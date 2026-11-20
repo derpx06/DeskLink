@@ -1131,6 +1131,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         }
         // "fake-error TEXT": a daemon error, as the banner shows it.
         "fake-error" => win.report_error(&format!("{id} {arg}").trim().replace('_', " "), false),
+        // "toast TEXT": a feature toast, as a click raises it.
+        "toast" => win.show_feature_toast(&format!("{id} {arg}").trim().replace('_', " ")),
         "open-codes" => win.show_discovery_dialog(false),
         // "fake-transfer NAME DONE/TOTAL": a transfer row.
         // "fake-transfer-clear": the fake moving and failed rows go.

@@ -31,12 +31,12 @@ fn production_sources() -> Vec<(String, String)> {
     out
 }
 
-/// Each `AlertDialog::new(` with the text up to the next one (its setup).
+/// Each `ui_kit::alert(` with the text up to the next one (its setup).
 fn dialogs() -> Vec<(String, String)> {
     let mut found = Vec::new();
     for (file, text) in production_sources() {
         let starts: Vec<usize> = text
-            .match_indices("AlertDialog::new(")
+            .match_indices("ui_kit::alert(")
             .map(|(i, _)| i)
             .collect();
         for (n, start) in starts.iter().enumerate() {

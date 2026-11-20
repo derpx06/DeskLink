@@ -239,7 +239,7 @@ pub(super) const FLATPAK_SCRIPT: &str =
 /// menus itself): the command first, then where the script goes. The words
 /// are short; the code is in a monospace, selectable panel.
 pub(in crate::window) fn flatpak_commands_dialog(anchor: &impl IsA<gtk::Widget>) {
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some("Send to phone from a Flatpak"),
         Some(
             "Run the command to send files from a terminal. For a file manager, save the script as an executable file named \u{201c}Send to phone\u{201d} in ~/.local/share/nautilus/scripts (Nemo: ~/.local/share/nemo/scripts). In Dolphin, a service menu runs the same command.",
@@ -588,7 +588,7 @@ pub(super) fn add_top_bar_rows(
             button.update_property(&[gtk::accessible::Property::Label("Turn on the top-bar menu")]);
             button.connect_clicked(|button| match crate::shell_dbus::turn_on_extension() {
                 Ok(true) => {
-                    let dialog = adw::AlertDialog::new(
+                    let dialog = crate::window::ui_kit::alert(
                         Some("Top bar menu installed"),
                         Some(crate::shell_dbus::RELOGIN_NOTE),
                     );
@@ -602,7 +602,7 @@ pub(super) fn add_top_bar_rows(
                 Ok(false) => crate::window::toast_from(button, "Top-bar menu turned on"),
                 Err(error) => {
                     eprintln!("[UI] Could not turn on the top-bar menu: {error}");
-                    let dialog = adw::AlertDialog::new(
+                    let dialog = crate::window::ui_kit::alert(
                         Some("Could not turn on the top bar menu"),
                         Some(&error),
                     );
@@ -821,7 +821,7 @@ pub(super) fn ask_for_password(
     // Wide enough that Cancel and Set password sit side by side.
     fields.set_width_request(340);
 
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some("Session password"),
         Some("Your phone asks for this once per connection before it can view or control the screen or open a terminal."),
     );

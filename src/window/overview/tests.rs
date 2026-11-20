@@ -8,7 +8,7 @@ fn hand_off_with_no_terminal_offers_to_start_one() {
     let (heading, body, start) = no_terminal_words("Pixel 9");
     assert_eq!(heading, "No terminal to hand off");
     assert!(body.starts_with("Start one now?") && body.contains("on Pixel 9"));
-    assert_eq!(start, "Start a terminal");
+    assert_eq!(start, "Start one");
 }
 
 #[test]
@@ -1387,7 +1387,7 @@ fn ctrl_f_over_a_dialog_does_nothing() {
         no_palette_open(&window);
         assert!(window.show_page("notes"));
         spin();
-        let dialog = adw::AlertDialog::new(Some("A question"), None);
+        let dialog = crate::window::ui_kit::alert(Some("A question"), None);
         dialog.add_response("ok", "_OK");
         dialog.present(Some(&window));
         spin();

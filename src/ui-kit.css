@@ -284,6 +284,14 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
 .dl-palette-foot { padding: 8px 16px; border-top: 1px solid @dl_hairline; }
 /* Dialogs: fields flat on the dialog's own ground, errors in the error text colour,
    code in a quiet monospace panel. */
+/* Cancel (any response that is neither the action nor destructive) is the
+   tinted secondary pill, like the kit's tonal button, not flat grey. */
+.alert button:not(.suggested):not(.destructive):not(.suggested-action):not(.destructive-action) {
+  background-color: @dl_accent_container;
+  background-image: none;
+  color: @dl_on_accent_container;
+  font-weight: 600;
+}
 .alert .boxed-list {
   background-color: @dl_surface_2;
   box-shadow: inset 0 0 0 1px @dl_edge;
@@ -325,6 +333,9 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
   font-size: 0.93em;
 }
 .dl-toasts toast label { color: @dl_on_inverse; }
+/* Above the page's bottom edge, clear of its last row and the primary
+ * buttons there. */
+.dl-toasts toast { margin: 0 12px 24px 12px; }
 
 /* ── Progress ──────────────────────────────────────────────────────────── */
 progressbar.dl-progress > trough {

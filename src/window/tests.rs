@@ -143,8 +143,12 @@ fn a_standing_problem_stays_in_the_banner_until_it_is_dismissed_or_fixed() {
             }
             crate::platform::set_report_for_tests(evaluate(&probe));
         };
-        // A read-only home: shown, and still shown at the next poll.
+        // A read-only home: shown on Home, and still shown at the next poll.
         broken(false, true);
+        window.imp().page.replace("notes".into());
+        assert!(!window.assert_sticky_notice(), "other pages stay quiet");
+        assert!(!banner.is_revealed());
+        window.imp().page.replace("home".into());
         assert!(window.assert_sticky_notice());
         assert!(banner.is_revealed() && banner.title().contains("configuration folder"));
         assert_eq!(banner.button_label().as_deref(), Some("Dismiss"));

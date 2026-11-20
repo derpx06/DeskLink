@@ -915,7 +915,7 @@ pub(super) fn rename(button: &impl IsA<gtk::Widget>, path: &Path) {
         .build();
     entry.update_property(&[gtk::accessible::Property::Label("New name")]);
     entry.set_width_request(320);
-    let dialog = adw::AlertDialog::new(Some("Rename"), None);
+    let dialog = crate::window::ui_kit::alert(Some("Rename"), None);
     dialog.set_extra_child(Some(&entry));
     dialog.add_responses(&[("cancel", "_Cancel"), ("rename", "_Rename")]);
     dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);

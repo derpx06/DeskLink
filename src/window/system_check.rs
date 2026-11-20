@@ -181,17 +181,17 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
             super::toast_from(button, "Report copied");
         }
     });
-    let dialog = adw::Dialog::builder()
-        .title("System check")
-        .content_width(560)
-        .content_height(640)
-        .child(&crate::application::with_header(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .child(&adw::Clamp::builder().child(&holder).build())
-                .build(),
-        ))
-        .build();
+    let dialog = crate::application::close_dialog(
+        adw::Dialog::builder()
+            .title("System check")
+            .content_width(560)
+            .content_height(640)
+            .build(),
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&adw::Clamp::builder().child(&holder).build())
+            .build(),
+    );
     dialog.connect_closed(move |_| closed.set(true));
     dialog.present(Some(parent));
 }

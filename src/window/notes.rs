@@ -1186,7 +1186,7 @@ fn confirm_remove_duplicates(button: &gtk::Button) {
         ));
         return;
     }
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some("Remove duplicate copies?"),
         Some(&format!(
             "{removable} conflicted {} the same text as another note and will be deleted, here and on your phone.{}",
