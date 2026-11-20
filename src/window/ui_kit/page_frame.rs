@@ -30,7 +30,7 @@ pub(crate) const LIST_MAX: i32 = 1200;
 /// Widest grid page.
 pub(crate) const GRID_MAX: i32 = 1500;
 /// Settings' content beside its list (about 100 characters of text).
-pub(crate) const SETTINGS_CONTENT: i32 = 840;
+pub(crate) const SETTINGS_CONTENT: i32 = 1040;
 
 /// Where a page sits when the window is wider than it needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +137,6 @@ mod tests {
 
     #[test]
     fn settings_group_is_list_plus_content() {
-        assert_eq!(settings_group_width(260), 1140);
+        assert_eq!(settings_group_width(260), 1340);
     }
 }

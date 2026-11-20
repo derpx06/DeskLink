@@ -347,7 +347,7 @@ fn card_row(title: &str, content: &gtk::Box) -> adw::PreferencesRow {
 /// A row of choices that wraps in a narrow window; its children take no
 /// focus of their own (the choices do).
 fn flow(column_spacing: u32) -> gtk::FlowBox {
-    gtk::FlowBox::builder()
+    let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(false)
         .column_spacing(column_spacing)
@@ -355,7 +355,8 @@ fn flow(column_spacing: u32) -> gtk::FlowBox {
         .max_children_per_line(12)
         .halign(gtk::Align::Start)
         .css_classes(["dl-choices"])
-        .build()
+        .build();
+    flow
 }
 
 fn add_choice(flow: &gtk::FlowBox, choice: &impl IsA<gtk::Widget>) {
@@ -426,6 +427,8 @@ pub(super) fn appearance_row() -> adw::PreferencesRow {
     follow_style();
     let current = load_appearance();
     let cards = flow(14);
+    // Cards wrap evenly: 2 + 2, not 3 + 1.
+    ui_kit::grid::follow_balanced(&cards);
     cards.set_margin_top(12);
     cards.update_property(&[gtk::accessible::Property::Label("Style")]);
     let mut first: Option<gtk::CheckButton> = None;
@@ -643,6 +646,8 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
     line.set_margin_top(16);
     body.append(&line);
     let cards = flow(14);
+    // Cards wrap evenly: 2 + 2, not 3 + 1.
+    ui_kit::grid::follow_balanced(&cards);
     cards.set_margin_top(12);
     cards.update_property(&[gtk::accessible::Property::Label("Theme")]);
     let mut first: Option<gtk::CheckButton> = None;

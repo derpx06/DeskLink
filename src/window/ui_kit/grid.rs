@@ -12,6 +12,44 @@ pub(crate) fn grid_columns(width: i32, min_card: i32, max: u32, large: bool) -> 
     ((width / want).max(1) as u32).min(max.max(1))
 }
 
+/// Columns for `items` equal choices of which `fit` fit a line: all of them
+/// in one row when they fit, else the rows are balanced (4 in a space for 3
+/// make 2 + 2, never 3 + 1).
+pub(crate) fn balanced_columns(items: u32, fit: u32) -> u32 {
+    let (items, fit) = (items.max(1), fit.max(1));
+    if fit >= items {
+        return items;
+    }
+    let rows = items.div_ceil(fit);
+    items.div_ceil(rows)
+}
+
+/// Keeps a wrapping `FlowBox` of choices to balanced rows for the width of
+/// its parent.
+pub(crate) fn follow_balanced(flow: &gtk::FlowBox) {
+    use gtk::prelude::*;
+    flow.add_tick_callback(|flow, _| {
+        let (mut items, mut child) = (0u32, flow.first_child());
+        while let Some(next) = child {
+            items += 1;
+            child = next.next_sibling();
+        }
+        let (Some(first), Some(parent)) = (flow.first_child(), flow.parent()) else {
+            return gtk::glib::ControlFlow::Continue;
+        };
+        let gap = flow.column_spacing() as i32;
+        let each = first.width() + gap;
+        if each > gap && parent.width() > 0 {
+            let fit = ((parent.width() + gap) / each).max(1) as u32;
+            let columns = balanced_columns(items, fit);
+            if flow.max_children_per_line() != columns {
+                flow.set_max_children_per_line(columns);
+            }
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}
+
 /// Columns for a layout that changes by steps: `steps` lists (least width,
 /// columns), widest first, ending in a step of width 0. With the `current`
 /// count and a `slack` in px the choice has hysteresis: a wider layout is
@@ -59,6 +97,13 @@ mod tests {
 
     /// Three layouts at 1060 and 700 px with 24 px of slack: the layout stays
     /// through a drag around a threshold and changes only past the slack.
+    #[test]
+    fn choices_wrap_in_balanced_rows() {
+        assert_eq!([(4, 6), (4, 4), (4, 3), (4, 2), (3, 3), (3, 2), (5, 4), (6, 4)]
+            .map(|(items, fit)| balanced_columns(items, fit)), [4, 4, 2, 2, 3, 2, 3, 3]);
+        assert_eq!(balanced_columns(0, 0), 1);
+    }
+
     #[test]
     fn the_steps_have_hysteresis() {
         let steps = [(1060, 12), (700, 2), (0, 1)];
