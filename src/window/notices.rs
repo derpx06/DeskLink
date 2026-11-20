@@ -418,7 +418,7 @@ impl DesklinkWindow {
         if self.visible_dialog().is_some() {
             return;
         }
-        let dialog = adw::AlertDialog::new(Some("Error details"), Some(&friendly_error(raw).0));
+        let dialog = crate::window::ui_kit::alert(Some("Error details"), Some(&friendly_error(raw).0));
         dialog.set_extra_child(Some(
             &gtk::Label::builder()
                 .label(raw)
@@ -493,7 +493,7 @@ impl DesklinkWindow {
         let kind = link_kind_words(url);
         let shown: String = url.chars().take(200).collect();
         let dialog =
-            adw::AlertDialog::new(Some(&format!("Open {kind} from {phone}?")), Some(&shown));
+            crate::window::ui_kit::alert(Some(&format!("Open {kind} from {phone}?")), Some(&shown));
         dialog.add_response("cancel", "_Cancel");
         dialog.add_response("open", "_Open");
         // Accent, but Cancel is the default: Enter never opens a link.

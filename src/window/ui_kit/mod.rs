@@ -680,6 +680,19 @@ pub(crate) fn section_header(text: &str) -> gtk::Label {
     header
 }
 
+/// Every confirmation dialog is this wide (about 50 characters of body), so
+/// Cancel and the action sit side by side; `AdwAlertDialog` stacks them
+/// itself when the window is too narrow or the text too large.
+pub(crate) const DIALOG_WIDTH: i32 = 400;
+
+/// The kit's `AdwAlertDialog`: one width, one footer convention (Cancel left,
+/// the action right; `dialog_tests`).
+pub(crate) fn alert(heading: Option<&str>, body: Option<&str>) -> adw::AlertDialog {
+    let dialog = adw::AlertDialog::new(heading, body);
+    dialog.set_content_width(DIALOG_WIDTH);
+    dialog
+}
+
 /// An `AdwToast` as the kit has it: 4 s, plain text. Say what happened in
 /// the past tense, no full stop: "File sent to arch-desk".
 pub(crate) fn toast(text: &str) -> adw::Toast {

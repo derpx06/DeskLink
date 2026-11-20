@@ -814,7 +814,7 @@ fn open_settings(window: &super::DesklinkWindow, index: usize) {
 /// Says why something is unavailable: the need in a dialog, with its fix as
 /// the suggested response.
 pub(crate) fn explain(anchor: &impl IsA<gtk::Widget>, need: &Need) {
-    let dialog = adw::AlertDialog::new(Some(&need.title), Some(&need.detail));
+    let dialog = crate::window::ui_kit::alert(Some(&need.title), Some(&need.detail));
     dialog.add_response(
         "close",
         if need.fix.label().is_some() {
@@ -873,7 +873,7 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
         .map(|line| format!("• {line}"))
         .collect::<Vec<_>>()
         .join("\n");
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some("Allow all on this computer?"),
         Some(&format!("DeskLink turns these on:\n{body}")),
     );

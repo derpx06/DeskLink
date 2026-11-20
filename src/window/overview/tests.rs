@@ -1385,7 +1385,7 @@ fn ctrl_f_over_a_dialog_does_nothing() {
         no_palette_open(&window);
         assert!(window.show_page("notes"));
         spin();
-        let dialog = adw::AlertDialog::new(Some("A question"), None);
+        let dialog = crate::window::ui_kit::alert(Some("A question"), None);
         dialog.add_response("ok", "_OK");
         dialog.present(Some(&window));
         spin();

@@ -318,7 +318,7 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
         return;
     }
     let (heading, body, start) = no_terminal_words(phone);
-    let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
+    let dialog = crate::window::ui_kit::alert(Some(heading), Some(&body));
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("start", start);
     dialog.set_response_appearance("start", adw::ResponseAppearance::Suggested);

@@ -717,7 +717,7 @@ pub(super) fn present_pair_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some(&format!("Pair with {}?", device.name)),
         Some("Check that this code is also on the phone."),
     );
