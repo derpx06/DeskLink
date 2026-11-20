@@ -488,6 +488,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 .and_then(|mut registry| registry.create(None, 24, 80, "desk"));
             debug_log!("[E2E] spawn-terminal: {:?}", created.map(|info| info.id));
         }
+        // The app's "End all terminals" without the confirmation (rig proof).
+        "terminals-end-all" => crate::device_links::pty::remote::end_all(),
         // "fake-attach N": the selected device attached to terminal N.
         "fake-attach" => {
             let sessions = crate::terminal_previews::sessions();
