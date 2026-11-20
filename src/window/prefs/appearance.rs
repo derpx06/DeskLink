@@ -265,6 +265,27 @@ fn mini_window_in(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool, them
     );
 }
 
+/// A large live picture of the app in the theme, style and accent in force
+/// (the "Choose your look" step): it repaints when any of them changes.
+pub(in crate::window) fn live_preview() -> gtk::DrawingArea {
+    follow_style();
+    let area = gtk::DrawingArea::builder()
+        .hexpand(true)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .can_target(false)
+        .build();
+    area.update_state(&[gtk::accessible::State::Hidden(true)]);
+    area.set_draw_func(|_, cr, w, h| {
+        let dark = adw::StyleManager::default().is_dark();
+        // The thumbnail's proportions, scaled up to fill the picture.
+        let k = (f64::from(w) / f64::from(CARD.0)).min(f64::from(h) / f64::from(CARD.1));
+        cr.scale(k, k);
+        mini_window(cr, (f64::from(w) / k, f64::from(h) / k), dark);
+    });
+    track(&area);
+    area
+}
+
 /// The three cards: id, caption and how each is drawn.
 const STYLES: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
 
@@ -422,7 +443,7 @@ pub(super) fn arrows_choose(container: &impl IsA<gtk::Widget>) {
 
 /// "Style": System, Light and Dark as thumbnail cards. The choice applies
 /// at once, through `adw::StyleManager`, and is kept as before.
-pub(super) fn appearance_row() -> adw::PreferencesRow {
+pub(in crate::window) fn appearance_row() -> adw::PreferencesRow {
     follow_style();
     let current = load_appearance();
     let cards = flow(14);
@@ -776,7 +797,7 @@ fn open_picker(button: &gtk::CheckButton) {
 }
 
 /// "Accent colour": the swatches, a note for high contrast and a Preview.
-pub(super) fn accent_row() -> adw::PreferencesRow {
+pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     follow_style();
     let current = accent::choice();
     let body = gtk::Box::builder()
