@@ -1077,7 +1077,9 @@ fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
                 .collect();
             assert_eq!(
                 spans,
-                vec![vec![8, 4], vec![12], vec![5, 4, 3], vec![6, 6]],
+                // Three equal lists (4 + 4 + 4): the least a list is wide is
+                // 320 px, so Notes is no longer the 3-column squeeze.
+                vec![vec![8, 4], vec![12], vec![4, 4, 4], vec![6, 6]],
                 "{width}"
             );
             for cells in rows.values() {
