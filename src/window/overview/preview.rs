@@ -148,6 +148,8 @@ struct Anim {
     /// Lit link bars when the link is up (`dynamic::link_bars`).
     bars: usize,
     scale: f64,
+    /// Up to two notification cards for the screen (`dynamic::screen_cards`).
+    cards: Vec<(String, String)>,
 }
 
 impl Anim {
@@ -177,7 +179,12 @@ impl Anim {
 }
 
 /// The preview for `device`, `playing`: whether music is playing.
-pub(super) fn preview(device: &DeviceView, playing: bool, scale: f64) -> gtk::DrawingArea {
+pub(super) fn preview(
+    device: &DeviceView,
+    playing: bool,
+    scale: f64,
+    cards: Vec<(String, String)>,
+) -> gtk::DrawingArea {
     let shape = shape_of(&device.device_type);
     let (w, h) = shape.area();
     // The hero draws it larger (the same drawing, scaled).
@@ -225,6 +232,7 @@ pub(super) fn preview(device: &DeviceView, playing: bool, scale: f64) -> gtk::Dr
             device.rtt_ms.map(i64::from),
         ),
         scale,
+        cards,
     }));
     let label = format!(
         "{} {}",
@@ -579,6 +587,26 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
             cr.set_source_rgba(1.0, 1.0, 1.0, 0.85);
             rounded(cr, cx - 11.0 + i as f64 * 6.0, baseline - hh, 3.0, hh, 1.5);
             let _ = cr.fill();
+        }
+    }
+    // Up to two notification cards under the cell (the app and the first
+    // words; only when `dynamic::screen_cards` allowed them).
+    if sh > 100.0 && a.shape == Shape::Phone {
+        cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+        for (i, (app, words)) in a.cards.iter().enumerate() {
+            let y = sy + sh * 0.835 + i as f64 * 10.5;
+            rounded(cr, sx + 6.0, y, sw - 12.0, 9.0, 3.0);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.16 * dim);
+            let _ = cr.fill();
+            cr.set_font_size(3.6);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.95 * dim);
+            cr.move_to(sx + 9.0, y + 3.8);
+            let _ = cr.show_text(app);
+            cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Normal);
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.8 * dim);
+            cr.move_to(sx + 9.0, y + 7.6);
+            let _ = cr.show_text(words);
+            cr.select_font_face("Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
         }
     }
     // The home bar.

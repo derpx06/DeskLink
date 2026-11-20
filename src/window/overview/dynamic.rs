@@ -45,9 +45,7 @@ pub(super) fn link_bars(online: bool, relay: bool, rtt_ms: Option<i64>) -> usize
     }
 }
 
-/// How the link is described in the status line (the wording is pinned here;
-/// the hero still draws it with the status pill).
-#[allow(dead_code)]
+/// How the link is described in the status line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Reach {
     Wifi,
@@ -56,7 +54,6 @@ pub(super) enum Reach {
     Away,
 }
 
-#[allow(dead_code)]
 /// The small-caps status line (upper case here, as it is shown):
 /// "CONNECTED · OVER WI-FI · 9 MS", "CONNECTED · VIA RELAY",
 /// "CONNECTING…", "CAN'T REACH · LAST SEEN 21:55".
@@ -75,7 +72,6 @@ pub(super) fn status_line(reach: Reach, rtt_ms: Option<i64>, last_seen: Option<&
     }
 }
 
-#[allow(dead_code)]
 /// "48% · charging, full in 40 min", "48% · on battery",
 /// "97% · fully charged" (a charger at 95 % and over, or a full report).
 pub(super) fn battery_line(percent: i64, charging: bool, full_in_min: Option<i64>) -> String {
@@ -123,6 +119,34 @@ pub(super) fn hero_mode(width: i32, large: bool) -> HeroMode {
     } else {
         HeroMode::Side
     }
+}
+
+/// The notification cards drawn on the phone's screen: at most two, each the
+/// app and the first words. The privacy rule: none unless this computer
+/// shows this phone's notifications (the switch is on) and the link is live;
+/// an empty app or text is not drawn.
+pub(super) fn screen_cards(
+    enabled: bool,
+    link_up: bool,
+    notes: &[(String, String)],
+) -> Vec<(String, String)> {
+    if !enabled || !link_up {
+        return Vec::new();
+    }
+    let cut = |words: &str, max: usize| {
+        let first = words.lines().next().unwrap_or_default().trim();
+        if first.chars().count() > max {
+            format!("{}…", first.chars().take(max - 1).collect::<String>().trim_end())
+        } else {
+            first.to_string()
+        }
+    };
+    notes
+        .iter()
+        .filter(|(app, text)| !app.trim().is_empty() && !text.trim().is_empty())
+        .take(2)
+        .map(|(app, text)| (cut(app, 14), cut(text, 24)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -219,5 +243,24 @@ mod tests {
             ]
         );
         assert_eq!(hero_mode(1200, true), HeroMode::Stacked);
+    }
+
+    #[test]
+    fn the_phone_screen_shows_cards_only_when_notifications_are_shown_and_live() {
+        let notes = vec![
+            ("WhatsApp".to_string(), "Anna: see you at six, the room is booked".to_string()),
+            ("Signal".to_string(), "Hi".to_string()),
+            ("Gmail".to_string(), "third".to_string()),
+        ];
+        assert!(screen_cards(false, true, &notes).is_empty(), "mirroring off");
+        assert!(screen_cards(true, false, &notes).is_empty(), "link down");
+        assert_eq!(
+            screen_cards(true, true, &notes),
+            vec![
+                ("WhatsApp".to_string(), "Anna: see you at six, …".to_string()),
+                ("Signal".to_string(), "Hi".to_string())
+            ]
+        );
+        assert!(screen_cards(true, true, &[(String::new(), "x".into())]).is_empty());
     }
 }

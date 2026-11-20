@@ -604,14 +604,6 @@ impl DesklinkWindow {
             if width <= 0 {
                 continue;
             }
-            // Never more than the page has: the cell's own width is what an
-            // earlier, wider choice of columns made it (three tiles in a
-            // 396 px page pushed the whole page 14 px past the window).
-            let edges = if imp.narrow.get() { 24 } else { 64 };
-            let width = match imp.page_stack.width() {
-                0 => width,
-                page => width.min(page - edges),
-            };
             let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() else {
                 continue;
             };

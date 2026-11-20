@@ -52,6 +52,20 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         device,
         panel.is_some() && device.media_status.as_ref().is_some_and(|m| m.is_playing),
         super::dynamic::drawing_scale(width),
+        super::dynamic::screen_cards(
+            crate::device_links::config::app_settings().shows_notifications(&device.id),
+            device.feature_transport_ready,
+            &device
+                .notifications
+                .iter()
+                .map(|n| {
+                    (
+                        n.app_name.clone(),
+                        if n.title.is_empty() { n.text.clone() } else { n.title.clone() },
+                    )
+                })
+                .collect::<Vec<_>>(),
+        ),
     );
     art.set_widget_name("device-preview");
     art.set_halign(if wide {
@@ -112,6 +126,25 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     tidy_name(&name, &device.name);
     let actions = wrap_row(1, 2);
     actions.set_halign(gtk::Align::Start);
+    // The status line's wording (`dynamic::status_line`) is the pill row's
+    // tooltip and spoken description.
+    {
+        use super::dynamic::Reach;
+        let reach = match LinkState::of(device) {
+            LinkState::Direct | LinkState::Checking => Reach::Wifi,
+            LinkState::Relay => Reach::Relay,
+            LinkState::Connecting => Reach::Connecting,
+            LinkState::Offline => Reach::Away,
+        };
+        let seen = crate::window::last_seen_words(device);
+        let said = super::dynamic::status_line(
+            reach,
+            device.rtt_ms.map(i64::from),
+            seen.as_deref().map(|s| s.trim_start_matches("last seen ").trim()),
+        );
+        line.set_tooltip_text(Some(&said));
+        line.update_property(&[gtk::accessible::Property::Description(&said)]);
+    }
     let (band_line, info) = (line, &info);
     // One muted line when the phone runs a different DeskLink (informational).
     if let Some(line) = crate::window::updates::skew_line(device) {
@@ -144,6 +177,15 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
             }
         }
         line.append(&ring);
+        // "48% · charging, full in 40 min" (`dynamic::battery_line`) for the
+        // tooltip and the screen reader.
+        let said = super::dynamic::battery_line(
+            battery.current_charge,
+            battery.is_charging && live,
+            battery.charge_time_remaining.map(|ms| (ms + 59_999) / 60_000),
+        );
+        line.set_tooltip_text(Some(&said));
+        line.update_property(&[gtk::accessible::Property::Description(&said)]);
         // The percent, the dot and the words are three labels, not one string
         // with a leading " · ": right to left, that string's spaces went to
         // the far end and the line read "25 min82%".

@@ -88,7 +88,7 @@ fn card_body() -> gtk::Box {
 /// five rows (avatar, "title · app", first line, time; Reply on hover or
 /// focus), scrolling inside when there are more, and the newest clipboard
 /// item as a footer chip.
-fn notifications_card_studio(device: &DeviceView) -> gtk::Box {
+fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
     let away = phone_away(device);
     let card = gtk::Box::builder()
@@ -157,6 +157,19 @@ fn notifications_card_studio(device: &DeviceView) -> gtk::Box {
             first.set_xalign(0.0);
             first.set_tooltip_text(Some(&note.text));
             words.append(&first);
+            let actions = gtk::Box::builder().spacing(4).build();
+            // Reply and Dismiss show on hover or focus, and only when they
+            // can work (the phone reachable).
+            if note.is_clearable && !away {
+                let dismiss = button(ButtonKind::Text, "Dismiss", None);
+                dismiss.add_css_class("home-reply");
+                dismiss.set_sensitive(device.feature_transport_ready);
+                let (daemon, device_id, id) = (daemon.clone(), device.id.clone(), note.id.clone());
+                dismiss.connect_clicked(move |_| {
+                    daemon.send(DaemonCommand::DismissNotification(device_id.clone(), id.clone()));
+                });
+                actions.append(&dismiss);
+            }
             if note.request_reply_id.is_some() && !away {
                 let reply = button(ButtonKind::Text, "Reply", Some("desklink-reply-symbolic"));
                 reply.add_css_class("home-reply");
@@ -171,7 +184,10 @@ fn notifications_card_studio(device: &DeviceView) -> gtk::Box {
                         }
                     }
                 });
-                words.append(&reply);
+                actions.prepend(&reply);
+            }
+            if actions.first_child().is_some() {
+                words.append(&actions);
             }
             row.append(&words);
             if !when.is_empty() {
@@ -409,6 +425,61 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     card
 }
 
+/// With more than one paired phone, a small chip over the hero ("Pixel 9 ▾")
+/// that lists the others and switches to one.
+fn switcher_chip(
+    win: &DesklinkWindow,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) -> Option<gtk::MenuButton> {
+    let others: Vec<DeviceView> = daemon
+        .devices()
+        .into_iter()
+        .filter(|other| other.trusted && other.id != device.id)
+        .collect();
+    if others.is_empty() {
+        return None;
+    }
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    let popover = gtk::Popover::builder()
+        .child(&list)
+        .css_classes(["dl-popover"])
+        .build();
+    for other in others {
+        let pick = button(ButtonKind::Text, &other.name, None);
+        let (window, id, popover) = (win.downgrade(), other.id.clone(), popover.downgrade());
+        pick.connect_clicked(move |_| {
+            if let Some(popover) = popover.upgrade() {
+                popover.popdown();
+            }
+            if let Some(window) = window.upgrade() {
+                window.show_device(&id);
+            }
+        });
+        list.append(&pick);
+    }
+    let face = gtk::Box::builder().spacing(6).build();
+    face.append(&ellipsized(&device.name, &["dl-secondary"]));
+    face.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-expand-more-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let chip = gtk::MenuButton::builder()
+        .child(&face)
+        .popover(&popover)
+        .halign(gtk::Align::Start)
+        .tooltip_text("Switch phone")
+        .css_classes(["flat", "home-switcher"])
+        .build();
+    chip.update_property(&[gtk::accessible::Property::Label("Switch phone")]);
+    Some(chip)
+}
+
 /// The page under the call, banners and strips: row one (the hero, the
 /// notifications beside it), the dock, row two (Recent files and Notes), and
 /// the Terminals card across the bottom.
@@ -435,9 +506,12 @@ pub(super) fn body(
         .hexpand(true)
         .build();
     hero.set_vexpand(false);
+    if let Some(chip) = switcher_chip(win, daemon, device) {
+        left.append(&chip);
+    }
     left.append(&hero);
     top.append(&left);
-    let notifications = notifications_card_studio(device);
+    let notifications = notifications_card_studio(daemon, device);
     // As tall as the hero; more rows than fit scroll inside it.
     notifications.set_valign(gtk::Align::Fill);
     top.append(&notifications);
@@ -524,12 +598,13 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
             gtk::Orientation::Vertical
         });
         if let Some(card) = top.last_child() {
-            card.set_width_request(if !side {
-                -1
-            } else if width >= 1400 {
-                NOTIF_WIDE_PX
+            // 380 px, up to 440 on a wide window, but never more than what is
+            // left beside a hero of about 640 px (a card that wants more
+            // would push the window wider than it is).
+            card.set_width_request(if side {
+                (width - 64 - 24 - 640).clamp(NOTIF_PX - 100, NOTIF_WIDE_PX)
             } else {
-                NOTIF_PX
+                -1
             });
             card.set_halign(gtk::Align::Fill);
             card.set_hexpand(!side);
