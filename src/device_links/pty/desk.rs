@@ -39,20 +39,7 @@ const EXIT: u8 = 3;
 /// Largest frame either side accepts.
 const MAX_FRAME: usize = 256 * 1024;
 
-/// Where the sessions are served: under the user's runtime directory, else the
-/// user's own cache directory. Never a shared place such as `/tmp`, where
-/// another user could have made the directory first.
-fn socket_path() -> Option<PathBuf> {
-    let base = super::host::runtime_dir().or_else(dirs::cache_dir)?;
-    Some(base.join("desklink").join("terminal.sock"))
-}
-
-/// Whether `path` is a real (not linked) entry owned by this user.
-fn owned_by_us(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(path)
-        .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.uid() == unsafe { libc::getuid() })
-}
+use super::hostd::{owned_by_us, socket_path, Host};
 
 /// Desk clients served at once; a window per session is a handful, never this many.
 const MAX_CLIENTS: usize = 32;
@@ -61,10 +48,10 @@ const ATTACH_LINE_MAX: u64 = 256;
 const ATTACH_LINE_WITHIN: Duration = Duration::from_secs(5);
 static CLIENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-struct ClientSlot;
+pub(super) struct ClientSlot;
 
 impl ClientSlot {
-    fn claim() -> Option<Self> {
+    pub(super) fn claim() -> Option<Self> {
         use std::sync::atomic::Ordering;
         if CLIENTS.fetch_add(1, Ordering::AcqRel) < MAX_CLIENTS {
             Some(Self)
@@ -156,91 +143,9 @@ pub(crate) fn desk_acted(id: &str, rows: u16, cols: u16) {
     }
 }
 
-// ---- host (inside DeskLink) ------------------------------------------------
+// ---- serving a client (inside the terminal host) ----------------------------
 
-/// Starts accepting desk clients. Called once, at startup.
-pub(crate) fn start_server() {
-    // The login-shell probe can take a moment; pay it now, not in the first
-    // session list the phone asks for. `installed` starts its own refresh in
-    // the background, so the first list already has launchers.
-    let _ = thread::Builder::new()
-        .name("desklink-login-path".into())
-        .spawn(|| {
-            super::launchers::login_path();
-            super::launchers::installed();
-        });
-    let Some(path) = socket_path() else {
-        eprintln!("[DeskLink] Shared terminals at the desk are unavailable: no private directory");
-        return;
-    };
-    let Some(dir) = path.parent() else { return };
-    if std::fs::create_dir_all(dir).is_err()
-        || !owned_by_us(dir)
-        || std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).is_err()
-    {
-        eprintln!(
-            "[DeskLink] Shared terminals at the desk are unavailable: no private runtime directory"
-        );
-        return;
-    }
-    // Another DeskLink answering here owns the sessions; never take its
-    // socket. One nobody answers on is left over from a crash: replace it.
-    if UnixStream::connect(&path).is_ok() {
-        return;
-    }
-    let _ = std::fs::remove_file(&path);
-    let listener = match UnixListener::bind(&path) {
-        Ok(listener) => listener,
-        Err(error) => {
-            eprintln!("[DeskLink] Shared terminals at the desk are unavailable: {error}");
-            return;
-        }
-    };
-    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-    let _ = std::thread::Builder::new()
-        .name("desklink-desk-terminals".into())
-        .spawn(move || {
-            for stream in listener.incoming().flatten() {
-                if !same_user(&stream) {
-                    continue;
-                }
-                let Some(slot) = ClientSlot::claim() else {
-                    continue; // dropped: closes the connection
-                };
-                let _ = std::thread::Builder::new()
-                    .name("desklink-desk-terminal".into())
-                    .spawn(move || {
-                        let _slot = slot;
-                        if let Err(error) = serve(stream) {
-                            eprintln!("[DeskLink] Desk terminal ended: {error}");
-                        }
-                    });
-            }
-        });
-}
-
-/// The kernel's word on who connected: only this user may reach a shell.
-fn same_user(stream: &UnixStream) -> bool {
-    use std::os::fd::AsRawFd;
-    let mut credentials = libc::ucred {
-        pid: 0,
-        uid: u32::MAX,
-        gid: 0,
-    };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let ok = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            (&mut credentials as *mut libc::ucred).cast(),
-            &mut len,
-        )
-    } == 0;
-    ok && credentials.uid == unsafe { libc::getuid() }
-}
-
-fn serve(stream: UnixStream) -> Result<(), String> {
+pub(super) fn serve(stream: UnixStream, host: &'static Host) -> Result<(), String> {
     let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
     let mut line = String::new();
     // The request is one short line, sent at once: a client that does not send
@@ -254,8 +159,15 @@ fn serve(stream: UnixStream) -> Result<(), String> {
         .read_line(&mut line)
         .map_err(|e| e.to_string())?;
     stream.set_read_timeout(None).map_err(|e| e.to_string())?;
+    if line.trim_end() == "NOTIFY" {
+        return super::hostd::notify(stream);
+    }
+    if line.starts_with("CONTROL ") {
+        return super::hostd::control(host, stream, reader);
+    }
     let (id, rows, cols, embedded) = parse_attach(&line).ok_or("malformed attach request")?;
-    let session = super::registry::registry()
+    let session = host
+        .registry
         .lock()
         .map_err(|_| "terminal registry lock poisoned")?
         .get(&id)
@@ -621,11 +533,25 @@ fn window_size() -> (u16, u16) {
 
 /// Runs the desk client until the session ends or the window closes.
 pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
-    // A socket that is not ours (or a link to one) is not a DeskLink to type into.
-    let Some(path) = socket_path().filter(|path| owned_by_us(path)) else {
+    let Some(path) = socket_path() else {
         eprintln!("DeskLink is not running.");
         return 1;
     };
+    // No host answering: start one (it holds terminals while it runs).
+    if UnixStream::connect(&path).is_err() {
+        let _ = super::hostd::spawn_detached();
+        for _ in 0..40 {
+            if UnixStream::connect(&path).is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    // A socket that is not ours (or a link to one) is not a DeskLink to type into.
+    if !owned_by_us(&path) {
+        eprintln!("DeskLink is not running.");
+        return 1;
+    }
     let mut stream = match UnixStream::connect(path) {
         Ok(stream) => stream,
         Err(error) => {
@@ -902,7 +828,7 @@ mod tests {
             .get(&info.id)
             .unwrap();
         let (mut client, server) = UnixStream::pair().unwrap();
-        let served = std::thread::spawn(move || serve(server));
+        let served = std::thread::spawn(move || serve(server, super::super::hostd::process_host()));
         client
             .write_all(format!("ATTACH {} 30 100\n", info.id).as_bytes())
             .unwrap();
@@ -938,7 +864,7 @@ mod tests {
             .unwrap();
         session.claim_for_phone("phone-1", 30, 50).unwrap();
         let (mut client, server) = UnixStream::pair().unwrap();
-        let served = std::thread::spawn(move || serve(server));
+        let served = std::thread::spawn(move || serve(server, super::super::hostd::process_host()));
         client
             .write_all(format!("ATTACH {} 40 120\n", info.id).as_bytes())
             .unwrap();
@@ -996,7 +922,7 @@ mod tests {
         session.claim_for_phone("phone-1", 30, 50).unwrap();
         for _ in 0..2 {
             let (mut client, server) = UnixStream::pair().unwrap();
-            let served = std::thread::spawn(move || serve(server));
+            let served = std::thread::spawn(move || serve(server, super::super::hostd::process_host()));
             client
                 .write_all(format!("ATTACH {id} 40 120\n").as_bytes())
                 .unwrap();
@@ -1022,7 +948,7 @@ mod tests {
         let (id, session) = quiet_session();
         session.claim_for_phone("phone-1", 30, 50).unwrap();
         let (mut client, server) = UnixStream::pair().unwrap();
-        let served = std::thread::spawn(move || serve(server));
+        let served = std::thread::spawn(move || serve(server, super::super::hostd::process_host()));
         client
             .write_all(format!("ATTACH {id} 40 120 embedded\n").as_bytes())
             .unwrap();
@@ -1123,7 +1049,7 @@ mod tests {
             let _ = client.write_all(&[b'A'; 64 * 1024]);
             client
         });
-        let result = serve(server);
+        let result = serve(server, super::super::hostd::process_host());
         assert!(
             result.is_err(),
             "a line past its bound is a malformed request"

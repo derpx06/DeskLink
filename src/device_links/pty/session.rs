@@ -172,11 +172,11 @@ pub(crate) fn snapshot_bytes(parser: &vt100::Parser) -> Vec<u8> {
 /// (`None` before its first); the last one reported or typed last.
 type DeskWindows = Vec<(u64, Option<(u16, u16)>)>;
 
-pub(crate) struct PtySession {
+pub(crate) struct LocalSession {
     id: String,
     title: String,
     /// Behind a lock like the child: `MasterPty` is `Send` but not `Sync`, and
-    /// the registry hands out `Arc<PtySession>` to several clients.
+    /// the registry hands out `Arc<LocalSession>` to several clients.
     master: Mutex<Box<dyn MasterPty + Send>>,
     /// Keystrokes waiting for the writer thread. Bounded, and only ever
     /// `try_send`: the caller is the peer worker thread.
@@ -213,16 +213,16 @@ pub(crate) struct PtySession {
     started: std::time::SystemTime,
 }
 
-impl std::fmt::Debug for PtySession {
+impl std::fmt::Debug for LocalSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PtySession")
+        f.debug_struct("LocalSession")
             .field("id", &self.id)
             .field("title", &self.title)
             .finish_non_exhaustive()
     }
 }
 
-impl PtySession {
+impl LocalSession {
     /// Spawns `command` on a new PTY. Pass `None` for the user's login shell.
     ///
     /// Either way the program runs with the allow-listed environment and starts
@@ -774,9 +774,97 @@ impl PtySession {
     }
 }
 
-impl Drop for PtySession {
+impl Drop for LocalSession {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+/// A terminal session as the rest of DeskLink sees it: either owned by this
+/// process (the terminal host itself, and tests) or held in the terminal host,
+/// a separate process that outlives the app ([`super::remote`]). Every caller
+/// holds an `Arc<PtySession>` and cannot tell which.
+pub(crate) enum PtySession {
+    Local(LocalSession),
+    Remote(super::remote::RemoteSession),
+}
+
+macro_rules! delegate {
+    ($( $(#[$meta:meta])* fn $name:ident(&self $(, $arg:ident: $ty:ty)*) $(-> $ret:ty)?; )*) => {
+        impl PtySession {
+            $( $(#[$meta])*
+            pub(crate) fn $name(&self $(, $arg: $ty)*) $(-> $ret)? {
+                match self {
+                    Self::Local(session) => session.$name($($arg),*),
+                    Self::Remote(session) => session.$name($($arg),*),
+                }
+            } )*
+        }
+    };
+}
+
+delegate! {
+    fn id(&self) -> &str;
+    fn title(&self) -> &str;
+    fn started(&self) -> std::time::SystemTime;
+    fn shell_pid(&self) -> Option<i32>;
+    fn foreground_pgrp(&self) -> Option<i32>;
+    fn cwd(&self) -> Option<std::path::PathBuf>;
+    fn shell_name(&self) -> Option<String>;
+    fn desk_window_opened(&self) -> u64;
+    fn desk_window_closed(&self, window: u64);
+    fn has_desk_window(&self) -> bool;
+    #[cfg(test)]
+    fn desk_sets_size(&self) -> bool;
+    fn phone_sets_size(&self) -> bool;
+    fn claim_holder(&self) -> Option<String>;
+    fn claim_for_phone(&self, device_id: &str, rows: u16, cols: u16) -> Result<(), String>;
+    fn resize_unless_held(&self, device_id: &str, rows: u16, cols: u16, only_if_changed: bool) -> Result<bool, String>;
+    fn release_phone_claim(&self, device_id: &str);
+    fn desk_window_size(&self, rows: u16, cols: u16, acted: bool);
+    fn desk_window_resized(&self, window: u64, rows: u16, cols: u16, acted: bool);
+    fn size(&self) -> (u16, u16);
+    fn write_input(&self, bytes: &[u8]) -> Result<(), String>;
+    fn resize(&self, rows: u16, cols: u16) -> Result<(), String>;
+    fn nudge_redraw(&self);
+    fn head(&self) -> u64;
+    fn resync(&self, last_offset: Option<u64>, limit: usize) -> Result<Resync, String>;
+    fn touch(&self);
+    fn idle_for(&self) -> Duration;
+    fn exit_status(&self) -> Option<u32>;
+    fn finished(&self) -> Option<u32>;
+    fn is_closed(&self) -> bool;
+    fn close(&self);
+}
+
+impl std::fmt::Debug for PtySession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PtySession")
+            .field("id", &self.id())
+            .field("title", &self.title())
+            .finish_non_exhaustive()
+    }
+}
+
+impl PtySession {
+    /// Starts a session in this process (the terminal host's own, and tests').
+    #[cfg(test)]
+    pub(crate) fn spawn(
+        command: Option<CommandBuilder>,
+        rows: u16,
+        cols: u16,
+    ) -> Result<Self, String> {
+        Self::spawn_in(command, rows, cols, None, None)
+    }
+
+    pub(crate) fn spawn_in(
+        command: Option<CommandBuilder>,
+        rows: u16,
+        cols: u16,
+        cwd: Option<&std::path::Path>,
+        title: Option<&str>,
+    ) -> Result<Self, String> {
+        LocalSession::spawn_in(command, rows, cols, cwd, title).map(Self::Local)
     }
 }
 
@@ -1258,7 +1346,7 @@ mod tests {
     /// The reader is a real thread reading a real PTY, so there is no virtual
     /// clock to step here the way `test_link` does — poll with a ceiling rather
     /// than sleeping a fixed amount and hoping.
-    fn wait_for_output(session: &PtySession, wanted: u64) -> bool {
+    fn wait_for_output(session: &LocalSession, wanted: u64) -> bool {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if session.head() >= wanted {
@@ -1269,7 +1357,7 @@ mod tests {
         false
     }
 
-    fn wait_for_contents(session: &PtySession, needle: &str) -> bool {
+    fn wait_for_contents(session: &LocalSession, needle: &str) -> bool {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if let Ok(output) = session.output.lock() {
@@ -1282,10 +1370,10 @@ mod tests {
         false
     }
 
-    fn echo_session(text: &str) -> PtySession {
+    fn echo_session(text: &str) -> LocalSession {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", &format!("printf '{text}'")]);
-        PtySession::spawn(Some(command), 24, 80).expect("spawn echo session")
+        LocalSession::spawn(Some(command), 24, 80).expect("spawn echo session")
     }
 
     #[test]
@@ -1352,7 +1440,7 @@ mod tests {
 
     #[test]
     fn a_resize_is_held_back_by_a_desk_window_or_another_phones_claim_in_one_step() {
-        let session = PtySession::spawn(None, 24, 80).expect("spawn shell");
+        let session = LocalSession::spawn(None, 24, 80).expect("spawn shell");
         // Nobody owns it: the phone sizes it (and an unchanged size is left).
         assert_eq!(session.resize_unless_held("a", 30, 100, true), Ok(true));
         assert_eq!(session.size(), (30, 100));
@@ -1378,7 +1466,7 @@ mod tests {
 
     #[test]
     fn closing_one_of_two_desk_windows_gives_the_size_to_the_other() {
-        let session = PtySession::spawn(None, 24, 80).expect("spawn shell");
+        let session = LocalSession::spawn(None, 24, 80).expect("spawn shell");
         let a = session.desk_window_opened();
         session.desk_window_resized(a, 40, 120, false);
         let b = session.desk_window_opened();
@@ -1403,7 +1491,7 @@ mod tests {
     /// A panic while the claim was held must not make every later caller panic.
     #[test]
     fn a_poisoned_claim_lock_does_not_panic_later_callers() {
-        let session = Arc::new(PtySession::spawn(None, 24, 80).expect("spawn shell"));
+        let session = Arc::new(LocalSession::spawn(None, 24, 80).expect("spawn shell"));
         let poisoner = Arc::clone(&session);
         let _ = std::thread::spawn(move || {
             let _held = poisoner.phone_claim.lock().unwrap();
@@ -1422,7 +1510,7 @@ mod tests {
 
     #[test]
     fn resize_moves_the_pty_and_the_screen_model_together() {
-        let session = PtySession::spawn(None, 24, 80).expect("spawn shell");
+        let session = LocalSession::spawn(None, 24, 80).expect("spawn shell");
         session.resize(40, 100).expect("resize");
         assert_eq!(session.size(), (40, 100));
         let output = session.output.lock().unwrap();
@@ -1439,7 +1527,7 @@ mod tests {
             clamp_size(u16::MAX, u16::MAX),
             (MAX_DIMENSION, MAX_DIMENSION)
         );
-        let session = PtySession::spawn(None, 0, 0).expect("spawn shell");
+        let session = LocalSession::spawn(None, 0, 0).expect("spawn shell");
         assert_eq!(session.size(), (MIN_DIMENSION, MIN_DIMENSION));
     }
 
@@ -1513,14 +1601,14 @@ mod tests {
     }
 
     /// Every byte the program wrote so far, from the ring.
-    fn ring_bytes(session: &PtySession) -> Vec<u8> {
+    fn ring_bytes(session: &LocalSession) -> Vec<u8> {
         match session.resync(Some(0), usize::MAX) {
             Ok(Resync::Bytes { data, .. }) => data,
             _ => Vec::new(),
         }
     }
 
-    fn wait_for_bytes(session: &PtySession, needle: &[u8]) -> bool {
+    fn wait_for_bytes(session: &LocalSession, needle: &[u8]) -> bool {
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if ring_bytes(session)
@@ -1544,7 +1632,7 @@ mod tests {
     fn a_program_asking_for_synchronized_output_is_told_it_is_supported() {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "printf 'ask:\\033[?2026$p:'; sleep 5"]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn sync probe");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn sync probe");
         assert!(
             wait_for_bytes(&session, ECHOED_REPLY),
             "the program got no answer: {:?}",
@@ -1584,7 +1672,7 @@ mod tests {
     fn a_held_query_head_is_shown_when_the_program_goes_quiet_or_ends() {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "printf 'quiet\\033['; sleep 5"]);
-        let quiet = PtySession::spawn(Some(command), 24, 80).expect("spawn quiet program");
+        let quiet = LocalSession::spawn(Some(command), 24, 80).expect("spawn quiet program");
         assert!(
             wait_for_bytes(&quiet, b"quiet\x1b["),
             "the last bytes never showed"
@@ -1593,7 +1681,7 @@ mod tests {
 
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "printf 'ends\\033[?'"]);
-        let ends = PtySession::spawn(Some(command), 24, 80).expect("spawn ending program");
+        let ends = LocalSession::spawn(Some(command), 24, 80).expect("spawn ending program");
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline && !ends.eof.load(Ordering::Acquire) {
             thread::sleep(Duration::from_millis(20));
@@ -1611,7 +1699,7 @@ mod tests {
     fn input_reaches_the_program() {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "read line; printf 'got:%s' \"$line\""]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn reader");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn reader");
         session.write_input(b"ping\n").expect("write input");
         assert!(
             wait_for_contents(&session, "got:ping"),
@@ -1623,7 +1711,7 @@ mod tests {
     fn a_finished_program_reports_its_exit_status() {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "exit 3"]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn exiting program");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn exiting program");
         let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline && session.exit_status().is_none() {
             thread::sleep(Duration::from_millis(20));
@@ -1641,7 +1729,7 @@ mod tests {
         // overflow instead of pushing back on the writer.
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "stty raw -echo; echo ready; sleep 30"]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn sleeper");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn sleeper");
         assert!(wait_for_contents(&session, "ready"), "stty never ran");
 
         let (done, finished) = std::sync::mpsc::channel();
@@ -1676,7 +1764,7 @@ mod tests {
              \"${DESKLINK_TURN_SERVERS_TEST_LEAK-unset}\" \"${SOME_OTHER_PARENT_SECRET-unset}\" \
              \"$TERM\" \"$COLORTERM\" \"$(pwd)\" \"$HOME\"; sleep 5",
         ]);
-        let session = PtySession::spawn(Some(command), 24, 200).expect("spawn env probe");
+        let session = LocalSession::spawn(Some(command), 24, 200).expect("spawn env probe");
         assert!(wait_for_contents(&session, "home=["), "no output");
         let screen = session.output.lock().unwrap().parser.screen().contents();
         assert!(screen.contains("leak=[unset][unset]"), "leaked: {screen}");
@@ -1723,7 +1811,7 @@ mod tests {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "printf 'cs=[%s]' \"$(locale charmap)\"; sleep 5"]);
         std::env::set_var("LC_ALL", "C");
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn locale probe");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn locale probe");
         std::env::remove_var("LC_ALL");
         assert!(wait_for_contents(&session, "cs=["), "no output");
         let screen = session.output.lock().unwrap().parser.screen().contents();
@@ -1740,7 +1828,7 @@ mod tests {
             "-c",
             "trap 'echo winch=$(stty size)' WINCH; echo ready; while :; do sleep 0.1; done",
         ]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn winch probe");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn winch probe");
         assert!(wait_for_contents(&session, "ready"), "shell never started");
         session.nudge_redraw();
         assert!(wait_for_contents(&session, "winch=24 80"), "no SIGWINCH");
@@ -1775,7 +1863,7 @@ mod tests {
     fn closing_a_session_kills_its_background_jobs() {
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "set -m; sleep 300 & echo job=$! end; wait"]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn job runner");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn job runner");
         assert!(wait_for_contents(&session, " end"), "job never started");
         let screen = session.output.lock().unwrap().parser.screen().contents();
         let pid: i32 = screen
@@ -1806,7 +1894,7 @@ mod tests {
             "-c",
             "trap '' HUP; set -m; sleep 300 & echo job=$! end; while :; do sleep 1; done",
         ]);
-        let session = PtySession::spawn(Some(command), 24, 80).expect("spawn stubborn shell");
+        let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn stubborn shell");
         assert!(wait_for_contents(&session, " end"), "job never started");
         let screen = session.output.lock().unwrap().parser.screen().contents();
         let pid: i32 = screen

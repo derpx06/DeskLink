@@ -130,6 +130,12 @@ fn main() -> glib::ExitCode {
     let args: Vec<String> = std::env::args_os()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
+    // `desklink --terminal-host [--foreground]`: the detached process that
+    // owns the terminal sessions (survives DeskLink quitting).
+    if args.get(1).is_some_and(|arg| arg == "--terminal-host") {
+        let status = device_links::pty::hostd::run(args.get(2).is_some_and(|a| a == "--foreground"));
+        return glib::ExitCode::from(status.clamp(0, 255) as u8);
+    }
     if let Some((id, embedded)) = device_links::pty::desk::attach_args(&args) {
         let status = device_links::pty::desk::run_client(id, embedded);
         return glib::ExitCode::from(status.clamp(0, 255));
