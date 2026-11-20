@@ -1425,7 +1425,10 @@ impl Page {
             });
         }
         let shell = gtk::Stack::new();
-        shell.add_named(&split, Some("notes"));
+        shell.add_named(
+            &ui_kit::split::attach(&split, &ui_kit::split::NOTES),
+            Some("notes"),
+        );
         shell.add_named(&blank.root, Some("blank"));
 
         let inner = Rc::new(Inner {

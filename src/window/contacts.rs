@@ -508,7 +508,10 @@ impl Page {
         ask.set_visible(false);
         empty.root.append(&ask);
         let shell = gtk::Stack::builder().vhomogeneous(false).build();
-        shell.add_named(&split, Some("split"));
+        shell.add_named(
+            &ui_kit::split::attach(&split, &ui_kit::split::CONTACTS),
+            Some("split"),
+        );
         shell.add_named(&empty.root, Some("empty"));
         let vault = Rc::new(super::vault_banner::VaultBanner::new(
             "contacts",

@@ -23,6 +23,7 @@ pub(crate) mod banner;
 pub(crate) mod grid;
 pub(crate) mod icons;
 mod sheet;
+pub(crate) mod split;
 pub(crate) mod tokens;
 
 #[cfg(debug_assertions)]

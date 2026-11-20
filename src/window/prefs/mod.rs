@@ -178,20 +178,37 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         adjustment.set_value(value);
         glib::idle_add_local_once(move || adjustment.set_value(value));
     }
-    let split = gtk::Box::builder().spacing(24).vexpand(true).build();
-    split.append(&side_list(&view.root));
-    split.append(&inner);
+    // The 24 px between the list and the page is the divider's grab zone
+    // with 8 px either side.
+    let split = gtk::Box::builder().spacing(8).vexpand(true).build();
+    let side = side_list(&view.root);
     // The list and the page together, centred: not the list at the far
     // left and the page in the middle of what is left.
-    win.replace_body(
-        "settings",
-        &adw::Clamp::builder()
-            .maximum_size(260 + 24 + 720)
-            .tightening_threshold(720)
-            .vexpand(true)
-            .child(&split)
-            .build(),
-    );
+    let clamp = adw::Clamp::builder()
+        .maximum_size(260 + 24 + 720)
+        .tightening_threshold(720)
+        .vexpand(true)
+        .child(&split)
+        .build();
+    let handle = {
+        let (box_width, weak_side, clamp) =
+            (split.downgrade(), side.downgrade(), clamp.downgrade());
+        super::ui_kit::split::inline(
+            &super::ui_kit::split::SETTINGS,
+            &side,
+            move || box_width.upgrade().map_or(0, |b| b.width()),
+            move |width| {
+                if let (Some(side), Some(clamp)) = (weak_side.upgrade(), clamp.upgrade()) {
+                    side.set_width_request(width);
+                    clamp.set_maximum_size(width + 24 + 720);
+                }
+            },
+        )
+    };
+    split.append(&side);
+    split.append(&handle);
+    split.append(&inner);
+    win.replace_body("settings", &clamp);
 }
 
 /// What a section is set to now, in one short line for its card.

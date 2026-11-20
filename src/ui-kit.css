@@ -552,3 +552,16 @@ button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outlin
 /* The Files widget's rows: one tile size, names at one x, the source at the end. */
 .home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; }
 .home-card-files .bucket-recent .home-file-tile image { -gtk-icon-size: 18px; }
+
+/* Resizable dividers (ui_kit::split): a hairline at rest, an 8 px grab zone
+   that shows its handle on hover, focus and drag. No animation. */
+.dl-split-handle { min-width: 8px; background: none; }
+.dl-split-handle .dl-split-line { min-width: 1px; background-color: @dl_hairline; }
+.dl-split-handle:hover .dl-split-line,
+.dl-split-handle:focus-visible .dl-split-line { min-width: 2px; background-color: alpha(@dl_accent, 0.5); }
+.dl-split-handle.dragging .dl-split-line { min-width: 2px; background-color: @dl_accent; }
+.dl-split-handle:focus-visible { outline: 2px solid @dl_accent; outline-offset: -2px; }
+.dl-split-grip { min-width: 4px; min-height: 28px; border-radius: 2px; background-color: @dl_accent; opacity: 0; }
+.dl-split-handle:hover .dl-split-grip,
+.dl-split-handle.dragging .dl-split-grip { opacity: 1; }
+.dl-split-handle.dl-hc .dl-split-line { min-width: 2px; background-color: @dl_hairline_strong; }

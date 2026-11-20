@@ -727,9 +727,8 @@ impl DesklinkWindow {
                 // at a time (with Back) when the page is compact.
                 "contacts-split" => {
                     if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
+                        // The list's width is the divider's (`ui_kit::split`).
                         split.set_collapsed(compact);
-                        split.set_max_sidebar_width(if wide { 400.0 } else { 340.0 });
-                        split.set_sidebar_width_fraction(if wide { 0.34 } else { 0.38 });
                     }
                 }
                 "home-clamp" => {
@@ -789,8 +788,6 @@ impl DesklinkWindow {
                     if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
                         // The grid of cards is one pane at any width.
                         split.set_collapsed(compact || split.has_css_class("dl-grid-mode"));
-                        split.set_max_sidebar_width(if wide { 420.0 } else { 320.0 });
-                        split.set_sidebar_width_fraction(if wide { 0.32 } else { 0.25 });
                     }
                 }
                 // Notes and Snippets with no phone: the switcher.
