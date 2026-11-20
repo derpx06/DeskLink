@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The About dialog: who makes DeskLink, what is new, where to report a
 //! problem (with details to paste), and the credits and notices it owes.
-//! derpx06 makes DeskLink; the KDE Connect authors are credited as what it
-//! grew from, never as its makers, and nothing here claims KDE's endorsement.
+//! derpx06 makes DeskLink; KDE Connect is credited as what it grew from in
+//! the Legal page (copyright and licence), never as its maker, and nothing
+//! here claims KDE's endorsement.
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -26,15 +27,6 @@ const RELEASE_NOTES: &str = "<p>The first public release, a beta: a steadier con
 <li>Glide, sound both ways, and the phone's notes, snippets, contacts and calls here when you turn them on.</li>\
 <li>Pairing from the phone brings the connection up by itself.</li>\
 </ul>";
-
-/// The KDE Connect authors named in its own About data.
-const KDE_CONNECT_AUTHORS: [&str; 5] = [
-    "Albert Vaca Cintora",
-    "Aleix Pol Gonzalez",
-    "Nicolas Fella",
-    "Simon Redman",
-    "Everyone else who has contributed to KDE Connect",
-];
 
 /// Shows the dialog over `parent`; `daemon` gives the paired-phone count for the details.
 pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHandle>) {
@@ -79,7 +71,6 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .debug_info_filename("desklink-details.txt")
         .build();
     about.add_link("Privacy", PRIVACY);
-    about.add_credit_section(Some("Based on KDE Connect"), &KDE_CONNECT_AUTHORS);
     about.add_legal_section(
         "KDE Connect",
         Some("© KDE Connect contributors"),
