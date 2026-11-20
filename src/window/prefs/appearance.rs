@@ -543,6 +543,7 @@ fn match_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
             accent::save_match(on);
             if let Some(swatches) = swatches.upgrade() {
                 swatches.set_sensitive(!on);
+                swatches.set_opacity(if on { 0.4 } else { 1.0 });
             }
             if let Some(following) = following.upgrade() {
                 following.set_visible(on);
@@ -619,6 +620,7 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
     body.append(&swatches);
     let matched = tokens::match_system();
     swatches.set_sensitive(!matched);
+    swatches.set_opacity(if matched { 0.4 } else { 1.0 });
     let following = gtk::Label::builder()
         .label("Following your system")
         .xalign(0.0)
