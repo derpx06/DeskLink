@@ -38,6 +38,7 @@ pub(in crate::window) fn choose_system_look(on: bool) {
 }
 
 /// Chooses a theme as a click on its card does (the debug `theme` verb).
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub(in crate::window) fn choose_theme(id: &str) {
     let Some(theme) = tokens::Theme::from_id(id) else {
         return;
