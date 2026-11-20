@@ -269,17 +269,42 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
 ];
 
 /// `SHELL_TINT` as `@define-color` for one style.
-fn shell_tint_css(dark: bool, contrast: bool) -> String {
+fn shell_tint_css(matched: bool, dark: bool, contrast: bool) -> String {
     SHELL_TINT
         .iter()
         .map(|(name, _, _)| {
-            let value = value(name, dark, contrast).unwrap_or("transparent");
+            let value = value_in(matched, &super::accent::choice(), name, dark, contrast)
+                .unwrap_or("transparent");
             format!("@define-color {name} {value};\n")
         })
         .collect()
 }
 
 static SYSTEM_ACCENT: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+/// "Match the system look" (Settings > Appearance, a local preference): the
+/// window, sidebar and panel are plain neutral surfaces, the cards lose their
+/// breath of the accent and the accent is the system's own. High contrast
+/// ignores it (it has neither wash).
+static MATCH_SYSTEM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_match_system(on: bool) {
+    MATCH_SYSTEM.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn match_system() -> bool {
+    MATCH_SYSTEM.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The accent choice in force: "system" while the system look is matched,
+/// whatever was picked (the pick is kept for when it is turned off).
+pub(crate) fn effective_choice() -> String {
+    if match_system() {
+        "system".into()
+    } else {
+        super::accent::choice()
+    }
+}
 
 /// The accent colour the system reports (libadwaita 1.6+, as `#rrggbb`), or
 /// `None` for the fallback blue above. It replaces `dl_accent_fill` (the
@@ -294,7 +319,7 @@ pub(crate) fn set_system_accent(hex: Option<String>) {
 
 /// The value of `name` in a style, high contrast included.
 pub(crate) fn value(name: &str, dark: bool, contrast: bool) -> Option<&'static str> {
-    value_with(&super::accent::choice(), name, dark, contrast)
+    value_in(match_system(), &super::accent::choice(), name, dark, contrast)
 }
 
 /// [`value`] under the accent choice `choice` ([`super::accent`]): a swatch
@@ -306,6 +331,19 @@ pub(crate) fn value_with(
     dark: bool,
     contrast: bool,
 ) -> Option<&'static str> {
+    value_in(match_system(), choice, name, dark, contrast)
+}
+
+/// [`value_with`] with "Match the system look" given: the pick is ignored
+/// and the shell is neutral.
+pub(crate) fn value_in(
+    matched: bool,
+    choice: &str,
+    name: &str,
+    dark: bool,
+    contrast: bool,
+) -> Option<&'static str> {
+    let choice = if matched { "system" } else { choice };
     if !contrast {
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
             if let Some(set) = super::accent::tokens(choice, dark) {
@@ -331,9 +369,13 @@ pub(crate) fn value_with(
         }
     }
     if let Some(entry) = SHELL_TINT.iter().find(|(n, _, _)| *n == name) {
-        // The expression over the accent, or the plain ground in high contrast.
-        return if contrast {
-            value("dl_bg", dark, contrast)
+        // The expression over the accent, or the plain ground in high contrast
+        // (and, matching the system, the plain surfaces: the window is `dl_bg`,
+        // the panel `dl_surface`).
+        return if contrast || (matched && name != "dl_panel") {
+            value_in(matched, choice, "dl_bg", dark, contrast)
+        } else if matched {
+            TOKENS.iter().find(|(n, _, _)| *n == "dl_surface").map(pick)
         } else {
             Some(pick(entry))
         };
@@ -394,15 +436,21 @@ fn surface_tint(name: &str, dark: bool) -> Option<&'static str> {
 /// libadwaita read (libadwaita's only outside high contrast, and not the
 /// accent, [`accent_css`]), and in high contrast the extra rules.
 pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
+    css_in(match_system(), dark, modern, contrast)
+}
+
+/// [`css`] with "Match the system look" given.
+pub(crate) fn css_in(matched: bool, dark: bool, modern: bool, contrast: bool) -> String {
     let mut css = String::new();
     let mut root = String::new();
     for (name, _, _) in TOKENS {
-        let value = value(name, dark, contrast).unwrap_or("transparent");
+        let choice = super::accent::choice();
+        let value = value_in(matched, &choice, name, dark, contrast).unwrap_or("transparent");
         // The cards and rows share the shell's tint: the neutral surface with a
         // breath of the accent, so the panel and what is on it are one colour
         // family (high contrast stays plain). The `:root` variable keeps the
         // plain value.
-        let defined = match surface_tint(name, dark).filter(|_| !contrast) {
+        let defined = match surface_tint(name, dark).filter(|_| !contrast && !matched) {
             Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
             None => value.to_string(),
         };
@@ -412,7 +460,7 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
     if modern {
         css.push_str(&format!(":root {{ {root}}}\n"));
     }
-    css.push_str(&shell_tint_css(dark, contrast));
+    css.push_str(&shell_tint_css(matched, dark, contrast));
     let style = (dark, modern, contrast);
     css.push_str(&alias_css(LEGACY_ALIASES, |_| true, false, style));
     if !contrast {
@@ -436,7 +484,7 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
 /// DeskLink's. High contrast keeps libadwaita's.
 pub(crate) fn accent_css(dark: bool, modern: bool, contrast: bool) -> String {
     // With a system accent (1.6+) libadwaita's own accent stays.
-    let chosen = super::accent::choice() != "system";
+    let chosen = effective_choice() != "system";
     if contrast || (modern && !chosen && SYSTEM_ACCENT.lock().unwrap().is_some()) {
         return String::new();
     }
@@ -696,5 +744,58 @@ mod tests {
             "the extra rules are high contrast only"
         );
         assert!(!css(false, false, false).contains(":root"));
+    }
+
+    /// "Match the system look": the shell and panel are plain neutral
+    /// surfaces, the cards lose their breath of the accent and the accent is
+    /// the system's, whatever swatch was picked; off, the tinted look stays;
+    /// high contrast is the same either way.
+    #[test]
+    fn matching_the_system_look_makes_the_shell_neutral() {
+        for dark in [false, true] {
+            let on = css_in(true, dark, true, false);
+            let off = css_in(false, dark, true, false);
+            let bg = value_in(true, "purple", "dl_bg", dark, false).unwrap();
+            let surface = value_in(true, "purple", "dl_surface", dark, false).unwrap();
+            assert!(on.contains(&format!("@define-color dl_window_tint {bg};")), "{on}");
+            assert!(on.contains(&format!("@define-color dl_window_tint_2 {bg};")));
+            assert!(on.contains(&format!("@define-color dl_panel {surface};")));
+            assert!(on.contains(&format!("@define-color dl_surface {surface};")), "no wash");
+            assert!(!on.contains("mix("), "nothing tinted");
+            assert!(off.contains("@define-color dl_window_tint mix(") && off.contains("dl_surface mix("));
+            // The pick is ignored while matched, and kept for later.
+            for name in super::super::accent::NAMES {
+                assert_eq!(
+                    value_in(true, "purple", name, dark, false),
+                    value_in(false, "system", name, dark, false),
+                    "{name}"
+                );
+            }
+            assert_ne!(
+                value_in(false, "purple", "dl_accent", dark, false),
+                value_in(true, "purple", "dl_accent", dark, false)
+            );
+            // High contrast ignores it.
+            assert_eq!(css_in(true, dark, true, true), css_in(false, dark, true, true));
+        }
+    }
+
+    /// Neutral keeps the text readable: text, dim text and the accent button
+    /// on the plain surfaces in light and dark.
+    #[test]
+    fn the_neutral_shell_keeps_its_contrast() {
+        for dark in [false, true] {
+            let at = |n: &str| {
+                let c = value_in(true, "purple", n, dark, false).unwrap();
+                parse(c).0
+            };
+            for ground in ["dl_window_tint", "dl_panel"] {
+                let bg = at(ground);
+                for (fg, min) in [("dl_text", 7.0), ("dl_text_dim", 4.5), ("dl_accent_text", 4.5)] {
+                    let r = ratio(at(fg), bg);
+                    assert!(r >= min, "{fg} on {ground} dark={dark}: {r:.2}");
+                }
+            }
+        }
     }
 }
