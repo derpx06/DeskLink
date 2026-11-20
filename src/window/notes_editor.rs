@@ -85,7 +85,9 @@ pub(super) struct Editor {
     /// Only a focused editor shows a line's marks (off in tests).
     focus_gate: Cell<bool>,
     /// The checkboxes drawn over the `[ ]` of the task lines.
-    checks: RefCell<Vec<gtk::CheckButton>>,
+    checks: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>,
+    /// Setting a box from the text, not the person ticking it.
+    syncing: Cell<bool>,
     checks_timer: RefCell<Option<glib::SourceId>>,
 }
 
@@ -465,6 +467,7 @@ impl Editor {
             caret_pending: Cell::new(false),
             focus_gate: Cell::new(true),
             checks: RefCell::new(Vec::new()),
+            syncing: Cell::new(false),
             checks_timer: RefCell::new(None),
         });
         editor.build_toolbar(&toolbar);
@@ -647,7 +650,7 @@ impl Editor {
     pub(super) fn text(&self) -> String {
         let buffer = self.body.buffer();
         buffer
-            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+            .text(&buffer.start_iter(), &buffer.end_iter(), true)
             .to_string()
     }
 
@@ -799,7 +802,7 @@ impl Editor {
         if !end.ends_line() {
             end.forward_to_line_end();
         }
-        Some(buffer.text(&start, &end, false).to_string())
+        Some(buffer.text(&start, &end, true).to_string())
     }
 
     fn click_at(self: &Rc<Self>, x: f64, y: f64, ctrl: bool) {
@@ -923,7 +926,7 @@ impl Editor {
     fn restyle(self: &Rc<Self>) {
         let buffer = self.body.buffer();
         let text = buffer
-            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+            .text(&buffer.start_iter(), &buffer.end_iter(), true)
             .to_string();
         if text.len() > md::STYLE_LIMIT {
             if !self.plain.replace(true) {
@@ -1024,8 +1027,8 @@ impl Editor {
     // ── The checkboxes ─────────────────────────────────────────────────────
 
     fn clear_checks(&self) {
-        for check in self.checks.borrow_mut().drain(..) {
-            self.body.remove(&check);
+        for (check, _) in self.checks.borrow().iter() {
+            check.set_visible(false);
         }
     }
 
@@ -1044,7 +1047,8 @@ impl Editor {
     }
 
     /// A real check button over the `[ ]` of every task line but the
-    /// cursor's (which shows its marks).
+    /// cursor's (which shows its marks). The buttons are kept and moved, not
+    /// made again, so a redraw never flickers or loses one under the pointer.
     fn sync_checks(self: &Rc<Self>) {
         self.clear_checks();
         if self.plain.get() {
@@ -1056,7 +1060,7 @@ impl Editor {
             return;
         };
         let buffer = self.body.buffer();
-        let mut made = Vec::new();
+        let mut used = 0;
         for (number, (line, kind)) in text.split('\n').zip(kinds).enumerate() {
             let LineKind::Task { done } = kind else {
                 continue;
@@ -1069,33 +1073,44 @@ impl Editor {
                 continue;
             };
             let rect = self.body.iter_location(&at);
-            let check = gtk::CheckButton::builder()
-                .active(*done)
-                .focus_on_click(false)
-                .css_classes(["dl-note-check"])
-                .build();
+            let (x, y) = (rect.x(), rect.y() + (rect.height() - 20).max(0) / 2);
+            if used == self.checks.borrow().len() {
+                let check = gtk::CheckButton::builder()
+                    .focus_on_click(false)
+                    .css_classes(["dl-note-check"])
+                    .build();
+                let at_line = Rc::new(Cell::new(0));
+                let (weak, line_of) = (Rc::downgrade(self), at_line.clone());
+                check.connect_toggled(move |_| {
+                    if let Some(editor) = weak.upgrade() {
+                        if !editor.syncing.get() {
+                            editor.toggle_task(line_of.get());
+                        }
+                    }
+                });
+                self.body.add_overlay(&check, x, y);
+                self.checks.borrow_mut().push((check, at_line));
+            }
+            let checks = self.checks.borrow();
+            let (check, at_line) = &checks[used];
+            at_line.set(number as i32);
+            self.syncing.set(true);
+            check.set_active(*done);
+            self.syncing.set(false);
             check.update_property(&[gtk::accessible::Property::Label(if *done {
                 "Done"
             } else {
                 "Not done"
             })]);
-            let (weak, line) = (Rc::downgrade(self), number as i32);
-            check.connect_toggled(move |_| {
-                if let Some(editor) = weak.upgrade() {
-                    editor.toggle_task(line);
-                }
-            });
-            self.body
-                .add_overlay(&check, rect.x(), rect.y() + (rect.height() - 20).max(0) / 2);
-            made.push(check);
+            self.body.move_overlay(check, x, y);
+            check.set_visible(true);
+            used += 1;
         }
-        drop(snapshot);
-        self.checks.replace(made);
     }
 
     #[cfg(test)]
     fn check_count(&self) -> usize {
-        self.checks.borrow().len()
+        self.checks.borrow().iter().filter(|(c, _)| c.is_visible()).count()
     }
 
     pub(super) fn goto_line(&self, line: usize) {
@@ -1813,6 +1828,8 @@ mod tests {
         gtk::gio::resources_register(&resources);
         let editor = Editor::new();
         editor.focus_gate.set(false);
+        // The page puts the pane in the stack; so does a test.
+        editor.stack.add_named(&editor.root, Some("editor"));
         editor
     }
 
@@ -1845,7 +1862,7 @@ some **bold** end
             assert!(!tagged(&editor, "invisible", 0));
             assert!(tagged(&editor, "invisible", 12), "the stars of line 1 are hidden");
             assert!(tagged(&editor, "bold", 14));
-            assert!(tagged(&editor, "invisible", 23), "the quote mark is hidden");
+            assert!(tagged(&editor, "invisible", 25), "the quote mark is hidden");
             // Moving onto line 1 shows its stars and hides line 0's mark.
             put_cursor(&editor, 10);
             assert!(tagged(&editor, "mark", 12));
@@ -1869,7 +1886,7 @@ some **bold** end
             assert_eq!(editor.check_count(), 2);
             assert!(tagged(&editor, "checkbox", 9));
             assert!(tagged(&editor, "invisible", 6));
-            let first = editor.checks.borrow()[0].clone();
+            let first = editor.checks.borrow()[0].0.clone();
             first.set_active(true);
             assert_eq!(editor.text(), "plain
 - [x] one
