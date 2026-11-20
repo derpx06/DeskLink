@@ -249,7 +249,7 @@ impl Page {
             .css_classes(["dl-term-list"])
             .build();
         list.set_widget_name("terminal-grid");
-        ui_kit::grid::follow_width(&list, 320, 3);
+        ui_kit::grid::follow_width(&list, 360, 4);
         let note = wrapped("", &["dl-hint-line"]);
         note.set_margin_top(12);
 
@@ -944,8 +944,22 @@ fn card(
         .orientation(gtk::Orientation::Vertical)
         .spacing(10)
         .build();
+    // The state and, at the end, what a click does.
+    let state_row = gtk::Box::builder().spacing(8).build();
+    pill.set_hexpand(false);
+    pill.set_halign(gtk::Align::Start);
+    state_row.append(&pill);
+    state_row.append(&gtk::Box::builder().hexpand(true).build());
+    let open = gtk::Box::builder()
+        .spacing(4)
+        .css_classes(["dl-term-open"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    open.append(&gtk::Label::new(Some("Open")));
+    open.append(&ui_kit::icon("desklink-open-in-new-symbolic", 14));
+    state_row.append(&open);
     content.append(&head);
-    content.append(&pill);
+    content.append(&state_row);
     content.append(&screen);
     let button = gtk::Button::builder()
         .child(&content)

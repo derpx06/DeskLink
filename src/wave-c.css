@@ -142,6 +142,9 @@ button.dl-term-card {
   font-weight: normal;
   color: @dl_text;
 }
+.dl-term-open { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
+button.dl-term-card:hover .dl-term-open, button.dl-term-card:focus-visible .dl-term-open { color: @dl_accent_text; }
+.dl-term-screen { min-height: 96px; }
 button.dl-term-card:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
 button.dl-term-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 /* The mini terminal: dark in both styles (the palette is tuned to it). */
