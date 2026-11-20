@@ -94,8 +94,9 @@ menubutton.dl-note-more > button { color: @dl_text_dim; }
 .dl-avatar-c5 { background-color: @dl_av_5; }
 .dl-avatar-sm { font-size: 0.93em; }
 .dl-avatar-lg { font-size: 2em; }
+.dl-avatar-none { border-radius: 999px; background-color: alpha(@dl_text, 0.1); color: @dl_text_dim; }
 .dl-contact-list { background: none; }
-.dl-contact-list > row.dl-contact { border-radius: 8px; padding: 2px 4px; }
+.dl-contact-list > row.dl-contact { border-radius: 12px; padding: 2px 4px; }
 .dl-contact-list > row.dl-contact:hover { background-color: alpha(@dl_text, 0.04); }
 .dl-contact-list > row.dl-contact:selected { background-color: alpha(@dl_text, 0.09); color: @dl_text; }
 .dl-contact-list > row.dl-contact:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }

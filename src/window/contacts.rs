@@ -159,6 +159,23 @@ fn initials(name: &str) -> String {
     }
 }
 
+/// Whether an avatar can show an initial: only a name that starts with a
+/// letter. A number or symbol gets the neutral person glyph instead.
+fn has_initial(name: &str) -> bool {
+    initials(name) != "#"
+}
+
+/// The subtitle to show under `name`: none when it only repeats it (a contact
+/// saved as its own number), ignoring spaces, dashes and brackets.
+fn subtitle_for(name: &str, subtitle: Option<String>) -> Option<String> {
+    let bare = |text: &str| -> String {
+        text.chars()
+            .filter(|c| !c.is_whitespace() && !"-().\u{a0}".contains(*c))
+            .collect()
+    };
+    subtitle.filter(|subtitle| bare(subtitle) != bare(name))
+}
+
 /// The palette slot (0..6) of a name: FNV-1a of the case-folded name, as the
 /// Home notification tiles do, so a contact keeps its colour.
 fn avatar_slot(name: &str) -> usize {
@@ -188,6 +205,23 @@ fn avatar(contact: &Contact, size: i32) -> gtk::Widget {
         avatar.set_custom_image(Some(&texture));
         avatar.set_valign(gtk::Align::Center);
         return avatar.upcast();
+    }
+    if !has_initial(&contact.name) {
+        let glyph = gtk::Image::builder()
+            .icon_name("desklink-person-symbolic")
+            .pixel_size(size * 11 / 20)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        let disc = gtk::CenterBox::builder()
+            .width_request(size)
+            .height_request(size)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-avatar-none"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .center_widget(&glyph)
+            .build();
+        return disc.upcast();
     }
     gtk::Label::builder()
         .label(initials(&contact.name))
@@ -248,7 +282,7 @@ fn draw(list: &gtk::ListBox, count: &gtk::Label, source: &Source) {
             .clone()
             .or_else(|| contact.emails.first().cloned())
             .or_else(|| contact.org.clone());
-        if let Some(subtitle) = subtitle {
+        if let Some(subtitle) = subtitle_for(&contact.name, subtitle) {
             row.set_subtitle(&subtitle);
         }
         row.add_prefix(&avatar(contact, 40));
@@ -1277,6 +1311,16 @@ mod tests {
         assert_eq!(initials("+46 70 123"), "#");
         assert_eq!(initials(""), "#");
         assert_eq!(initials("  Dad "), "D");
+        assert!(!has_initial("+917669551884") && !has_initial("97#") && has_initial("Dad"));
+    }
+
+    #[test]
+    fn a_number_that_is_its_own_name_is_shown_once() {
+        let some = |text: &str| Some(text.to_string());
+        assert_eq!(subtitle_for("+1-650-460-3230", some("+1 650 460 3230")), None);
+        assert_eq!(subtitle_for("82082 67328", some("82082 67328")), None);
+        assert_eq!(subtitle_for("A Didu", some("+919405889256")), some("+919405889256"));
+        assert_eq!(subtitle_for("Dad", None), None);
     }
 
     #[test]
