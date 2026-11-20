@@ -106,8 +106,8 @@ label.dl-label.card-status.ok { color: @dl_success_text; }
   min-width: 34px;
   min-height: 34px;
   border-radius: 11px;
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
   transition: opacity 180ms ease-out;
 }
 /* Names coming back after the rail fade in (set by `Sidebar::set_rail`). */
@@ -134,13 +134,13 @@ button.dl-side-status {
   min-height: 40px;
   padding: 0 14px;
   border-radius: 999px;
-  background-color: alpha(@dl_accent, 0.10);
+  background-color: alpha(@dl_text, 0.07);
   color: @dl_text;
   font-size: 0.86em;
   font-weight: 500;
   box-shadow: none;
 }
-button.dl-side-status:hover { background-color: alpha(@dl_accent, 0.16); }
+button.dl-side-status:hover { background-color: alpha(@dl_text, 0.12); }
 button.dl-side-status:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 button.dl-side-status.rail { padding: 0; min-width: 0; }
 .dl-side-status-percent { color: @dl_text_dim; font-size: 0.82em; }
@@ -186,14 +186,14 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
 .navigation-sidebar > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .navigation-sidebar > row:disabled { opacity: 0.38; }
 .sidebar-footer { padding-top: 0; padding-bottom: 12px; }
-/* A count that goes to zero: accent fill, 18 high, in the row's name too. */
+/* A count that goes to zero: a quiet fill (colour is for status), 18 high, in the row's name too. */
 .count-badge {
   min-width: 18px;
   min-height: 18px;
   padding: 0 6px;
   border-radius: 9px;
-  background-color: @dl_accent;
-  color: @dl_on_accent;
+  background-color: alpha(@dl_text, 0.12);
+  color: @dl_text;
   font-size: 0.78em;
   font-weight: 600;
 }
@@ -381,7 +381,8 @@ image.dl-action-icon { color: @dl_text_dim; }
 .now-playing { padding: 12px 16px 12px 12px; }
 .album-art {
   border-radius: 10px;
-  background-image: linear-gradient(135deg, @dl_accent_container, @dl_tint_grey);
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
 }
 .play-button {
   min-width: 42px;

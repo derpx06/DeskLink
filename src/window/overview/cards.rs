@@ -90,7 +90,8 @@ pub(super) fn reconnecting_row(device: &DeviceView) -> gtk::Box {
     .root
 }
 
-/// A tinted square with `icon`: a widget's mark, one size everywhere.
+/// A quiet square with `icon`: a widget's mark, one size everywhere. Neutral
+/// (`dl-tile-neutral`): colour on Home is for status and the one primary action.
 pub(super) fn icon_tile(icon: &str, tone: &str) -> gtk::Box {
     let tile = gtk::Box::builder()
         .halign(gtk::Align::Start)
@@ -98,6 +99,7 @@ pub(super) fn icon_tile(icon: &str, tone: &str) -> gtk::Box {
         .hexpand(false)
         .css_classes([
             "dl-tint-square",
+            "dl-tile-neutral",
             "home-widget-tile",
             &format!("dl-tint-{tone}"),
         ])

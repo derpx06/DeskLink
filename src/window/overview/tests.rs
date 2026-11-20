@@ -1611,3 +1611,22 @@ fn the_card_says_when_the_phone_has_its_music_controls_off() {
         assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
     });
 }
+
+/// Colour on Home is for status and the one primary action: a widget's mark
+/// is the neutral tile (`dl-tile-neutral`, a quiet tint of the text colour),
+/// whatever tone the card was given, and the stylesheet defines that class.
+#[test]
+fn home_icon_tiles_use_the_neutral_tile_class() {
+    crate::test_display::run(|| {
+        for tone in ["blue", "pink", "green", "amber", "purple", "grey"] {
+            let tile = cards::icon_tile("desklink-upload-file-symbolic", tone);
+            assert!(
+                tile.has_css_class("dl-tile-neutral") && tile.has_css_class("home-widget-tile"),
+                "{tone}"
+            );
+        }
+        let css = include_str!("../../ui-kit.css");
+        assert!(css.contains(".dl-tint-square.dl-tile-neutral {"));
+        assert!(css.contains("alpha(@dl_text, 0.07)"));
+    });
+}

@@ -540,8 +540,8 @@ flowbox#tile-row > flowboxchild { padding: 0; }
 .home-count-pill {
   padding: 0 8px;
   border-radius: 999px;
-  background-color: alpha(@dl_accent, 0.18);
-  color: @dl_accent_text;
+  background-color: alpha(@dl_text, 0.08);
+  color: @dl_text_dim;
   font-size: 0.86em;
   font-weight: 600;
 }
@@ -583,7 +583,7 @@ entry#home-note-entry { border-radius: 12px; min-height: 36px; }
 .home-note, .dl-quick-tile, button.home-term-open { transition: background-color 140ms ease; }
 /* A folder in Home's Files is the same tonal accent tile as every other mark
  * there, not a blue one beside the green family. */
-.home-card-files .bucket-recent .home-file-tile.dl-tint-blue { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.home-card-files .bucket-recent .home-file-tile { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
 
 /* The strip's face opens the player: a soft hover, a chevron that follows. */
 .dl-np-head { padding: 4px; border-radius: 12px; transition: background-color 140ms ease; }
@@ -678,7 +678,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
 .home-shelf-card:hover .home-reply, .home-shelf-card:focus-within .home-reply, .home-shelf-card .home-reply:focus-visible { opacity: 1; }
 .home-shelf-empty { padding: 16px; }
 .home-thumb { border-radius: 12px; background-color: @dl_surface_2; }
-.home-thumb-tile { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.home-thumb-tile { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
 .home-thumb-tile image { -gtk-icon-size: 24px; }
 .vertical .home-shelf-card { min-width: 0; }
 
@@ -707,3 +707,22 @@ button.home-file-card:hover { background-color: alpha(@dl_text, 0.05); }
 button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .home-moving { padding: 0 4px; }
 .dl-quick-tile .dl-tint-square { background-color: @dl_surface; color: @dl_text; }
+
+/* ── Calm colour on Home ─────────────────────────────────────────────────── */
+/* Colour is for status (green connected, amber/red warnings) and the one
+ * primary action. Marks are a quiet tint of the text colour, links are the
+ * secondary text colour (the accent on hover and focus), secondary buttons
+ * are neutral. All through tokens, so every theme and accent follows. */
+.dl-tint-square.dl-tile-neutral { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
+.dl-end-link, .home-widget .dl-btn-text, .home-notif-card .dl-btn-text { color: @dl_text_dim; }
+.dl-end-link:hover, .dl-end-link:focus-visible,
+.home-widget .dl-btn-text:hover, .home-widget .dl-btn-text:focus-visible,
+.home-notif-card .dl-btn-text:hover, .home-notif-card .dl-btn-text:focus-visible { color: @dl_accent_text; }
+.dl-device-card .dl-btn-tonal, .home-widget .dl-btn-tonal, .home-notif-card .dl-btn-tonal {
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text;
+}
+.dl-device-card .dl-btn-tonal:hover, .home-widget .dl-btn-tonal:hover { background-color: alpha(@dl_text, 0.12); }
+/* The player's play button is a control, not the screen's primary action:
+ * the inverse pair (the one dark/light disc), so Send files stays the accent. */
+.dl-now-playing button.play-button { background-color: @dl_inverse; color: @dl_on_inverse; }

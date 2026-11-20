@@ -297,7 +297,7 @@ pub(crate) const MANGO: &[(&str, &str, &str)] = &[
     ),
     (
         "dl_card_glow",
-        "rgba(255,196,128,0.20)",
+        "rgba(255,196,128,0.14)",
         "rgba(255,190,110,0.05)",
     ),
     (
@@ -478,13 +478,13 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
     // touch stronger. Transparent in high contrast and in the system look.
     (
         "dl_card_wash",
-        "alpha(@dl_accent, 0.07)",
-        "alpha(@dl_accent, 0.11)",
+        "alpha(@dl_accent, 0.03)",
+        "alpha(@dl_accent, 0.04)",
     ),
     (
         "dl_card_glow",
-        "alpha(@dl_accent, 0.11)",
-        "alpha(@dl_accent, 0.17)",
+        "alpha(@dl_accent, 0.08)",
+        "alpha(@dl_accent, 0.10)",
     ),
 ];
 
