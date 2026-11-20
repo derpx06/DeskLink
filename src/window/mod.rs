@@ -178,7 +178,7 @@ const FIRST_FADE_MS: u32 = 180;
 
 /// The Files page's column (the transfers, the Bucket and the photos are
 /// flat lists: they read best at one width, however big the window is).
-const FILES_WIDTH: i32 = 960;
+const FILES_WIDTH: i32 = ui_kit::page_frame::GRID_MAX;
 
 const PAGES: &[(&str, &str, &str)] = &[
     ("home", "Home", "desklink-home-symbolic"),

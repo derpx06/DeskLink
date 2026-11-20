@@ -166,7 +166,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     // (`apply_layout` shows the list); the page keeps its 720 px measure.
     inner.set_child(Some(
         &adw::Clamp::builder()
-            .maximum_size(720)
+            .maximum_size(super::ui_kit::page_frame::SETTINGS_CONTENT)
             .hexpand(true)
             .child(&view.root)
             .build(),
@@ -185,7 +185,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     // The list and the page together, centred: not the list at the far
     // left and the page in the middle of what is left.
     let clamp = adw::Clamp::builder()
-        .maximum_size(260 + 24 + 720)
+        .maximum_size(super::ui_kit::page_frame::settings_group_width(260))
         .tightening_threshold(720)
         .vexpand(true)
         .child(&split)
@@ -200,7 +200,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             move |width| {
                 if let (Some(side), Some(clamp)) = (weak_side.upgrade(), clamp.upgrade()) {
                     side.set_width_request(width);
-                    clamp.set_maximum_size(width + 24 + 720);
+                    clamp.set_maximum_size(super::ui_kit::page_frame::settings_group_width(width));
                 }
             },
         )
@@ -841,11 +841,12 @@ fn build_view(
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(true)
         .min_children_per_line(1)
-        .max_children_per_line(2)
+        .max_children_per_line(3)
         .column_spacing(12)
         .row_spacing(12)
         .css_classes(["dl-overview-cards"])
         .build();
+    super::ui_kit::grid::follow_width(&cards, 260, 3);
     cards.set_widget_name("settings-overview-cards");
     for (index, icon, summary) in PAGES {
         let status = if index == 5 {

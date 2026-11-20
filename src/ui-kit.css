@@ -233,6 +233,9 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
 .dl-banner.error { background-color: @dl_error_container; box-shadow: none; }
 /* A live session is calm: the surface, a green icon tile. */
 .dl-banner.live { background-color: @dl_surface; }
+/* The slim form: one line of words and a smaller tile, for a page's status. */
+.dl-banner.slim { padding: 8px 12px; border-radius: 12px; }
+.dl-banner.slim .dl-banner-icon { min-width: 28px; min-height: 28px; }
 .dl-banner-title { font-size: 0.93em; font-weight: 600; }
 .dl-banner-detail { font-size: 0.87em; color: @dl_text_dim; }
 .dl-banner.warn .dl-banner-detail { color: @dl_on_warn_container; }

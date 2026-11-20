@@ -331,6 +331,7 @@ impl ObjectImpl for DesklinkWindow {
                         .css_classes(["files-page"])
                         .build();
                     clamp.set_widget_name("files-clamp");
+                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Grid);
                     let scroll = gtk::ScrolledWindow::builder()
                         .hscrollbar_policy(gtk::PolicyType::Never)
                         .vexpand(true)

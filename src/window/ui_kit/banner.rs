@@ -66,8 +66,8 @@ impl BannerKind {
 #[derive(Clone, Debug)]
 pub(crate) struct Banner {
     pub(crate) root: gtk::Box,
-    pub(super) title: gtk::Label,
-    pub(super) detail: gtk::Label,
+    pub(crate) title: gtk::Label,
+    pub(crate) detail: gtk::Label,
     pub(super) actions: gtk::Box,
 }
 

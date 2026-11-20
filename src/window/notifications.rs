@@ -22,7 +22,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use super::ui_kit::{self, ButtonKind, Tone};
-use super::{clipboard, text, toast_from, wrapped, DesklinkWindow};
+use super::{clipboard, text, toast_from, DesklinkWindow};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceNotification, DeviceView};
 
@@ -115,12 +115,12 @@ pub(super) struct Page {
     list: gtk::Box,
     filter: Rc<Cell<Filter>>,
     /// One heading per app in the list: "WhatsApp · 2".
-    headings: RefCell<HashMap<String, gtk::Label>>,
+    headings: RefCell<HashMap<String, GroupHead>>,
     count: gtk::Label,
     /// The filter and the count: only with something to filter.
     bar: gtk::Box,
     /// Why replies and dismissing are off (the phone is away), or nothing.
-    offline: gtk::Label,
+    offline: ui_kit::banner::Banner,
     clear: gtk::Button,
     empty: clipboard::EmptyState,
     hidden: clipboard::EmptyState,
@@ -185,8 +185,14 @@ impl Page {
         let bar = gtk::Box::builder().spacing(12).margin_start(4).build();
         bar.append(&filters);
         bar.append(&count);
-        let offline = wrapped("", &["dl-secondary", "dl-note-offline"]);
-        offline.set_visible(false);
+        let offline = ui_kit::banner::banner(
+            ui_kit::banner::BannerKind::Info,
+            "desklink-link-off-symbolic",
+            "",
+            None,
+        );
+        offline.root.add_css_class("slim");
+        offline.root.set_visible(false);
 
         let list = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -214,7 +220,7 @@ impl Page {
             .css_classes(["dl-notes-page"])
             .build();
         page.append(&bar);
-        page.append(&offline);
+        page.append(&offline.root);
         page.append(&list);
         page.append(&empty.root);
         page.append(&hidden.root);
@@ -222,11 +228,11 @@ impl Page {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .child(
-                &adw::Clamp::builder()
-                    .maximum_size(960)
-                    .tightening_threshold(700)
-                    .child(&page)
-                    .build(),
+                &{
+                    let clamp = adw::Clamp::builder().child(&page).build();
+                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Reading);
+                    clamp
+                },
             )
             .build();
 
@@ -335,7 +341,7 @@ impl Page {
                 self.list.remove(&card.widget);
             }
             for (_, heading) in self.headings.borrow_mut().drain() {
-                self.list.remove(&heading);
+                self.list.remove(&heading.root);
             }
         }
         let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
@@ -345,7 +351,7 @@ impl Page {
         let listed = shown && !device.notifications.is_empty();
         self.bar.set_visible(listed);
         self.clear.set_visible(listed);
-        self.offline.set_visible(false);
+        self.offline.root.set_visible(false);
         self.hidden
             .title
             .set_label(&format!("Notifications from {} are off", device.name));
@@ -367,12 +373,16 @@ impl Page {
         // The list says why it is greyed, and when it comes back.
         let reason = super::unavailable_reason(device);
         self.offline
+            .root
             .set_visible(reason.is_some() && !notifications.is_empty());
         if let Some(reason) = &reason {
-            self.offline.set_label(&format!(
-                "{reason}. Reply and Dismiss work again once {} is back.",
-                device.name
-            ));
+            self.offline.set_text(
+                reason,
+                Some(&format!(
+                    "Reply and Dismiss work again once {} is back.",
+                    device.name
+                )),
+            );
         }
         let filter = self.filter.get();
         let shown_here = notifications.iter().filter(|n| filter.shows(n)).count();
@@ -491,7 +501,7 @@ impl Page {
             }
             previous = Some(cards[index].widget.clone());
         }
-        self.group(&cards, notifications);
+        self.group(&cards, notifications, daemon, &device.id);
         for card in cards.iter() {
             card.set_ready(ready);
         }
@@ -518,7 +528,13 @@ impl Page {
     /// newest, each app's heading (with how many show) before its cards when
     /// more than one shows. Cards are moved, never rebuilt: a reply being
     /// typed stays.
-    fn group(&self, cards: &[Card], notifications: &[DeviceNotification]) {
+    fn group(
+        &self,
+        cards: &[Card],
+        notifications: &[DeviceNotification],
+        daemon: &DaemonHandle,
+        device_id: &str,
+    ) {
         let filter = self.filter.get();
         // Every app with its shown ids; built once a refresh (no search per id).
         let groups = by_app(notifications, filter);
@@ -539,25 +555,23 @@ impl Page {
                 .iter()
                 .any(|(name, ids)| name == app && ids.len() > 1);
             if !keep {
-                self.list.remove(heading);
+                self.list.remove(&heading.root);
             }
             keep
         });
         let mut previous: Option<gtk::Widget> = None;
         for (app, ids) in &groups {
             if ids.len() > 1 {
+                let first = notifications.iter().find(|n| n.id == ids[0]);
                 let heading = headings.entry(app.clone()).or_insert_with(|| {
-                    let heading = ui_kit::section_header(app);
-                    heading.set_margin_top(8);
-                    self.list.append(&heading);
+                    let heading = GroupHead::new(app, first, daemon, device_id);
+                    self.list.append(&heading.root);
                     heading
                 });
-                let words = format!("{app} · {}", ids.len());
-                if heading.label() != words {
-                    heading.set_label(&words);
-                }
-                self.list.reorder_child_after(heading, previous.as_ref());
-                previous = Some(heading.clone().upcast());
+                heading.set(ids, notifications);
+                self.list
+                    .reorder_child_after(&heading.root, previous.as_ref());
+                previous = Some(heading.root.clone().upcast());
             }
             for id in ids {
                 if let Some(card) = by_id.get(id.as_str()) {
@@ -568,6 +582,103 @@ impl Page {
             }
         }
     }
+}
+
+/// One app's header row: its icon, name, a count pill and (with the pointer
+/// or focus on the row) a Clear for just these.
+#[derive(Debug)]
+struct GroupHead {
+    root: gtk::Box,
+    count: gtk::Label,
+    clear: gtk::Button,
+    ids: Rc<RefCell<Vec<String>>>,
+}
+
+/// "Clear WhatsApp": what the per-app button is called.
+fn group_clear_words(app: &str) -> String {
+    format!("Clear {app}")
+}
+
+impl GroupHead {
+    fn new(
+        app: &str,
+        first: Option<&DeviceNotification>,
+        daemon: &DaemonHandle,
+        device_id: &str,
+    ) -> Self {
+        let root = gtk::Box::builder()
+            .spacing(8)
+            .css_classes(["dl-group-head"])
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        root.update_property(&[gtk::accessible::Property::Label(app)]);
+        let icon: gtk::Widget = match first.and_then(app_texture) {
+            Some(texture) => gtk::Image::builder()
+                .paintable(&texture)
+                .pixel_size(18)
+                .css_classes(["dl-app-icon"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build()
+                .upcast(),
+            None => ui_kit::icon(look(app).0, 16).upcast(),
+        };
+        icon.set_valign(gtk::Align::Center);
+        root.append(&icon);
+        let name = super::ellipsized(app, &["dl-group-name"]);
+        name.set_accessible_role(gtk::AccessibleRole::Heading);
+        root.append(&name);
+        let count = gtk::Label::builder()
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-group-count", "numeric"])
+            .build();
+        root.append(&count);
+        let spacer = gtk::Box::builder().hexpand(true).build();
+        root.append(&spacer);
+        let clear = ui_kit::button(ButtonKind::Text, "Clear", None);
+        clear.add_css_class("dl-group-clear");
+        let words = group_clear_words(app);
+        clear.set_tooltip_text(Some(&words));
+        clear.update_property(&[gtk::accessible::Property::Label(&words)]);
+        let ids: Rc<RefCell<Vec<String>>> = Rc::default();
+        {
+            let (daemon, device_id, ids) = (daemon.clone(), device_id.to_string(), Rc::clone(&ids));
+            clear.connect_clicked(move |button| {
+                for id in ids.borrow().iter() {
+                    daemon.send(DaemonCommand::DismissNotification(
+                        device_id.clone(),
+                        id.clone(),
+                    ));
+                }
+                toast_from(button, "Notifications cleared");
+            });
+        }
+        root.append(&clear);
+        Self {
+            root,
+            count,
+            clear,
+            ids,
+        }
+    }
+
+    /// The ids shown for the app now; only the ones the phone lets go are
+    /// cleared (none: no button).
+    fn set(&self, shown: &[String], all: &[DeviceNotification]) {
+        self.count.set_label(&shown.len().to_string());
+        let clearable: Vec<String> = shown
+            .iter()
+            .filter(|id| all.iter().any(|n| &n.id == *id && n.is_clearable))
+            .cloned()
+            .collect();
+        self.clear.set_visible(!clearable.is_empty());
+        self.ids.replace(clearable);
+    }
+}
+
+/// Whether the phone hid the notification's words (Android's own line for a
+/// private notification).
+fn is_hidden_content(text: &str) -> bool {
+    text.trim().to_lowercase().contains("content hidden")
 }
 
 /// What the empty list says: an empty list with the phone connected may also
@@ -885,7 +996,18 @@ fn build_card(
     }
     column.append(&line);
     let said = body_label(notification, ROW_LINES);
-    column.append(&said);
+    if is_hidden_content(body(notification)) {
+        said.add_css_class("dl-note-hidden");
+        let line = gtk::Box::builder().spacing(6).build();
+        let lock = ui_kit::icon("desklink-lock-symbolic", 14);
+        lock.add_css_class("dl-note-hidden");
+        lock.set_valign(gtk::Align::Center);
+        line.append(&lock);
+        line.append(&said);
+        column.append(&line);
+    } else {
+        column.append(&said);
+    }
     let left = gtk::Box::builder().spacing(12).hexpand(true).build();
     left.append(&app_square(notification));
     left.append(&column);
@@ -1690,6 +1812,13 @@ mod tests {
     }
 
     #[test]
+    fn private_notifications_and_group_buttons_have_plain_words() {
+        assert!(is_hidden_content("Sensitive notification content hidden"));
+        assert!(!is_hidden_content("Dear all, warm greetings"));
+        assert_eq!(group_clear_words("WhatsApp"), "Clear WhatsApp");
+    }
+
+    #[test]
     fn the_count_says_how_many_are_hidden_here() {
         assert_eq!(hidden_words(0), "Hidden on this computer");
         assert_eq!(hidden_words(3), "3 hidden on this computer");
@@ -1713,11 +1842,13 @@ mod tests {
             device.notifications = vec![one("1", "Signal", true)];
             let page = Page::new(&window);
             page.update(&window, &daemon, &device);
-            assert!(page.offline.is_visible());
+            assert!(page.offline.root.is_visible());
+            assert_eq!(page.offline.title.label(), "Pixel 9 is offline");
             assert_eq!(
-                page.offline.label(),
-                "Pixel 9 is offline. Reply and Dismiss work again once Pixel 9 is back."
+                page.offline.detail.label(),
+                "Reply and Dismiss work again once Pixel 9 is back."
             );
+            assert!(page.offline.root.has_css_class("dl-banner"));
             let cards = page.cards.borrow();
             let card = &cards[0];
             assert!(!card.ready.get());
@@ -1737,7 +1868,7 @@ mod tests {
             back.id = device.id.clone();
             back.notifications = device.notifications.clone();
             page.update(&window, &daemon, &back);
-            assert!(!page.offline.is_visible());
+            assert!(!page.offline.root.is_visible());
             let cards = page.cards.borrow();
             assert!(cards[0].ready.get());
             let dismiss = descendants(cards[0].widget.upcast_ref())
@@ -1937,9 +2068,17 @@ mod tests {
                 let mut child = page.list.first_child();
                 while let Some(widget) = child {
                     if widget.is_visible() {
-                        out.push(match widget.downcast_ref::<gtk::Label>() {
-                            Some(heading) => heading.label().to_string(),
-                            None => "card".to_string(),
+                        // A header row: its name and count pill.
+                        out.push(if widget.has_css_class("dl-group-head") {
+                            let labels: Vec<String> = descendants(&widget)
+                                .into_iter()
+                                .filter(|w| w.has_css_class("dl-group-name") || w.has_css_class("dl-group-count"))
+                                .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                                .map(|l| l.label().to_string())
+                                .collect();
+                            labels.join(" · ")
+                        } else {
+                            "card".to_string()
                         });
                     }
                     child = widget.next_sibling();

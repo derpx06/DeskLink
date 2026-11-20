@@ -319,11 +319,11 @@ impl Page {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .child(
-                &adw::Clamp::builder()
-                    .maximum_size(1320)
-                    .tightening_threshold(900)
-                    .child(&page)
-                    .build(),
+                &{
+                    let clamp = adw::Clamp::builder().child(&page).build();
+                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Grid);
+                    clamp
+                },
             )
             .build();
 

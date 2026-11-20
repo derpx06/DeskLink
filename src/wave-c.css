@@ -50,8 +50,14 @@ row.dl-mono-row label.title { font-family: "JetBrains Mono", monospace; font-siz
 /* ── Notifications ─────────────────────────────────────────────────────── */
 /* Flat rows on the page, a hairline between; the pointer and focus tint one. */
 .dl-note-list-flat { margin-top: 4px; }
-.dl-note-list-flat > .dl-section { margin-top: 16px; margin-bottom: 4px; }
-.dl-note-row { padding: 10px 4px; border-radius: 8px; }
+.dl-note-list-flat > .dl-group-head { margin-top: 20px; margin-bottom: 4px; padding: 0 4px; min-height: 32px; }
+.dl-note-list-flat > .dl-group-head:first-child { margin-top: 8px; }
+.dl-group-name { font-size: 0.93em; font-weight: 600; color: @dl_text; }
+.dl-group-count { font-size: 0.8em; font-weight: 600; padding: 1px 8px; border-radius: 999px; background-color: alpha(@dl_text, 0.08); color: @dl_text_dim; }
+.dl-group-clear { min-height: 28px; padding: 0 10px; font-size: 0.87em; opacity: 0; }
+.dl-group-head:hover .dl-group-clear, .dl-group-head:focus-within .dl-group-clear { opacity: 1; }
+.dl-note-hidden { font-style: italic; color: @dl_text_dim; opacity: 0.85; }
+.dl-note-row { padding: 10px 4px; border-radius: 12px; }
 .dl-note-row + .dl-note-row { border-top: 1px solid @dl_hairline; border-top-left-radius: 0; border-top-right-radius: 0; }
 .dl-note-row:hover { background-color: alpha(@dl_text, 0.04); }
 .dl-note-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
