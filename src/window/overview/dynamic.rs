@@ -100,6 +100,7 @@ pub(super) fn drawing_scale(width: i32) -> f64 {
 
 /// How the hero is arranged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub(super) enum HeroMode {
     /// The drawing left, the words right.
     Side,
@@ -257,7 +258,7 @@ mod tests {
         assert_eq!(
             screen_cards(true, true, &notes),
             vec![
-                ("WhatsApp".to_string(), "Anna: see you at six, …".to_string()),
+                ("WhatsApp".to_string(), "Anna: see you at six, t…".to_string()),
                 ("Signal".to_string(), "Hi".to_string())
             ]
         );

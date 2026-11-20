@@ -505,6 +505,7 @@ pub(super) fn body(
         .spacing(24)
         .build();
     root.set_widget_name("home-studio");
+    root.add_css_class(&super::arrangement_tag(win));
     let top = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(24)
@@ -525,7 +526,17 @@ pub(super) fn body(
     // As tall as the hero; more rows than fit scroll inside it.
     notifications.set_valign(gtk::Align::Fill);
     top.append(&notifications);
-    root.append(&top);
+    // The first row may be wider than the window for a moment (it is built
+    // for the size it had, and built again when the size crosses a width): it
+    // is clipped then, not allowed to hold the window open.
+    let clip = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .child(&top)
+        .build();
+    root.append(&clip);
     if !away {
         let dock = tiles(daemon, device);
         dock.set_halign(gtk::Align::Center);

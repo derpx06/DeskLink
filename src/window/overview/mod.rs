@@ -109,7 +109,9 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .collect();
     let facts = super::requirements::Facts::now(Some(device));
     let needs = super::requirements::missing(&facts);
+    let arrangement = arrangement_tag(win);
     let key = serde_json::to_string(&(
+        arrangement,
         super::requirements::key(&needs),
         crate::terminal_previews::sessions()
             .iter()
@@ -217,6 +219,22 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     win.replace_body("home", &clamp);
     refresh_in_place(win, daemon);
     show_round_trip(win, device);
+}
+
+/// What decides how Home is built for the window's size: whether the hero's
+/// drawing sits beside its words, the rows' columns and the hero's mode.
+/// Home is built again when it changes (the hero's own layout and the music
+/// strip are chosen when they are built).
+pub(in crate::window) fn arrangement_tag(win: &DesklinkWindow) -> String {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    let imp = win.imp();
+    let (width, large) = (balance::content_width(win), super::refresh::large_text());
+    format!(
+        "arr-{}-{}-{}",
+        u8::from(device_card_side_by_side(width, imp.compact.get(), large)),
+        studio::columns_for(width, 0, large),
+        dynamic::hero_mode(width, large) as u8
+    )
 }
 
 /// Home's width: the design's 1100 px content plus its 32 px edges.

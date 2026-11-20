@@ -1839,8 +1839,8 @@ mod tests {
             );
             // The needs line comes before the widgets in reading order (one
             // line, so it never pushes them below the fold): it is on Home's
-            // page above the bento grid, which holds the quick actions.
-            let grid = find(&root, &|w| w.widget_name() == "home-bento").expect("the grid");
+            // page above the Studio body, which holds the quick actions.
+            let grid = find(&root, &|w| w.widget_name() == "home-studio").expect("the grid");
             let tiles = find(&root, &|w| w.widget_name() == "tile-row" && w.is_mapped())
                 .expect("the tile row");
             assert!(

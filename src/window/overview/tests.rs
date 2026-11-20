@@ -481,9 +481,15 @@ fn home_uses_a_big_window_and_fits_every_width() {
             spin();
             let grid = shown(window, "home-studio").expect("Home's grid");
             let page = window.imp().page_stack.width();
+            // With the layout in place a threshold holds for 24 px (hysteresis),
+            // so the expected count starts from the class it has.
+            let current = [12, 2, 1]
+                .into_iter()
+                .find(|n| grid.has_css_class(&format!("cols-{n}")))
+                .unwrap_or(0);
             let columns = studio::columns_for(
                 content_width(window),
-                0,
+                current,
                 super::super::refresh::large_text(),
             );
             assert!(
@@ -595,9 +601,10 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
                 .and_downcast::<gtk::FlowBox>()
                 .expect("the tile row");
             let column = tiles.parent().expect("its column").width();
-            let tile = tiles
-                .first_child()
+            // The widest tile decides (the dock's labels differ in length).
+            let tile = std::iter::successors(tiles.first_child(), |c| c.next_sibling())
                 .map(|child| child.measure(gtk::Orientation::Horizontal, -1).1)
+                .max()
                 .unwrap();
             assert_eq!(
                 tiles.max_children_per_line(),
@@ -622,7 +629,7 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
                 columns(&window),
                 Some(studio::columns_for(
                     content_width(&window),
-                    0,
+                    columns(&window).unwrap_or(0),
                     super::super::refresh::large_text()
                 )),
                 "{width} px"

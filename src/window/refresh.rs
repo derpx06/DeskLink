@@ -687,6 +687,12 @@ impl DesklinkWindow {
                 "home-studio" => {
                     if let Some(shelves) = widget.downcast_ref::<gtk::Box>() {
                         overview::relayout_shelves(shelves, overview::content_width(self), large);
+                        // A size that changes how the hero and the strip are
+                        // built: Home is built again, at once.
+                        if !shelves.has_css_class(&overview::arrangement_tag(self)) {
+                            self.imp().snapshots.borrow_mut().remove("home");
+                            self.refresh_soon();
+                        }
                     }
                 }
                 // Settings: the pages listed beside the open one on a big window.
