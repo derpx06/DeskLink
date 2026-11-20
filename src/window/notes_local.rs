@@ -15,27 +15,10 @@ pub(super) use super::notes_reminder::Reminder;
 
 const FILE: &str = "notes-local-v1.json";
 
-/// (key, name, css tone): the six colour labels. The name is shown with the
-/// colour, never the colour alone.
-pub(super) const LABELS: [(&str, &str, &str); 6] = [
-    ("blue", "Blue", "accent"),
-    ("green", "Green", "success"),
-    ("amber", "Amber", "warn"),
-    ("red", "Red", "error"),
-    ("orange", "Orange", "live"),
-    ("grey", "Grey", "neutral"),
-];
-
-/// The tone of a colour key ("" when it is not one).
-pub(super) fn tone_of(key: &str) -> Option<(&'static str, &'static str)> {
-    LABELS
-        .iter()
-        .find(|(k, _, _)| *k == key)
-        .map(|(_, name, tone)| (*name, *tone))
-}
-
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Local {
+    /// Colour labels of earlier versions: no longer shown or set, kept in the
+    /// file so nothing is lost.
     #[serde(default)]
     labels: BTreeMap<String, String>,
     #[serde(default)]
@@ -60,22 +43,6 @@ impl Local {
 
     pub(super) fn set_list_view(&mut self, on: bool) {
         self.list_view = on;
-    }
-
-    pub(super) fn label(&self, id: &str) -> Option<&str> {
-        self.labels.get(id).map(String::as_str)
-    }
-
-    #[cfg(any(debug_assertions, test))]
-    pub(super) fn set_label(&mut self, id: &str, key: Option<&str>) {
-        match key.filter(|k| tone_of(k).is_some()) {
-            Some(key) => {
-                self.labels.insert(id.to_string(), key.to_string());
-            }
-            None => {
-                self.labels.remove(id);
-            }
-        }
     }
 
     pub(super) fn reminder(&self, id: &str) -> Option<Reminder> {
@@ -171,14 +138,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn labels_and_reminders() {
+    fn reminders() {
         let mut l = Local::default();
-        l.set_label("a", Some("blue"));
-        l.set_label("b", Some("purple"));
-        assert_eq!((l.label("a"), l.label("b")), (Some("blue"), None));
-        l.set_label("a", None);
-        assert_eq!(l.label("a"), None);
-
         l.set_reminder("a", Some(Reminder::new(100)));
         l.set_reminder("b", Some(Reminder::new(50)));
         l.set_reminder("c", Some(Reminder::new(500)));
@@ -197,8 +158,8 @@ mod tests {
 
     #[test]
     fn pruning_and_the_file_format() {
-        let mut l = Local::default();
-        l.set_label("a", Some("red"));
+        // An old file with a colour label still loads, is kept, and is pruned.
+        let mut l: Local = serde_json::from_str(r#"{"labels":{"a":"red"}}"#).unwrap();
         l.set_reminder("b", Some(Reminder::new(1)));
         assert!(l.prune(|id| id == "a"));
         assert_eq!(l.reminder("b"), None);
@@ -212,11 +173,5 @@ mod tests {
             serde_json::from_str::<Local>("{}").unwrap(),
             Local::default()
         );
-    }
-
-    #[test]
-    fn tones_are_stable() {
-        assert_eq!(tone_of("amber"), Some(("Amber", "warn")));
-        assert_eq!(tone_of("pink"), None);
     }
 }

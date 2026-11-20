@@ -95,11 +95,15 @@ pub(super) struct Editor {
     work: Cell<Option<(usize, usize)>>,
     styling: RefCell<Option<glib::SourceId>>,
     plain: Cell<bool>,
-    /// The line whose marks are shown (the one the cursor is on), -1 for none.
-    caret_line: Cell<i32>,
+    /// Where the caret was last (line, byte in it), to tell which way it moved.
+    last_caret: Cell<(i32, i32)>,
     caret_pending: Cell<bool>,
-    /// Only a focused editor shows a line's marks (off in tests).
-    focus_gate: Cell<bool>,
+    /// The caret is being moved off a mark by us.
+    fixing: Cell<bool>,
+    bold: gtk::ToggleButton,
+    italic: gtk::ToggleButton,
+    bullet: gtk::ToggleButton,
+    check: gtk::ToggleButton,
     /// The checkboxes drawn over the `[ ]` of the task lines.
     checks: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>,
     /// The margin that centres the text column (px), and what the tags add to it.
@@ -188,6 +192,20 @@ fn style_words(kind: LineKind) -> &'static str {
         LineKind::Heading(_) => "Subheading",
         _ => "Text",
     }
+}
+
+/// A toolbar toggle: pressed while the caret is in what it applies.
+fn tool_toggle(icon: &str, name: &str) -> gtk::ToggleButton {
+    let button = gtk::ToggleButton::builder()
+        .icon_name(icon)
+        .tooltip_text(name)
+        .focus_on_click(false)
+        .css_classes(["dl-fmt"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(
+        name.split(" (").next().unwrap_or(name),
+    )]);
+    button
 }
 
 fn probe(class: &str) -> gtk::Label {
@@ -286,6 +304,13 @@ impl Editor {
             .build();
         style_menu.update_property(&[gtk::accessible::Property::Label("Text style")]);
 
+        let bold = tool_toggle("desklink-format-bold-symbolic", "Bold (Ctrl+B)");
+        let italic = tool_toggle("desklink-format-italic-symbolic", "Italic (Ctrl+I)");
+        let bullet = tool_toggle(
+            "desklink-format-list-bulleted-symbolic",
+            "Bullet list (Ctrl+Shift+8)",
+        );
+        let check = tool_toggle("desklink-checklist-symbolic", "Checklist (Ctrl+Shift+9)");
         let body = gtk::TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(20)
@@ -465,9 +490,13 @@ impl Editor {
             work: Cell::new(None),
             styling: RefCell::new(None),
             plain: Cell::new(false),
-            caret_line: Cell::new(-1),
+            last_caret: Cell::new((0, 0)),
             caret_pending: Cell::new(false),
-            focus_gate: Cell::new(true),
+            fixing: Cell::new(false),
+            bold,
+            italic,
+            bullet,
+            check,
             checks: RefCell::new(Vec::new()),
             side: Cell::new(20),
             syncing: Cell::new(false),
@@ -750,15 +779,9 @@ impl Editor {
             .buffer()
             .connect_notify_local(Some("cursor-position"), move |_, _| {
                 if let Some(editor) = weak.upgrade() {
-                    editor.caret_moved();
+                    editor.on_caret();
                 }
             });
-        let weak = Rc::downgrade(self);
-        self.body.connect_has_focus_notify(move |_| {
-            if let Some(editor) = weak.upgrade() {
-                editor.caret_moved();
-            }
-        });
         let weak = Rc::downgrade(self);
         self.complete.connect_row_activated(move |_, row| {
             if let Some(editor) = weak.upgrade() {
@@ -867,17 +890,66 @@ impl Editor {
 
     // ── Live styling ───────────────────────────────────────────────────────
 
-    /// The line whose marks show now: the cursor's, when the editor has focus.
-    fn marks_line(&self) -> i32 {
-        if self.focus_gate.get() && !self.body.has_focus() {
-            return -1;
+    /// The caret moved (a key, a click, a typed character). It never rests on
+    /// a hidden mark: put beside it at once, so what is typed next goes where
+    /// it looks. The toolbar's state follows once the text has settled.
+    fn on_caret(self: &Rc<Self>) {
+        if self.fixing.get() || self.loading.get() {
+            return;
         }
         let buffer = self.body.buffer();
-        buffer.iter_at_mark(&buffer.get_insert()).line()
+        let iter = buffer.iter_at_mark(&buffer.get_insert());
+        let (line, col) = (iter.line(), iter.line_index());
+        if let Some(text) = Self::line_text(&buffer, line) {
+            let kind = self.kind_of(line, &text);
+            let (before_line, before_col) = self.last_caret.get();
+            let left = before_line == line && col < before_col;
+            let fixed = md::fix_caret(&text, kind, col as usize, left) as i32;
+            if fixed != col {
+                self.fixing.set(true);
+                let leaving = left
+                    && line > 0
+                    && md::at_block_start(&text, kind, before_col as usize)
+                    && col < md::prefix_len(&text, kind) as i32;
+                let to = if leaving {
+                    // Left of a block's first word: the end of the line above.
+                    buffer.iter_at_line(line - 1).map(|mut up| {
+                        if !up.ends_line() {
+                            up.forward_to_line_end();
+                        }
+                        up
+                    })
+                } else {
+                    buffer.iter_at_line_index(line, fixed)
+                };
+                if let Some(to) = to {
+                    buffer.move_mark(&buffer.get_insert(), &to);
+                    self.last_caret.set((to.line(), to.line_index()));
+                }
+                self.fixing.set(false);
+            } else {
+                self.last_caret.set((line, col));
+            }
+        }
+        self.caret_moved();
     }
 
-    /// The cursor or the focus moved: once the text is settled, the line left
-    /// hides its marks and the line entered shows them.
+    /// The kind of buffer line `line` whose text is `text`: what the last
+    /// styling knew of it if that is still the line (a fence makes lines
+    /// code), else read from the line.
+    fn kind_of(&self, line: i32, text: &str) -> LineKind {
+        let snapshot = self.snapshot.borrow();
+        if let Some((all, kinds)) = snapshot.as_ref() {
+            if all.split('\n').nth(line as usize) == Some(text) {
+                if let Some(kind) = kinds.get(line as usize) {
+                    return *kind;
+                }
+            }
+        }
+        md::classify(text)
+    }
+
+    /// The toolbar's state after the caret or the text moved.
     fn caret_moved(self: &Rc<Self>) {
         if self.caret_pending.replace(true) {
             return;
@@ -891,41 +963,16 @@ impl Editor {
     }
 
     fn refresh_caret(self: &Rc<Self>) {
-        let now = self.marks_line();
-        let before = self.caret_line.replace(now);
-        if before != now {
-            for line in [before, now] {
-                if line >= 0 {
-                    self.restyle_line(line as usize, now);
-                }
-            }
-            self.sync_checks_soon();
-        }
-        let kind = md::classify(
-            &Self::line_text(&self.body.buffer(), self.cursor_line()).unwrap_or_default(),
-        );
-        self.style_label.set_label(style_words(kind));
-    }
-
-    fn cursor_line(&self) -> i32 {
         let buffer = self.body.buffer();
-        buffer.iter_at_mark(&buffer.get_insert()).line()
-    }
-
-    fn restyle_line(&self, line: usize, shown: i32) {
-        let snapshot = self.snapshot.borrow();
-        let Some((text, kinds)) = snapshot.as_ref() else {
-            return;
-        };
-        if let (Some(row), Some(kind)) = (text.split('\n').nth(line), kinds.get(line)) {
-            style_line(
-                &self.body.buffer(),
-                line as i32,
-                row,
-                *kind,
-                Mode::Live(line as i32 == shown),
-            );
-        }
+        let iter = buffer.iter_at_mark(&buffer.get_insert());
+        let text = Self::line_text(&buffer, iter.line()).unwrap_or_default();
+        let kind = self.kind_of(iter.line(), &text);
+        self.style_label.set_label(style_words(kind));
+        let (bold, italic) = md::inline_state(&text, kind, iter.line_index() as usize);
+        self.bold.set_active(bold);
+        self.italic.set_active(italic);
+        self.bullet.set_active(kind == LineKind::Bullet);
+        self.check.set_active(matches!(kind, LineKind::Task { .. }));
     }
 
     /// Restyles what changed: the lines whose text or kind differ from what
@@ -966,7 +1013,6 @@ impl Editor {
         };
         self.sigs.replace(new);
         self.snapshot.replace(Some((text, kinds)));
-        self.caret_line.set(self.marks_line());
         self.sync_checks_soon();
         if from >= to {
             return;
@@ -986,7 +1032,6 @@ impl Editor {
         let Some((mut at, end)) = self.work.get() else {
             return;
         };
-        let shown = self.caret_line.get();
         let snapshot = self.snapshot.borrow();
         let Some((text, kinds)) = snapshot.as_ref() else {
             return;
@@ -1000,7 +1045,7 @@ impl Editor {
                 at as i32,
                 lines[at],
                 kinds[at],
-                Mode::Live(at as i32 == shown),
+                Mode::Live,
             );
             at += 1;
             if started.elapsed() > SLICE && at < end {
@@ -1076,16 +1121,14 @@ impl Editor {
         self.checks_timer.replace(Some(source));
     }
 
-    /// A real check button on every task line and a dot on every bullet line
-    /// but the cursor's (which shows its marks), in the room their margin
-    /// leaves. The widgets are kept and moved, not made again, so a redraw
+    /// A real check button on every task line, a dot on every bullet and a
+    /// number on every numbered line, in the room their margin leaves. The widgets are kept and moved, not made again, so a redraw
     /// never flickers or loses one under the pointer.
     fn sync_checks(self: &Rc<Self>) {
         self.clear_checks();
         if self.plain.get() {
             return;
         }
-        let shown = self.caret_line.get();
         let snapshot = self.snapshot.borrow();
         let Some((text, kinds)) = snapshot.as_ref() else {
             return;
@@ -1093,7 +1136,10 @@ impl Editor {
         let buffer = self.body.buffer();
         let (mut boxes, mut dots) = (0, 0);
         for (number, (line, kind)) in text.split('\n').zip(kinds).enumerate() {
-            if number as i32 == shown || !matches!(kind, LineKind::Bullet | LineKind::Task { .. }) {
+            if !matches!(
+                kind,
+                LineKind::Bullet | LineKind::Task { .. } | LineKind::Numbered
+            ) {
                 continue;
             }
             let prefix = md::prefix_len(line, *kind);
@@ -1149,7 +1195,15 @@ impl Editor {
                 }
                 let dots_ref = self.dots.borrow();
                 let dot = &dots_ref[dots];
-                self.body.move_overlay(dot, x + 8, rect.y());
+                let mark = if *kind == LineKind::Numbered {
+                    let indent = line.len() - line.trim_start().len();
+                    let digits: String = line[indent..].chars().take_while(char::is_ascii_digit).collect();
+                    format!("{digits}.")
+                } else {
+                    "\u{2022}".to_string()
+                };
+                dot.set_label(&mark);
+                self.body.move_overlay(dot, x + 6, rect.y());
                 dot.set_visible(true);
                 dots += 1;
             }
@@ -1285,38 +1339,19 @@ impl Editor {
             }
         };
         add(self.style_menu.upcast_ref());
-        let buttons: [(&str, &str, Action); 5] = [
-            (
-                "desklink-format-bold-symbolic",
-                "Bold (Ctrl+B)",
-                Box::new(|e| e.wrap("**", "**")),
-            ),
-            (
-                "desklink-format-italic-symbolic",
-                "Italic (Ctrl+I)",
-                Box::new(|e| e.wrap("*", "*")),
-            ),
-            (
-                "desklink-format-list-bulleted-symbolic",
-                "Bullet list (Ctrl+Shift+8)",
-                Box::new(|e| e.block(Block::Bullet)),
-            ),
-            (
-                "desklink-checklist-symbolic",
-                "Checklist (Ctrl+Shift+9)",
-                Box::new(|e| e.block(Block::Task)),
-            ),
-            (
-                "desklink-link-symbolic",
-                "Link (Ctrl+K)",
-                Box::new(|e| e.edit_with(md::insert_link)),
-            ),
+        let toggles: [(&gtk::ToggleButton, Action); 4] = [
+            (&self.bold, Box::new(|e| e.wrap("**", "**"))),
+            (&self.italic, Box::new(|e| e.wrap("*", "*"))),
+            (&self.bullet, Box::new(|e| e.block(Block::Bullet))),
+            (&self.check, Box::new(|e| e.block(Block::Task))),
         ];
-        for (icon, name, act) in buttons {
-            let button = tool(icon, name);
-            wire(&button, self, act);
+        for (button, act) in toggles {
+            wire(button.upcast_ref(), self, act);
             add(button.upcast_ref());
         }
+        let link = tool("desklink-link-symbolic", "Link (Ctrl+K)");
+        wire(&link, self, |e| e.edit_with(md::insert_link));
+        add(link.upcast_ref());
     }
 
     // ── Wiki link autocomplete ─────────────────────────────────────────────
@@ -1480,6 +1515,23 @@ impl Editor {
                 (gdk::Key::i, false) => self.wrap("*", "*"),
                 (gdk::Key::k, false) => self.edit_with(md::insert_link),
                 (gdk::Key::y, false) => self.body.buffer().redo(),
+                (gdk::Key::c | gdk::Key::x, false) => {
+                    let (a, b) = self.selection();
+                    if a == b {
+                        return false;
+                    }
+                    self.body
+                        .clipboard()
+                        .set_text(&md::copy_text(&self.text(), (a, b)));
+                    if base == gdk::Key::x {
+                        self.apply(&Edit {
+                            start: a.min(b),
+                            end: a.max(b),
+                            text: String::new(),
+                            select: (a.min(b), a.min(b)),
+                        });
+                    }
+                }
                 (gdk::Key::_8 | gdk::Key::asterisk, true) => self.block(Block::Bullet),
                 (gdk::Key::_9 | gdk::Key::parenleft, true) => self.block(Block::Task),
                 (gdk::Key::period | gdk::Key::greater, true) => self.block(Block::Quote),
@@ -1501,7 +1553,29 @@ impl Editor {
         if ctrl || alt {
             return false;
         }
+        let (here, collapsed) = (self.selection(), self.selection().0 == self.selection().1);
         match key {
+            gdk::Key::BackSpace if collapsed => {
+                if let Some(edit) = md::backspace(&self.text(), here.1) {
+                    self.apply(&edit);
+                    return true;
+                }
+                false
+            }
+            gdk::Key::Delete if collapsed => {
+                if let Some(edit) = md::delete_forward(&self.text(), here.1) {
+                    self.apply(&edit);
+                    return true;
+                }
+                false
+            }
+            gdk::Key::space if collapsed && !shift => {
+                if let Some(edit) = md::space_shortcut(&self.text(), here.1) {
+                    self.apply(&edit);
+                    return true;
+                }
+                false
+            }
             gdk::Key::Return | gdk::Key::KP_Enter if !shift => {
                 let text = self.text();
                 let caret = self.selection();
@@ -1757,7 +1831,7 @@ pub(super) fn chip(words: &str, tone: &str) -> gtk::Label {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Preview,
-    Live(bool),
+    Live,
 }
 
 /// Styles one line of `buffer` for its kind: the block's look, then the
@@ -1781,6 +1855,9 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
     if let Some(name) = block {
         buffer.apply_tag_by_name(&name, &start, &end);
     }
+    if kind == LineKind::Fence && mode == Mode::Live {
+        buffer.apply_tag_by_name("invisible", &start, &end);
+    }
     if matches!(
         kind,
         LineKind::Code | LineKind::Fence | LineKind::Table | LineKind::Rule
@@ -1795,27 +1872,26 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
     };
     let prefix = md::prefix_len(line, kind);
     let indent = line.len() - line.trim_start().len();
-    let hide = mode == Mode::Live(false);
     match mode {
         Mode::Preview => {
             if let LineKind::Task { done: true } = kind {
                 tag(indent + 5, line.len(), "done");
             }
         }
-        Mode::Live(_) => {
+        Mode::Live => {
             if let LineKind::Task { done: true } = kind {
                 tag(prefix, line.len(), "done");
             }
             if prefix > 0 {
                 match kind {
                     // Rendered: the marker goes, the heading or quote stays.
-                    LineKind::Heading(_) | LineKind::Quote if hide => tag(0, prefix, "invisible"),
-                    // A box or a dot is drawn in the room the margin leaves.
-                    LineKind::Bullet | LineKind::Task { .. } if hide => {
+                    LineKind::Heading(_) | LineKind::Quote => tag(0, prefix, "invisible"),
+                    // A box, a dot or a number is drawn in the room the margin leaves.
+                    LineKind::Bullet | LineKind::Task { .. } | LineKind::Numbered => {
                         tag(0, prefix, "invisible");
                         tag(0, line.len(), &format!("list{}", depth_of(line)));
                     }
-                    _ => tag(0, prefix, "mark"),
+                    _ => {}
                 }
             }
         }
@@ -1830,8 +1906,7 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
             Style::Link => "link",
             Style::Url => "url",
             Style::Wiki => "wiki",
-            Style::Mark if mode == Mode::Preview || hide => "invisible",
-            Style::Mark => "mark",
+            Style::Mark => "invisible",
             // Tags and highlights have no look of their own.
             Style::Tag | Style::Highlight => continue,
         };
@@ -1882,7 +1957,6 @@ mod tests {
         let resources = crate::load_resources().expect("the bundled resources");
         gtk::gio::resources_register(&resources);
         let editor = Editor::new();
-        editor.focus_gate.set(false);
         // The page puts the pane in the stack; so does a test.
         editor.stack.add_named(&editor.root, Some("editor"));
         editor
@@ -1902,108 +1976,126 @@ mod tests {
         editor.refresh_caret();
     }
 
-    /// Marks are hidden except on the cursor's line; the stored text is the
-    /// Markdown as typed.
+    /// No mark is ever drawn, on the caret's line either; the stored text is
+    /// the Markdown as typed.
     #[test]
-    fn the_rendered_note_hides_marks_off_the_cursor_line() {
+    fn no_mark_is_visible_anywhere() {
         crate::test_display::run(|| {
             let editor = editor();
-            editor.load(Some(&note(
-                "# Head
-some **bold** end
-> quoted",
-            )));
-            // The cursor opens on line 0: its `# ` shows, line 1's stars hide.
+            editor.load(Some(&note("# Head\nsome **bold** end\n> quoted\n1. one")));
             assert!(tagged(&editor, "h1", 2));
-            assert!(
-                tagged(&editor, "mark", 0),
-                "the cursor line shows its marks"
-            );
-            assert!(!tagged(&editor, "invisible", 0));
-            assert!(
-                tagged(&editor, "invisible", 12),
-                "the stars of line 1 are hidden"
-            );
+            assert!(tagged(&editor, "invisible", 0), "the # of the caret's line");
+            assert!(tagged(&editor, "invisible", 12), "the stars");
             assert!(tagged(&editor, "bold", 14));
-            assert!(tagged(&editor, "invisible", 25), "the quote mark is hidden");
-            // Moving onto line 1 shows its stars and hides line 0's mark.
+            assert!(tagged(&editor, "invisible", 25), "the quote mark");
+            assert!(tagged(&editor, "invisible", 34), "the number");
             put_cursor(&editor, 10);
-            assert!(tagged(&editor, "mark", 12));
-            assert!(tagged(&editor, "invisible", 0));
-            assert_eq!(
-                editor.text(),
-                "# Head
-some **bold** end
-> quoted"
-            );
+            assert!(tagged(&editor, "invisible", 12), "still, with the caret there");
+            assert_eq!(editor.text(), "# Head\nsome **bold** end\n> quoted\n1. one");
         });
     }
 
-    /// A task line gets a real check button; the cursor's line shows its
-    /// `[ ]` instead; ticking it rewrites the Markdown.
+    /// The caret is moved off a hidden mark at once, so typing goes where it
+    /// looks: after a block's marker, outside an inline mark's middle.
+    #[test]
+    fn the_caret_never_rests_inside_a_mark() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            editor.load(Some(&note("## abc\nx **b** y")));
+            let at = |editor: &Rc<Editor>| {
+                let buffer = editor.body.buffer();
+                buffer.iter_at_mark(&buffer.get_insert()).offset()
+            };
+            put_cursor(&editor, 0);
+            assert_eq!(at(&editor), 3, "the start of a heading is after its marker");
+            put_cursor(&editor, 1);
+            assert_eq!(at(&editor), 3);
+            put_cursor(&editor, 10);
+            assert!(matches!(at(&editor), 9 | 11), "not between the stars: {}", at(&editor));
+            // Typing there lands in the words.
+            put_cursor(&editor, 0);
+            let buffer = editor.body.buffer();
+            buffer.insert_at_cursor("Z");
+            assert_eq!(editor.text(), "## Zabc\nx **b** y");
+        });
+    }
+
+    /// Backspace at the start of a bullet takes the bullet off, in the text.
+    #[test]
+    fn backspace_at_a_block_start_removes_its_marker() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            editor.load(Some(&note("intro\n- item")));
+            put_cursor(&editor, 8);
+            assert!(editor.key(gdk::Key::BackSpace, gdk::ModifierType::empty()));
+            assert_eq!(editor.text(), "intro\nitem");
+            // Typing `[] ` makes a checkbox line without a stray space.
+            editor.load(Some(&note("[]")));
+            put_cursor(&editor, 2);
+            assert!(editor.key(gdk::Key::space, gdk::ModifierType::empty()));
+            assert_eq!(editor.text(), "- [ ] ");
+        });
+    }
+
+    /// The toolbar follows the caret: the block's name, bold and italic.
+    #[test]
+    fn the_toolbar_shows_what_the_caret_is_in() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            editor.load(Some(&note("## Head\na **b** *c*\n- item")));
+            put_cursor(&editor, 3);
+            assert_eq!(editor.style_label.label(), "Heading");
+            put_cursor(&editor, 13);
+            assert!(editor.bold.is_active() && !editor.italic.is_active());
+            assert_eq!(editor.style_label.label(), "Text");
+            put_cursor(&editor, 18);
+            assert!(editor.italic.is_active() && !editor.bold.is_active());
+            put_cursor(&editor, 25);
+            assert!(editor.bullet.is_active());
+        });
+    }
+
+    /// A task line gets a real check button; ticking it rewrites the
+    /// Markdown; numbered and bullet lines get their number and dot.
     #[test]
     fn task_lines_get_real_checkboxes_that_edit_the_text() {
         crate::test_display::run(|| {
             let editor = editor();
-            editor.load(Some(&note(
-                "plain
-- [ ] one
-- [x] two",
-            )));
+            editor.load(Some(&note("plain\n- [ ] one\n- [x] two\n3. three\n- dot")));
             editor.sync_checks();
             assert_eq!(editor.check_count(), 2);
             assert!(tagged(&editor, "list0", 9));
             assert!(tagged(&editor, "invisible", 6));
+            let labels: Vec<String> = editor
+                .dots
+                .borrow()
+                .iter()
+                .filter(|d| d.is_visible())
+                .map(|d| d.label().to_string())
+                .collect();
+            assert_eq!(labels, ["3.", "\u{2022}"]);
             let first = editor.checks.borrow()[0].0.clone();
             first.set_active(true);
-            assert_eq!(
-                editor.text(),
-                "plain
-- [x] one
-- [x] two"
-            );
-            // On a task line the box gives way to the raw marks.
-            put_cursor(&editor, 8);
-            editor.sync_checks();
-            assert_eq!(editor.check_count(), 1);
-            assert!(!tagged(&editor, "list0", 9));
+            assert_eq!(editor.text(), "plain\n- [x] one\n- [x] two\n3. three\n- dot");
         });
     }
 
-    /// Typing `- ` makes a bullet, `# ` a heading, as the line is left.
+    /// Typing `- ` makes a bullet, `# ` a heading: the marker is the text,
+    /// hidden at once.
     #[test]
-    fn typed_markers_become_the_rendered_block_when_the_line_is_left() {
+    fn typed_markers_become_the_rendered_block_at_once() {
         crate::test_display::run(|| {
             let editor = editor();
             editor.load(Some(&note("")));
             let buffer = editor.body.buffer();
             let mut end = buffer.end_iter();
-            buffer.insert(
-                &mut end,
-                "## Sub
-- item
-",
-            );
-            editor.refresh_caret();
+            buffer.insert(&mut end, "## Sub\n- item\n");
             assert!(tagged(&editor, "h2", 4));
             assert!(tagged(&editor, "invisible", 0));
             assert!(tagged(&editor, "list0", 8));
             editor.sync_checks();
-            assert_eq!(
-                editor
-                    .dots
-                    .borrow()
-                    .iter()
-                    .filter(|d| d.is_visible())
-                    .count(),
-                1
-            );
-            assert_eq!(
-                editor.text(),
-                "## Sub
-- item
-"
-            );
+            assert_eq!(editor.dots.borrow().iter().filter(|d| d.is_visible()).count(), 1);
+            assert_eq!(editor.text(), "## Sub\n- item\n");
         });
     }
 

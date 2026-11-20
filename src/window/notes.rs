@@ -977,10 +977,8 @@ impl Inner {
         if self.shown.replace(generation) == generation {
             return;
         }
-        // Colours and reminders of notes that are gone.
+        // Reminders of notes that are gone.
         let all = notes::notes();
-        if local::read(|l| l.reminders_by_time(0).len()) > 0
-            || local::read(|l| all.iter().any(|n| l.label(&n.id).is_some()))
         {
             let known: std::collections::HashSet<&str> =
                 all.iter().map(|n| n.id.as_str()).collect();
