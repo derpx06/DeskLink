@@ -480,8 +480,11 @@ impl DesklinkApplication {
             "End all terminals?"
         };
         let body = format!(
-            "{} Ending them closes every program running in them.",
-            crate::device_links::pty::remote::keep_running_text(running)
+            "{} running. Ending them closes every program in them.",
+            match running {
+                1 => "1 terminal is".to_string(),
+                n => format!("{n} terminals are"),
+            }
         );
         let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
         dialog.add_response("cancel", "Cancel");
