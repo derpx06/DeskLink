@@ -81,7 +81,7 @@ window.dl-shell navigation-split-view > widget > .sidebar-pane { background: non
   border-radius: 22px;
   border: 1px solid @dl_hairline;
   background-color: @dl_panel;
-  box-shadow: 0 10px 30px -20px alpha(@dl_terminal_bg, 0.6);
+  box-shadow: inset 1px 1px 0 @dl_panel_hi, 0 10px 30px -20px @dl_panel_shadow;
 }
 window.dl-collapsed .dl-panel { margin: 0; border-radius: 0; border: none; box-shadow: none; }
 headerbar.dl-side-header { background: none; box-shadow: none; }
@@ -172,6 +172,8 @@ popover.device-switcher > contents {
 .boxed-list {
   border-radius: 16px;
   background-color: @card_bg_color;
+  /* Mango's glow on a card (transparent in the system look). */
+  background-image: linear-gradient(160deg, @dl_card_glow, transparent 65%);
   box-shadow: 0 0 0 1px @card_edge, 0 1px 3px @card_shadow_near;
 }
 .boxed-list > row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
@@ -340,7 +342,7 @@ image.dl-action-icon { color: @dl_text_dim; }
 .now-playing { padding: 12px 16px 12px 12px; }
 .album-art {
   border-radius: 10px;
-  background-image: linear-gradient(135deg, #2b3a55, #7a8db8);
+  background-image: linear-gradient(135deg, @dl_accent_container, @dl_tint_grey);
 }
 .play-button {
   min-width: 42px;
@@ -558,7 +560,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 }
 
 /* The viewer: pictures and video on a dark stage. */
-.viewer-area { background-color: #111214; color: white; }
+.viewer-area { background-color: @dl_stage; color: white; }
 .viewer-area .title-4 { color: white; }
 .viewer-area .text-dim { color: alpha(white, 0.7); }
 

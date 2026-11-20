@@ -32,7 +32,7 @@ use search::*;
 // What the rest of the window uses (everything else stays inside).
 /// Repaints the style cards and swatches (the debug `accent` verb).
 #[cfg(debug_assertions)]
-pub(in crate::window) use appearance::{choose_accent, choose_system_look};
+pub(in crate::window) use appearance::{choose_accent, choose_system_look, choose_theme};
 pub(crate) use groups::show_dialog;
 pub(super) use phone_rows::approve_remote_control;
 #[cfg(test)]

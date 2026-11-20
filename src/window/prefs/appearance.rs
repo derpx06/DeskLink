@@ -20,22 +20,38 @@ type Pick = (&'static str, glib::WeakRef<gtk::CheckButton>);
 thread_local! {
     /// The accent swatches' buttons, by id (the debug verb chooses one).
     static PICKS: RefCell<Vec<Pick>> = const { RefCell::new(Vec::new()) };
+    /// The colour picker is open, or the Custom radio is being set by code:
+    /// neither opens it (again).
+    static PICKER_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What repaints when the style or the accent changes.
     static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
     /// The "high contrast ignores this" notes.
     static NOTES: RefCell<Vec<glib::WeakRef<gtk::Label>>> = const { RefCell::new(Vec::new()) };
-    /// The "Match the system look" switch (the debug verb turns it).
-    static MATCH: RefCell<glib::WeakRef<gtk::Switch>> = RefCell::new(glib::WeakRef::new());
+    /// The Theme cards (Mango, System look), the debug verb chooses one.
+    static THEME_CARDS: RefCell<Vec<glib::WeakRef<gtk::CheckButton>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Turns "Match the system look" as a click does (the debug `systemlook` verb).
 #[cfg(debug_assertions)]
 pub(in crate::window) fn choose_system_look(on: bool) {
-    match MATCH.with(|slot| slot.borrow().upgrade()) {
-        Some(switch) => switch.set_active(on),
+    choose_theme(if on { "system" } else { "mango" });
+}
+
+/// Chooses a theme as a click on its card does (the debug `theme` verb).
+pub(in crate::window) fn choose_theme(id: &str) {
+    let Some(theme) = tokens::Theme::from_id(id) else {
+        return;
+    };
+    let at = tokens::Theme::ALL
+        .iter()
+        .position(|t| *t == theme)
+        .unwrap_or(0);
+    let card = THEME_CARDS.with(|cards| cards.borrow().get(at).and_then(glib::WeakRef::upgrade));
+    match card {
+        Some(card) => card.set_active(true),
         None => {
-            tokens::set_match_system(on);
-            accent::save_match(on);
+            tokens::set_theme(theme);
+            accent::save_theme(theme);
             crate::application::reload_styles();
             redraw_all();
         }
@@ -77,6 +93,11 @@ pub(in crate::window) fn choose_accent(id: &str) {
             .find(|(own, button)| *own == id && button.upgrade().is_some())
             .and_then(|(_, button)| button.upgrade())
     });
+    // "custom:#rrggbb" picks that colour as the picker's OK does.
+    if let Some(hex) = id.strip_prefix("custom:") {
+        apply_custom(hex);
+        return;
+    }
     match button {
         Some(button) => button.set_active(true),
         None => {
@@ -85,6 +106,31 @@ pub(in crate::window) fn choose_accent(id: &str) {
             redraw_all();
         }
     }
+}
+
+/// A colour picked for "Custom colour": kept, chosen, painted at once.
+fn apply_custom(hex: &str) {
+    if !accent::set_custom(hex) {
+        return;
+    }
+    accent::save_custom(&accent::custom_hex().unwrap_or_default());
+    accent::set_choice(accent::CUSTOM);
+    accent::save(accent::CUSTOM);
+    let button = PICKS.with(|picks| {
+        picks
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(own, b)| *own == accent::CUSTOM && b.upgrade().is_some())
+            .and_then(|(_, b)| b.upgrade())
+    });
+    if let Some(button) = button.filter(|b| !b.is_active()) {
+        let busy = PICKER_BUSY.with(|busy| busy.replace(true));
+        button.set_active(true);
+        PICKER_BUSY.with(|flag| flag.set(busy));
+    }
+    crate::application::reload_styles();
+    redraw_all();
 }
 
 fn follow_style() {
@@ -103,7 +149,12 @@ fn track(area: &gtk::DrawingArea) {
 
 /// A token as colour components in one style (opaque grey when unknown).
 fn colour(name: &str, dark: bool) -> gtk::gdk::RGBA {
-    tokens::value(name, dark, false)
+    colour_in(tokens::theme(), name, dark)
+}
+
+/// [`colour`] in a theme: the system look (`matched`) or Mango.
+fn colour_in(theme: tokens::Theme, name: &str, dark: bool) -> gtk::gdk::RGBA {
+    tokens::value_th(theme, &accent::choice(), name, dark, false)
         .and_then(|value| gtk::gdk::RGBA::parse(value).ok())
         .unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
 }
@@ -138,8 +189,30 @@ const CARD: (i32, i32) = (150, 92);
 /// A miniature window (sidebar and a page with a card and a button) in one
 /// style's palette and the accent in force.
 fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
+    mini_window_in(cr, (w, h), dark, tokens::theme());
+}
+
+/// [`mini_window`] in a theme, with its wash behind the panel.
+fn mini_window_in(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool, theme: tokens::Theme) {
+    let matched = theme == tokens::Theme::System;
+    let colour = |name: &str, dark: bool| colour_in(theme, name, dark);
     let accent = colour("dl_accent", dark);
     fill_round(cr, (0.0, 0.0, w, h), 0.0, &colour("dl_bg", dark));
+    if !matched {
+        // The wash, from the theme's lighter corner to its deepest.
+        let wash = gtk::cairo::LinearGradient::new(0.0, 0.0, w, h);
+        for (at, name) in [(0.0, "dl_window_tint"), (1.0, "dl_window_tint_2")] {
+            let c = colour(name, dark);
+            wash.add_color_stop_rgb(
+                at,
+                f64::from(c.red()),
+                f64::from(c.green()),
+                f64::from(c.blue()),
+            );
+        }
+        let _ = cr.set_source(&wash);
+        let _ = cr.paint();
+    }
     let (pad, gap) = (7.0, 5.0);
     let side = ((w - 2.0 * pad - gap) * 0.3).round();
     let (top, tall) = (pad, h - 2.0 * pad);
@@ -150,7 +223,7 @@ fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
         cr,
         (page_x, top, page_w, tall),
         7.0,
-        &colour("dl_surface", dark),
+        &colour(if matched { "dl_surface" } else { "dl_panel" }, dark),
     );
     let mut dim = colour("dl_text_dim", dark);
     dim.set_alpha(0.35);
@@ -439,6 +512,26 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     let dark = adw::StyleManager::default().is_dark();
     let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
     let r = DISC / 2.0;
+    let custom = id == accent::CUSTOM;
+    if custom && accent::custom_hex().is_none() {
+        // No colour yet: a colour wheel, a small picker mark in the middle.
+        for step in 0..72 {
+            let (a0, a1) = (
+                f64::from(step) * TAU / 72.0,
+                f64::from(step + 1) * TAU / 72.0 + 0.02,
+            );
+            let [red, green, blue] = accent::from_oklch(0.74, 0.13, f64::from(step) * 5.0);
+            cr.set_source_rgb(red, green, blue);
+            cr.move_to(cx, cy);
+            cr.arc(cx, cy, r, a0, a1);
+            cr.close_path();
+            let _ = cr.fill();
+        }
+        cr.arc(cx, cy, 5.0, 0.0, TAU);
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+        let _ = cr.fill();
+        return;
+    }
     let mark;
     match swatch_colours(id, dark) {
         Some((disc, on)) => {
@@ -446,6 +539,20 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
             cr.arc(cx, cy, r, 0.0, TAU);
             let _ = cr.fill();
             mark = on;
+            if custom {
+                // A pick near the ground colour needs an edge.
+                cr.arc(cx, cy, r - 0.5, 0.0, TAU);
+                paint(cr, &colour("dl_hairline_strong", dark));
+                cr.set_line_width(1.0);
+                let _ = cr.stroke();
+                if !selected {
+                    // The picker mark: a small ring at the lower edge.
+                    paint(cr, &mark);
+                    cr.set_line_width(1.6);
+                    cr.arc(cx, cy, 4.5, 0.0, TAU);
+                    let _ = cr.stroke();
+                }
+            }
             if selected {
                 cr.set_line_width(2.0);
                 cr.arc(cx, cy, r + 3.0, 0.0, TAU);
@@ -519,44 +626,153 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     }
 }
 
-/// "Match the system look": plain neutral surfaces and the system's own
-/// accent (a local preference; the pick of a swatch is kept for later). The
-/// swatches show disabled with a note while it is on.
-fn match_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
-    let switch = gtk::Switch::builder()
-        .active(tokens::match_system())
-        .valign(gtk::Align::Center)
+/// "Theme": Mango (the default) or the system look, two thumbnail cards.
+/// The system look is the plain neutral surfaces and the system's own accent
+/// (the swatches show disabled while it is on); the choice is the local
+/// `appearance-match-system` preference, as the switch it replaced.
+fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
         .build();
-    switch.update_property(&[gtk::accessible::Property::Label("Match the system look")]);
     let line = heading(
-        "Match the system look",
-        "Plain window and sidebar, and your system's accent colour",
-        Some(switch.upcast_ref()),
+        "Theme",
+        "Mango, the earlier Classic, plain Neutral greys, or your system's own",
+        None,
     );
     line.add_css_class("dl-match-row");
     line.set_margin_top(16);
-    switch.connect_active_notify({
-        let (swatches, following) = (swatches.downgrade(), following.downgrade());
-        move |switch| {
-            let on = switch.is_active();
-            if on == tokens::match_system() {
-                return;
-            }
-            tokens::set_match_system(on);
-            accent::save_match(on);
-            if let Some(swatches) = swatches.upgrade() {
-                swatches.set_sensitive(!on);
-                swatches.set_opacity(if on { 0.4 } else { 1.0 });
-            }
-            if let Some(following) = following.upgrade() {
-                following.set_visible(on);
-            }
-            crate::application::reload_styles();
-            redraw_all();
+    body.append(&line);
+    let cards = flow(14);
+    cards.set_margin_top(12);
+    cards.update_property(&[gtk::accessible::Property::Label("Theme")]);
+    let mut first: Option<gtk::CheckButton> = None;
+    THEME_CARDS.with(|list| list.borrow_mut().clear());
+    for theme in tokens::Theme::ALL {
+        let matched = theme == tokens::Theme::System;
+        let area = gtk::DrawingArea::builder()
+            .content_width(CARD.0)
+            .content_height(CARD.1)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        area.set_draw_func(move |_, cr, w, h| {
+            let dark = adw::StyleManager::default().is_dark();
+            mini_window_in(cr, (f64::from(w), f64::from(h)), dark, theme);
+        });
+        track(&area);
+        let face = gtk::Box::builder()
+            .overflow(gtk::Overflow::Hidden)
+            .css_classes(["dl-theme-thumb"])
+            .build();
+        face.append(&area);
+        let badge = gtk::Box::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .margin_end(6)
+            .margin_bottom(6)
+            .css_classes(["dl-badge"])
+            .build();
+        badge.append(&ui_kit::icon("desklink-check-symbolic", 14));
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&face));
+        overlay.add_overlay(&badge);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        column.append(&overlay);
+        column.append(
+            &gtk::Label::builder()
+                .label(theme.name())
+                .css_classes(["dl-theme-caption"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        let card = gtk::CheckButton::builder()
+            .css_classes(["dl-theme-card"])
+            .child(&column)
+            .active(theme == tokens::theme())
+            .build();
+        card.update_property(&[gtk::accessible::Property::Label(theme.name())]);
+        match &first {
+            Some(first) => card.set_group(Some(first)),
+            None => first = Some(card.clone()),
         }
-    });
-    MATCH.with(|slot| *slot.borrow_mut() = switch.downgrade());
-    line
+        card.connect_toggled({
+            let (swatches, following) = (swatches.downgrade(), following.downgrade());
+            move |card| {
+                if !card.is_active() || theme == tokens::theme() {
+                    return;
+                }
+                tokens::set_theme(theme);
+                accent::save_theme(theme);
+                if let Some(swatches) = swatches.upgrade() {
+                    swatches.set_sensitive(!matched);
+                    swatches.set_opacity(if matched { 0.4 } else { 1.0 });
+                }
+                if let Some(following) = following.upgrade() {
+                    following.set_visible(matched);
+                }
+                crate::application::reload_styles();
+                redraw_all();
+            }
+        });
+        THEME_CARDS.with(|list| list.borrow_mut().push(card.downgrade()));
+        add_choice(&cards, &card);
+    }
+    arrows_choose(&cards);
+    body.append(&cards);
+    body
+}
+
+/// Opens the colour picker (`gtk::ColorDialog`: the wheel, the palette and a
+/// hex field) with the current colour; OK applies it, Cancel puts the swatch
+/// that was in force back.
+fn open_picker(button: &gtk::CheckButton) {
+    if PICKER_BUSY.with(|busy| busy.replace(true)) {
+        return;
+    }
+    let before = accent::choice();
+    let initial = accent::custom_hex()
+        .and_then(|hex| gtk::gdk::RGBA::parse(hex).ok())
+        .unwrap_or(gtk::gdk::RGBA::new(0.13, 0.56, 0.64, 1.0));
+    let window = button.root().and_downcast::<gtk::Window>();
+    let dialog = gtk::ColorDialog::builder()
+        .title("Custom colour")
+        .modal(true)
+        .with_alpha(false)
+        .build();
+    let weak = button.downgrade();
+    dialog.choose_rgba(
+        window.as_ref(),
+        Some(&initial),
+        gtk::gio::Cancellable::NONE,
+        move |result| {
+            PICKER_BUSY.with(|busy| busy.set(false));
+            match result {
+                Ok(rgba) => apply_custom(&accent::to_hex([
+                    f64::from(rgba.red()),
+                    f64::from(rgba.green()),
+                    f64::from(rgba.blue()),
+                ])),
+                Err(_) => {
+                    // Cancelled: the radio goes back to what was in force.
+                    let back = PICKS.with(|picks| {
+                        picks
+                            .borrow()
+                            .iter()
+                            .rev()
+                            .find(|(own, b)| *own == before && b.upgrade().is_some())
+                            .and_then(|(_, b)| b.upgrade())
+                    });
+                    if let Some(back) = back {
+                        back.set_active(true);
+                    } else if let Some(own) = weak.upgrade() {
+                        own.queue_draw();
+                    }
+                }
+            }
+        },
+    );
 }
 
 /// "Accent colour": the swatches, a note for high contrast and a Preview.
@@ -619,6 +835,63 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         PICKS.with(|picks| picks.borrow_mut().push((id, button.downgrade())));
         add_choice(&swatches, &button);
     }
+    {
+        let id = accent::CUSTOM;
+        let name = "Custom colour";
+        let area = gtk::DrawingArea::builder()
+            .content_width((DISC + 2.0 * RING) as i32)
+            .content_height((DISC + 2.0 * RING) as i32)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        track(&area);
+        let button = gtk::CheckButton::builder()
+            .css_classes(["dl-swatch"])
+            .child(&area)
+            .active(id == current)
+            .tooltip_text(name)
+            .build();
+        button.update_property(&[gtk::accessible::Property::Label(name)]);
+        {
+            let button = button.downgrade();
+            area.set_draw_func(move |area, cr, w, h| {
+                let selected = button.upgrade().is_some_and(|button| button.is_active());
+                let rtl = area.direction() == gtk::TextDirection::Rtl;
+                draw_swatch(cr, (w, h), id, selected, rtl);
+            });
+        }
+        if let Some(first) = &first {
+            button.set_group(Some(first));
+        }
+        button.connect_toggled({
+            let area = area.downgrade();
+            move |button| {
+                if let Some(area) = area.upgrade() {
+                    area.queue_draw();
+                }
+                if button.is_active() {
+                    open_picker(button);
+                }
+            }
+        });
+        // Re-clicking the active swatch (a click or Space) opens it again.
+        button.connect_activate(|button| {
+            if button.is_active() {
+                open_picker(button);
+            }
+        });
+        let click = gtk::GestureClick::new();
+        click.connect_released({
+            let button = button.downgrade();
+            move |_, _, _, _| {
+                if let Some(button) = button.upgrade().filter(|b| b.is_active()) {
+                    open_picker(&button);
+                }
+            }
+        });
+        button.add_controller(click);
+        PICKS.with(|picks| picks.borrow_mut().push((id, button.downgrade())));
+        add_choice(&swatches, &button);
+    }
     arrows_choose(&swatches);
     body.append(&swatches);
     let matched = tokens::match_system();
@@ -642,7 +915,7 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         .build();
     NOTES.with(|list| list.borrow_mut().push(note.downgrade()));
     body.append(&note);
-    body.append(&match_row(&swatches, &following));
+    body.append(&theme_row(&swatches, &following));
     // The sample is what the accent does to the controls, in the accent in
     // force right now (the styles carry it: nothing here is coloured by hand).
     let sample = gtk::Box::builder()

@@ -14,96 +14,106 @@
 /// shadows or glows). The phone has its own Material 3 column.
 pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // bg (content), side, surface (groups, panels), raised (buttons, fills).
-    ("dl_bg", "#fafafa", "#1e1e1e"),
-    ("dl_sidebar", "#ebebeb", "#242424"),
-    ("dl_surface", "#ffffff", "#2a2a2a"),
-    ("dl_surface_2", "#f0f0f0", "#353535"),
+    ("dl_bg", "#fafafa", "#161619"),
+    ("dl_sidebar", "#ebebeb", "#111114"),
+    ("dl_surface", "#ffffff", "#212124"),
+    ("dl_surface_2", "#f0f0f0", "#2c2c30"),
     // An inner split view's list (Notes): between the sidebar and the window.
-    ("dl_sidebar_2", "#f2f2f2", "#212121"),
+    ("dl_sidebar_2", "#f2f2f2", "#131316"),
     // line: the hairline, decorative. outline: fields, the switch's off
     // track (3:1).
-    ("dl_hairline", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
+    ("dl_hairline", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.07)"),
     (
         "dl_hairline_strong",
         "rgba(0,0,0,0.18)",
-        "rgba(255,255,255,0.16)",
+        "rgba(255,255,255,0.13)",
     ),
-    ("dl_outline", "#8a8a8a", "#7a7a7a"),
+    ("dl_outline", "#8a8a8a", "#76767a"),
     // text, text2, text3; text_faint is for glyphs only, never text.
-    ("dl_text", "#1c1c1c", "#f2f2f2"),
-    ("dl_text_dim", "#5a5a5a", "#b8b8b8"),
-    ("dl_hint", "#666666", "#9a9a9a"),
-    ("dl_text_faint", "#8f8f97", "#8a8a8a"),
+    ("dl_text", "#1c1c1c", "#e2e3e6"),
+    ("dl_text_dim", "#5a5a5a", "#a4a4a8"),
+    ("dl_hint", "#666666", "#98989b"),
+    ("dl_text_faint", "#8f8f97", "#747477"),
     // inverse / onInverse: the toast.
-    ("dl_inverse", "#323232", "#e6e6e6"),
-    ("dl_on_inverse", "#f2f2f2", "#1c1c1c"),
+    ("dl_inverse", "#323232", "#dddee1"),
+    ("dl_on_inverse", "#f2f2f2", "#161618"),
     // accent: the primary button (white text, 4.77:1); accent_text for text
     // and icons; accent_fill for the switch, selection ring and progress (a
     // shape: 3.8:1); the system accent colour replaces it where libadwaita
     // 1.6 reports one (see `set_system_accent`).
     ("dl_accent", "#1c71d8", "#1c71d8"),
     ("dl_on_accent", "#ffffff", "#ffffff"),
-    ("dl_accent_text", "#1c71d8", "#78aeed"),
+    ("dl_accent_text", "#1a64c0", "#78aeed"),
     ("dl_accent_fill", "#3584e4", "#3584e4"),
     ("dl_accent_container", "#e4ecf7", "#2c353f"),
     ("dl_on_accent_container", "#1a5fb4", "#78aeed"),
     // ok = connected, done.
-    ("dl_success", "#0a6b42", "#57e389"),
-    ("dl_success_text", "#0a6b42", "#57e389"),
-    ("dl_success_container", "#e2eee9", "#25382c"),
-    ("dl_on_success_container", "#0a6b42", "#57e389"),
+    ("dl_success", "#0a6b42", "#82cb9b"),
+    ("dl_success_text", "#0a6b42", "#82cb9b"),
+    ("dl_success_container", "#e2eee9", "#1a2b20"),
+    ("dl_on_success_container", "#0a6b42", "#82cb9b"),
     // warn = waiting on you.
-    ("dl_warn", "#7d5200", "#f8c64a"),
-    ("dl_warn_text", "#7d5200", "#f8c64a"),
-    ("dl_warn_container", "#f2e9da", "#3a3424"),
-    ("dl_on_warn_container", "#7d5200", "#f8c64a"),
+    ("dl_warn", "#7d5200", "#d8b260"),
+    ("dl_warn_text", "#7d5200", "#d8b260"),
+    ("dl_warn_container", "#f2e9da", "#2e2513"),
+    ("dl_on_warn_container", "#7d5200", "#d8b260"),
     // bad = failed, stop, unpair. error_fill: the solid button (white text).
-    ("dl_error", "#c01c28", "#ff7b63"),
-    ("dl_on_error", "#ffffff", "#ffffff"),
-    ("dl_error_fill", "#c01c28", "#c01c28"),
-    ("dl_error_text", "#c01c28", "#ff7b63"),
-    ("dl_error_container", "#f5e6e7", "#3e2b28"),
-    ("dl_on_error_container", "#c01c28", "#ff7b63"),
+    ("dl_error", "#c01c28", "#f19e97"),
+    ("dl_on_error", "#2b1412", "#2b1412"),
+    ("dl_error_fill", "#e3928b", "#e3928b"),
+    ("dl_error_text", "#c01c28", "#f19e97"),
+    ("dl_error_container", "#f5e6e7", "#34211f"),
+    ("dl_on_error_container", "#c01c28", "#f19e97"),
     // live = the other device is using this one. Always with an End.
-    ("dl_live", "#a84300", "#ffa348"),
-    ("dl_live_text", "#a84300", "#ffa348"),
-    ("dl_live_container", "#f5e8df", "#3d3023"),
-    ("dl_on_live_container", "#a84300", "#ffa348"),
+    ("dl_live", "#a84300", "#eca56f"),
+    ("dl_live_text", "#a84300", "#eca56f"),
+    ("dl_live_container", "#f5e8df", "#332216"),
+    ("dl_on_live_container", "#a84300", "#eca56f"),
     (
         "dl_live_edge",
         "rgba(168,67,0,0.25)",
-        "rgba(255,163,72,0.30)",
+        "rgba(236,165,111,0.28)",
     ),
     // Soft tints for a tile's icon square (Home's quick actions): the fill
     // and the glyph on it (>= 4.5:1; 7:1 in high contrast).
-    ("dl_tint_blue", "#dbe4ff", "#1f3566"),
-    ("dl_tint_blue_fg", "#2f55b8", "#7aa7ff"),
-    ("dl_tint_pink", "#ffdce9", "#4a2336"),
-    ("dl_tint_pink_fg", "#a8326a", "#f0a8c8"),
-    ("dl_tint_green", "#cdf2df", "#173d2e"),
-    ("dl_tint_green_fg", "#13744c", "#7ddab0"),
-    ("dl_tint_amber", "#ffe9b8", "#46361a"),
-    ("dl_tint_amber_fg", "#8a5a00", "#f2c46d"),
-    ("dl_tint_purple", "#e8dcff", "#35275a"),
-    ("dl_tint_purple_fg", "#6a43b8", "#c5a8ff"),
-    ("dl_tint_grey", "#e6e6ea", "#3a3a3e"),
-    ("dl_tint_grey_fg", "#3a3a40", "#f2f2f2"),
+    ("dl_tint_blue", "#dbe4ff", "#1c293f"),
+    ("dl_tint_blue_fg", "#2f55b8", "#a4c6fc"),
+    ("dl_tint_pink", "#ffdce9", "#391f2c"),
+    ("dl_tint_pink_fg", "#a8326a", "#efaecc"),
+    ("dl_tint_green", "#cdf2df", "#152f1f"),
+    ("dl_tint_green_fg", "#13744c", "#98d5ac"),
+    ("dl_tint_amber", "#ffe9b8", "#33270c"),
+    ("dl_tint_amber_fg", "#8a5a00", "#ddc084"),
+    ("dl_tint_purple", "#e8dcff", "#2e233b"),
+    ("dl_tint_purple_fg", "#6a43b8", "#d1b7f1"),
+    ("dl_tint_grey", "#e6e6ea", "#2d2e30"),
+    ("dl_tint_grey_fg", "#3a3a40", "#dddee1"),
     // An app's initial tile on a notification: six solid fills, white text
     // on each (>= 4.5:1), the same in both styles.
-    ("dl_av_0", "#1f6f43", "#1f6f43"),
-    ("dl_av_1", "#2b5fd9", "#2b5fd9"),
-    ("dl_av_2", "#a8326a", "#a8326a"),
-    ("dl_av_3", "#6a43b8", "#6a43b8"),
-    ("dl_av_4", "#9a5200", "#9a5200"),
-    ("dl_av_5", "#4b4f58", "#4b4f58"),
+    ("dl_av_0", "#266741", "#266741"),
+    ("dl_av_1", "#39588a", "#39588a"),
+    ("dl_av_2", "#7d415f", "#7d415f"),
+    ("dl_av_3", "#644a80", "#644a80"),
+    ("dl_av_4", "#784e14", "#784e14"),
+    ("dl_av_5", "#525864", "#525864"),
     ("dl_av_text", "#ffffff", "#ffffff"),
     // The edge of cards, tiles and fields: the hairline, a solid line in
     // high contrast (see HIGH_CONTRAST below).
-    ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.09)"),
+    ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.07)"),
     // Text on a solid status fill (libadwaita's success/warning fills).
-    ("dl_on_fill", "#ffffff", "#1e1e1e"),
+    ("dl_on_fill", "#ffffff", "#161618"),
     // Flat: a card has no shadow in either style.
     ("dl_card_shadow", "transparent", "transparent"),
+    // Mango's soft glow in a card's top-left corner; none in the system look.
+    ("dl_card_glow", "transparent", "transparent"),
+    // The inset panel's top-left highlight edge and the shadow under it:
+    // dark only a lit edge (light keeps its soft hairline look: no edge).
+    (
+        "dl_panel_hi",
+        "rgba(255,255,255,0)",
+        "rgba(255,255,255,0.09)",
+    ),
+    ("dl_panel_shadow", "rgba(14,15,17,0.6)", "rgba(0,0,0,0.7)"),
     // The terminal stays dark in both styles: it is the hero object.
     ("dl_terminal_bg", "#0e0f11", "#0e0f11"),
     ("dl_terminal_fg", "#d9dbe0", "#d9dbe0"),
@@ -136,6 +146,181 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_on_stage_dim", "#b4b4bd", "#b4b4bd"),
     ("dl_stage_raised", "#1d1e22", "#1d1e22"),
     ("dl_stage_ring", "#a9b8ff", "#a9b8ff"),
+];
+
+/// A named look ("Theme" in Settings): the palette of grounds, surfaces,
+/// text, lines, status colours and the shell's wash. The accent is separate
+/// (a swatch, Custom or System) and works on any of them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Theme {
+    /// The default: warm espresso and ripe-mango cream (`MANGO`).
+    Mango,
+    /// The earlier look: a gradient wash and surfaces tinted by the accent.
+    Classic,
+    /// Plain greys, no tint at all: the accent is the only colour.
+    Neutral,
+    /// libadwaita's plain surfaces and the system's own accent.
+    System,
+}
+
+impl Theme {
+    pub(crate) const ALL: [Theme; 4] =
+        [Theme::Mango, Theme::Classic, Theme::Neutral, Theme::System];
+
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Theme::Mango => "mango",
+            Theme::Classic => "classic",
+            Theme::Neutral => "neutral",
+            Theme::System => "system",
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Theme::Mango => "Mango",
+            Theme::Classic => "Classic",
+            Theme::Neutral => "Neutral",
+            Theme::System => "System look",
+        }
+    }
+
+    pub(crate) fn from_id(id: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.id() == id.trim())
+    }
+}
+
+#[cfg(not(test))]
+static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+// Tests run in parallel: each test thread keeps its own theme.
+#[cfg(test)]
+thread_local! {
+    static THEME: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+/// The theme in force (Mango until one is chosen or loaded).
+pub(crate) fn theme() -> Theme {
+    #[cfg(not(test))]
+    let at = THEME.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    let at = THEME.with(std::cell::Cell::get);
+    Theme::ALL[usize::from(at).min(3)]
+}
+
+pub(crate) fn set_theme(theme: Theme) {
+    let at = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0) as u8;
+    #[cfg(not(test))]
+    THEME.store(at, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    THEME.with(|cell| cell.set(at));
+}
+
+/// The look of the shell when the system look is not in force.
+fn look() -> Theme {
+    match theme() {
+        Theme::System => Theme::Mango,
+        other => other,
+    }
+}
+
+/// Neutral's own shell tokens (plain greys: no mango, no accent): the wash
+/// from a faintly lighter top left to the deepest corner, and the panel.
+pub(crate) const NEUTRAL: &[(&str, &str, &str)] = &[
+    ("dl_panel", "#ffffff", "#1c1d20"),
+    ("dl_window_tint", "#f3f3f4", "#1e1e21"),
+    ("dl_window_tint_2", "#e8e8ea", "#0e0e11"),
+];
+
+/// Mango (`docs/DESIGN-TOKENS.md`): replaces the neutral value of a token
+/// (name, light, dark) unless the system look or high contrast is in force.
+/// Dark: espresso grounds (hue ~55, chroma 0.011-0.014, lightness 0.17-0.29)
+/// with a soft amber glow top left; light: ivory with an apricot cast, ink-brown
+/// text; status colours: leaf, honey, papaya, mango skin.
+pub(crate) const MANGO: &[(&str, &str, &str)] = &[
+    ("dl_bg", "#f8f3e9", "#191410"),
+    ("dl_sidebar", "#f2e8da", "#130e0b"),
+    ("dl_surface", "#fdfaf3", "#251f1a"),
+    ("dl_surface_2", "#f4ecde", "#312a24"),
+    ("dl_sidebar_2", "#f7efe3", "#16100d"),
+    ("dl_panel", "#fdfaf3", "#1f1915"),
+    ("dl_window_tint", "#fdf2df", "#302416"),
+    ("dl_window_tint_2", "#fbe1cc", "#0f0a08"),
+    ("dl_text", "#30241a", "#ece5d9"),
+    ("dl_text_dim", "#5d5045", "#b8b0a3"),
+    ("dl_hint", "#685b4f", "#999186"),
+    ("dl_text_faint", "#8e8479", "#807971"),
+    ("dl_outline", "#887e74", "#807971"),
+    ("dl_inverse", "#362c24", "#e4ddd1"),
+    ("dl_on_inverse", "#f2eee6", "#1d1713"),
+    ("dl_on_fill", "#fdfcf8", "#18120f"),
+    ("dl_success", "#34662f", "#93c88c"),
+    ("dl_success_text", "#34662f", "#93c88c"),
+    ("dl_success_container", "#dff2dc", "#1e2a1d"),
+    ("dl_on_success_container", "#34662f", "#93c88c"),
+    ("dl_warn", "#775300", "#dcaf61"),
+    ("dl_warn_text", "#775300", "#dcaf61"),
+    ("dl_warn_container", "#f8e9d2", "#2e2515"),
+    ("dl_on_warn_container", "#775300", "#dcaf61"),
+    ("dl_error", "#8b3c34", "#f69c90"),
+    ("dl_error_text", "#8b3c34", "#f69c90"),
+    ("dl_error_container", "#fee4e0", "#34211e"),
+    ("dl_on_error_container", "#8b3c34", "#f69c90"),
+    ("dl_live", "#844500", "#f1a366"),
+    ("dl_live_text", "#844500", "#f1a366"),
+    ("dl_live_container", "#fee6d5", "#322318"),
+    ("dl_on_live_container", "#844500", "#f1a366"),
+    ("dl_error_fill", "#a8372e", "#e88f84"),
+    ("dl_on_error", "#ffffff", "#241310"),
+    ("dl_tint_blue", "#cdeefc", "#10323f"),
+    ("dl_tint_blue_fg", "#00566e", "#85d0ee"),
+    ("dl_tint_pink", "#ffdfe3", "#412429"),
+    ("dl_tint_pink_fg", "#753644", "#f5adba"),
+    ("dl_tint_green", "#daefd6", "#21331d"),
+    ("dl_tint_green_fg", "#305927", "#a7d29e"),
+    ("dl_tint_amber", "#f5e6ca", "#392b11"),
+    ("dl_tint_amber_fg", "#644701", "#e0bf84"),
+    ("dl_tint_purple", "#f6dff7", "#39263a"),
+    ("dl_tint_purple_fg", "#653a68", "#e1b2e3"),
+    ("dl_tint_grey", "#ede7df", "#322d28"),
+    ("dl_tint_grey_fg", "#453b32", "#ddd7cd"),
+    ("dl_av_0", "#34662f", "#34662f"),
+    ("dl_av_1", "#246075", "#246075"),
+    ("dl_av_2", "#82414e", "#82414e"),
+    ("dl_av_3", "#6f4871", "#6f4871"),
+    ("dl_av_4", "#7b4c00", "#7b4c00"),
+    ("dl_av_5", "#60564d", "#60564d"),
+    (
+        "dl_panel_hi",
+        "rgba(255,255,255,0.8)",
+        "rgba(255,236,210,0.09)",
+    ),
+    (
+        "dl_card_glow",
+        "rgba(255,196,128,0.20)",
+        "rgba(255,190,110,0.05)",
+    ),
+    (
+        "dl_panel_shadow",
+        "rgba(150,90,30,0.30)",
+        "rgba(0,0,0,0.70)",
+    ),
+    (
+        "dl_hairline",
+        "rgba(110,70,20,0.13)",
+        "rgba(255,236,210,0.07)",
+    ),
+    (
+        "dl_hairline_strong",
+        "rgba(110,70,20,0.22)",
+        "rgba(255,236,210,0.13)",
+    ),
+    ("dl_edge", "rgba(110,70,20,0.13)", "rgba(255,236,210,0.07)"),
+    (
+        "dl_live_edge",
+        "rgba(168,67,0,0.25)",
+        "rgba(236,165,111,0.28)",
+    ),
 ];
 
 /// libadwaita's named colours (and its 1.6 `--x-y-color` variables), as
@@ -275,17 +460,17 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
     (
         "dl_panel",
         "mix(#ffffff, @dl_accent, 0.01)",
-        "mix(#212124, @dl_accent, 0.05)",
+        "mix(#1c1d20, @dl_accent, 0.03)",
     ),
     (
         "dl_window_tint",
         "mix(#f6f6f8, @dl_accent, 0.05)",
-        "mix(#1b1b1d, @dl_accent, 0.10)",
+        "mix(#1e1e21, @dl_accent, 0.08)",
     ),
     (
         "dl_window_tint_2",
         "mix(#f1f1f4, @dl_accent, 0.08)",
-        "mix(#141416, @dl_accent, 0.08)",
+        "mix(#0e0e11, @dl_accent, 0.06)",
     ),
     // The one wash every Home card wears (`.home-widget` and the others in
     // `ui-kit.css`): the accent, thin, over the card's own surface from the
@@ -304,11 +489,11 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
 ];
 
 /// `SHELL_TINT` as `@define-color` for one style.
-fn shell_tint_css(matched: bool, dark: bool, contrast: bool) -> String {
+fn shell_tint_css(theme: Theme, dark: bool, contrast: bool) -> String {
     SHELL_TINT
         .iter()
         .map(|(name, _, _)| {
-            let value = value_in(matched, &super::accent::choice(), name, dark, contrast)
+            let value = value_th(theme, &super::accent::choice(), name, dark, contrast)
                 .unwrap_or("transparent");
             format!("@define-color {name} {value};\n")
         })
@@ -350,18 +535,21 @@ fn store_system_accent(set: SystemAccent) {
     }
 }
 
-/// "Match the system look" (Settings > Appearance, a local preference): the
-/// window, sidebar and panel are plain neutral surfaces, the cards lose their
-/// breath of the accent and the accent is the system's own. High contrast
-/// ignores it (it has neither wash).
-static MATCH_SYSTEM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
+/// The system look (the Theme card, a local preference): the window, sidebar
+/// and panel are plain surfaces, the cards lose their tint and the accent is
+/// the system's own. High contrast ignores every theme.
 pub(crate) fn set_match_system(on: bool) {
-    MATCH_SYSTEM.store(on, std::sync::atomic::Ordering::Relaxed);
+    set_theme(if on {
+        Theme::System
+    } else if theme() == Theme::System {
+        Theme::Mango
+    } else {
+        theme()
+    });
 }
 
 pub(crate) fn match_system() -> bool {
-    MATCH_SYSTEM.load(std::sync::atomic::Ordering::Relaxed)
+    theme() == Theme::System
 }
 
 /// The accent choice in force: "system" while the system look is matched,
@@ -419,12 +607,39 @@ pub(crate) fn value_in(
     dark: bool,
     contrast: bool,
 ) -> Option<&'static str> {
+    value_th(
+        if matched { Theme::System } else { look() },
+        choice,
+        name,
+        dark,
+        contrast,
+    )
+}
+
+/// The value of a token in a theme (the core of every lookup): the accent
+/// names from the choice (the system's under the system look), high contrast
+/// from its own table, then the theme's palette over the neutral base.
+pub(crate) fn value_th(
+    theme: Theme,
+    choice: &str,
+    name: &str,
+    dark: bool,
+    contrast: bool,
+) -> Option<&'static str> {
+    let matched = theme == Theme::System;
     let choice = if matched { "system" } else { choice };
     if !contrast {
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
             let set = super::accent::tokens(choice, dark).or_else(|| {
                 let system = system_accent()?;
                 (choice == "system").then(|| system[usize::from(dark)])
+            });
+            // No GNOME accent reported: dark takes the Blue swatch's tonal
+            // set (the literal dark column is for the docs and high contrast).
+            let set = set.or_else(|| {
+                (dark && choice == "system")
+                    .then(|| super::accent::tokens("blue", true))
+                    .flatten()
             });
             if let Some(set) = set {
                 return Some(set[at].as_str());
@@ -443,6 +658,16 @@ pub(crate) fn value_in(
             return Some(pick(entry));
         }
     }
+    if theme == Theme::Mango && !contrast {
+        if let Some(entry) = MANGO.iter().find(|(n, _, _)| *n == name) {
+            return Some(pick(entry));
+        }
+    }
+    if theme == Theme::Neutral && !contrast {
+        if let Some(entry) = NEUTRAL.iter().find(|(n, _, _)| *n == name) {
+            return Some(pick(entry));
+        }
+    }
     if let Some(entry) = SHELL_TINT.iter().find(|(n, _, _)| *n == name) {
         // The expression over the accent, or the plain ground in high contrast
         // (and, matching the system, the plain surfaces: the window is `dl_bg`,
@@ -451,7 +676,7 @@ pub(crate) fn value_in(
             return Some("transparent");
         }
         return if contrast || (matched && name != "dl_panel") {
-            value_in(matched, choice, "dl_bg", dark, contrast)
+            value_th(theme, choice, "dl_bg", dark, contrast)
         } else if matched {
             TOKENS.iter().find(|(n, _, _)| *n == "dl_surface").map(pick)
         } else {
@@ -506,9 +731,9 @@ fn alias_css(
 fn surface_tint(name: &str, dark: bool) -> Option<&'static str> {
     match (name, dark) {
         ("dl_surface", false) => Some("0.02"),
-        ("dl_surface", true) => Some("0.05"),
+        ("dl_surface", true) => Some("0.03"),
         ("dl_surface_2", false) => Some("0.04"),
-        ("dl_surface_2", true) => Some("0.07"),
+        ("dl_surface_2", true) => Some("0.045"),
         _ => None,
     }
 }
@@ -519,7 +744,7 @@ fn tinted_alias(alias: &str, dark: bool, contrast: bool) -> Option<String> {
     use super::accent::{mix, parse_hex, to_hex};
     let token = ADW_ALIASES.iter().find(|(a, _)| *a == alias)?.1;
     let amount: f64 = surface_tint(token, dark)
-        .filter(|_| !contrast)?
+        .filter(|_| !contrast && !match_system() && look() == Theme::Classic)?
         .parse()
         .ok()?;
     let base = parse_hex(value(token, dark, contrast)?);
@@ -537,26 +762,37 @@ pub(crate) fn css(dark: bool, modern: bool, contrast: bool) -> String {
 
 /// [`css`] with "Match the system look" given.
 pub(crate) fn css_in(matched: bool, dark: bool, modern: bool, contrast: bool) -> String {
+    css_th(
+        if matched { Theme::System } else { look() },
+        dark,
+        modern,
+        contrast,
+    )
+}
+
+/// [`css`] for a theme.
+pub(crate) fn css_th(theme: Theme, dark: bool, modern: bool, contrast: bool) -> String {
     let mut css = String::new();
     let mut root = String::new();
     for (name, _, _) in TOKENS {
         let choice = super::accent::choice();
-        let value = value_in(matched, &choice, name, dark, contrast).unwrap_or("transparent");
+        let value = value_th(theme, &choice, name, dark, contrast).unwrap_or("transparent");
         // The cards and rows share the shell's tint: the neutral surface with a
         // breath of the accent, so the panel and what is on it are one colour
         // family (high contrast stays plain). The `:root` variable keeps the
         // plain value.
-        let defined = match surface_tint(name, dark).filter(|_| !contrast && !matched) {
-            Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
-            None => value.to_string(),
-        };
+        let defined =
+            match surface_tint(name, dark).filter(|_| !contrast && theme == Theme::Classic) {
+                Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
+                None => value.to_string(),
+            };
         css.push_str(&format!("@define-color {name} {defined};\n"));
         root.push_str(&format!("--{}: {value}; ", name.replace('_', "-")));
     }
     if modern {
         css.push_str(&format!(":root {{ {root}}}\n"));
     }
-    css.push_str(&shell_tint_css(matched, dark, contrast));
+    css.push_str(&shell_tint_css(theme, dark, contrast));
     let style = (dark, modern, contrast);
     css.push_str(&alias_css(LEGACY_ALIASES, |_| true, false, style));
     if !contrast {
@@ -762,19 +998,25 @@ mod tests {
     /// The old names still resolve, to the computer app's values.
     #[test]
     fn the_aliases_resolve_to_the_new_look() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
+        // Dark: the neutral "cinematic" palette (OKLCH, chroma <= 0.006 on
+        // the ground; calm status tones at lightness ~0.78), and the accent
+        // names follow the tonal Blue set (no GNOME accent reported here).
+        let blue = super::super::accent::derive("#3584e4", true);
         for (name, light, dark) in [
-            ("window_bg_color", "#fafafa", "#1e1e1e"),
-            ("sidebar_bg_color", "#ebebeb", "#242424"),
-            ("secondary_sidebar_bg_color", "#f2f2f2", "#212121"),
-            ("accent_bg_color", "#1c71d8", "#1c71d8"),
-            ("accent_color", "#1c71d8", "#78aeed"),
-            ("error_color", "#c01c28", "#ff7b63"),
-            ("warning_color", "#7d5200", "#f8c64a"),
-            ("text_dim", "#5a5a5a", "#b8b8b8"),
-            ("text_faint", "#666666", "#9a9a9a"),
-            ("mint", "#0a6b42", "#57e389"),
-            ("coral", "#a84300", "#ffa348"),
-            ("surface_2", "#f0f0f0", "#353535"),
+            ("window_bg_color", "#fafafa", "#161619"),
+            ("sidebar_bg_color", "#ebebeb", "#111114"),
+            ("secondary_sidebar_bg_color", "#f2f2f2", "#131316"),
+            ("accent_bg_color", "#1c71d8", blue[0].as_str()),
+            ("accent_color", "#1a64c0", blue[2].as_str()),
+            ("error_color", "#c01c28", "#f19e97"),
+            ("warning_color", "#7d5200", "#d8b260"),
+            ("text_dim", "#5a5a5a", "#a4a4a8"),
+            ("text_faint", "#666666", "#98989b"),
+            ("mint", "#0a6b42", "#82cb9b"),
+            ("coral", "#a84300", "#eca56f"),
+            ("surface_2", "#f0f0f0", "#2c2c30"),
             ("terminal_bg", "#0e0f11", "#0e0f11"),
         ] {
             assert_eq!(resolve(name, false, false), Some(light), "{name}");
@@ -814,13 +1056,19 @@ mod tests {
         assert!(accent.contains(&format!("@define-color accent_color {};", orange[2])));
         assert_eq!(value("dl_accent_fill", false, true), Some("#1a5fb4"));
         set_system_accent(None);
-        assert_eq!(value("dl_accent_fill", true, false), Some("#3584e4"));
+        // Dark without a system accent: the tonal Blue set, not the light brand blue.
+        assert_eq!(
+            value("dl_accent_fill", true, false),
+            Some(super::super::accent::derive("#3584e4", true)[3].as_str())
+        );
     }
 
     /// Dialogs, popovers, views and cards (libadwaita's own surfaces) carry the
     /// card tint too, as a concrete colour: not the plain neutral surface.
     #[test]
     fn libadwaita_surfaces_carry_the_accent_tint() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         for dark in [false, true] {
             let plain = value("dl_surface", dark, false).unwrap();
             let sheet = css(dark, true, false);
@@ -848,6 +1096,8 @@ mod tests {
     /// and flat in high contrast.
     #[test]
     fn the_shell_tint_follows_the_accent_and_high_contrast_has_none() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         for dark in [false, true] {
             let tint = css(dark, true, false);
             assert!(tint.contains("@define-color dl_window_tint mix("), "{tint}");
@@ -871,7 +1121,10 @@ mod tests {
             assert!(light.contains(&format!("--{}:", name.replace('_', "-"))));
         }
         assert!(light.contains("@define-color dl_accent #1c71d8;"));
-        assert!(dark.contains("@define-color dl_accent_text #78aeed;"));
+        assert!(dark.contains(&format!(
+            "@define-color dl_accent_text {};",
+            super::super::accent::derive("#3584e4", true)[2]
+        )));
         assert!(high.contains("@define-color dl_text #000000;"));
         assert!(high.contains(".dl-card"));
         assert!(
@@ -887,6 +1140,8 @@ mod tests {
     /// high contrast is the same either way.
     #[test]
     fn matching_the_system_look_makes_the_shell_neutral() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         for dark in [false, true] {
             let on = css_in(true, dark, true, false);
             let off = css_in(false, dark, true, false);
@@ -946,6 +1201,134 @@ mod tests {
                     let r = ratio(at(fg), bg);
                     assert!(r >= min, "{fg} on {ground} dark={dark}: {r:.2}");
                 }
+            }
+        }
+    }
+
+    /// Every theme defines every token in light and dark, and its text pairs
+    /// hold: text on the grounds 4.5:1, status text on the grounds and their
+    /// tints, the glyph on a tile, the text on a solid fill.
+    #[test]
+    fn every_theme_resolves_every_token_and_keeps_its_contrast() {
+        use super::super::accent::{contrast, parse_hex};
+        let shell = ["dl_panel", "dl_window_tint", "dl_window_tint_2"];
+        for theme in Theme::ALL {
+            for dark in [false, true] {
+                let at = |m: &str| format!("{} dark={dark}: {m}", theme.id());
+                for name in TOKENS.iter().map(|(n, _, _)| *n).chain(shell) {
+                    let v = value_th(theme, "system", name, dark, false)
+                        .unwrap_or_else(|| panic!("{}", at(name)));
+                    assert!(!v.is_empty(), "{}", at(name));
+                }
+                // Expression values (the classic wash) are measured on their base.
+                let hex = |name: &str| -> [f64; 3] {
+                    let v = value_th(theme, "system", name, dark, false).unwrap();
+                    let v = v
+                        .strip_prefix("mix(")
+                        .map_or(v, |m| m.split(',').next().unwrap());
+                    parse_hex(v)
+                };
+                let grounds = [
+                    "dl_bg",
+                    "dl_sidebar",
+                    "dl_surface",
+                    "dl_surface_2",
+                    "dl_panel",
+                ];
+                for text in ["dl_text", "dl_text_dim", "dl_hint"] {
+                    for ground in grounds {
+                        let r = contrast(hex(text), hex(ground));
+                        assert!(r >= 4.5, "{}", at(&format!("{text} on {ground} {r:.2}")));
+                    }
+                }
+                for status in ["success", "warn", "error", "live"] {
+                    let text = hex(&format!("dl_{status}_text"));
+                    for ground in [
+                        "dl_bg",
+                        "dl_surface",
+                        "dl_surface_2",
+                        &format!("dl_{status}_container"),
+                    ] {
+                        let r = contrast(text, hex(ground));
+                        assert!(
+                            r >= 4.5,
+                            "{}",
+                            at(&format!("{status} text on {ground} {r:.2}"))
+                        );
+                    }
+                }
+                for tile in ["blue", "pink", "green", "amber", "purple", "grey"] {
+                    let r = contrast(
+                        hex(&format!("dl_tint_{tile}_fg")),
+                        hex(&format!("dl_tint_{tile}")),
+                    );
+                    assert!(r >= 4.5, "{}", at(&format!("tile {tile} {r:.2}")));
+                }
+                for (fg, bg) in [
+                    ("dl_on_error", "dl_error_fill"),
+                    ("dl_on_fill", "dl_success"),
+                    ("dl_on_fill", "dl_warn"),
+                    ("dl_on_inverse", "dl_inverse"),
+                ] {
+                    let r = contrast(hex(fg), hex(bg));
+                    assert!(r >= 4.5, "{}", at(&format!("{fg} on {bg} {r:.2}")));
+                }
+                let r = contrast(hex("dl_outline"), hex("dl_surface"));
+                assert!(r >= 3.0, "{}", at(&format!("outline {r:.2}")));
+            }
+        }
+    }
+
+    /// A fresh config is Mango, style System, accent System; the old
+    /// "match the system look" becomes the System look, an earlier appearance
+    /// choice keeps Classic, a stored theme wins.
+    #[test]
+    fn a_fresh_config_is_mango_and_old_choices_migrate() {
+        use super::super::accent;
+        let dir = std::env::temp_dir().join(format!("desklink-theme-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(accent::load_theme_from(&dir), Theme::Mango);
+        assert_eq!(accent::load_from(&dir), "system", "accent");
+        assert!(!accent::load_match_from(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("appearance"), "dark").unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::Classic);
+        accent::save_match_to(&dir, true).unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::System);
+        accent::save_theme_to(&dir, Theme::Neutral).unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::Neutral);
+        std::fs::write(dir.join("appearance-theme"), "plaid").unwrap();
+        assert_eq!(
+            accent::load_theme_from(&dir),
+            Theme::System,
+            "a bad file migrates"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(theme(), Theme::Mango, "the process default");
+    }
+
+    /// The stylesheets name no fixed blue or green for an accent: what the
+    /// accent colours reads a token, so a swatch recolours everything.
+    #[test]
+    fn the_stylesheets_hold_no_fixed_accent_colour() {
+        use super::super::accent::{parse_hex, to_oklch};
+        for (file, css) in [
+            ("style.css", include_str!("../../style.css")),
+            ("files-ui.css", include_str!("../../files-ui.css")),
+            ("ui-kit.css", include_str!("../../ui-kit.css")),
+            ("wave-c.css", include_str!("../../wave-c.css")),
+        ] {
+            for (at, _) in css.match_indices('#') {
+                let hex = &css[at..(at + 7).min(css.len())];
+                if hex.len() < 7 || !hex[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
+                    continue;
+                }
+                let (_, chroma, hue) = to_oklch(parse_hex(hex));
+                // A saturated blue or green is an accent in disguise.
+                assert!(
+                    chroma < 0.04 || !(120.0..300.0).contains(&hue),
+                    "{file}: fixed colour {hex} (use a token)"
+                );
             }
         }
     }
