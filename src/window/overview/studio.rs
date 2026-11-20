@@ -42,7 +42,7 @@ fn thumb(file: &crate::window::bucket::RecentFile) -> gtk::Widget {
         });
     let small = std::fs::metadata(&file.path).is_ok_and(|m| m.len() < 12 << 20);
     if is_image && small {
-        if let Ok(pixbuf) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&file.path, 420, 200, true)
+        if let Ok(pixbuf) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&file.path, 160, 120, true)
         {
             let picture = gtk::Picture::for_paintable(&gtk::gdk::Texture::for_pixbuf(&pixbuf));
             picture.set_content_fit(gtk::ContentFit::Cover);
@@ -125,7 +125,7 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
         for note in device.notifications.iter().take(NOTIFS) {
             let row = gtk::Box::builder()
                 .spacing(12)
-                .css_classes(["dl-flat-row", "home-notif-row"])
+                .css_classes(["home-notif-line"])
                 .build();
             row.append(&super::avatar::avatar(note));
             let words = card_body();
@@ -186,16 +186,25 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
                 });
                 actions.prepend(&reply);
             }
-            if actions.first_child().is_some() {
-                words.append(&actions);
-            }
             row.append(&words);
             if !when.is_empty() {
                 let when = text(when, &["dl-secondary", "caption"]);
                 when.set_valign(gtk::Align::Start);
                 row.append(&when);
             }
-            list.append(&row);
+            // The row sits in an overlay: Reply and Dismiss appear over its
+            // end on hover or focus, taking no room of their own (no jump).
+            let overlay = gtk::Overlay::builder()
+                .child(&row)
+                .css_classes(["dl-flat-row", "home-notif-row"])
+                .build();
+            if actions.first_child().is_some() {
+                actions.add_css_class("home-notif-actions");
+                actions.set_halign(gtk::Align::End);
+                actions.set_valign(gtk::Align::Center);
+                overlay.add_overlay(&actions);
+            }
+            list.append(&overlay);
         }
     } else if shown {
         list.append(&empty_note(&format!(
