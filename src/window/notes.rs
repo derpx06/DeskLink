@@ -1842,6 +1842,31 @@ mod tests {
         l.set_list_view(false);
         assert!(!serde_json::to_string(&l).unwrap().contains("list_view"));
     }
+
+    /// Pinning goes through the synced `pinned` flag: the pinned note is
+    /// listed first, and both the pin and the unpin are stored.
+    #[test]
+    fn a_pin_sorts_first_and_unpinning_puts_it_back() {
+        let _shelf = notes::tests::ONE_SHELF
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        notes::install(std::env::temp_dir().join(format!("desklink-pin-{}", uuid::Uuid::new_v4())));
+        let (a, b) = (
+            notes::new_note("first note").expect("a"),
+            notes::new_note("second note").expect("b"),
+        );
+        let order = || notes::notes().into_iter().map(|n| n.id).collect::<Vec<_>>();
+        // Newest first without a pin.
+        let before = order();
+        let oldest = before.last().cloned().unwrap();
+        assert!(before.contains(&a) && before.contains(&b));
+        notes::edit_note(&oldest, |n| n.pinned = true).unwrap();
+        assert_eq!(order().first(), Some(&oldest));
+        assert!(notes::note(&oldest).unwrap().pinned);
+        notes::edit_note(&oldest, |n| n.pinned = false).unwrap();
+        assert!(!notes::note(&oldest).unwrap().pinned);
+        assert!(notes::notes().iter().all(|n| !n.pinned), "no pin left");
+    }
 }
 
 /// Notes and Snippets with no phone to show pages for (they are the user's,

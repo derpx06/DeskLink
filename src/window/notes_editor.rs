@@ -97,6 +97,8 @@ pub(super) struct Editor {
     focus_gate: Cell<bool>,
     /// The checkboxes drawn over the `[ ]` of the task lines.
     checks: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>,
+    /// The margin that centres the text column (px), and what the tags add to it.
+    side: Cell<i32>,
     /// Setting a box from the text, not the person ticking it.
     syncing: Cell<bool>,
     /// The dots drawn at the bullet lines.
@@ -210,25 +212,6 @@ fn hash_of(line: &str, kind: LineKind) -> u64 {
     hasher.finish()
 }
 
-fn centre_margin(scroller: &gtk::ScrolledWindow, view: &gtk::TextView) {
-    let last = Cell::new(-1);
-    let view = view.downgrade();
-    scroller.add_tick_callback(move |scroller, _| {
-        let width = scroller.width();
-        if width != last.get() {
-            last.set(width);
-            if let Some(view) = view.upgrade() {
-                // The same left edge as the title above (a clamp of the text
-                // width with 20 px beside it).
-                let side = ((width - TEXT_WIDTH) / 2).max(20);
-                view.set_left_margin(side);
-                view.set_right_margin(side);
-            }
-        }
-        glib::ControlFlow::Continue
-    });
-}
-
 impl Editor {
     pub(super) fn new() -> Rc<Self> {
         let title = gtk::Entry::builder()
@@ -300,6 +283,8 @@ impl Editor {
 
         let body = gtk::TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
+            .left_margin(20)
+            .right_margin(20)
             .top_margin(8)
             .bottom_margin(48)
             .pixels_below_lines(3)
@@ -312,7 +297,6 @@ impl Editor {
             .vexpand(true)
             .child(&body)
             .build();
-        centre_margin(&edit_scroll, &body);
 
         // Find and replace (Ctrl+F).
         let find_entry = gtk::SearchEntry::builder()
@@ -481,6 +465,7 @@ impl Editor {
             caret_pending: Cell::new(false),
             focus_gate: Cell::new(true),
             checks: RefCell::new(Vec::new()),
+            side: Cell::new(20),
             syncing: Cell::new(false),
             dots: RefCell::new(Vec::new()),
             checks_timer: RefCell::new(None),
@@ -553,11 +538,11 @@ impl Editor {
             find_bg: find("dl-md-p-find-bg"),
         };
         self.look.replace(look);
-        self.ensure_tags(&self.body.buffer());
+        self.ensure_tags(&self.body.buffer(), self.side.get());
     }
 
     /// Creates the styling tags of `buffer` (once) and gives them the colours.
-    fn ensure_tags(&self, buffer: &gtk::TextBuffer) {
+    fn ensure_tags(&self, buffer: &gtk::TextBuffer, side: i32) {
         let look = *self.look.borrow();
         let table = buffer.tag_table();
         let tag = |name: &str| {
@@ -583,12 +568,12 @@ impl Editor {
         }
         let quote = tag("quote");
         quote.set_paragraph_background_rgba(Some(&look.quote_bg));
-        quote.set_left_margin(14);
+        quote.set_left_margin(side + 14);
         quote.set_pixels_above_lines(2);
         let block = tag("codeblock");
         block.set_family(Some("monospace"));
         block.set_paragraph_background_rgba(Some(&look.code_bg));
-        block.set_left_margin(12);
+        block.set_left_margin(side + 12);
         block.set_scale(0.92);
         let table = tag("table");
         table.set_family(Some("monospace"));
@@ -613,7 +598,8 @@ impl Editor {
         // A list line rendered: its marker is hidden and a widget (a box or a
         // dot) sits in the room the margin leaves, a step further in per level.
         for depth in 0..=MAX_DEPTH {
-            tag(&format!("list{depth}")).set_left_margin(MARKER_ROOM + STEP * depth as i32);
+            tag(&format!("list{depth}"))
+                .set_left_margin(side + MARKER_ROOM + STEP * depth as i32);
         }
         tag("invisible").set_invisible(true);
         let found = tag("find");
@@ -649,7 +635,7 @@ impl Editor {
         self.sigs.borrow_mut().clear();
         self.snapshot.replace(None);
         self.work.set(None);
-        self.ensure_tags(&self.body.buffer());
+        self.ensure_tags(&self.body.buffer(), self.side.get());
         self.restyle();
         self.loading.set(false);
         self.find.matches.borrow_mut().clear();
@@ -796,6 +782,7 @@ impl Editor {
         self.body.add_tick_callback(move |body, _| {
             if body.width() != last.replace(body.width()) {
                 if let Some(editor) = weak.upgrade() {
+                    editor.fit_margins(body.width());
                     editor.sync_checks_soon();
                 }
             }
@@ -1039,6 +1026,19 @@ impl Editor {
         }
     }
 
+    /// Centres the text column: the same left edge as the title above (a
+    /// clamp of the text width with 20 px beside it). A tag's margin replaces
+    /// the view's, so the margins of the tags that indent follow it.
+    fn fit_margins(&self, width: i32) {
+        let side = ((width - TEXT_WIDTH) / 2).max(20);
+        if side == self.side.replace(side) {
+            return;
+        }
+        self.body.set_left_margin(side);
+        self.body.set_right_margin(side);
+        self.ensure_tags(&self.body.buffer(), self.side.get());
+    }
+
     // ── The checkboxes ─────────────────────────────────────────────────────
 
     fn clear_checks(&self) {
@@ -1059,6 +1059,13 @@ impl Editor {
             if let Some(editor) = weak.upgrade() {
                 editor.checks_timer.replace(None);
                 editor.sync_checks();
+                // GTK measures the lines a little later: once more settled.
+                let weak = Rc::downgrade(&editor);
+                glib::timeout_add_local_once(Duration::from_millis(260), move || {
+                    if let Some(editor) = weak.upgrade() {
+                        editor.sync_checks();
+                    }
+                });
             }
         });
         self.checks_timer.replace(Some(source));
@@ -1089,7 +1096,7 @@ impl Editor {
                 continue;
             };
             let rect = self.body.iter_location(&at);
-            let x = rect.x() - MARKER_ROOM;
+            let x = self.side.get() + STEP * depth_of(line) as i32;
             let line_height = rect.height();
             if let LineKind::Task { done } = kind {
                 let y = rect.y() + (line_height - 20).max(0) / 2;
@@ -1137,7 +1144,7 @@ impl Editor {
                 }
                 let dots_ref = self.dots.borrow();
                 let dot = &dots_ref[dots];
-                self.body.move_overlay(dot, x + 6, rect.y());
+                self.body.move_overlay(dot, x + 8, rect.y());
                 dot.set_visible(true);
                 dots += 1;
             }
@@ -1712,7 +1719,7 @@ impl Editor {
         if !self.root.is_mapped() {
             self.read_look();
         }
-        self.ensure_tags(buffer);
+        self.ensure_tags(buffer, 4);
         let doc = md::preview_doc(text);
         let shown: Vec<&str> = doc.iter().map(|(line, _, _)| line.as_str()).collect();
         buffer.set_text(&shown.join("\n"));
