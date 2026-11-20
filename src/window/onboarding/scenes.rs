@@ -110,13 +110,29 @@ pub(super) fn page_layout(
     stage: &gtk::Widget,
     words: &gtk::Box,
 ) -> gtk::Box {
+    page_layout_in(narrow, stage, words, 440)
+}
+
+/// [`page_layout`] with words up to `words_max` px wide (the look step's
+/// choices need three cards across).
+pub(super) fn page_layout_in(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+    words: &gtk::Box,
+    words_max: i32,
+) -> gtk::Box {
     words.set_valign(gtk::Align::Center);
     let layout = gtk::Box::builder()
         .spacing(56)
         .valign(gtk::Align::Center)
         .build();
     layout.append(stage);
-    layout.append(&adw::Clamp::builder().maximum_size(440).child(words).build());
+    layout.append(
+        &adw::Clamp::builder()
+            .maximum_size(words_max)
+            .child(words)
+            .build(),
+    );
     let widget = layout.upcast_ref::<gtk::Widget>();
     narrow(widget, "orientation", gtk::Orientation::Vertical.to_value());
     narrow(widget, "spacing", 24.to_value());
@@ -157,4 +173,127 @@ pub(super) fn words_box(kicker: &str, title: &str, body: &str) -> gtk::Box {
     body.set_max_width_chars(46);
     words.append(&body);
     words
+}
+
+/// A page of desktop-only words: the kicker, the title, the body and, if it
+/// has one, a quiet note with an info mark beside it.
+pub(super) fn desk_words(page: &DeskPage) -> gtk::Box {
+    let words = words_box(page.kicker, page.title, page.body);
+    if let Some(note) = page.note {
+        let line = gtk::Box::builder().spacing(8).margin_top(10).build();
+        // A mark beside the sentence: the sentence is the content.
+        let mark = crate::window::ui_kit::icon("desklink-info-symbolic", 16);
+        mark.set_accessible_role(gtk::AccessibleRole::Presentation);
+        mark.set_valign(gtk::Align::Start);
+        mark.add_css_class("ob-note-mark");
+        line.append(&mark);
+        line.append(&label(note, &["dl-secondary", "ob-note-line"]));
+        words.append(&line);
+    }
+    words
+}
+
+/// The "Try it" card: each shortcut as its key caps and what it does.
+pub(super) fn keys_list() -> gtk::Box {
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::Center)
+        .margin_top(36)
+        .margin_bottom(36)
+        .margin_start(28)
+        .margin_end(28)
+        .accessible_role(gtk::AccessibleRole::List)
+        .build();
+    for (keys, what) in DESKTOP_KEYS {
+        let row = gtk::Box::builder()
+            .spacing(14)
+            .accessible_role(gtk::AccessibleRole::ListItem)
+            .build();
+        let caps = gtk::Box::builder()
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .width_request(92)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        caps.set_direction(gtk::TextDirection::Ltr);
+        for key in keys {
+            caps.append(
+                &gtk::Label::builder()
+                    .label(*key)
+                    .css_classes(["ob-keycap"])
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+        }
+        row.append(&caps);
+        let words = label(what, &["ob-body", "ob-key-words"]);
+        words.set_valign(gtk::Align::Center);
+        row.append(&words);
+        row.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{what}: {}",
+            keys.join(" ")
+        ))]);
+        list.append(&row);
+    }
+    list
+}
+
+/// "Choose your look": the live preview (in `stage`) beside the words and the
+/// Settings' own Style, Theme and Accent choices, which apply as they are
+/// chosen and are kept exactly as in Settings.
+pub(super) fn look_page(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+) -> gtk::Box {
+    use crate::window::prefs::{accent_row, appearance_row};
+    let words = words_box(LOOK_KICKER, LOOK_TITLE, LOOK_BODY);
+    let choices = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dl-row-group", "ob-look"])
+        .margin_top(12)
+        .build();
+    choices.append(&appearance_row());
+    choices.append(&accent_row());
+    words.append(&choices);
+    page_layout_in(narrow, stage, &words, 540)
+}
+
+/// "You're all set": the picture beside the words, the three next steps as
+/// buttons (Pair a phone, Open Settings, Take a look around) and a quiet note.
+pub(super) fn all_set_page(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+) -> (gtk::Box, [gtk::Button; 3]) {
+    let words = words_box(ALL_SET_KICKER, ALL_SET_TITLE, ALL_SET_BODY);
+    let pair = button(ButtonKind::Primary, ALL_SET_PAIR, None);
+    let settings = button(ButtonKind::Tonal, ALL_SET_SETTINGS, None);
+    let around = button(ButtonKind::Text, ALL_SET_AROUND, None);
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .margin_top(14)
+        .halign(gtk::Align::Start)
+        .build();
+    for b in [&pair, &settings, &around] {
+        row.append(b);
+    }
+    words.append(&row);
+    let replay = label(ALL_SET_REPLAY, &["dl-secondary", "ob-note-line"]);
+    replay.set_margin_top(10);
+    words.append(&replay);
+    (page_layout(narrow, stage, &words), [pair, settings, around])
+}
+
+/// A feature page: [`page_layout`], taking the height there is so the
+/// picture and the words are centred together.
+pub(super) fn tour_layout(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+    words: &gtk::Box,
+) -> gtk::Box {
+    let layout = page_layout(narrow, stage, words);
+    layout.set_vexpand(true);
+    layout
 }

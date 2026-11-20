@@ -34,10 +34,23 @@ pub(super) use draw::{picture, Kind};
 #[cfg(test)]
 pub(super) use steps::GLANCE_START;
 pub(super) use steps::{
-    go, key_nav, next_label, segment_count, setup_rows, show_on_start, Fix, Nav, SetupFacts,
-    SetupRow, GLANCE_FOOTER, GLANCE_KICKER, GLANCE_LINES, GLANCE_STEPS, GLANCE_STEPS_TITLE,
-    GLANCE_TITLE, SETUP, SETUP_BODY, SETUP_KICKER, SETUP_TITLE, TOUR,
+    go, key_nav, next_label, segment_count, setup_rows, show_on_start, step_title, DeskPage, Fix,
+    Nav, SetupFacts, SetupRow, Step, ALL_SET_AROUND, ALL_SET_BODY, ALL_SET_KICKER, ALL_SET_PAIR,
+    ALL_SET_REPLAY, ALL_SET_SETTINGS, ALL_SET_TITLE, DESKTOP_KEYS, DESKTOP_TOUR, GLANCE_FOOTER,
+    GLANCE_KICKER, GLANCE_LINES, GLANCE_STEPS, GLANCE_STEPS_TITLE, GLANCE_TITLE, LAST, LOOK_BODY,
+    LOOK_KICKER, LOOK_TITLE, ORDER, PRIVACY_BODY, PRIVACY_KICKER, PRIVACY_TITLE, SETUP, SETUP_BODY,
+    SETUP_KICKER, SETUP_TITLE, TOUR,
 };
+
+/// How the tour was left: by Done or Skip, or by one of the three buttons of
+/// "You're all set".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::window) enum Exit {
+    Done,
+    Pair,
+    Settings,
+    Around,
+}
 
 /// The setup facts of this computer, or `None` before the probe has finished.
 fn real_facts() -> Option<(std::sync::Arc<Vec<Check>>, bool, Option<ExtensionStatus>)> {
@@ -97,7 +110,12 @@ pub(super) struct Onboarding {
     setup_body: gtk::Box,
     daemon: DaemonHandle,
     /// Called once when the person leaves the last step or skips out.
-    on_leave: RefCell<Option<Box<dyn FnOnce()>>>,
+    on_leave: RefCell<Option<Box<dyn FnOnce(Exit)>>>,
+    /// How it was left: only Pair and Done put the pairing page's last step
+    /// bar over the pairing page.
+    pub left_by: Cell<Exit>,
+    /// "You're all set": Pair a phone, Open Settings, Take a look around.
+    all_set: [gtk::Button; 3],
     /// Set when it is torn down: the setup poll stops.
     closed: Rc<Cell<bool>>,
     /// The latest setup poll: an older one (an earlier Check again) stops.
@@ -118,7 +136,12 @@ fn set_stage_height(stages: &[gtk::Box], w: i32, h: i32) {
     let height = draw::stage_height(f64::from(w), f64::from(h));
     for stage in stages {
         if let Some(area) = stage.first_child().and_downcast::<gtk::DrawingArea>() {
-            area.set_content_height(height);
+            // The look step's preview keeps the thumbnail's shape: not as tall.
+            area.set_content_height(if area.has_css_class("ob-preview") {
+                height.min(280)
+            } else {
+                height
+            });
         }
     }
 }
@@ -161,7 +184,7 @@ impl Onboarding {
         daemon: &DaemonHandle,
         for_pairing: bool,
         step: usize,
-        on_leave: impl FnOnce() + 'static,
+        on_leave: impl FnOnce(Exit) + 'static,
     ) -> Rc<Self> {
         let animate = animations_on();
         let stack = gtk::Stack::builder()
@@ -196,38 +219,75 @@ impl Onboarding {
                 point.add_setter(object, property, Some(&value));
             }
         };
-        let mut scenes = Vec::new();
-        let (outer, card) = stage_card();
-        scenes.push(card);
-        stack.add_named(&glance_page(&narrow_set, &outer), Some("0"));
-        for (index, page) in TOUR.iter().enumerate() {
-            let (outer, card) = stage_card();
-            scenes.push(card);
-            let words = words_box(page.kicker, page.title, page.body);
-            let layout = page_layout(&narrow_set, &outer, &words);
-            layout.set_vexpand(true);
-            stack.add_named(&layout, Some(&(index + 1).to_string()));
-        }
         let setup_body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
             .build();
-        let setup = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(24)
-            .build();
-        setup.append(&words_box(SETUP_KICKER, SETUP_TITLE, SETUP_BODY));
-        setup.append(&setup_body);
-        stack.add_named(&setup, Some(&SETUP.to_string()));
+        let mut scenes = Vec::new();
+        let mut all_set = None;
+        for (index, step) in ORDER.iter().enumerate() {
+            let (outer, card) = stage_card();
+            scenes.push(card.clone());
+            let name = index.to_string();
+            match *step {
+                Step::Glance => {
+                    stack.add_named(&glance_page(&narrow_set, &outer), Some(&name));
+                }
+                Step::Shared(i) => {
+                    let page = &TOUR[i];
+                    let words = words_box(page.kicker, page.title, page.body);
+                    stack.add_named(&tour_layout(&narrow_set, &outer, &words), Some(&name));
+                }
+                Step::Desktop(3) => {
+                    // The shortcuts, as key caps, in the stage's card.
+                    card.append(&keys_list());
+                    let words = desk_words(&DESKTOP_TOUR[3]);
+                    stack.add_named(&tour_layout(&narrow_set, &outer, &words), Some(&name));
+                }
+                Step::Desktop(i) => {
+                    let words = desk_words(&DESKTOP_TOUR[i]);
+                    stack.add_named(&tour_layout(&narrow_set, &outer, &words), Some(&name));
+                }
+                Step::Look => {
+                    let preview = crate::window::prefs::live_preview();
+                    preview.add_css_class("ob-preview");
+                    card.append(&preview);
+                    // The choices are taller than the picture: it stays at the top.
+                    outer.set_valign(gtk::Align::Start);
+                    card.set_valign(gtk::Align::Start);
+                    stack.add_named(&look_page(&narrow_set, &outer), Some(&name));
+                }
+                Step::Privacy => {
+                    let words = words_box(PRIVACY_KICKER, PRIVACY_TITLE, PRIVACY_BODY);
+                    stack.add_named(&tour_layout(&narrow_set, &outer, &words), Some(&name));
+                }
+                Step::Setup => {
+                    let setup_box = gtk::Box::builder()
+                        .orientation(gtk::Orientation::Vertical)
+                        .spacing(24)
+                        .build();
+                    setup_box.append(&words_box(SETUP_KICKER, SETUP_TITLE, SETUP_BODY));
+                    setup_box.append(&setup_body);
+                    stack.add_named(&setup_box, Some(&name));
+                }
+                Step::AllSet => {
+                    let (page, buttons) = all_set_page(&narrow_set, &outer);
+                    all_set = Some(buttons);
+                    stack.add_named(&page, Some(&name));
+                }
+            }
+        }
+        let all_set = all_set.expect("the last step");
 
-        let titles: Vec<&str> = [GLANCE_TITLE]
-            .into_iter()
-            .chain(TOUR.iter().map(|page| page.title))
-            .chain([SETUP_TITLE, "Pair a phone"])
+        let titles: Vec<&str> = ORDER
+            .iter()
+            .map(|step| step_title(*step))
+            .chain(["Pair a phone"])
             .take(segment_count(for_pairing))
             .collect();
+        // Twelve bars and more: closer, so they fit a narrow header.
         let segments_row = gtk::Box::builder()
-            .spacing(6)
+            .spacing(if titles.len() > 8 { 3 } else { 6 })
             .css_classes(["ob-segments"])
             .build();
         let segments: Vec<gtk::Button> = titles
@@ -355,6 +415,8 @@ impl Onboarding {
             setup_body,
             daemon: daemon.clone(),
             on_leave: RefCell::new(Some(Box::new(on_leave))),
+            left_by: Cell::new(Exit::Done),
+            all_set,
             closed: Rc::new(Cell::new(false)),
             poll: Cell::new(0),
         });
@@ -381,8 +443,8 @@ impl Onboarding {
             let weak = Rc::downgrade(&this);
             button.connect_clicked(move |_| {
                 if let Some(this) = weak.upgrade() {
-                    if index > SETUP {
-                        this.leave();
+                    if index > LAST {
+                        this.leave_with(Exit::Pair);
                     } else {
                         this.show(index);
                     }
@@ -412,6 +474,18 @@ impl Onboarding {
             }
         });
         this.root.add_controller(keys);
+        for (button, exit) in this
+            .all_set
+            .iter()
+            .zip([Exit::Pair, Exit::Settings, Exit::Around])
+        {
+            let weak = Rc::downgrade(&this);
+            button.connect_clicked(move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.leave_with(exit);
+                }
+            });
+        }
         for applied in [true, false] {
             let weak = Rc::downgrade(&this);
             let redraw = move |_: &adw::Breakpoint| {
@@ -444,10 +518,15 @@ impl Onboarding {
     }
 
     fn leave(&self) {
+        self.leave_with(Exit::Done);
+    }
+
+    fn leave_with(&self, exit: Exit) {
+        self.left_by.set(exit);
         self.closed.set(true);
         let leave = self.on_leave.borrow_mut().take();
         if let Some(leave) = leave {
-            leave();
+            leave(exit);
         }
     }
 
@@ -455,13 +534,16 @@ impl Onboarding {
     /// and it rises into place when animations are on).
     fn draw_scene(&self) {
         let step = self.step.get();
-        let (Some(kind), Some(card)) = (draw::TOUR_KINDS.get(step), self.scenes.get(step)) else {
+        let (Some(kind), Some(card)) = (
+            ORDER.get(step).and_then(|step| draw::kind_of(*step)),
+            self.scenes.get(step),
+        ) else {
             return;
         };
         while let Some(child) = card.first_child() {
             card.remove(&child);
         }
-        let area = picture(*kind, !animations_on());
+        let area = picture(kind, !animations_on());
         if animations_on() {
             area.add_css_class("ob-rise");
         }
@@ -473,7 +555,7 @@ impl Onboarding {
     /// Shows `step`: its page, the bars up to it, its buttons. The scene is
     /// built afresh, so its animation plays when the page is seen.
     pub(super) fn show(self: &Rc<Self>, step: usize) {
-        let step = step.min(SETUP);
+        let step = step.min(LAST);
         self.step.set(step);
         self.draw_scene();
         if step == SETUP {
@@ -492,10 +574,7 @@ impl Onboarding {
         self.skip.set_visible(step < SETUP);
         let words = next_label(step, self.for_pairing);
         self.next.set_label(words);
-        let title = match step.checked_sub(1) {
-            None => GLANCE_TITLE,
-            Some(page) => TOUR.get(page).map_or(SETUP_TITLE, |page| page.title),
-        };
+        let title = step_title(ORDER[step]);
         let where_ = format!(
             "Step {} of {}: {title}",
             step + 1,
@@ -503,7 +582,13 @@ impl Onboarding {
         );
         self.next
             .update_property(&[gtk::accessible::Property::Description(&where_)]);
-        self.next.grab_focus();
+        // "You're all set" has its own three buttons instead of Next.
+        self.next.set_visible(step < LAST);
+        if step == LAST {
+            self.all_set[0].grab_focus();
+        } else {
+            self.next.grab_focus();
+        }
     }
 
     /// "Set up this computer": the probe's answer as rows, or "Checking…"

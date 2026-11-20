@@ -52,10 +52,13 @@ impl DesklinkWindow {
             .iter()
             .any(|device| device.trusted);
         let window = self.downgrade();
-        let tour = onboarding::Onboarding::new(&daemon, for_pairing, step, move || {
+        let tour = onboarding::Onboarding::new(&daemon, for_pairing, step, move |exit| {
             if let Some(window) = window.upgrade() {
                 // After the click that left it, not inside its handler.
-                glib::idle_add_local_once(move || window.end_onboarding(true, true));
+                glib::idle_add_local_once(move || {
+                    window.end_onboarding(true, true);
+                    window.after_onboarding(exit, for_pairing);
+                });
             }
         });
         imp.main_stack.add_named(&tour.root, Some("onboarding"));
@@ -75,7 +78,14 @@ impl DesklinkWindow {
         let Some(tour) = imp.onboarding.take() else {
             return;
         };
-        imp.onboarding_to_pairing.set(tour.for_pairing);
+        // Only Pair a phone (and Done) carry the pairing page's last step bar.
+        imp.onboarding_to_pairing.set(
+            tour.for_pairing
+                && matches!(
+                    tour.left_by.get(),
+                    onboarding::Exit::Done | onboarding::Exit::Pair
+                ),
+        );
         if seen && !crate::device_links::config::app_settings().onboarding_seen {
             if let Some(daemon) = self.daemon() {
                 daemon.send(DaemonCommand::SetOnboardingSeen(true));
@@ -93,6 +103,24 @@ impl DesklinkWindow {
         }
     }
 
+    /// What the three buttons of "You're all set" do once the tour is down:
+    /// Pair a phone opens pairing (the welcome page already is it when no
+    /// phone is paired), Open Settings opens Settings; looking around only
+    /// leaves.
+    fn after_onboarding(&self, exit: onboarding::Exit, for_pairing: bool) {
+        match exit {
+            onboarding::Exit::Pair if !for_pairing => {
+                let _ = gtk::prelude::WidgetExt::activate_action(self, "win.pair-new", None);
+            }
+            onboarding::Exit::Settings => {
+                if let Some(app) = self.application() {
+                    gio::prelude::ActionGroupExt::activate_action(&app, "preferences", None);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Over the pairing page after the tour: the last of the step bars, and
     /// Back to "Set up this computer".
     pub(super) fn onboarding_last_step(&self) -> gtk::Widget {
@@ -105,12 +133,12 @@ impl DesklinkWindow {
             "Back",
             Some("desklink-arrow-back-symbolic"),
         );
-        back.set_tooltip_text(Some("Back to Set up this computer"));
+        back.set_tooltip_text(Some("Back to the last step of the tour"));
         let window = self.downgrade();
         back.connect_clicked(move |_| {
             if let Some(window) = window.upgrade() {
                 window.imp().onboarding_to_pairing.set(false);
-                window.start_onboarding(onboarding::SETUP);
+                window.start_onboarding(onboarding::LAST);
             }
         });
         row.append(&back);

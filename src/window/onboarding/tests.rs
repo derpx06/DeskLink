@@ -12,29 +12,54 @@ fn the_tour_is_for_an_unpaired_computer_that_has_not_seen_it() {
     assert!(!show_on_start(true, true));
 }
 
-/// The glance, three tour pages, the setup step, then (unpaired) the
-/// pairing page: Next walks them in order, Back goes one back and stops
-/// at the first, Skip jumps from the glance or any tour page to setup and
-/// leaves from setup.
+/// Welcome, the features, Choose your look, Privacy, the computer's setup,
+/// "You're all set", then (unpaired) the pairing page: Next walks them in
+/// order, Back goes one back and stops at the first, Skip jumps from any step
+/// before the setup step to it and leaves from there.
 #[test]
 fn the_steps_go_in_order_and_skip_lands_on_setup() {
     assert_eq!(TOUR.len(), 3);
-    assert_eq!(SETUP, 4);
-    assert_eq!(segment_count(true), 6, "glance, tour, setup, pairing");
-    assert_eq!(segment_count(false), 5, "a replay ends at setup");
+    assert_eq!(DESKTOP_TOUR.len(), 4);
+    assert_eq!(ORDER.len(), 12);
+    assert_eq!(SETUP, 10);
+    assert_eq!(LAST, 11);
+    assert_eq!(segment_count(true), 13, "every step and the pairing page");
+    assert_eq!(segment_count(false), 12, "a replay ends at All set");
     let mut step = 0;
     let mut seen = vec![step];
     while let Some(next) = go(step, Nav::Next) {
         step = next;
         seen.push(step);
     }
-    assert_eq!(seen, vec![0, 1, 2, 3, 4], "then it leaves for pairing");
+    assert_eq!(seen, (0..=LAST).collect::<Vec<_>>(), "then it leaves");
     assert_eq!(go(0, Nav::Back), Some(0));
-    assert_eq!(go(SETUP, Nav::Back), Some(3));
+    assert_eq!(go(SETUP, Nav::Back), Some(SETUP - 1));
     for page in 0..SETUP {
         assert_eq!(go(page, Nav::Skip), Some(SETUP));
     }
     assert_eq!(go(SETUP, Nav::Skip), None);
+    assert_eq!(go(LAST, Nav::Skip), None);
+    // The order the owner asked for: the shared steps first (as the phone
+    // has them), the features, the look, privacy, setup, all set.
+    assert_eq!(
+        &ORDER[..4],
+        &[
+            Step::Glance,
+            Step::Shared(0),
+            Step::Shared(1),
+            Step::Shared(2)
+        ]
+    );
+    let at = |wanted: Step| {
+        ORDER
+            .iter()
+            .position(|step| *step == wanted)
+            .expect("a step")
+    };
+    assert!(at(Step::Desktop(0)) < at(Step::Look));
+    assert!(at(Step::Look) < at(Step::Privacy));
+    assert!(at(Step::Privacy) < at(Step::AllSet));
+    assert_eq!(ORDER[LAST], Step::AllSet);
     assert_eq!(
         next_label(0, true),
         "Get started",
@@ -42,7 +67,45 @@ fn the_steps_go_in_order_and_skip_lands_on_setup() {
     );
     assert_eq!(next_label(1, true), "Next");
     assert_eq!(next_label(SETUP, true), "Continue");
-    assert_eq!(next_label(SETUP, false), "Done");
+    assert_eq!(next_label(LAST, true), "Pair a phone");
+    assert_eq!(next_label(LAST, false), "Done");
+}
+
+/// The computer's own steps are a separate, marked list: the phone has not got
+/// them, so they never appear in the shared `TOUR` that the parity test pins.
+#[test]
+fn the_desktop_only_steps_are_a_separate_list() {
+    for page in &DESKTOP_TOUR {
+        assert!(
+            !TOUR
+                .iter()
+                .any(|shared| shared.title == page.title || shared.kicker == page.kicker),
+            "{} is the phone's too",
+            page.title
+        );
+        assert_eq!(
+            page.body.matches(". ").count(),
+            0,
+            "one sentence: {}",
+            page.body
+        );
+    }
+    // Every step is in `ORDER` exactly once, shared or desktop-only.
+    for i in 0..TOUR.len() {
+        assert_eq!(ORDER.iter().filter(|s| **s == Step::Shared(i)).count(), 1);
+    }
+    for i in 0..DESKTOP_TOUR.len() {
+        assert_eq!(ORDER.iter().filter(|s| **s == Step::Desktop(i)).count(), 1);
+    }
+    // The shortcuts it shows are the real ones.
+    assert_eq!(DESKTOP_KEYS[0].0, ["Ctrl", "K"]);
+    assert_eq!(crate::window::PALETTE_ACCEL, "<control>k");
+    assert!(crate::application::ACCELS
+        .iter()
+        .any(|(action, accel)| *action == "win.send-files" && *accel == "<control>o"));
+    for (_, words) in DESKTOP_KEYS {
+        assert_plain(words);
+    }
 }
 
 #[test]
@@ -133,17 +196,43 @@ fn the_words_are_plain() {
     ]);
     all.extend(GLANCE_LINES.map(|(_, line)| line));
     all.extend(GLANCE_STEPS);
+    // The computer's own steps (desktop-only) follow the same rules.
+    for page in &DESKTOP_TOUR {
+        all.extend([page.kicker, page.title, page.body]);
+        all.extend(page.note);
+    }
+    all.extend([
+        LOOK_KICKER,
+        LOOK_TITLE,
+        LOOK_BODY,
+        PRIVACY_KICKER,
+        PRIVACY_TITLE,
+        PRIVACY_BODY,
+        ALL_SET_KICKER,
+        ALL_SET_TITLE,
+        ALL_SET_BODY,
+        ALL_SET_PAIR,
+        ALL_SET_SETTINGS,
+        ALL_SET_AROUND,
+        ALL_SET_REPLAY,
+    ]);
     for words in all {
         assert_plain(words);
     }
-    for title in TOUR.iter().map(|page| page.title).chain([GLANCE_TITLE]) {
+    let titles = TOUR
+        .iter()
+        .map(|page| page.title)
+        .chain(DESKTOP_TOUR.iter().map(|page| page.title))
+        .chain([GLANCE_TITLE, LOOK_TITLE, PRIVACY_TITLE, ALL_SET_TITLE]);
+    for title in titles {
         let rest: String = title.chars().skip(1).collect();
         assert!(
             !rest.split_whitespace().any(|word| word
                 .chars()
                 .next()
                 .is_some_and(char::is_uppercase)
-                && word != "Steer"),
+                && word != "Steer"
+                && word != "Wi-Fi"),
             "sentence case: {title}"
         );
     }
@@ -444,6 +533,9 @@ fn keys_and_buttons_walk_the_tour_to_the_pairing_page() {
             assert!(names.iter().any(|name| name == id), "{id} in {names:?}");
         }
         tour.next.emit_clicked();
+        assert_eq!(tour.step(), LAST, "then You're all set");
+        assert!(!tour.next.is_visible(), "its own three buttons instead");
+        tour.all_set[0].emit_clicked();
         let context = glib::MainContext::default();
         while context.iteration(false) {}
         assert!(window.imp().onboarding.borrow().is_none());
@@ -474,8 +566,11 @@ fn a_replay_on_a_paired_computer_ends_with_done() {
         assert_eq!(tour.step(), 0, "a replay starts at the glance");
         assert_eq!(tour.next.label().as_deref(), Some(GLANCE_START));
         tour.apply(Nav::Skip);
-        assert_eq!(tour.next.label().as_deref(), Some("Done"));
+        assert_eq!(tour.next.label().as_deref(), Some("Continue"));
         tour.apply(Nav::Next);
+        assert_eq!(tour.next.label().as_deref(), Some("Done"));
+        // Take a look around leaves for the phones.
+        tour.all_set[2].emit_clicked();
         let context = glib::MainContext::default();
         while context.iteration(false) {}
         assert!(window.imp().onboarding.borrow().is_none());
@@ -632,7 +727,7 @@ fn every_page_fits_a_narrow_window() {
                         std::thread::sleep(std::time::Duration::from_millis(5));
                     }
                 };
-                for step in 0..SETUP {
+                for step in 0..=LAST {
                     tour.show(step);
                     settle();
                     let content = bin.child().expect("the page");
@@ -651,7 +746,10 @@ fn every_page_fits_a_narrow_window() {
                 // Every step has its picture, hidden from assistive technology,
                 // and never taller than the window.
                 for (step, card) in tour.scenes.iter().enumerate() {
-                    tour.show(step.min(SETUP - 1));
+                    if draw::kind_of(ORDER[step]).is_none() {
+                        continue;
+                    }
+                    tour.show(step);
                     let area = card.first_child().expect("the picture");
                     assert_eq!(area.accessible_role(), gtk::AccessibleRole::Presentation);
                     assert!(area.height() <= bin.height(), "step {step} at {width} px");
@@ -688,5 +786,82 @@ fn the_progress_is_in_the_header_bar_and_skip_beside_back() {
         // The bottom bar keeps Back and the one main button.
         assert!(!in_header(tour.next.upcast_ref()));
         assert!(!in_header(tour.back.upcast_ref()));
+    });
+}
+
+/// "Choose your look" holds the Settings' own choices: a theme card and an
+/// accent swatch chosen in the step apply at once and are kept as Settings
+/// keeps them. The theme and accent are put back afterwards.
+#[test]
+fn the_look_step_applies_and_keeps_the_theme_and_accent() {
+    use crate::window::ui_kit::{accent, tokens};
+    crate::test_display::run(|| {
+        let (window, _commands) = window();
+        window.refresh_devices();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        let look = ORDER
+            .iter()
+            .position(|s| *s == Step::Look)
+            .expect("the look step");
+        tour.show(look);
+        let (theme_was, accent_was) = (tokens::theme(), accent::choice());
+        let mut labels = Vec::new();
+        let mut checks = Vec::new();
+        let mut stack = vec![tour.root.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                labels.push(label.label().to_string());
+                if let Some(check) = widget.ancestor(gtk::CheckButton::static_type()) {
+                    checks.push((
+                        label.label().to_string(),
+                        check.downcast::<gtk::CheckButton>().unwrap(),
+                    ));
+                }
+            }
+            if let Some(check) = widget.downcast_ref::<gtk::CheckButton>() {
+                if let Some(name) = widget.tooltip_text() {
+                    checks.push((name.to_string(), check.clone()));
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        // The four themes, the three styles and the accent row are there.
+        for name in [
+            "Mango",
+            "Classic",
+            "Neutral",
+            "System look",
+            "System",
+            "Light",
+            "Dark",
+        ] {
+            assert!(labels.iter().any(|l| l == name), "{name} in {labels:?}");
+        }
+        let pick = |name: &str| {
+            checks
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("{name} card"))
+                .1
+                .clone()
+        };
+        pick("Classic").set_active(true);
+        assert_eq!(tokens::theme(), tokens::Theme::Classic, "applied at once");
+        assert_eq!(accent::load_theme(), tokens::Theme::Classic, "and kept");
+        let swatch = accent::SWATCHES
+            .iter()
+            .find(|swatch| swatch.id != accent::choice() && swatch.name != "System")
+            .expect("another swatch");
+        pick(swatch.name).set_active(true);
+        assert_eq!(accent::choice(), swatch.id, "the accent applied at once");
+        // Put it back.
+        pick(theme_was.name()).set_active(true);
+        accent::set_choice(&accent_was);
+        accent::save(&accent_was);
+        assert_eq!(tokens::theme(), theme_was);
     });
 }

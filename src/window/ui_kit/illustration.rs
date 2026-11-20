@@ -493,7 +493,7 @@ pub(crate) fn ring_pulse(cr: &Context, p: &Pal, at: (f64, f64), r: f64, m: Motio
     let _ = cr.stroke();
 }
 
-fn text(cr: &Context, size: f64, bold: bool, s: &str, at: (f64, f64), c: Rgba, a: f64) {
+pub(crate) fn text(cr: &Context, size: f64, bold: bool, s: &str, at: (f64, f64), c: Rgba, a: f64) {
     cr.select_font_face(
         "sans",
         FontSlant::Normal,
