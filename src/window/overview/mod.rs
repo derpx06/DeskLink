@@ -220,7 +220,11 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if !away {
             bento::add(&grid, "home-w-activity", &activity_widget(daemon, device));
         }
-        bento::relayout(&grid, balance::content_width(win));
+        bento::relayout(
+            &grid,
+            balance::content_width(win),
+            super::refresh::large_text(),
+        );
         page.append(&grid);
     } else if device.status == DeviceStatus::PairRequestedByPeer {
         page.append(&super::pairing::pair_request_view(daemon, device));
