@@ -28,6 +28,17 @@ const SAVE_AFTER: Duration = Duration::from_millis(800);
 /// Styling gets this long per slice, so typing stays under a frame.
 const SLICE: Duration = Duration::from_millis(6);
 const TEXT_WIDTH: i32 = 720;
+/// The room (px) a rendered list line leaves for its box or dot, and how much
+/// further in each level of nesting goes.
+const MARKER_ROOM: i32 = 26;
+const STEP: i32 = 22;
+const MAX_DEPTH: usize = 3;
+
+/// How deep a list line is nested: two spaces (or a tab) a level.
+fn depth_of(line: &str) -> usize {
+    let indent = &line[..line.len() - line.trim_start().len()];
+    (indent.chars().map(|c| if c == '\t' { 2 } else { 1 }).sum::<usize>() / 2).min(MAX_DEPTH)
+}
 
 type EventHandler = Rc<dyn Fn(Event)>;
 type Action = Box<dyn Fn(&Rc<Editor>)>;
@@ -88,6 +99,8 @@ pub(super) struct Editor {
     checks: RefCell<Vec<(gtk::CheckButton, Rc<Cell<i32>>)>>,
     /// Setting a box from the text, not the person ticking it.
     syncing: Cell<bool>,
+    /// The dots drawn at the bullet lines.
+    dots: RefCell<Vec<gtk::Label>>,
     checks_timer: RefCell<Option<glib::SourceId>>,
 }
 
@@ -262,6 +275,7 @@ impl Editor {
 
         // The toolbar wraps onto a second row rather than clip.
         let toolbar = gtk::FlowBox::builder()
+            .halign(gtk::Align::Start)
             .selection_mode(gtk::SelectionMode::None)
             .homogeneous(false)
             .max_children_per_line(30)
@@ -468,6 +482,7 @@ impl Editor {
             focus_gate: Cell::new(true),
             checks: RefCell::new(Vec::new()),
             syncing: Cell::new(false),
+            dots: RefCell::new(Vec::new()),
             checks_timer: RefCell::new(None),
         });
         editor.build_toolbar(&toolbar);
@@ -595,11 +610,11 @@ impl Editor {
         done.set_strikethrough(true);
         done.set_foreground_rgba(Some(&look.dim));
         tag("mark").set_foreground_rgba(Some(&look.dim));
-        let bullet = tag("bullet");
-        bullet.set_foreground_rgba(Some(&look.accent));
-        bullet.set_weight(700);
-        // The box is a widget over these three characters: they keep the room.
-        tag("checkbox").set_foreground_rgba(Some(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)));
+        // A list line rendered: its marker is hidden and a widget (a box or a
+        // dot) sits in the room the margin leaves, a step further in per level.
+        for depth in 0..=MAX_DEPTH {
+            tag(&format!("list{depth}")).set_left_margin(MARKER_ROOM + STEP * depth as i32);
+        }
         tag("invisible").set_invisible(true);
         let found = tag("find");
         found.set_background_rgba(Some(&look.find_bg));
@@ -1030,6 +1045,9 @@ impl Editor {
         for (check, _) in self.checks.borrow().iter() {
             check.set_visible(false);
         }
+        for dot in self.dots.borrow().iter() {
+            dot.set_visible(false);
+        }
     }
 
     fn sync_checks_soon(self: &Rc<Self>) {
@@ -1046,9 +1064,10 @@ impl Editor {
         self.checks_timer.replace(Some(source));
     }
 
-    /// A real check button over the `[ ]` of every task line but the
-    /// cursor's (which shows its marks). The buttons are kept and moved, not
-    /// made again, so a redraw never flickers or loses one under the pointer.
+    /// A real check button on every task line and a dot on every bullet line
+    /// but the cursor's (which shows its marks), in the room their margin
+    /// leaves. The widgets are kept and moved, not made again, so a redraw
+    /// never flickers or loses one under the pointer.
     fn sync_checks(self: &Rc<Self>) {
         self.clear_checks();
         if self.plain.get() {
@@ -1060,51 +1079,68 @@ impl Editor {
             return;
         };
         let buffer = self.body.buffer();
-        let mut used = 0;
+        let (mut boxes, mut dots) = (0, 0);
         for (number, (line, kind)) in text.split('\n').zip(kinds).enumerate() {
-            let LineKind::Task { done } = kind else {
-                continue;
-            };
-            if number as i32 == shown {
+            if number as i32 == shown || !matches!(kind, LineKind::Bullet | LineKind::Task { .. }) {
                 continue;
             }
-            let indent = line.len() - line.trim_start().len();
-            let Some(at) = buffer.iter_at_line_index(number as i32, (indent + 2) as i32) else {
+            let prefix = md::prefix_len(line, *kind);
+            let Some(at) = buffer.iter_at_line_index(number as i32, prefix as i32) else {
                 continue;
             };
             let rect = self.body.iter_location(&at);
-            let (x, y) = (rect.x(), rect.y() + (rect.height() - 20).max(0) / 2);
-            if used == self.checks.borrow().len() {
-                let check = gtk::CheckButton::builder()
-                    .focus_on_click(false)
-                    .css_classes(["dl-note-check"])
-                    .build();
-                let at_line = Rc::new(Cell::new(0));
-                let (weak, line_of) = (Rc::downgrade(self), at_line.clone());
-                check.connect_toggled(move |_| {
-                    if let Some(editor) = weak.upgrade() {
-                        if !editor.syncing.get() {
-                            editor.toggle_task(line_of.get());
+            let x = rect.x() - MARKER_ROOM;
+            let line_height = rect.height();
+            if let LineKind::Task { done } = kind {
+                let y = rect.y() + (line_height - 20).max(0) / 2;
+                if boxes == self.checks.borrow().len() {
+                    let check = gtk::CheckButton::builder()
+                        .focus_on_click(false)
+                        .css_classes(["dl-note-check"])
+                        .build();
+                    let at_line = Rc::new(Cell::new(0));
+                    let (weak, line_of) = (Rc::downgrade(self), at_line.clone());
+                    check.connect_toggled(move |_| {
+                        if let Some(editor) = weak.upgrade() {
+                            if !editor.syncing.get() {
+                                editor.toggle_task(line_of.get());
+                            }
                         }
-                    }
-                });
-                self.body.add_overlay(&check, x, y);
-                self.checks.borrow_mut().push((check, at_line));
-            }
-            let checks = self.checks.borrow();
-            let (check, at_line) = &checks[used];
-            at_line.set(number as i32);
-            self.syncing.set(true);
-            check.set_active(*done);
-            self.syncing.set(false);
-            check.update_property(&[gtk::accessible::Property::Label(if *done {
-                "Done"
+                    });
+                    self.body.add_overlay(&check, x, y);
+                    self.checks.borrow_mut().push((check, at_line));
+                }
+                let checks = self.checks.borrow();
+                let (check, at_line) = &checks[boxes];
+                at_line.set(number as i32);
+                self.syncing.set(true);
+                check.set_active(*done);
+                self.syncing.set(false);
+                check.update_property(&[gtk::accessible::Property::Label(if *done {
+                    "Done"
+                } else {
+                    "Not done"
+                })]);
+                self.body.move_overlay(check, x, y);
+                check.set_visible(true);
+                boxes += 1;
             } else {
-                "Not done"
-            })]);
-            self.body.move_overlay(check, x, y);
-            check.set_visible(true);
-            used += 1;
+                if dots == self.dots.borrow().len() {
+                    let dot = gtk::Label::builder()
+                        .label("\u{2022}")
+                        .css_classes(["dl-note-dot"])
+                        .accessible_role(gtk::AccessibleRole::Presentation)
+                        .can_target(false)
+                        .build();
+                    self.body.add_overlay(&dot, x, rect.y());
+                    self.dots.borrow_mut().push(dot);
+                }
+                let dots_ref = self.dots.borrow();
+                let dot = &dots_ref[dots];
+                self.body.move_overlay(dot, x + 6, rect.y());
+                dot.set_visible(true);
+                dots += 1;
+            }
         }
     }
 
@@ -1754,11 +1790,10 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
                 match kind {
                     // Rendered: the marker goes, the heading or quote stays.
                     LineKind::Heading(_) | LineKind::Quote if hide => tag(0, prefix, "invisible"),
-                    LineKind::Bullet if hide => tag(indent, prefix, "bullet"),
-                    // The box is drawn over the brackets.
-                    LineKind::Task { .. } if hide => {
-                        tag(0, indent + 2, "invisible");
-                        tag(indent + 2, indent + 5, "checkbox");
+                    // A box or a dot is drawn in the room the margin leaves.
+                    LineKind::Bullet | LineKind::Task { .. } if hide => {
+                        tag(0, prefix, "invisible");
+                        tag(0, line.len(), &format!("list{}", depth_of(line)));
                     }
                     _ => tag(0, prefix, "mark"),
                 }
@@ -1884,7 +1919,7 @@ some **bold** end
 - [x] two")));
             editor.sync_checks();
             assert_eq!(editor.check_count(), 2);
-            assert!(tagged(&editor, "checkbox", 9));
+            assert!(tagged(&editor, "list0", 9));
             assert!(tagged(&editor, "invisible", 6));
             let first = editor.checks.borrow()[0].0.clone();
             first.set_active(true);
@@ -1895,7 +1930,7 @@ some **bold** end
             put_cursor(&editor, 8);
             editor.sync_checks();
             assert_eq!(editor.check_count(), 1);
-            assert!(!tagged(&editor, "checkbox", 9));
+            assert!(!tagged(&editor, "list0", 9));
         });
     }
 
@@ -1913,11 +1948,22 @@ some **bold** end
             editor.refresh_caret();
             assert!(tagged(&editor, "h2", 4));
             assert!(tagged(&editor, "invisible", 0));
-            assert!(tagged(&editor, "bullet", 8));
+            assert!(tagged(&editor, "list0", 8));
+            editor.sync_checks();
+            assert_eq!(editor.dots.borrow().iter().filter(|d| d.is_visible()).count(), 1);
             assert_eq!(editor.text(), "## Sub
 - item
 ");
         });
+    }
+
+    /// Nesting is a step further in a level for every two spaces, to a depth of three.
+    #[test]
+    fn nesting_depth_is_two_spaces_a_level() {
+        assert_eq!(
+            ["- a", "  - a", "    - a", "\t- a", "          - a"].map(depth_of),
+            [0, 1, 2, 1, 3]
+        );
     }
 
     /// The Text style menu names the line it is on.

@@ -270,20 +270,26 @@ impl Inner {
 
     /// A note's foot line: its reminder chip, and when it changed.
     fn foot(note: &Note, local: &local::Local) -> (gtk::Box, Option<String>) {
-        let foot = gtk::Box::builder().spacing(6).build();
+        let foot = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
         foot.set_widget_name("note-line");
-        let chips = gtk::Box::builder().spacing(4).hexpand(true).build();
         let chip = Self::reminder_chip(local, &note.id);
         if let Some((words, tone)) = &chip {
+            // Whole, never cut: it says what and when ("Meeting · Fri 17:00 ·
+            // reminder 10 min before").
             let label = ed::chip(words, tone);
-            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            chips.append(&label);
+            label.set_wrap(true);
+            label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            label.set_xalign(0.0);
+            label.set_halign(gtk::Align::Start);
+            foot.append(&label);
         }
-        foot.append(&chips);
         foot.append(
             &gtk::Label::builder()
                 .label(modified_words(note.modified))
-                .valign(gtk::Align::Center)
+                .halign(gtk::Align::End)
                 .css_classes(["dl-secondary", "dl-when"])
                 .build(),
         );
@@ -801,9 +807,6 @@ impl Inner {
                 if grid {
                     let card = self.grid_card(note, &local);
                     self.grid.append(&card);
-                    if open.as_ref().is_some_and(|(id, _)| *id == note.id) {
-                        self.grid.select_child(&card);
-                    }
                 } else {
                     let row = self.card(note, &local);
                     self.list.append(&row);
@@ -955,13 +958,6 @@ impl Inner {
         while let Some(row) = self.list.row_at_index(at) {
             if row.widget_name() == id {
                 self.list.select_row(Some(&row));
-            }
-            at += 1;
-        }
-        let mut at = 0;
-        while let Some(child) = self.grid.child_at_index(at) {
-            if child.widget_name() == id {
-                self.grid.select_child(&child);
             }
             at += 1;
         }
@@ -1228,6 +1224,7 @@ impl Page {
 
         // The filters: a slim row of chips, one choice, wrapping when narrow.
         let chip_row = gtk::FlowBox::builder()
+            .halign(gtk::Align::Start)
             .selection_mode(gtk::SelectionMode::None)
             .min_children_per_line(1)
             .max_children_per_line(8)
@@ -1257,7 +1254,7 @@ impl Page {
             .build();
         list.update_property(&[gtk::accessible::Property::Label("Notes")]);
         let grid = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::Single)
+            .selection_mode(gtk::SelectionMode::None)
             .activate_on_single_click(true)
             .column_spacing(14)
             .row_spacing(14)
