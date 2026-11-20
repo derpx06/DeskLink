@@ -74,23 +74,17 @@ pub(super) mod words {
     }
 
     /// The card's second line: "Connected \u{b7} Wi-Fi", "Connecting\u{2026}",
-    /// "Can't reach \u{b7} 21:55". `last_seen` is "last seen 21:55"
-    /// when known. The round trip is left to the bars' tooltip.
-    pub(in crate::window) fn card_status(device: &DeviceView, last_seen: Option<&str>) -> String {
+    /// "Can't reach" (its "last seen" is the tooltip's). The round trip is
+    /// left to the bars' tooltip.
+    pub(in crate::window) fn card_status(device: &DeviceView) -> String {
         let words = Presentation::steady(device);
         let route = words.short.split(" \u{b7} ").next().unwrap_or("");
-        match (words.status, last_seen) {
-            (crate::window::ui_kit::Status::Ok, _) if !route.is_empty() => {
+        match words.status {
+            crate::window::ui_kit::Status::Ok if !route.is_empty() => {
                 format!("{} \u{b7} {route}", words.word)
             }
-            // The time only ("last seen" is in the tooltip): the card is narrow.
-            (crate::window::ui_kit::Status::Err, Some(seen)) => {
-                format!(
-                    "{} \u{b7} {}",
-                    words.word,
-                    seen.trim_start_matches("last seen ")
-                )
-            }
+            // Away: the words alone (the card is narrow); "last seen" is the
+            // tooltip's and the screen reader's.
             _ => words.word.to_string(),
         }
     }
@@ -1080,7 +1074,7 @@ impl Sidebar {
             .build();
         status.append(&status_dot(words.status));
         let word = gtk::Label::builder()
-            .label(words::card_status(device, seen.as_deref()))
+            .label(words::card_status(device))
             .xalign(0.0)
             .hexpand(true)
             .css_classes(["dl-label", "card-status"])
@@ -1492,17 +1486,13 @@ mod tests {
     #[test]
     fn the_card_status_line_follows_the_state() {
         let mut device = phone();
-        assert_eq!(words::card_status(&device, None), "Connected \u{b7} Wi-Fi");
+        assert_eq!(words::card_status(&device), "Connected \u{b7} Wi-Fi");
         device.rtt_ms = None;
-        assert_eq!(words::card_status(&device, None), "Connected \u{b7} Wi-Fi");
+        assert_eq!(words::card_status(&device), "Connected \u{b7} Wi-Fi");
         device.feature_transport_ready = false;
-        assert_eq!(words::card_status(&device, None), "Connecting\u{2026}");
+        assert_eq!(words::card_status(&device), "Connecting\u{2026}");
         device.status = DeviceStatus::Unreachable;
-        assert_eq!(
-            words::card_status(&device, Some("last seen 21:55")),
-            "Can't reach \u{b7} 21:55"
-        );
-        assert_eq!(words::card_status(&device, None), "Can't reach");
+        assert_eq!(words::card_status(&device), "Can't reach");
     }
 
     /// The battery chip is for a live phone that reported; a stale value
