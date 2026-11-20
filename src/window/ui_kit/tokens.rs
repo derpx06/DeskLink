@@ -472,15 +472,9 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
         "mix(#f1f1f4, @dl_accent, 0.08)",
         "mix(#0e0e11, @dl_accent, 0.06)",
     ),
-    // The one wash every Home card wears (`.home-widget` and the others in
-    // `ui-kit.css`): the accent, thin, over the card's own surface from the
-    // top left, fading out by 62 %; `dl_card_glow` is the device card's, a
-    // touch stronger. Transparent in high contrast and in the system look.
-    (
-        "dl_card_wash",
-        "alpha(@dl_accent, 0.03)",
-        "alpha(@dl_accent, 0.04)",
-    ),
+    // `dl_card_glow`: the Home hero's soft glow, the only hue gradient left
+    // (cards, rows and dialogs are flat). Transparent in high contrast and
+    // the system look.
     (
         "dl_card_glow",
         "alpha(@dl_accent, 0.08)",
@@ -672,7 +666,7 @@ pub(crate) fn value_th(
         // The expression over the accent, or the plain ground in high contrast
         // (and, matching the system, the plain surfaces: the window is `dl_bg`,
         // the panel `dl_surface`).
-        if matches!(name, "dl_card_wash" | "dl_card_glow") && (contrast || matched) {
+        if matches!(name, "dl_card_glow") && (contrast || matched) {
             return Some("transparent");
         }
         return if contrast || (matched && name != "dl_panel") {

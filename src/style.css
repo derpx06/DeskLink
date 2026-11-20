@@ -211,8 +211,7 @@ popover.device-switcher > contents {
 .boxed-list {
   border-radius: 16px;
   background-color: @card_bg_color;
-  /* Mango's glow on a card (transparent in the system look). */
-  background-image: linear-gradient(160deg, @dl_card_glow, transparent 65%);
+  background-image: none;
   box-shadow: 0 0 0 1px @card_edge, 0 1px 3px @card_shadow_near;
 }
 .boxed-list > row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
@@ -787,13 +786,11 @@ progressbar.thin > trough { background-color: @surface_2; }
 .dl-guide { margin: 4px 16px 24px 16px; }
 .dl-guide-not-now { margin-top: 4px; font-weight: 500; color: @dl_accent_text; }
 .ob-last-step { padding: 8px 24px 0 16px; }
-/* A stage: the picture's card, the same gradient language as Home's cards
-   (a breath of the accent from the top start corner over the surface). */
+/* A stage: the picture's card, the flat surface like Home's cards. */
 .ob-stage {
   padding: 12px;
   border-radius: 22px;
   background-color: @dl_surface;
-  background-image: linear-gradient(135deg, alpha(@dl_accent, 0.12), alpha(@dl_accent, 0) 62%);
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .ob-stage drawingarea { color: @dl_accent; }

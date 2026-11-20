@@ -194,7 +194,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
   color: @dl_text_dim;
 }
 .dl-icon-square image { -gtk-icon-size: 24px; }
-.dl-icon-square.accent { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-icon-square.accent { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
 .dl-icon-square.success { background-color: @dl_success_container; color: @dl_on_success_container; }
 .dl-icon-square.warn { background-color: @dl_warn_container; color: @dl_on_warn_container; }
 .dl-icon-square.error { background-color: @dl_error_container; color: @dl_on_error_container; }
@@ -457,8 +457,8 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-tint-square { min-width: 34px; min-height: 34px; border-radius: 12px; }
 .dl-tint-square, .dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-green,
 .dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
 }
 .dl-tint-square image { -gtk-icon-size: 18px; }
 
@@ -603,18 +603,10 @@ popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
 .dl-player .dl-big button.play-button image { -gtk-icon-size: 28px; }
 .dl-player button.circular { transition: background-color 140ms ease; }
 
-/* ── One card surface for every card on Home ─────────────────────────────── */
-/* The same soft diagonal wash (top left, the accent through `dl_card_wash`),
- * the same 1 px edge (each class's own inset ring), the same 135 degrees on
- * the device card, Clipboard, the six tiles, Notifications, Files, Notes,
- * Terminals, Activity, a note row and the banners. High contrast and the
- * system look make the token transparent (and `HIGH_CONTRAST_RULES` clears
- * the image), so nothing is added there. */
-.home-widget, .dl-quick-tile, .dl-banner, .home-note {
-  background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%);
-}
-.dl-device-card { background-image: linear-gradient(135deg, @dl_card_glow, transparent 70%); }
-.dl-quick-tile:hover { background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%); }
+/* ── One flat card surface everywhere ────────────────────────────────────── */
+/* No hue gradient on cards, rows, groups or dialogs: the surface and its 1 px
+ * edge. The only soft glow is the hero's (`dl_card_glow`, below). */
+.home-widget, .dl-quick-tile, .dl-banner, .home-note { background-image: none; }
 
 /* ── Home, Studio: a hero without a box, a round dock, shelves of cards ───── */
 /* The hero is not a card: a soft glow from the top left (the theme's glow
@@ -665,7 +657,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
   border: none;
   border-radius: 18px;
   background-color: @dl_surface;
-  background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%);
+  background-image: none;
   box-shadow: inset 0 0 0 1px @dl_edge;
   color: @dl_text;
   font-weight: normal;
@@ -726,3 +718,5 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 /* The player's play button is a control, not the screen's primary action:
  * the inverse pair (the one dark/light disc), so Send files stays the accent. */
 .dl-now-playing button.play-button { background-color: @dl_inverse; color: @dl_on_inverse; }
+/* The About dialog's version pill: neutral, not an accent block. */
+.app-version { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
