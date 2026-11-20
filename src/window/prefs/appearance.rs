@@ -793,6 +793,7 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         None,
     ));
     let swatches = flow(2);
+    ui_kit::grid::follow_balanced(&swatches);
     swatches.set_margin_top(8);
     swatches.update_property(&[gtk::accessible::Property::Label("Accent colour")]);
     let mut first: Option<gtk::CheckButton> = None;
