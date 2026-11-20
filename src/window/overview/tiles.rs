@@ -305,7 +305,7 @@ pub(super) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static 
             "Start one now? DeskLink starts a shared terminal, then locks this computer and \
              opens it on {phone}."
         ),
-        "Start a terminal",
+        "Start one",
     )
 }
 

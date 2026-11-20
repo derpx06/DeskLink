@@ -614,6 +614,7 @@ pub(crate) fn close_dialog(
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(content));
     let close = crate::window::ui_kit::button(crate::window::ui_kit::ButtonKind::Tonal, "Close", None);
+    close.set_hexpand(true);
     close.set_halign(gtk::Align::End);
     let foot = gtk::Box::builder()
         .margin_top(12)

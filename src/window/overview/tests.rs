@@ -8,7 +8,7 @@ fn hand_off_with_no_terminal_offers_to_start_one() {
     let (heading, body, start) = no_terminal_words("Pixel 9");
     assert_eq!(heading, "No terminal to hand off");
     assert!(body.starts_with("Start one now?") && body.contains("on Pixel 9"));
-    assert_eq!(start, "Start a terminal");
+    assert_eq!(start, "Start one");
 }
 
 #[test]
