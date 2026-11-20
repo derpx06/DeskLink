@@ -104,6 +104,8 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_on_fill", "#ffffff", "#161618"),
     // Flat: a card has no shadow in either style.
     ("dl_card_shadow", "transparent", "transparent"),
+    // Mango's soft glow in a card's top-left corner; none in the system look.
+    ("dl_card_glow", "transparent", "transparent"),
     // The inset panel's top-left highlight edge and the shadow under it:
     // dark only a lit edge (light keeps its soft hairline look: no edge).
     ("dl_panel_hi", "rgba(255,255,255,0)", "rgba(255,255,255,0.09)"),
@@ -140,6 +142,105 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_on_stage_dim", "#b4b4bd", "#b4b4bd"),
     ("dl_stage_raised", "#1d1e22", "#1d1e22"),
     ("dl_stage_ring", "#a9b8ff", "#a9b8ff"),
+];
+
+/// A named look: the palette of grounds, surfaces, text, lines, status
+/// colours and the shell's wash. The accent is separate (a swatch, Custom or
+/// System) and works on either.
+pub(crate) struct Theme {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+}
+
+/// The default look: warm espresso and ripe-mango cream (see `MANGO`).
+pub(crate) const MANGO_THEME: Theme = Theme {
+    id: "mango",
+    name: "Mango",
+};
+
+/// The other look: the plain neutral surfaces (`TOKENS`), what "Match the
+/// system look" was before it became this choice.
+pub(crate) const SYSTEM_THEME: Theme = Theme {
+    id: "system",
+    name: "System look",
+};
+
+pub(crate) const THEMES: [&Theme; 2] = [&MANGO_THEME, &SYSTEM_THEME];
+
+/// The theme in force: Mango unless the system look is matched.
+pub(crate) fn theme() -> &'static Theme {
+    if match_system() {
+        &SYSTEM_THEME
+    } else {
+        &MANGO_THEME
+    }
+}
+
+/// Mango (`docs/DESIGN-TOKENS.md`): replaces the neutral value of a token
+/// (name, light, dark) unless the system look or high contrast is in force.
+/// Dark: espresso grounds (hue ~55, chroma 0.011-0.014, lightness 0.17-0.29)
+/// with a soft amber glow top left; light: ivory with an apricot cast, ink-brown
+/// text; status colours: leaf, honey, papaya, mango skin.
+pub(crate) const MANGO: &[(&str, &str, &str)] = &[
+    ("dl_bg", "#f8f3e9", "#191410"),
+    ("dl_sidebar", "#f2e8da", "#130e0b"),
+    ("dl_surface", "#fdfaf3", "#251f1a"),
+    ("dl_surface_2", "#f4ecde", "#312a24"),
+    ("dl_sidebar_2", "#f7efe3", "#16100d"),
+    ("dl_panel", "#fdfaf3", "#1f1915"),
+    ("dl_window_tint", "#fdf2df", "#302416"),
+    ("dl_window_tint_2", "#fbe1cc", "#0f0a08"),
+    ("dl_text", "#30241a", "#ece5d9"),
+    ("dl_text_dim", "#5d5045", "#b8b0a3"),
+    ("dl_hint", "#685b4f", "#999186"),
+    ("dl_text_faint", "#8e8479", "#807971"),
+    ("dl_outline", "#887e74", "#807971"),
+    ("dl_inverse", "#362c24", "#e4ddd1"),
+    ("dl_on_inverse", "#f2eee6", "#1d1713"),
+    ("dl_on_fill", "#fdfcf8", "#18120f"),
+    ("dl_success", "#34662f", "#93c88c"),
+    ("dl_success_text", "#34662f", "#93c88c"),
+    ("dl_success_container", "#dff2dc", "#1e2a1d"),
+    ("dl_on_success_container", "#34662f", "#93c88c"),
+    ("dl_warn", "#775300", "#dcaf61"),
+    ("dl_warn_text", "#775300", "#dcaf61"),
+    ("dl_warn_container", "#f8e9d2", "#2e2515"),
+    ("dl_on_warn_container", "#775300", "#dcaf61"),
+    ("dl_error", "#8b3c34", "#f69c90"),
+    ("dl_error_text", "#8b3c34", "#f69c90"),
+    ("dl_error_container", "#fee4e0", "#34211e"),
+    ("dl_on_error_container", "#8b3c34", "#f69c90"),
+    ("dl_live", "#844500", "#f1a366"),
+    ("dl_live_text", "#844500", "#f1a366"),
+    ("dl_live_container", "#fee6d5", "#322318"),
+    ("dl_on_live_container", "#844500", "#f1a366"),
+    ("dl_error_fill", "#a8372e", "#e88f84"),
+    ("dl_on_error", "#ffffff", "#241310"),
+    ("dl_tint_blue", "#cdeefc", "#10323f"),
+    ("dl_tint_blue_fg", "#00566e", "#85d0ee"),
+    ("dl_tint_pink", "#ffdfe3", "#412429"),
+    ("dl_tint_pink_fg", "#753644", "#f5adba"),
+    ("dl_tint_green", "#daefd6", "#21331d"),
+    ("dl_tint_green_fg", "#305927", "#a7d29e"),
+    ("dl_tint_amber", "#f5e6ca", "#392b11"),
+    ("dl_tint_amber_fg", "#644701", "#e0bf84"),
+    ("dl_tint_purple", "#f6dff7", "#39263a"),
+    ("dl_tint_purple_fg", "#653a68", "#e1b2e3"),
+    ("dl_tint_grey", "#ede7df", "#322d28"),
+    ("dl_tint_grey_fg", "#453b32", "#ddd7cd"),
+    ("dl_av_0", "#34662f", "#34662f"),
+    ("dl_av_1", "#246075", "#246075"),
+    ("dl_av_2", "#82414e", "#82414e"),
+    ("dl_av_3", "#6f4871", "#6f4871"),
+    ("dl_av_4", "#7b4c00", "#7b4c00"),
+    ("dl_av_5", "#60564d", "#60564d"),
+    ("dl_panel_hi", "rgba(255,255,255,0.8)", "rgba(255,236,210,0.09)"),
+    ("dl_card_glow", "rgba(255,196,128,0.20)", "rgba(255,190,110,0.05)"),
+    ("dl_panel_shadow", "rgba(150,90,30,0.30)", "rgba(0,0,0,0.70)"),
+    ("dl_hairline", "rgba(110,70,20,0.13)", "rgba(255,236,210,0.07)"),
+    ("dl_hairline_strong", "rgba(110,70,20,0.22)", "rgba(255,236,210,0.13)"),
+    ("dl_edge", "rgba(110,70,20,0.13)", "rgba(255,236,210,0.07)"),
+    ("dl_live_edge", "rgba(168,67,0,0.25)", "rgba(236,165,111,0.28)"),
 ];
 
 /// libadwaita's named colours (and its 1.6 `--x-y-color` variables), as
@@ -437,6 +538,11 @@ pub(crate) fn value_in(
     };
     if contrast {
         if let Some(entry) = HIGH_CONTRAST.iter().find(|(n, _, _)| *n == name) {
+            return Some(pick(entry));
+        }
+    }
+    if !matched && !contrast {
+        if let Some(entry) = MANGO.iter().find(|(n, _, _)| *n == name) {
             return Some(pick(entry));
         }
     }

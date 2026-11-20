@@ -172,6 +172,8 @@ popover.device-switcher > contents {
 .boxed-list {
   border-radius: 16px;
   background-color: @card_bg_color;
+  /* Mango's glow on a card (transparent in the system look). */
+  background-image: linear-gradient(160deg, @dl_card_glow, transparent 65%);
   box-shadow: 0 0 0 1px @card_edge, 0 1px 3px @card_shadow_near;
 }
 .boxed-list > row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
@@ -340,7 +342,7 @@ image.dl-action-icon { color: @dl_text_dim; }
 .now-playing { padding: 12px 16px 12px 12px; }
 .album-art {
   border-radius: 10px;
-  background-image: linear-gradient(135deg, #2b3a55, #7a8db8);
+  background-image: linear-gradient(135deg, @dl_accent_container, @dl_tint_grey);
 }
 .play-button {
   min-width: 42px;
@@ -561,7 +563,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 }
 
 /* The viewer: pictures and video on a dark stage. */
-.viewer-area { background-color: #111214; color: white; }
+.viewer-area { background-color: @dl_stage; color: white; }
 .viewer-area .title-4 { color: white; }
 .viewer-area .text-dim { color: alpha(white, 0.7); }
 
@@ -818,16 +820,16 @@ progressbar.thin > trough { background-color: @surface_2; }
   color: @dl_on_accent_container;
 }
 /* A terminal is dark in both themes. */
-.ob-display.dark, .ob-phone-display.dark { background-color: #16161a; }
+.ob-display.dark, .ob-phone-display.dark { background-color: @dl_terminal_bg; }
 .ob-term { padding: 6px; }
 .ob-term label {
   font-family: "JetBrains Mono", monospace;
   font-size: 10px;
   font-weight: 400;
-  color: #e4e4e7;
+  color: @dl_terminal_fg;
 }
 .ob-term.small label { font-size: 8px; }
-.ob-term label.prompt { color: #7bd88f; }
+.ob-term label.prompt { color: @dl_terminal_prompt; }
 
 /* Motion: finite, played when a page is shown; none at all when animations
    are off (GTK drops them then; `.still` is the same, said in code). */

@@ -136,6 +136,29 @@ fn ground(name: &str, dark: bool) -> Rgb {
     parse_hex(if dark { night } else { light })
 }
 
+/// A ground in both looks (the neutral and Mango palettes): an accent must
+/// read on either.
+fn ground_both(name: &str, dark: bool) -> [Rgb; 2] {
+    let mango = super::tokens::MANGO
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map_or_else(
+            || ground(name, dark),
+            |(_, light, night)| parse_hex(if dark { night } else { light }),
+        );
+    [ground(name, dark), mango]
+}
+
+/// Every ground text sits on, in both looks, and the tint.
+fn all_grounds(dark: bool, container: Rgb) -> Vec<Rgb> {
+    let mut all: Vec<Rgb> = ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2", "dl_panel"]
+        .iter()
+        .flat_map(|n| ground_both(n, dark))
+        .collect();
+    all.push(container);
+    all
+}
+
 /// The colour nearest `base` (shifted towards black or white by 2 % steps,
 /// the way of the style first) for which `ok` holds; the last step if none.
 fn nearest(base: Rgb, dark: bool, ok: impl Fn(Rgb) -> bool) -> Rgb {
@@ -154,7 +177,7 @@ fn nearest(base: Rgb, dark: bool, ok: impl Fn(Rgb) -> bool) -> Rgb {
 
 
 /// sRGB (0..1) to OKLCH: lightness, chroma, hue in degrees.
-fn to_oklch(rgb: Rgb) -> (f64, f64, f64) {
+pub(crate) fn to_oklch(rgb: Rgb) -> (f64, f64, f64) {
     let lin = |c: f64| {
         if c <= 0.04045 {
             c / 12.92
@@ -207,7 +230,7 @@ pub(crate) fn from_oklch(l: f64, chroma: f64, hue: f64) -> Rgb {
 fn derive_dark(brand: &str) -> [String; 6] {
     let (_, c0, h) = to_oklch(parse_hex(brand));
     let g = |name: &str| ground(name, true);
-    let pages = [g("dl_bg"), g("dl_surface")];
+    let pages: Vec<Rgb> = ["dl_bg", "dl_surface"].iter().flat_map(|n| ground_both(n, true)).collect();
     let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
     let up = |from: f64, chroma: f64, ok: &dyn Fn(Rgb) -> bool| {
         let mut l = from;
@@ -225,13 +248,7 @@ fn derive_dark(brand: &str) -> [String; 6] {
     });
     let fill = up(0.62, (c0 * 0.66).min(0.12), &seen);
     let container = from_oklch(0.30, (c0 * 0.35).min(0.055), h);
-    let grounds = [
-        g("dl_bg"),
-        g("dl_sidebar"),
-        g("dl_surface"),
-        g("dl_surface_2"),
-        container,
-    ];
+    let grounds = all_grounds(true, container);
     let ok = |c: Rgb| grounds.iter().all(|b| contrast(c, *b) >= 4.5);
     let text = up(0.80, (c0 * 0.55).min(0.10), &ok);
     let on_container = up(0.89, (c0 * 0.25).min(0.04), &ok);
@@ -253,7 +270,7 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
     }
     let base = parse_hex(brand);
     let g = |name: &str| ground(name, dark);
-    let pages = [g("dl_bg"), g("dl_surface")];
+    let pages: Vec<Rgb> = ["dl_bg", "dl_surface"].iter().flat_map(|n| ground_both(n, dark)).collect();
     // The button: the text on it 4.5:1 and the shape 3:1 on the page; of
     // white and near-black text, the one that needs the smaller shift.
     let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
@@ -275,13 +292,7 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
         base,
         if dark { 0.22 } else { 0.14 },
     )));
-    let grounds = [
-        g("dl_bg"),
-        g("dl_sidebar"),
-        g("dl_surface"),
-        g("dl_surface_2"),
-        container,
-    ];
+    let grounds = all_grounds(dark, container);
     let text = nearest(base, dark, |c| {
         grounds.iter().all(|b| contrast(c, *b) >= 4.5)
     });
@@ -356,13 +367,7 @@ pub(crate) fn derive_custom(hex: &str, dark: bool) -> [String; 6] {
         base,
         if dark { 0.22 } else { 0.14 },
     )));
-    let grounds = [
-        g("dl_bg"),
-        g("dl_sidebar"),
-        g("dl_surface"),
-        g("dl_surface_2"),
-        container,
-    ];
+    let grounds = all_grounds(dark, container);
     let text = nearest(base, dark, |c| {
         grounds.iter().all(|b| contrast(c, *b) >= 4.5)
     });

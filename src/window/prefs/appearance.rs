@@ -27,15 +27,21 @@ thread_local! {
     static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
     /// The "high contrast ignores this" notes.
     static NOTES: RefCell<Vec<glib::WeakRef<gtk::Label>>> = const { RefCell::new(Vec::new()) };
-    /// The "Match the system look" switch (the debug verb turns it).
-    static MATCH: RefCell<glib::WeakRef<gtk::Switch>> = RefCell::new(glib::WeakRef::new());
+    /// The Theme cards (Mango, System look), the debug verb chooses one.
+    static THEME_CARDS: RefCell<Vec<glib::WeakRef<gtk::CheckButton>>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Turns "Match the system look" as a click does (the debug `systemlook` verb).
 #[cfg(debug_assertions)]
 pub(in crate::window) fn choose_system_look(on: bool) {
-    match MATCH.with(|slot| slot.borrow().upgrade()) {
-        Some(switch) => switch.set_active(on),
+    let card = THEME_CARDS.with(|cards| {
+        cards
+            .borrow()
+            .get(usize::from(on))
+            .and_then(glib::WeakRef::upgrade)
+    });
+    match card {
+        Some(card) => card.set_active(true),
         None => {
             tokens::set_match_system(on);
             accent::save_match(on);
@@ -136,7 +142,12 @@ fn track(area: &gtk::DrawingArea) {
 
 /// A token as colour components in one style (opaque grey when unknown).
 fn colour(name: &str, dark: bool) -> gtk::gdk::RGBA {
-    tokens::value(name, dark, false)
+    colour_in(tokens::match_system(), name, dark)
+}
+
+/// [`colour`] in a theme: the system look (`matched`) or Mango.
+fn colour_in(matched: bool, name: &str, dark: bool) -> gtk::gdk::RGBA {
+    tokens::value_in(matched, &accent::choice(), name, dark, false)
         .and_then(|value| gtk::gdk::RGBA::parse(value).ok())
         .unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
 }
@@ -171,8 +182,24 @@ const CARD: (i32, i32) = (150, 92);
 /// A miniature window (sidebar and a page with a card and a button) in one
 /// style's palette and the accent in force.
 fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
+    mini_window_in(cr, (w, h), dark, tokens::match_system());
+}
+
+/// [`mini_window`] in a theme, with the shell's wash behind the panel.
+fn mini_window_in(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool, matched: bool) {
+    let colour = |name: &str, dark: bool| colour_in(matched, name, dark);
     let accent = colour("dl_accent", dark);
     fill_round(cr, (0.0, 0.0, w, h), 0.0, &colour("dl_bg", dark));
+    if !matched {
+        // Mango: the wash, amber top left to deep brown.
+        let wash = gtk::cairo::LinearGradient::new(0.0, 0.0, w, h);
+        for (at, name) in [(0.0, "dl_window_tint"), (1.0, "dl_window_tint_2")] {
+            let c = colour(name, dark);
+            wash.add_color_stop_rgb(at, f64::from(c.red()), f64::from(c.green()), f64::from(c.blue()));
+        }
+        let _ = cr.set_source(&wash);
+        let _ = cr.paint();
+    }
     let (pad, gap) = (7.0, 5.0);
     let side = ((w - 2.0 * pad - gap) * 0.3).round();
     let (top, tall) = (pad, h - 2.0 * pad);
@@ -183,7 +210,7 @@ fn mini_window(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool) {
         cr,
         (page_x, top, page_w, tall),
         7.0,
-        &colour("dl_surface", dark),
+        &colour(if matched { "dl_surface" } else { "dl_panel" }, dark),
     );
     let mut dim = colour("dl_text_dim", dark);
     dim.set_alpha(0.35);
@@ -583,44 +610,102 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     }
 }
 
-/// "Match the system look": plain neutral surfaces and the system's own
-/// accent (a local preference; the pick of a swatch is kept for later). The
-/// swatches show disabled with a note while it is on.
-fn match_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
-    let switch = gtk::Switch::builder()
-        .active(tokens::match_system())
-        .valign(gtk::Align::Center)
+/// "Theme": Mango (the default) or the system look, two thumbnail cards.
+/// The system look is the plain neutral surfaces and the system's own accent
+/// (the swatches show disabled while it is on); the choice is the local
+/// `appearance-match-system` preference, as the switch it replaced.
+fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
         .build();
-    switch.update_property(&[gtk::accessible::Property::Label("Match the system look")]);
     let line = heading(
-        "Match the system look",
-        "Plain window and sidebar, and your system's accent colour",
-        Some(switch.upcast_ref()),
+        "Theme",
+        "The look of the window, sidebar and surfaces",
+        None,
     );
     line.add_css_class("dl-match-row");
     line.set_margin_top(16);
-    switch.connect_active_notify({
-        let (swatches, following) = (swatches.downgrade(), following.downgrade());
-        move |switch| {
-            let on = switch.is_active();
-            if on == tokens::match_system() {
-                return;
-            }
-            tokens::set_match_system(on);
-            accent::save_match(on);
-            if let Some(swatches) = swatches.upgrade() {
-                swatches.set_sensitive(!on);
-                swatches.set_opacity(if on { 0.4 } else { 1.0 });
-            }
-            if let Some(following) = following.upgrade() {
-                following.set_visible(on);
-            }
-            crate::application::reload_styles();
-            redraw_all();
+    body.append(&line);
+    let cards = flow(14);
+    cards.set_margin_top(12);
+    cards.update_property(&[gtk::accessible::Property::Label("Theme")]);
+    let mut first: Option<gtk::CheckButton> = None;
+    THEME_CARDS.with(|list| list.borrow_mut().clear());
+    for theme in tokens::THEMES {
+        let matched = theme.id == tokens::SYSTEM_THEME.id;
+        let area = gtk::DrawingArea::builder()
+            .content_width(CARD.0)
+            .content_height(CARD.1)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        area.set_draw_func(move |_, cr, w, h| {
+            let dark = adw::StyleManager::default().is_dark();
+            mini_window_in(cr, (f64::from(w), f64::from(h)), dark, matched);
+        });
+        track(&area);
+        let face = gtk::Box::builder()
+            .overflow(gtk::Overflow::Hidden)
+            .css_classes(["dl-theme-thumb"])
+            .build();
+        face.append(&area);
+        let badge = gtk::Box::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::End)
+            .margin_end(6)
+            .margin_bottom(6)
+            .css_classes(["dl-badge"])
+            .build();
+        badge.append(&ui_kit::icon("desklink-check-symbolic", 14));
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&face));
+        overlay.add_overlay(&badge);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        column.append(&overlay);
+        column.append(
+            &gtk::Label::builder()
+                .label(theme.name)
+                .css_classes(["dl-theme-caption"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        let card = gtk::CheckButton::builder()
+            .css_classes(["dl-theme-card"])
+            .child(&column)
+            .active(matched == tokens::match_system())
+            .build();
+        card.update_property(&[gtk::accessible::Property::Label(theme.name)]);
+        match &first {
+            Some(first) => card.set_group(Some(first)),
+            None => first = Some(card.clone()),
         }
-    });
-    MATCH.with(|slot| *slot.borrow_mut() = switch.downgrade());
-    line
+        card.connect_toggled({
+            let (swatches, following) = (swatches.downgrade(), following.downgrade());
+            move |card| {
+                if !card.is_active() || matched == tokens::match_system() {
+                    return;
+                }
+                tokens::set_match_system(matched);
+                accent::save_match(matched);
+                if let Some(swatches) = swatches.upgrade() {
+                    swatches.set_sensitive(!matched);
+                    swatches.set_opacity(if matched { 0.4 } else { 1.0 });
+                }
+                if let Some(following) = following.upgrade() {
+                    following.set_visible(matched);
+                }
+                crate::application::reload_styles();
+                redraw_all();
+            }
+        });
+        THEME_CARDS.with(|list| list.borrow_mut().push(card.downgrade()));
+        add_choice(&cards, &card);
+    }
+    arrows_choose(&cards);
+    body.append(&cards);
+    body
 }
 
 /// Opens the colour picker (`gtk::ColorDialog`: the wheel, the palette and a
@@ -814,7 +899,7 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
         .build();
     NOTES.with(|list| list.borrow_mut().push(note.downgrade()));
     body.append(&note);
-    body.append(&match_row(&swatches, &following));
+    body.append(&theme_row(&swatches, &following));
     // The sample is what the accent does to the controls, in the accent in
     // force right now (the styles carry it: nothing here is coloured by hand).
     let sample = gtk::Box::builder()
