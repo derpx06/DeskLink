@@ -2,7 +2,7 @@
 //! round action dock under it, and the Notifications card beside it (fixed
 //! 380 px, 440 on a wide window). Row two: Recent files, Notes and Terminals
 //! in three cards of one height (1.2 : 1 : 1). Under 980 px the first row
-//! stacks and the second is two columns, under 700 one.
+//! stacks and the second is two columns, under 840 one.
 //!
 //! Sibling edges: `cards`, `widgets`, `notes_card`, `avatar`, `hero`, `tiles`.
 
@@ -14,9 +14,10 @@ use crate::device_links::notes;
 const NOTIF_PX: i32 = 380;
 const NOTIF_WIDE_PX: i32 = 440;
 /// The page width from which the notifications sit beside the hero, and
-/// from which the second row has three cards; under `TWO_FROM`, one column.
+/// from which the first row is side by side; Recent files and Notes stay side
+/// by side (7 + 5) down to `TWO_FROM`, under it one column.
 pub(super) const SIDE_FROM: i32 = 1100;
-pub(super) const TWO_FROM: i32 = 700;
+pub(super) const TWO_FROM: i32 = 840;
 /// How many notification rows, files and notes the cards hold.
 const NOTIFS: usize = 5;
 const FILES: usize = 3;
@@ -576,9 +577,8 @@ pub(super) fn columns_for(width: i32, current: i32, large: bool) -> i32 {
 }
 
 /// Places the rows for a page `width` px wide: Recent files and Notes as 7 + 5
-/// of twelve columns from `SIDE_FROM`, two equal columns from `TWO_FROM`, else
-/// one; the
-/// notifications stack under the hero below `SIDE_FROM`. The layout changes
+/// of twelve columns from `TWO_FROM`, else one; the notifications sit beside
+/// the hero from `SIDE_FROM` and stack under it below. The layout changes
 /// only 24 px past a threshold (`ui_kit::grid::step_columns`).
 pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
     let current = ["cols-12", "cols-2", "cols-1"]
@@ -638,8 +638,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
             let index = index as i32;
             match columns {
                 // Recent files 1.4 : Notes 1 (7 + 5 of twelve).
-                12 => grid.attach(cell, [0, 7][index as usize], 0, [7, 5][index as usize], 1),
-                2 => grid.attach(cell, index, 0, 1, 1),
+                12 | 2 => grid.attach(cell, [0, 7][index as usize], 0, [7, 5][index as usize], 1),
                 _ => grid.attach(cell, 0, index, 1, 1),
             }
         }
@@ -650,11 +649,11 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
 mod tests {
     use super::*;
 
-    /// Twelve columns from 1100 px, two from 700, one under; large text is one.
+    /// Twelve columns from 1100 px, two from 840, one under; large text is one.
     #[test]
     fn the_columns_follow_the_page_width_with_hysteresis() {
         assert_eq!(
-            [1320, 1100, 1099, 700, 699, 0].map(|w| columns_for(w, 0, false)),
+            [1320, 1100, 1099, 840, 839, 0].map(|w| columns_for(w, 0, false)),
             [12, 12, 2, 2, 1, 1]
         );
         assert_eq!(columns_for(1090, 12, false), 12, "held for 24 px");
