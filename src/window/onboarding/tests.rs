@@ -41,8 +41,21 @@ fn the_steps_go_in_order_and_skip_lands_on_setup() {
     assert_eq!(go(LAST, Nav::Skip), None);
     // The order the owner asked for: the shared steps first (as the phone
     // has them), the features, the look, privacy, setup, all set.
-    assert_eq!(&ORDER[..4], &[Step::Glance, Step::Shared(0), Step::Shared(1), Step::Shared(2)]);
-    let at = |wanted: Step| ORDER.iter().position(|step| *step == wanted).expect("a step");
+    assert_eq!(
+        &ORDER[..4],
+        &[
+            Step::Glance,
+            Step::Shared(0),
+            Step::Shared(1),
+            Step::Shared(2)
+        ]
+    );
+    let at = |wanted: Step| {
+        ORDER
+            .iter()
+            .position(|step| *step == wanted)
+            .expect("a step")
+    };
     assert!(at(Step::Desktop(0)) < at(Step::Look));
     assert!(at(Step::Look) < at(Step::Privacy));
     assert!(at(Step::Privacy) < at(Step::AllSet));
@@ -70,7 +83,12 @@ fn the_desktop_only_steps_are_a_separate_list() {
             "{} is the phone's too",
             page.title
         );
-        assert_eq!(page.body.matches(". ").count(), 0, "one sentence: {}", page.body);
+        assert_eq!(
+            page.body.matches(". ").count(),
+            0,
+            "one sentence: {}",
+            page.body
+        );
     }
     // Every step is in `ORDER` exactly once, shared or desktop-only.
     for i in 0..TOUR.len() {
@@ -768,5 +786,82 @@ fn the_progress_is_in_the_header_bar_and_skip_beside_back() {
         // The bottom bar keeps Back and the one main button.
         assert!(!in_header(tour.next.upcast_ref()));
         assert!(!in_header(tour.back.upcast_ref()));
+    });
+}
+
+/// "Choose your look" holds the Settings' own choices: a theme card and an
+/// accent swatch chosen in the step apply at once and are kept as Settings
+/// keeps them. The theme and accent are put back afterwards.
+#[test]
+fn the_look_step_applies_and_keeps_the_theme_and_accent() {
+    use crate::window::ui_kit::{accent, tokens};
+    crate::test_display::run(|| {
+        let (window, _commands) = window();
+        window.refresh_devices();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        let look = ORDER
+            .iter()
+            .position(|s| *s == Step::Look)
+            .expect("the look step");
+        tour.show(look);
+        let (theme_was, accent_was) = (tokens::theme(), accent::choice());
+        let mut labels = Vec::new();
+        let mut checks = Vec::new();
+        let mut stack = vec![tour.root.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                labels.push(label.label().to_string());
+                if let Some(check) = widget.ancestor(gtk::CheckButton::static_type()) {
+                    checks.push((
+                        label.label().to_string(),
+                        check.downcast::<gtk::CheckButton>().unwrap(),
+                    ));
+                }
+            }
+            if let Some(check) = widget.downcast_ref::<gtk::CheckButton>() {
+                if let Some(name) = widget.tooltip_text() {
+                    checks.push((name.to_string(), check.clone()));
+                }
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        // The four themes, the three styles and the accent row are there.
+        for name in [
+            "Mango",
+            "Classic",
+            "Neutral",
+            "System look",
+            "System",
+            "Light",
+            "Dark",
+        ] {
+            assert!(labels.iter().any(|l| l == name), "{name} in {labels:?}");
+        }
+        let pick = |name: &str| {
+            checks
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("{name} card"))
+                .1
+                .clone()
+        };
+        pick("Classic").set_active(true);
+        assert_eq!(tokens::theme(), tokens::Theme::Classic, "applied at once");
+        assert_eq!(accent::load_theme(), tokens::Theme::Classic, "and kept");
+        let swatch = accent::SWATCHES
+            .iter()
+            .find(|swatch| swatch.id != accent::choice() && swatch.name != "System")
+            .expect("another swatch");
+        pick(swatch.name).set_active(true);
+        assert_eq!(accent::choice(), swatch.id, "the accent applied at once");
+        // Put it back.
+        pick(theme_was.name()).set_active(true);
+        accent::set_choice(&accent_was);
+        accent::save(&accent_was);
+        assert_eq!(tokens::theme(), theme_was);
     });
 }

@@ -102,7 +102,7 @@ pub(in crate::window) const DESKTOP_TOUR: [DeskPage; 4] = [
     DeskPage {
         kicker: "Try it",
         title: "Shortcuts worth knowing",
-        body: "A few keys that save time. You can try the first two right now.",
+        body: "A few keys that save time, and the first two work right now.",
         note: None,
     },
 ];

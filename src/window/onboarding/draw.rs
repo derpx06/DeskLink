@@ -11,12 +11,12 @@ use std::f64::consts::PI;
 use adw::prelude::*;
 use gtk::cairo::{Context, Extend, LinearGradient};
 
-use super::steps::Step;
 use super::super::ui_kit::illustration::{
     self as ill, badge, bar, card, col, ease_out, file_card, file_row, glyph, laptop, link, mix,
     mono, mono_width, note_card, notification, phone, rr, terminal_window, Glyph, Motion, Pal,
     Rgba, Scene,
 };
+use super::steps::Step;
 
 /// What a page shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -438,14 +438,30 @@ fn notif_card(
     col(cr, p.tile(), a);
     let _ = cr.fill();
     let initial: String = app.chars().take(1).collect();
-    ill::text(cr, 14.0, true, &initial, (x + 18.0, y + 31.0), p.tile_fg(), a);
+    ill::text(
+        cr,
+        14.0,
+        true,
+        &initial,
+        (x + 18.0, y + 31.0),
+        p.tile_fg(),
+        a,
+    );
     ill::text(cr, 11.0, true, app, (x + 49.0, y + 22.0), p.text, a);
     ill::text(cr, 10.0, false, line, (x + 49.0, y + 38.0), p.text_dim, a);
     if reply {
         rr(cr, (x + w - 64.0, y + 13.0, 52.0, 26.0), 13.0);
         col(cr, p.accent, a);
         let _ = cr.fill();
-        ill::text(cr, 10.0, true, "Reply", (x + w - 53.0, y + 30.0), p.on_accent, a);
+        ill::text(
+            cr,
+            10.0,
+            true,
+            "Reply",
+            (x + w - 53.0, y + 30.0),
+            p.on_accent,
+            a,
+        );
     }
 }
 
@@ -465,7 +481,11 @@ fn notifications(cr: &Context, p: &Pal, m: Motion) {
         notif_card(
             cr,
             p,
-            (d.0 + 12.0, d.1 + 12.0 + 58.0 * i as f64 - (1.0 - a) * 14.0, d.2 - 24.0),
+            (
+                d.0 + 12.0,
+                d.1 + 12.0 + 58.0 * i as f64 - (1.0 - a) * 14.0,
+                d.2 - 24.0,
+            ),
             (app, line),
             i == 0,
             a,
@@ -476,7 +496,14 @@ fn notifications(cr: &Context, p: &Pal, m: Motion) {
     rr(cr, (d.0 + 8.0, d.1 + 14.0, 30.0, 30.0), 9.0);
     col(cr, p.tile(), a);
     let _ = cr.fill();
-    glyph(cr, Glyph::Bell, (d.0 + 23.0, d.1 + 29.0), 18.0, p.tile_fg(), a);
+    glyph(
+        cr,
+        Glyph::Bell,
+        (d.0 + 23.0, d.1 + 29.0),
+        18.0,
+        p.tile_fg(),
+        a,
+    );
     for (i, w) in [48.0, 62.0, 40.0].iter().enumerate() {
         bar(cr, p, (d.0 + 10.0, d.1 + 62.0 + 16.0 * i as f64), *w, a);
     }
@@ -496,7 +523,15 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
     col(cr, p.tile(), a);
     let _ = cr.fill();
     card(cr, p, (330.0, 62.0, 130.0, 112.0), 12.0, p.tile(), a);
-    ill::text(cr, 9.5, true, "Downloads/DeskLink", (340.0, 82.0), p.tile_fg(), a);
+    ill::text(
+        cr,
+        9.5,
+        true,
+        "Downloads/DeskLink",
+        (340.0, 82.0),
+        p.tile_fg(),
+        a,
+    );
     // One file, one way: along an arc into the folder, ring filling.
     let f = if m.still { 0.6 } else { m.cycle(7.0, 0.0) };
     let go = ease_out(f / 0.4);
@@ -512,8 +547,22 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
     // The Bucket: a box that both devices drop into.
     let a = e(2);
     let inside = ill::empty_frame(cr, p, (170.0, 200.0, 290.0, 72.0), a);
-    ill::text(cr, 11.0, true, "Bucket", (inside.0 + 6.0, inside.1 + 30.0), p.text, a);
-    file_row(cr, p, (inside.0 + 78.0, inside.1 + 8.0, 150.0), "Photos.zip", a);
+    ill::text(
+        cr,
+        11.0,
+        true,
+        "Bucket",
+        (inside.0 + 6.0, inside.1 + 30.0),
+        p.text,
+        a,
+    );
+    file_row(
+        cr,
+        p,
+        (inside.0 + 78.0, inside.1 + 8.0, 150.0),
+        "Photos.zip",
+        a,
+    );
     dots(cr, p, (134.0, 236.0), (166.0, 236.0), a);
 }
 
@@ -521,7 +570,14 @@ fn notes(cr: &Context, p: &Pal, m: Motion) {
     let e = |i| m.enter(i);
     // A second note behind the first.
     let a = e(0);
-    card(cr, p, (66.0, 78.0, 230.0, 160.0), 14.0, p.surface_2, 0.8 * a);
+    card(
+        cr,
+        p,
+        (66.0, 78.0, 230.0, 160.0),
+        14.0,
+        p.surface_2,
+        0.8 * a,
+    );
     let a = e(1);
     let (x, y, w) = (46.0, 52.0, 230.0);
     card(cr, p, (x, y, w, 172.0), 14.0, p.surface, a);
@@ -549,7 +605,15 @@ fn notes(cr: &Context, p: &Pal, m: Motion) {
     col(cr, p.tile(), a);
     let _ = cr.fill();
     glyph(cr, Glyph::Bell, (x + 33.0, y + 144.0), 15.0, p.tile_fg(), a);
-    ill::text(cr, 10.0, true, "Tomorrow, 9:00", (x + 46.0, y + 148.0), p.tile_fg(), a);
+    ill::text(
+        cr,
+        10.0,
+        true,
+        "Tomorrow, 9:00",
+        (x + 46.0, y + 148.0),
+        p.tile_fg(),
+        a,
+    );
     // The pin.
     let a = e(4);
     cr.new_sub_path();
@@ -605,7 +669,14 @@ fn all_set(cr: &Context, p: &Pal, m: Motion) {
     let e = |i| m.enter(i);
     // A second card behind: the next phone, if there is one.
     let a = e(0);
-    card(cr, p, (136.0, 62.0, 208.0, 112.0), 16.0, p.surface_2, 0.7 * a);
+    card(
+        cr,
+        p,
+        (136.0, 62.0, 208.0, 112.0),
+        16.0,
+        p.surface_2,
+        0.7 * a,
+    );
     let a = e(1);
     let (x, y) = (110.0, 52.0);
     card(cr, p, (x, y, 260.0, 112.0), 16.0, p.surface, a);
@@ -625,10 +696,22 @@ fn all_set(cr: &Context, p: &Pal, m: Motion) {
     cr.arc(gx, gy, 4.0, 0.0, 2.0 * PI);
     col(cr, green, a);
     let _ = cr.fill();
-    ill::text(cr, 11.0, false, "Connected", (x + 102.0, y + 66.0), p.text_dim, a);
+    ill::text(
+        cr,
+        11.0,
+        false,
+        "Connected",
+        (x + 102.0, y + 66.0),
+        p.text_dim,
+        a,
+    );
     for i in 0..3 {
         let h = 8.0 + 5.0 * f64::from(i);
-        rr(cr, (x + 214.0 + 9.0 * f64::from(i), y + 74.0 - h, 5.0, h), 2.0);
+        rr(
+            cr,
+            (x + 214.0 + 9.0 * f64::from(i), y + 74.0 - h, 5.0, h),
+            2.0,
+        );
         col(cr, p.line(), a);
         let _ = cr.fill();
     }
