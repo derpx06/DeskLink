@@ -930,6 +930,202 @@ pub(super) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(u
     out
 }
 
+// ── Editing the rendered note ──────────────────────────────────────────────
+//
+// The editor draws a note without its marks, but the marks stay in the text
+// (stored and synced as Markdown). These pure functions are what keeps the
+// caret off them and what the keys do around them.
+
+/// The byte ranges of a line that are marks and so never drawn: its block
+/// marker (`## `, `- `, `- [ ] `, `1. `, `> `), a fence line, and the inline
+/// marks (`**`, `_`, `` ` ``, `[[`, `](url)`).
+pub(super) fn hidden_ranges(line: &str, kind: LineKind) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    match kind {
+        LineKind::Fence => return vec![(0, line.len())],
+        LineKind::Code | LineKind::Table | LineKind::Rule => return out,
+        _ => {}
+    }
+    let prefix = prefix_len(line, kind);
+    if prefix > 0 {
+        out.push((0, prefix));
+    }
+    for span in inline_spans(line, prefix) {
+        if span.style == Style::Mark {
+            out.push((span.start, span.end));
+        }
+    }
+    out.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in out {
+        match merged.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => merged.push((a, b)),
+        }
+    }
+    merged
+}
+
+/// Where the caret of a line may be (byte `col`): never inside a mark. At or
+/// before the block marker it goes just after it; inside an inline mark it
+/// goes to the edge it was moving away from (`left`: the start, else the
+/// end). Positions beside a mark are fine.
+pub(super) fn fix_caret(line: &str, kind: LineKind, col: usize, left: bool) -> usize {
+    let prefix = prefix_len(line, kind);
+    if col < prefix {
+        return prefix;
+    }
+    for (a, b) in hidden_ranges(line, kind) {
+        if a < col && col < b {
+            return if left { a } else { b };
+        }
+    }
+    col
+}
+
+/// Whether the caret (byte `col`) is at the very start of a line's words,
+/// after a block marker there is.
+pub(super) fn at_block_start(line: &str, kind: LineKind, col: usize) -> bool {
+    let prefix = prefix_len(line, kind);
+    prefix > 0 && col <= prefix && !matches!(kind, LineKind::Fence | LineKind::Code)
+}
+
+/// Whether the caret (byte `col`) is inside bold and inside italic text.
+pub(super) fn inline_state(line: &str, kind: LineKind, col: usize) -> (bool, bool) {
+    let prefix = prefix_len(line, kind);
+    let inside = |style| {
+        inline_spans(line, prefix)
+            .iter()
+            .any(|s| s.style == style && s.start < col && col < s.end)
+    };
+    (inside(Style::Bold), inside(Style::Italic))
+}
+
+/// Backspace: at the start of a heading, list item, checkbox or quote it takes
+/// the formatting off (the line becomes plain text, the marker deleted)
+/// instead of joining the line above; elsewhere it deletes the character
+/// before the caret that can be seen, past any marks beside it. `None` at the
+/// start of a plain line (the editor's own join).
+pub(super) fn backspace(text: &str, caret: usize) -> Option<Edit> {
+    let doc = Doc::new(text);
+    let kinds = line_kinds(text);
+    let at = doc.line_of(caret);
+    let (line, kind) = (doc.lines[at], kinds[at]);
+    let col = caret - doc.starts[at];
+    let col_bytes = line.char_indices().nth(col).map_or(line.len(), |(i, _)| i);
+    if at_block_start(line, kind, col_bytes) {
+        let start = doc.starts[at];
+        return Some(Edit {
+            start,
+            end: start + line[..prefix_len(line, kind)].chars().count(),
+            text: String::new(),
+            select: (start, start),
+        });
+    }
+    if col == 0 {
+        return None;
+    }
+    let hidden = hidden_ranges(line, kind);
+    let mut p = col_bytes;
+    while let Some((a, _)) = hidden.iter().find(|(_, b)| *b == p && *b > 0) {
+        p = *a;
+    }
+    let back = line[..p].chars().next_back()?;
+    let q = p - back.len_utf8();
+    let (from, to) = (
+        doc.starts[at] + line[..q].chars().count(),
+        doc.starts[at] + line[..p].chars().count(),
+    );
+    Some(Edit {
+        start: from,
+        end: to,
+        text: String::new(),
+        select: (from, from),
+    })
+}
+
+/// Delete at the end of a line: the next line joins it without its marker
+/// (a bullet's `- ` is not left in the middle of the words).
+pub(super) fn delete_forward(text: &str, caret: usize) -> Option<Edit> {
+    let doc = Doc::new(text);
+    let kinds = line_kinds(text);
+    let at = doc.line_of(caret);
+    if at + 1 >= doc.lines.len() || caret != doc.end_of(at) {
+        return None;
+    }
+    let next = doc.lines[at + 1];
+    let marker = prefix_len(next, kinds[at + 1]);
+    Some(Edit {
+        start: caret,
+        end: caret + 1 + next[..marker].chars().count(),
+        text: String::new(),
+        select: (caret, caret),
+    })
+}
+
+/// Space after `[]` at the start of a line makes it a checkbox line.
+pub(super) fn space_shortcut(text: &str, caret: usize) -> Option<Edit> {
+    let doc = Doc::new(text);
+    let at = doc.line_of(caret);
+    let line = doc.lines[at];
+    let col = caret - doc.starts[at];
+    let indent = indent_of(line);
+    if line.chars().count() != col || &line[indent..] != "[]" || col != indent + 2 {
+        return None;
+    }
+    let new = format!("{}- [ ] ", &line[..indent]);
+    let to = doc.starts[at] + new.chars().count();
+    let mut edit = doc.replace(at, at, &[new], (caret, caret));
+    edit.select = (to, to);
+    Some(edit)
+}
+
+/// What a copy of the selection puts on the clipboard: the words as seen, no
+/// marks; a bullet as "•", a checkbox as "☐"/"☑", a number as itself, when
+/// the selection reaches the line's start.
+pub(super) fn copy_text(text: &str, sel: (usize, usize)) -> String {
+    let doc = Doc::new(text);
+    let kinds = line_kinds(text);
+    let (lo, hi) = (sel.0.min(sel.1), sel.0.max(sel.1));
+    let mut out = Vec::new();
+    for (n, line) in doc.lines.iter().enumerate() {
+        let (start, end) = (doc.starts[n], doc.end_of(n));
+        if end < lo || start > hi || (start == hi && hi > lo) {
+            continue;
+        }
+        let from = lo.max(start) - start;
+        let to = hi.min(end) - start;
+        let byte = |c: usize| line.char_indices().nth(c).map_or(line.len(), |(i, _)| i);
+        let (fb, tb) = (byte(from), byte(to));
+        let kind = kinds[n];
+        let hidden = hidden_ranges(line, kind);
+        let mut shown = String::new();
+        if fb == 0 {
+            let indent = &line[..indent_of(line)];
+            let digits: String = line[indent.len()..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            match kind {
+                LineKind::Bullet => shown.push_str(&format!("{indent}\u{2022} ")),
+                LineKind::Task { done } => shown.push_str(&format!(
+                    "{indent}{} ",
+                    if done { '\u{2611}' } else { '\u{2610}' }
+                )),
+                LineKind::Numbered => shown.push_str(&format!("{indent}{digits}. ")),
+                _ => {}
+            }
+        }
+        for (i, c) in line.char_indices() {
+            if i >= fb && i < tb && !hidden.iter().any(|(a, b)| *a <= i && i < *b) {
+                shown.push(c);
+            }
+        }
+        out.push(shown);
+    }
+    out.join("\n")
+}
+
 // ── Search, switcher ───────────────────────────────────────────────────────
 
 /// A search: words that must all appear.
@@ -1187,6 +1383,111 @@ mod tests {
         // The title is not said twice, as a line or as its heading.
         assert_eq!(card_lines("# Title\nTitle\nbody", "Title"), ["body"]);
         assert!(card_lines("", "T").is_empty());
+    }
+
+    /// The caret never rests inside a mark: after the block marker, outside
+    /// an inline mark on the side it is leaving.
+    #[test]
+    fn the_caret_skips_hidden_marks() {
+        let k = classify;
+        assert_eq!(fix_caret("## abc", k("## abc"), 0, true), 3);
+        assert_eq!(fix_caret("## abc", k("## abc"), 2, false), 3);
+        assert_eq!(fix_caret("## abc", k("## abc"), 4, false), 4);
+        assert_eq!(fix_caret("- [ ] x", k("- [ ] x"), 3, true), 6);
+        // "a **b** c": the opening stars are bytes 2..4, the closing 5..7.
+        let line = "a **b** c";
+        assert_eq!(hidden_ranges(line, k(line)), [(2, 4), (5, 7)]);
+        assert_eq!(fix_caret(line, k(line), 3, false), 4);
+        assert_eq!(fix_caret(line, k(line), 3, true), 2);
+        assert_eq!(fix_caret(line, k(line), 6, true), 5);
+        assert_eq!(fix_caret(line, k(line), 4, false), 4);
+        assert_eq!(fix_caret(line, k(line), 7, false), 7);
+        // A link keeps its text only.
+        let link = "see [a](https://b.io) now";
+        assert_eq!(hidden_ranges(link, k(link)), [(4, 5), (6, 21)]);
+    }
+
+    /// Bold and italic are on where the caret is between their marks.
+    #[test]
+    fn the_caret_knows_bold_and_italic() {
+        let line = "a **b** *c* d";
+        let k = classify(line);
+        assert_eq!(inline_state(line, k, 0), (false, false));
+        assert_eq!(inline_state(line, k, 4), (true, false));
+        assert_eq!(inline_state(line, k, 9), (false, true));
+        assert_eq!(inline_state(line, k, 12), (false, false));
+    }
+
+    /// Backspace at the start of a block removes its formatting; the stored
+    /// text is Markdown without the marker.
+    #[test]
+    fn backspace_at_the_start_removes_the_formatting() {
+        let t = "intro\n## abc";
+        let e = backspace(t, 9).unwrap();
+        assert_eq!((apply(t, &e).as_str(), e.select), ("intro\nabc", (6, 6)));
+        let t = "- [x] done";
+        assert_eq!(apply(t, &backspace(t, 6).unwrap()), "done");
+        let t = "> quoted";
+        assert_eq!(apply(t, &backspace(t, 2).unwrap()), "quoted");
+        let t = "1. one";
+        assert_eq!(apply(t, &backspace(t, 3).unwrap()), "one");
+        // On an empty item too.
+        let t = "- ";
+        assert_eq!(apply(t, &backspace(t, 2).unwrap()), "");
+        // Plain text: the editor's own join.
+        assert!(backspace("a\nb", 2).is_none());
+        // Elsewhere it takes the character before, past hidden marks.
+        let t = "a **b** c";
+        assert_eq!(apply(t, &backspace(t, 9).unwrap()), "a **b** ");
+        assert_eq!(apply(t, &backspace(t, 7).unwrap()), "a **** c");
+        let e = backspace("x ## y", 4).unwrap();
+        assert_eq!(apply("x ## y", &e), "x # y");
+    }
+
+    /// Delete at a line's end joins the next line without its marker.
+    #[test]
+    fn delete_joins_without_the_next_marker() {
+        let t = "one\n- two";
+        assert_eq!(apply(t, &delete_forward(t, 3).unwrap()), "onetwo");
+        assert!(delete_forward(t, 1).is_none());
+        assert!(delete_forward("last", 4).is_none());
+    }
+
+    /// Typing space after `[]` makes a checkbox line, in one edit.
+    #[test]
+    fn space_after_brackets_makes_a_checkbox() {
+        let e = space_shortcut("[]", 2).unwrap();
+        assert_eq!((apply("[]", &e).as_str(), e.select), ("- [ ] ", (6, 6)));
+        let e = space_shortcut("a\n  []", 6).unwrap();
+        assert_eq!(apply("a\n  []", &e), "a\n  - [ ] ");
+        assert!(space_shortcut("x[]", 3).is_none());
+        assert!(space_shortcut("[] x", 2).is_none());
+    }
+
+    /// Enter continues a list or ends it on an empty item; after a heading it
+    /// is a plain new line (the editor's own).
+    #[test]
+    fn enter_continues_and_ends_lists() {
+        let go = |t: &str, c: usize| on_enter(t, c).map(|e| (apply(t, &e), e.select));
+        assert_eq!(go("- a", 3), Some(("- a\n- ".into(), (6, 6))));
+        assert_eq!(go("2. a", 4), Some(("2. a\n3. ".into(), (8, 8))));
+        assert_eq!(go("- [x] a", 7), Some(("- [x] a\n- [ ] ".into(), (14, 14))));
+        assert_eq!(go("- ", 2), Some((String::new(), (0, 0))));
+        assert_eq!(go("> ", 2), Some((String::new(), (0, 0))));
+        assert_eq!(go("## head", 7), None);
+    }
+
+    /// A copy is the words as seen.
+    #[test]
+    fn a_copy_has_no_marks() {
+        let t = "## abc\n- one\n1. two\n- [ ] box\n**b**x";
+        assert_eq!(
+            copy_text(t, (0, t.chars().count())),
+            "abc\n\u{2022} one\n1. two\n\u{2610} box\nbx"
+        );
+        // Part of a line: no marker.
+        assert_eq!(copy_text("**bold** text", (2, 6)), "bold");
+        assert_eq!(copy_text("- item", (0, 6)), "\u{2022} item");
     }
 
     #[test]
