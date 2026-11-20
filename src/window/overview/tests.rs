@@ -123,11 +123,6 @@ fn the_live_strip_and_the_card_words_are_sentences() {
         live_detail("a second display", Some("")),
         "A second display"
     );
-    assert_eq!(terminals_words(0, 0, "Pixel"), "0 open");
-    assert_eq!(
-        terminals_words(2, 1, "Pixel"),
-        "2 open · 1 shared with Pixel"
-    );
 }
 
 /// A tile that cannot be used says why in a word, with the same words as
@@ -210,7 +205,7 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         });
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
         let once = |device: &DeviceView| {
-            let band = hero(&daemon, device, false);
+            let band = hero(&daemon, device, false, 1200);
             let root = band.upcast_ref::<gtk::Widget>().clone();
             let (words, _) = words_and(&root, "");
             let reach = words.iter().filter(|w| w.contains("Can't reach")).count();
@@ -373,7 +368,7 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
         device.connection_path = Some("lan".into());
         device.incoming_capabilities = vec![PACKET_TYPE_MPRIS_REQUEST.into()];
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
-        let silent = hero(&daemon, &device, true);
+        let silent = hero(&daemon, &device, true, 1200);
         assert!(named_widgets(silent.upcast_ref(), "now-playing").is_empty());
         // The preview and the identity; the music is the identity's last
         // part, and with none there is nothing in its place.
@@ -381,7 +376,7 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
         let parts = |card: &gtk::Box| card.last_child().unwrap().observe_children().n_items();
         let without = parts(&silent);
         device.media_status = Some(track("Kesariya", true));
-        let card = hero(&daemon, &device, true);
+        let card = hero(&daemon, &device, true, 1200);
         let (words, _) = words_and(card.upcast_ref(), "");
         assert!(words.iter().any(|w| w == "Kesariya"), "{words:?}");
         assert!(words.iter().any(|w| w.starts_with("Arijit Singh")));
@@ -401,64 +396,9 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
         );
         assert_eq!(card.orientation(), gtk::Orientation::Horizontal);
         assert_eq!(
-            hero(&daemon, &device, false).orientation(),
+            hero(&daemon, &device, false, 1200).orientation(),
             gtk::Orientation::Vertical
         );
-    });
-}
-
-/// The Files card's rows: every tile the same size and x, names at one x,
-/// none taller than 44 px. (Needs a display.)
-#[test]
-fn the_file_rows_line_up() {
-    crate::test_display::run(|| {
-        let list = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .css_classes(["bucket-recent"])
-            .build();
-        for (name, glyph) in [
-            ("pop-quest-release.keystore", "text-x-generic-symbolic"),
-            (
-                "Screencast From 2026-02-12 20-18-53.mp4",
-                "video-x-generic-symbolic",
-            ),
-            ("Pictures to documents", "folder-symbolic"),
-        ] {
-            let row = gtk::Box::builder().spacing(10).build();
-            let tile = gtk::Box::builder().css_classes(["home-file-tile"]).build();
-            tile.append(&gtk::Image::builder().icon_name(glyph).hexpand(true).build());
-            row.append(&tile);
-            let label = ellipsized(name, &[]);
-            label.set_hexpand(true);
-            row.append(&label);
-            row.append(&ellipsized("From this computer", &["caption"]));
-            list.append(&row);
-        }
-        align_file_rows(list.upcast_ref());
-        let window = gtk::Window::builder()
-            .default_width(420)
-            .child(&list)
-            .build();
-        window.present();
-        spin();
-        let mut xs = Vec::new();
-        let mut row = list.first_child();
-        while let Some(r) = row {
-            let tile = r.first_child().unwrap();
-            let name = tile.next_sibling().unwrap();
-            let (tb, nb) = (
-                tile.compute_bounds(&list).unwrap(),
-                name.compute_bounds(&list).unwrap(),
-            );
-            assert_eq!(tile.width(), FILE_TILE_PX);
-            assert_eq!(tile.height(), FILE_TILE_PX);
-            assert!(r.height() <= FILE_ROW_MAX_PX, "row {}", r.height());
-            xs.push((tb.x(), nb.x()));
-            row = r.next_sibling();
-        }
-        assert!(xs.windows(2).all(|w| w[0] == w[1]), "{xs:?}");
-        window.destroy();
     });
 }
 
@@ -539,10 +479,13 @@ fn home_uses_a_big_window_and_fits_every_width() {
         let check = |window: &super::super::DesklinkWindow, width: i32| {
             // The grid is placed once the page's width is known.
             spin();
-            let grid = shown(window, "home-bento").expect("Home's grid");
+            let grid = shown(window, "home-studio").expect("Home's grid");
             let page = window.imp().page_stack.width();
-            let columns =
-                bento::grid_columns(content_width(window), super::super::refresh::large_text());
+            let columns = studio::columns_for(
+                content_width(window),
+                0,
+                super::super::refresh::large_text(),
+            );
             assert!(
                 grid.has_css_class(&format!("cols-{columns}")),
                 "{width} px (page {page}): {columns} columns"
@@ -664,7 +607,7 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
         };
         // The grid's columns follow the page's width as it is now.
         let columns = |window: &super::super::DesklinkWindow| {
-            let grid = shown(window, "home-bento").expect("the grid");
+            let grid = shown(window, "home-studio").expect("the grid");
             [12, 2, 1]
                 .into_iter()
                 .find(|n| grid.has_css_class(&format!("cols-{n}")))
@@ -677,8 +620,9 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
             assert_eq!(window.imp().wide.get(), wide, "{width} px");
             assert_eq!(
                 columns(&window),
-                Some(bento::grid_columns(
+                Some(studio::columns_for(
                     content_width(&window),
+                    0,
                     super::super::refresh::large_text()
                 )),
                 "{width} px"
@@ -930,13 +874,6 @@ fn all_words(window: &super::super::DesklinkWindow) -> Vec<String> {
     words_and(window.upcast_ref(), "dl-secondary").0
 }
 
-#[test]
-fn the_notes_card_counts_in_words() {
-    assert_eq!(notes_card::notes_words(0), "No notes yet");
-    assert_eq!(notes_card::notes_words(1), "1 note");
-    assert_eq!(notes_card::notes_words(4), "4 notes");
-}
-
 /// Home's Notes card: the empty state (one line and New note, no text field),
 /// the newest notes as mini cards (a click opens that note in the editor),
 /// New note opening the Notes page in a new empty note, and the same card with
@@ -1010,12 +947,12 @@ fn the_notes_card_lists_notes_and_opens_a_new_one_in_the_editor() {
     });
 }
 
-/// A populated wide Home: the grid has twelve columns, the four rows of the
-/// design (device card and clipboard, the quick actions, three lists, two
-/// more widgets), every widget exactly once and the cells of a row as tall
-/// as each other. (Needs a display.)
+/// A populated wide Home (Studio): twelve columns, the hero with the
+/// notifications beside it, the dock, Recent files and Notes side by side
+/// (7 + 5 of twelve, one height), then Terminals across the bottom; every
+/// card exactly once. (Needs a display.)
 #[test]
-fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
+fn the_wide_home_has_the_studio_rows_with_every_card_once() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     let _shelf = fresh_notes();
     for body in [
@@ -1034,64 +971,41 @@ fn the_wide_home_is_a_twelve_column_grid_with_every_widget_once() {
             window.refresh_devices();
             spin();
             spin();
-            let grid = shown(&window, "home-bento")
-                .and_downcast::<gtk::Grid>()
-                .expect("Home's grid");
-            // The test display is 1280 px, under the 1060 px page the twelve
-            // columns want (three lists of 320 px): the grid is placed for the
-            // width asked for, as the breakpoint does on a big screen.
-            bento::relayout(&grid, width, false);
+            let root = shown(&window, "home-studio")
+                .and_downcast::<gtk::Box>()
+                .expect("Home's body");
+            // The test display is 1280 px, under the 1100 px page the twelve
+            // columns want: placed for the width asked for.
+            studio::relayout(&root, width, false);
             spin();
             spin();
-            assert!(grid.has_css_class("cols-12"), "{width}: twelve columns");
+            assert!(root.has_css_class("cols-12"), "{width}: twelve columns");
             let all = named_widgets(window.upcast_ref(), "");
-            for card in [
-                "clipboard",
-                "notifications",
-                "files",
-                "notes",
-                "terminals",
-                "activity",
-            ] {
+            for card in ["notifications", "files", "notes", "terminals"] {
                 let class = format!("home-card-{card}");
                 assert_eq!(
                     all.iter().filter(|w| w.has_css_class(&class)).count(),
                     1,
-                    "{width}: the {card} widget is there once"
+                    "{width}: the {card} card is there once"
                 );
             }
-            // Rows: (row, columns spanned) of every cell, each row full, and
-            // the cells of a row the same height.
-            let mut rows: std::collections::BTreeMap<i32, Vec<(i32, i32)>> = Default::default();
-            let mut child = grid.first_child();
-            while let Some(cell) = child {
-                child = cell.next_sibling();
-                let (width_px, height_px) = (cell.width(), cell.height());
-                assert!(
-                    width_px > 0 && height_px > 0,
-                    "{width}: {} is shown",
-                    cell.widget_name()
-                );
-                let (_, row, span, _) = grid.query_child(&cell);
-                rows.entry(row).or_default().push((span, height_px));
-            }
-            let spans: Vec<Vec<i32>> = rows
-                .values()
-                .map(|cells| cells.iter().map(|(w, _)| *w).collect())
-                .collect();
-            assert_eq!(
-                spans,
-                // Three equal lists (4 + 4 + 4): the least a list is wide is
-                // 320 px, so Notes is no longer the 3-column squeeze.
-                vec![vec![8, 4], vec![12], vec![4, 4, 4], vec![6, 6]],
-                "{width}"
-            );
-            for cells in rows.values() {
-                assert!(
-                    cells.windows(2).all(|c| c[0].1 == c[1].1),
-                    "{width}: equal heights"
-                );
-            }
+            let grid = shown(&window, "home-row2")
+                .and_downcast::<gtk::Grid>()
+                .expect("the second row");
+            let cells: Vec<(i32, i32, i32)> =
+                std::iter::successors(grid.first_child(), |c| c.next_sibling())
+                    .map(|cell| {
+                        let (column, _, span, _) = grid.query_child(&cell);
+                        (column, span, cell.height())
+                    })
+                    .collect();
+            let columns: Vec<(i32, i32)> = cells.iter().map(|c| (c.0, c.1)).collect();
+            assert_eq!(columns, vec![(0, 7), (7, 5)], "{width}: files 7, notes 5");
+            assert_eq!(cells[0].2, cells[1].2, "{width}: one height");
+            let top = shown(&window, "home-top")
+                .and_downcast::<gtk::Box>()
+                .expect("the first row");
+            assert_eq!(top.orientation(), gtk::Orientation::Horizontal, "{width}");
             window.close();
         }
     });
@@ -1670,7 +1584,7 @@ fn the_card_says_when_the_phone_has_its_music_controls_off() {
             crate::device_links::asks::on_phone_report(&device.id, &packet);
         };
         report(false);
-        let card = hero(&daemon, &device, true);
+        let card = hero(&daemon, &device, true, 1200);
         assert_eq!(
             named_widgets(card.upcast_ref(), "device-media-off").len(),
             1,
@@ -1679,7 +1593,7 @@ fn the_card_says_when_the_phone_has_its_music_controls_off() {
         assert!(named_widgets(card.upcast_ref(), "now-playing").is_empty());
         report(true);
         device.media_status = Some(track("Kesariya", true));
-        let card = hero(&daemon, &device, true);
+        let card = hero(&daemon, &device, true, 1200);
         assert!(named_widgets(card.upcast_ref(), "device-media-off").is_empty());
         assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
     });

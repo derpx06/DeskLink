@@ -23,7 +23,7 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use super::ui_kit::{self, ButtonKind, Status};
-use super::{ellipsized, icon_square, text, toast_from, DesklinkWindow};
+use super::{ellipsized, text, toast_from, DesklinkWindow};
 use crate::device_links::device::DeviceView;
 use crate::device_links::folders::{self, Item, ItemState, PairView, Phase, Side, BUCKET_ID};
 use crate::device_links::transfer_log::LoggedFile;
@@ -579,123 +579,6 @@ fn rubber_band(page: &gtk::Box) {
         });
     }
     page.add_controller(drag);
-}
-
-/// The Overview's Bucket card: the last 3 items and a drop target.
-pub(super) fn overview_card(device: &DeviceView) -> gtk::Box {
-    let view = bucket_of(&device.id).filter(|view| view.phase != Phase::Offered);
-    let card = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .css_classes(["dl-card", "feature-card"])
-        .build();
-    let head = gtk::Box::builder().spacing(14).build();
-    head.append(&icon_square("folder-symbolic", 36, "feature-icon"));
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    words.append(&ellipsized("Files", &["card-title"]));
-    let subtitle = match &view {
-        Some(view) => format!(
-            "{} · {}",
-            match view.files {
-                1 => "1 item".to_string(),
-                count => format!("{count} items"),
-            },
-            crate::bucket_progress::size_words(view.bytes)
-        ),
-        None if asked(&device.id) => format!("{} asked for a Bucket. Turn it on?", device.name),
-        None => format!("Off · share anything with {}", device.name),
-    };
-    let line = ellipsized(&subtitle, &["card-subtitle", "numeric"]);
-    words.append(&line);
-    head.append(&words);
-    let bar = thin_bar("Bucket sync progress");
-    bar.set_visible(false);
-    watch(Live::Summary {
-        device: device.id.clone(),
-        idle: subtitle,
-        idle_now: None,
-        line: line.downgrade(),
-        bar: bar.downgrade(),
-        speed: None,
-    });
-    // The phone asked: the question is answered right here.
-    let asking = view.is_none() && asked(&device.id);
-    if asking {
-        let later = ui_kit::button(ButtonKind::Text, "Not now", None);
-        later.set_valign(gtk::Align::Center);
-        let id = device.id.clone();
-        later.connect_clicked(move |_| folders::decline(&id, BUCKET_ID));
-        head.append(&later);
-        let on = ui_kit::button(ButtonKind::Primary, "Turn on", None);
-        on.set_valign(gtk::Align::Center);
-        let id = device.id.clone();
-        on.connect_clicked(move |_| folders::turn_on_bucket(&id));
-        head.append(&on);
-    } else {
-        head.append(&super::page_link(
-            if view.is_some() { "Open" } else { "Set up" },
-            "files",
-        ));
-    }
-    card.append(&head);
-    card.append(&bar);
-    let Some(view) = view else {
-        return card;
-    };
-    let mut recent: Vec<&Item> = view
-        .items
-        .iter()
-        .filter(|item| !item.path.contains('/'))
-        .collect();
-    recent.sort_by_key(|item| std::cmp::Reverse(item.mtime));
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .css_classes(["bucket-recent"])
-        .build();
-    if recent.is_empty() {
-        let hint = text(
-            "Drop files here to put them in the Bucket",
-            &["caption", "text-dim"],
-        );
-        hint.set_halign(gtk::Align::Center);
-        hint.set_margin_top(10);
-        hint.set_margin_bottom(10);
-        list.append(&hint);
-    }
-    for item in recent.into_iter().take(3) {
-        let row = gtk::Box::builder().spacing(10).build();
-        let kind = gio::content_type_guess(Some(&item.path), &[]).0;
-        let tint = tint_for(&item.path, item.dir);
-        let tile = gtk::Box::builder()
-            .valign(gtk::Align::Center)
-            .css_classes(["home-file-tile".to_string(), format!("dl-tint-{tint}")])
-            .build();
-        tile.append(
-            &gtk::Image::builder()
-                .gicon(&gio::content_type_get_symbolic_icon(&kind))
-                .hexpand(true)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        row.append(&tile);
-        let name = ellipsized(&item.path, &[]);
-        name.set_hexpand(true);
-        row.append(&name);
-        row.append(&ellipsized(
-            &from_words(item, device),
-            &["caption", "text-faint"],
-        ));
-        list.append(&row);
-    }
-    card.append(&list);
-    accept_drops(&card, &device.id, Some(""));
-    card
 }
 
 /// One recent Bucket item as Home's shelf shows it.

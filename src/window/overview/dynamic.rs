@@ -45,7 +45,9 @@ pub(super) fn link_bars(online: bool, relay: bool, rtt_ms: Option<i64>) -> usize
     }
 }
 
-/// How the link is described in the status line.
+/// How the link is described in the status line (the wording is pinned here;
+/// the hero still draws it with the status pill).
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Reach {
     Wifi,
@@ -54,6 +56,7 @@ pub(super) enum Reach {
     Away,
 }
 
+#[allow(dead_code)]
 /// The small-caps status line (upper case here, as it is shown):
 /// "CONNECTED · OVER WI-FI · 9 MS", "CONNECTED · VIA RELAY",
 /// "CONNECTING…", "CAN'T REACH · LAST SEEN 21:55".
@@ -72,6 +75,7 @@ pub(super) fn status_line(reach: Reach, rtt_ms: Option<i64>, last_seen: Option<&
     }
 }
 
+#[allow(dead_code)]
 /// "48% · charging, full in 40 min", "48% · on battery",
 /// "97% · fully charged" (a charger at 95 % and over, or a full report).
 pub(super) fn battery_line(percent: i64, charging: bool, full_in_min: Option<i64>) -> String {
@@ -143,26 +147,51 @@ mod tests {
     #[test]
     fn the_bars_follow_the_round_trip_and_the_route() {
         assert_eq!(link_bars(false, false, Some(5)), 0);
-        assert_eq!([5, 29, 30, 99, 100, 400].map(|ms| link_bars(true, false, Some(ms))), [3, 3, 2, 2, 1, 1]);
+        assert_eq!(
+            [5, 29, 30, 99, 100, 400].map(|ms| link_bars(true, false, Some(ms))),
+            [3, 3, 2, 2, 1, 1]
+        );
         assert_eq!(link_bars(true, false, None), 2);
         assert_eq!(link_bars(true, true, Some(5)), 2);
-        assert_eq!(link_bars(true, true, Some(400)), 1, "never under one while online");
+        assert_eq!(
+            link_bars(true, true, Some(400)),
+            1,
+            "never under one while online"
+        );
     }
 
     #[test]
     fn the_status_line_says_where_the_phone_is() {
-        assert_eq!(status_line(Reach::Wifi, Some(9), None), "CONNECTED · OVER WI-FI · 9 MS");
-        assert_eq!(status_line(Reach::Wifi, None, None), "CONNECTED · OVER WI-FI");
-        assert_eq!(status_line(Reach::Relay, Some(80), None), "CONNECTED · VIA RELAY");
+        assert_eq!(
+            status_line(Reach::Wifi, Some(9), None),
+            "CONNECTED · OVER WI-FI · 9 MS"
+        );
+        assert_eq!(
+            status_line(Reach::Wifi, None, None),
+            "CONNECTED · OVER WI-FI"
+        );
+        assert_eq!(
+            status_line(Reach::Relay, Some(80), None),
+            "CONNECTED · VIA RELAY"
+        );
         assert_eq!(status_line(Reach::Connecting, None, None), "CONNECTING…");
-        assert_eq!(status_line(Reach::Away, None, Some("21:55")), "CAN'T REACH · LAST SEEN 21:55");
+        assert_eq!(
+            status_line(Reach::Away, None, Some("21:55")),
+            "CAN'T REACH · LAST SEEN 21:55"
+        );
         assert_eq!(status_line(Reach::Away, None, None), "CAN'T REACH");
     }
 
     #[test]
     fn the_battery_line_says_what_the_charge_is_doing() {
-        assert_eq!(battery_line(48, true, Some(40)), "48% · charging, full in 40 min");
-        assert_eq!(battery_line(48, true, Some(95)), "48% · charging, full in 1 h 35 min");
+        assert_eq!(
+            battery_line(48, true, Some(40)),
+            "48% · charging, full in 40 min"
+        );
+        assert_eq!(
+            battery_line(48, true, Some(95)),
+            "48% · charging, full in 1 h 35 min"
+        );
         assert_eq!(battery_line(48, true, None), "48% · charging");
         assert_eq!(battery_line(48, false, Some(40)), "48% · on battery");
         assert_eq!(battery_line(100, true, None), "100% · fully charged");
@@ -179,8 +208,16 @@ mod tests {
 
     #[test]
     fn the_hero_reflows_by_width_and_text_size() {
-        assert_eq!([1200, 600, 599, 340, 339].map(|w| hero_mode(w, false)),
-            [HeroMode::Side, HeroMode::Side, HeroMode::Stacked, HeroMode::Stacked, HeroMode::Chip]);
+        assert_eq!(
+            [1200, 600, 599, 340, 339].map(|w| hero_mode(w, false)),
+            [
+                HeroMode::Side,
+                HeroMode::Side,
+                HeroMode::Stacked,
+                HeroMode::Stacked,
+                HeroMode::Chip
+            ]
+        );
         assert_eq!(hero_mode(1200, true), HeroMode::Stacked);
     }
 }

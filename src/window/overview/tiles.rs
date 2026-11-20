@@ -126,7 +126,6 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
             }
         }
         add(&screen);
-
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
         let ring = quick_tile(

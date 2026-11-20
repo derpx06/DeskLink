@@ -76,7 +76,6 @@ fn thumb(file: &crate::window::bucket::RecentFile) -> gtk::Widget {
     frame.upcast()
 }
 
-
 fn card_body() -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -151,7 +150,10 @@ fn notifications_card_studio(device: &DeviceView) -> gtk::Box {
                 line.append(&app);
             }
             words.append(&line);
-            let first = ellipsized(note.text.lines().next().unwrap_or_default(), &["dl-secondary"]);
+            let first = ellipsized(
+                note.text.lines().next().unwrap_or_default(),
+                &["dl-secondary"],
+            );
             first.set_xalign(0.0);
             first.set_tooltip_text(Some(&note.text));
             words.append(&first);
@@ -475,6 +477,21 @@ pub(super) fn body(
     root
 }
 
+/// Home's column step for a page `width` px wide: 12 (Recent files and Notes
+/// side by side, the notifications beside the hero), 2 or 1; large text is
+/// always 1. `current` (0 when nothing is placed) gives the hysteresis.
+pub(super) fn columns_for(width: i32, current: i32, large: bool) -> i32 {
+    if large {
+        return 1;
+    }
+    crate::window::ui_kit::grid::step_columns(
+        width,
+        current.max(0) as u32,
+        &[(SIDE_FROM, 12), (TWO_FROM, 2), (0, 1)],
+        24,
+    ) as i32
+}
+
 /// Places the rows for a page `width` px wide: Recent files and Notes as 7 + 5
 /// of twelve columns from `SIDE_FROM`, two equal columns from `TWO_FROM`, else
 /// one; the
@@ -486,16 +503,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         .find(|class| root.has_css_class(class))
         .and_then(|class| class.trim_start_matches("cols-").parse().ok())
         .unwrap_or(0);
-    let columns = if large {
-        1
-    } else {
-        crate::window::ui_kit::grid::step_columns(
-            width,
-            current,
-            &[(SIDE_FROM, 12), (TWO_FROM, 2), (0, 1)],
-            24,
-        )
-    };
+    let columns = columns_for(width, current, large);
     let class = format!("cols-{columns}");
     if root.has_css_class(&class) {
         return;
@@ -523,11 +531,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
             } else {
                 NOTIF_PX
             });
-            card.set_halign(if side {
-                gtk::Align::Fill
-            } else {
-                gtk::Align::Fill
-            });
+            card.set_halign(gtk::Align::Fill);
             card.set_hexpand(!side);
         }
     }
@@ -555,5 +559,24 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
                 _ => grid.attach(cell, 0, index, 1, 1),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Twelve columns from 1100 px, two from 700, one under; large text is one.
+    #[test]
+    fn the_columns_follow_the_page_width_with_hysteresis() {
+        assert_eq!(
+            [1320, 1100, 1099, 700, 699, 0].map(|w| columns_for(w, 0, false)),
+            [12, 12, 2, 2, 1, 1]
+        );
+        assert_eq!(columns_for(1090, 12, false), 12, "held for 24 px");
+        assert_eq!(columns_for(1070, 12, false), 2);
+        assert_eq!(columns_for(1110, 2, false), 2, "taken only 24 px past");
+        assert_eq!(columns_for(1124, 2, false), 12);
+        assert_eq!(columns_for(1320, 0, true), 1);
     }
 }

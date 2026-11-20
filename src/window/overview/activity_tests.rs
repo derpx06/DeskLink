@@ -95,24 +95,6 @@ fn the_activity_card_shows_items_and_counts_down_in_place() {
     });
 }
 
-/// Activity shows state and one link; "Send files" is the sidebar's and the
-/// device card's, never a third copy here. (Needs a display.)
-#[test]
-fn the_activity_widget_has_a_link_and_no_second_send_files() {
-    crate::test_display::run(|| {
-        let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
-        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
-        let device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
-        let widget = activity_widget(&daemon, &device);
-        let buttons: Vec<String> = named_widgets(widget.upcast_ref(), "")
-            .into_iter()
-            .filter_map(|w| w.downcast::<gtk::Button>().ok())
-            .filter_map(|b| b.label().map(|l| l.to_string()))
-            .collect();
-        assert_eq!(buttons, ["All files"], "one link, no Send files button");
-    });
-}
-
 /// A notification with no icon is its initial on a stable colour, 36 px square.
 #[test]
 fn an_app_icon_sits_on_a_plate_and_a_missing_one_on_a_colour() {

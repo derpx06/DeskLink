@@ -42,17 +42,14 @@ mod dynamic;
 mod hero;
 mod links;
 mod media;
-mod notes_card;
 mod player;
-mod studio;
 mod preview;
+mod studio;
 mod tiles;
-mod widgets;
 use cards::*;
 use hero::*;
 use media::*;
 use tiles::*;
-use widgets::*;
 
 /// Home's content width from which the device card puts the preview beside
 /// its words; narrower (or compact, or large text), the preview sits above.

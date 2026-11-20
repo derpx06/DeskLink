@@ -23,12 +23,7 @@ pub(super) fn phone_away(device: &DeviceView) -> bool {
 /// phone plays music, the now-playing panel inside it (to the right on a
 /// wide window, under the words otherwise). When the music controls are off
 /// on the phone, one line says so, with the ask.
-pub(super) fn hero(
-    daemon: &DaemonHandle,
-    device: &DeviceView,
-    wide: bool,
-    width: i32,
-) -> gtk::Box {
+pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width: i32) -> gtk::Box {
     let away = device.status == DeviceStatus::Unreachable;
     // The pill and its detail. The round trip changes every reading and is
     // set in place (`show_round_trip`), so it is not part of the detail.
