@@ -23,6 +23,7 @@ pub(crate) mod banner;
 pub(crate) mod empty_scenes;
 pub(crate) mod grid;
 pub(crate) mod icons;
+pub(crate) mod masonry;
 pub(crate) mod illustration;
 mod sheet;
 pub(crate) mod split;

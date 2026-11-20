@@ -832,7 +832,52 @@ pub(super) fn plain_line(line: &str) -> String {
         LineKind::Rule | LineKind::Fence => "",
         _ => &line[prefix_len(line, kind)..],
     };
-    plain_inline(rest.trim())
+    let words = plain_inline(rest.trim());
+    // A lone marker or a stray quote ("-", "1.", "'") is not words.
+    if words.chars().any(char::is_alphanumeric) && !is_bare_number(&words) {
+        words
+    } else {
+        String::new()
+    }
+}
+
+/// "1." or "12)": a numbered marker with nothing after it.
+fn is_bare_number(words: &str) -> bool {
+    let digits = words.chars().take_while(char::is_ascii_digit).count();
+    digits > 0 && matches!(&words[digits..], "." | ")")
+}
+
+/// The lines a note card previews, one entry a line, read from the Markdown:
+/// a bullet becomes "•  item", a numbered item "2. item", a checkbox "☐ item"
+/// or "☑ item", a heading, quote or fenced line its words alone. Empty items,
+/// rules, fences, lines that are only marks or stray quotes, and the line that
+/// repeats `title` are dropped.
+pub(super) fn card_lines(body: &str, title: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (line, kind) in body.split('\n').zip(line_kinds(body)) {
+        let line = line.trim_end();
+        let words = match kind {
+            LineKind::Fence | LineKind::Rule => continue,
+            LineKind::Code | LineKind::Table => line.trim().to_string(),
+            _ => plain_line(line.trim_start()),
+        };
+        if !words.chars().any(char::is_alphanumeric) || is_bare_number(&words) {
+            continue;
+        }
+        let shown = match kind {
+            LineKind::Heading(_) if words == title => continue,
+            LineKind::Bullet => format!("\u{2022}  {words}"),
+            LineKind::Task { done } => format!("{}  {words}", if done { '\u{2611}' } else { '\u{2610}' }),
+            LineKind::Numbered => {
+                let digits: String = line.trim_start().chars().take_while(char::is_ascii_digit).collect();
+                format!("{digits}. {words}")
+            }
+            _ if words == title => continue,
+            _ => words,
+        };
+        out.push(shown);
+    }
+    out
 }
 
 /// While typing `[[` + words: where the words start (char offset) and the words.
@@ -1122,6 +1167,26 @@ mod tests {
                 }
             ]
         );
+    }
+
+    /// A card previews the Markdown as words: real bullets and numbers with
+    /// their text, no empty items, no stray quote, no marks.
+    #[test]
+    fn a_card_preview_reads_the_markdown() {
+        // The 'hi' note: a word and a lone quote character.
+        assert_eq!(card_lines("hekki\n'", "hi"), ["hekki"]);
+        // The meeting note: bare "-" and "1." lines are not items.
+        assert_eq!(
+            card_lines("Attendees\n-\nAgenda\n1.\nNotes\nAction items", "Meeting 2026-11-20"),
+            ["Attendees", "Agenda", "Notes", "Action items"]
+        );
+        assert_eq!(
+            card_lines("# Plan\n- one\n- \n2. two\n10) ten\n- [ ] open\n- [x] done\n- [ ]\n> said\n---\n```\ncode **x**\n```\n**bold** and `c`", "Other"),
+            ["Plan", "\u{2022}  one", "2. two", "10. ten", "\u{2610}  open", "\u{2611}  done", "said", "code **x**", "bold and c"]
+        );
+        // The title is not said twice, as a line or as its heading.
+        assert_eq!(card_lines("# Title\nTitle\nbody", "Title"), ["body"]);
+        assert!(card_lines("", "T").is_empty());
     }
 
     #[test]
