@@ -53,6 +53,9 @@ pub(super) struct Live {
     pub(super) send_queue: VecDeque<String>,
     /// Files being sent now, and since when.
     pub(super) flight: HashMap<String, Instant>,
+    /// Files whose last transfer failed (either way), until they are tried
+    /// again or have arrived: what the window shows as "failed".
+    pub(super) failed: HashSet<String>,
 }
 
 pub(super) struct Worker {
@@ -173,6 +176,7 @@ impl Live {
             remote_clashes: Vec::new(),
             send_queue: VecDeque::new(),
             flight: HashMap::new(),
+            failed: HashSet::new(),
         }
     }
 
@@ -231,6 +235,8 @@ impl Live {
                     ItemState::Synced
                 } else if self.sending.contains_key(path) && !there {
                     ItemState::Sending
+                } else if !there && self.failed.contains(path) {
+                    ItemState::Failed
                 } else if !there {
                     // "On the phone too" only once the phone's own manifest
                     // lists this exact content: online, not sending, and not
@@ -266,7 +272,11 @@ impl Live {
                     size: entry.size,
                     mtime: entry.mtime,
                     from: Side::Phone,
-                    state: ItemState::Receiving,
+                    state: if self.failed.contains(path) && !self.outstanding.contains(path) {
+                        ItemState::Failed
+                    } else {
+                        ItemState::Receiving
+                    },
                 }),
         );
         items.sort_by_key(|item| std::cmp::Reverse(item.mtime));
@@ -526,11 +536,17 @@ impl Worker {
             Message::Touched(device) => self.touched(&device),
             Message::SendFailed { device, path } => {
                 if let Some(index) = self.index_of(&device, BUCKET_ID) {
+                    self.pairs[index].failed.insert(path.clone());
                     self.pairs[index].flight.remove(&path);
                     self.pump_sends(index, &[]);
                 }
             }
-            Message::NewFolder { device, parent } => self.new_folder(&device, &parent),
+            Message::RetryFailed(device) => self.retry_failed(&device),
+            Message::NewFolder {
+                device,
+                parent,
+                name,
+            } => self.new_folder(&device, &parent, &name),
             Message::MoveItems {
                 device,
                 paths,
@@ -562,6 +578,13 @@ impl Worker {
                 .map(|end| end.name.as_str())
                 .collect();
             let live = &mut self.pairs[index];
+            for end in ended.iter().filter(|end| end.device == device) {
+                if end.ok {
+                    live.failed.remove(&end.name);
+                } else {
+                    live.failed.insert(end.name.clone());
+                }
+            }
             if !failed.is_empty() {
                 live.outstanding
                     .retain(|path| !failed.contains(&path.as_str()));

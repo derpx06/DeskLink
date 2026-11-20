@@ -252,31 +252,34 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
         .build();
     let state = gtk::Box::builder().spacing(8).build();
     let connected = device.feature_transport_ready;
-    state.append(&ui_kit::status_dot(if connected {
-        Status::Ok
-    } else {
+    let failed_items = view
+        .items
+        .iter()
+        .filter(|item| item.state == ItemState::Failed)
+        .count();
+    state.append(&ui_kit::status_dot(if !connected {
         Status::Idle
-    }));
-    let mut parts = Vec::new();
-    let mut ages = false;
-    if connected {
-        match &view.phase {
-            Phase::Syncing(count) => parts.push(format!(
-                "Syncing {count} {}",
-                if *count == 1 { "item" } else { "items" }
-            )),
-            Phase::Scanning => parts.push("Checking…".into()),
-            _ => {
-                parts.push("Up to date".to_string());
-                ages = true;
-            }
-        }
+    } else if failed_items > 0 {
+        Status::Err
     } else {
-        parts.push(format!(
-            "{} is away · changes sync when it is back",
-            device.name
-        ));
-    }
+        Status::Ok
+    }));
+    let counts = Counts {
+        total: view.items.len(),
+        synced: view
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Synced)
+            .count(),
+        failed: view
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Failed)
+            .count(),
+        paused: crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
+    };
+    let (status, ages) = sync_status(connected, &device.name, &view.phase, &counts);
+    let parts = vec![status];
     let size = crate::bucket_progress::size_words(view.bytes).to_string();
     // "Last synced 2 min ago" changes by itself: worked out again on each
     // tick, so the page is not rebuilt (and its menus closed) every minute.
@@ -294,8 +297,18 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     };
     let idle = idle_now();
     let line = text(&idle, &["dl-secondary", "numeric"]);
-    line.set_wrap(true);
+    // The words stay on one line beside Retry.
+    line.set_wrap(counts.failed == 0);
     state.append(&line);
+    if counts.failed > 0 && connected {
+        let retry = ui_kit::button(ButtonKind::Tonal, "Try again", None);
+        retry.set_tooltip_text(Some("Try the files that failed again"));
+        let id = device.id.clone();
+        retry.connect_clicked(move |_| {
+            folders::retry_failed(&id);
+        });
+        state.append(&retry);
+    }
     words.append(&state);
     // While files move: a thin bar for the whole sync, and its speed.
     let progress = gtk::Box::builder().spacing(10).margin_top(2).build();
@@ -315,6 +328,50 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
         speed: Some(speed.downgrade()),
     });
     words
+}
+
+/// What the one sync line is made from.
+pub(super) struct Counts {
+    pub(super) total: usize,
+    pub(super) synced: usize,
+    pub(super) failed: usize,
+    /// Every file still moving is paused.
+    pub(super) paused: bool,
+}
+
+/// The one overall sync line, and whether "last synced" may follow it (only
+/// when idle): "Up to date", "Syncing 3 of 12", "Waiting for Pixel 9",
+/// "Paused", "Sync problem: 2 files failed".
+pub(super) fn sync_status(
+    connected: bool,
+    phone: &str,
+    phase: &Phase,
+    counts: &Counts,
+) -> (String, bool) {
+    if !connected {
+        return (format!("Waiting for {phone}"), false);
+    }
+    if counts.failed > 0 {
+        let files = if counts.failed == 1 { "file" } else { "files" };
+        return (
+            format!("Sync problem: {} {files} failed", counts.failed),
+            false,
+        );
+    }
+    match phase {
+        Phase::Syncing(_) if counts.paused => ("Paused".into(), false),
+        Phase::Syncing(_) => (
+            format!(
+                "Syncing {} of {}",
+                counts.synced.min(counts.total),
+                counts.total
+            ),
+            false,
+        ),
+        Phase::Scanning => ("Checking\u{2026}".into(), false),
+        Phase::Problem(_) => ("Sync problem".into(), false),
+        _ => ("Up to date".into(), true),
+    }
 }
 
 thread_local! {
@@ -413,6 +470,63 @@ pub(super) fn add_button_primary(device: &str) -> gtk::Button {
     button.connect_clicked(move |button| choose(button, &device));
     button
 }
+
+/// The Bucket card's own "Add" split button: the main click adds files, the
+/// arrow offers files or a folder. Both go through `choose`/`choose_folder`,
+/// the page's own paths.
+pub(super) fn add_split(device: &str) -> adw::SplitButton {
+    let menu = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .margin_top(6)
+        .margin_bottom(6)
+        .margin_start(6)
+        .margin_end(6)
+        .build();
+    let popover = gtk::Popover::builder().child(&menu).build();
+    let button = adw::SplitButton::builder()
+        .child(
+            &adw::ButtonContent::builder()
+                .icon_name("desklink-add-symbolic")
+                .label("Add")
+                .build(),
+        )
+        .popover(&popover)
+        .tooltip_text(ADD_FILES_TIP)
+        .dropdown_tooltip("More ways to add")
+        .valign(gtk::Align::Center)
+        .css_classes(["bucket-add"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(ADD_FILES_TIP)]);
+    let id = device.to_string();
+    button.connect_clicked(move |button| choose(button, &id));
+    for (label, tip, folder) in [
+        ("Add files\u{2026}", ADD_FILES_TIP, false),
+        ("Add folder\u{2026}", ADD_FOLDER_TIP, true),
+    ] {
+        let item = menu_item(label);
+        item.set_tooltip_text(Some(tip));
+        let (id, pop, anchor) = (device.to_string(), popover.downgrade(), button.downgrade());
+        item.connect_clicked(move |_| {
+            if let Some(pop) = pop.upgrade() {
+                pop.popdown();
+            }
+            let Some(anchor) = anchor.upgrade() else {
+                return;
+            };
+            if folder {
+                choose_folder(&anchor, &id);
+            } else {
+                choose(&anchor, &id);
+            }
+        });
+        menu.append(&item);
+    }
+    button
+}
+
+pub(super) const ADD_FILES_TIP: &str = "Add files to the Bucket";
+pub(super) const ADD_FOLDER_TIP: &str = "Add a folder to the Bucket";
 
 /// The page's "⋯": turning the Bucket off.
 pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton {

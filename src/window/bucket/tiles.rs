@@ -273,13 +273,43 @@ fn status_lines(words: &gtk::Box, item: &Item, device: &DeviceView) {
             line: line.downgrade(),
             bar: bar.downgrade(),
         });
-    } else if matches!(item.state, ItemState::Waiting | ItemState::Conflict) {
+    } else if matches!(
+        item.state,
+        ItemState::Waiting | ItemState::Conflict | ItemState::Failed
+    ) {
         let line = ellipsized(&state_words(item, device), &["dl-secondary"]);
-        if item.state == ItemState::Conflict {
+        if matches!(item.state, ItemState::Conflict | ItemState::Failed) {
             line.add_css_class("files-conflict");
         }
         words.append(&line);
     }
+}
+
+/// A small mark of where an item is in the sync, with its words as the
+/// tooltip: check (synced), arrows (moving), clock (waiting), alert (failed).
+pub(super) fn sync_badge(item: &Item, device: &DeviceView) -> gtk::Image {
+    let (icon, class) = match item.state {
+        ItemState::Synced => ("desklink-check-circle-symbolic", "synced"),
+        ItemState::Sending | ItemState::Receiving => ("desklink-directory-sync-symbolic", "moving"),
+        ItemState::Waiting => ("desklink-schedule-symbolic", "waiting"),
+        ItemState::Failed => ("desklink-warning-symbolic", "failed"),
+        ItemState::Conflict => ("desklink-warning-symbolic", "failed"),
+    };
+    let badge = gtk::Image::builder()
+        .icon_name(icon)
+        .pixel_size(16)
+        .valign(gtk::Align::Center)
+        .css_classes(["bucket-badge", class])
+        .tooltip_text(match item.state {
+            ItemState::Synced => format!("On {} too", device.name),
+            _ => {
+                let words = state_words(item, device);
+                format!("{}{}", words[..1].to_uppercase(), &words[1..])
+            }
+        })
+        .build();
+    badge.update_property(&[gtk::accessible::Property::Label(&state_words(item, device))]);
+    badge
 }
 
 /// The selection mark: a box that shows a tick when chosen.
@@ -298,6 +328,9 @@ fn check_box() -> gtk::Box {
 /// size, and its menu on hover or focus. A folder opens on a click; a file
 /// whose copy here is gone is muted and offers "Remove from list".
 fn row(win: &DesklinkWindow, item: &Item, level: &Level) -> gtk::Overlay {
+    if let Some(naming) = inline(item, level, true) {
+        return naming;
+    }
     let path = level.root.join(&item.path);
     let item = &shown_item(item, &level.view);
     let gone = is_gone(item, std::fs::symlink_metadata(&path).is_ok());
@@ -343,6 +376,9 @@ fn row(win: &DesklinkWindow, item: &Item, level: &Level) -> gtk::Overlay {
     // The layout pass hides it on a narrow window.
     modified.set_widget_name("files-modified");
     content.append(&modified);
+    if !item.dir && !gone {
+        content.append(&sync_badge(item, &level.device));
+    }
     let size = size_text(item, &level.view);
     let size_label = crate::window::transfers::size_cell(&size);
     size_label.set_width_request(88);
@@ -393,6 +429,9 @@ pub(super) fn tile(
     width: i32,
     selectable: bool,
 ) -> gtk::Overlay {
+    if let Some(naming) = inline(item, level, false) {
+        return naming;
+    }
     let path = level.root.join(&item.path);
     let item = &shown_item(item, &level.view);
     let gone = is_gone(item, std::fs::symlink_metadata(&path).is_ok());
@@ -450,6 +489,14 @@ pub(super) fn tile(
         );
     } else {
         crate::window::transfers::fill_preview(&preview, key.as_deref(), &path, &item.path, kind);
+    }
+    if !item.dir && !gone && fluid {
+        let badge = sync_badge(item, &level.device);
+        badge.set_halign(gtk::Align::End);
+        badge.set_valign(gtk::Align::Start);
+        badge.set_margin_top(6);
+        badge.set_margin_end(6);
+        preview.add_overlay(&badge);
     }
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -750,6 +797,7 @@ fn state_words(item: &Item, device: &DeviceView) -> String {
         ItemState::Sending => format!("going to {}", device.name),
         ItemState::Receiving => format!("coming from {}", device.name),
         ItemState::Waiting => format!("waiting for {}", device.name),
+        ItemState::Failed => "could not sync, try again".to_string(),
         ItemState::Conflict => "changed on both, needs a choice".to_string(),
     }
 }
@@ -798,7 +846,7 @@ pub(super) fn item_menu(
     }
     {
         let path = path.clone();
-        add("Rename…", Box::new(move |button| rename(button, &path)));
+        add("Rename", Box::new(move |_| begin_rename(&path)));
     }
     {
         let (id, rel, view) = (device.id.clone(), item.path.clone(), view.clone());
@@ -902,7 +950,8 @@ pub(super) fn item_menu(
     button
 }
 
-/// Asks for a new name; renamed in place (the phone gets a move, no copy).
+/// The old dialog, kept for the debug `dialog rename` verb (the page names in place now: `naming`).
+#[cfg(debug_assertions)]
 pub(super) fn rename(button: &impl IsA<gtk::Widget>, path: &Path) {
     let current = path
         .file_name()

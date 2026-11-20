@@ -104,6 +104,8 @@ pub(crate) enum ItemState {
     Receiving,
     /// The phone has not got it yet and is not connected.
     Waiting,
+    /// Its last transfer failed; "Retry" tries it again.
+    Failed,
     Conflict,
 }
 
@@ -170,6 +172,7 @@ pub(crate) fn rollup(states: impl IntoIterator<Item = ItemState>) -> ItemState {
     for state in states {
         result = match (result, state) {
             (ItemState::Conflict, _) | (_, ItemState::Conflict) => ItemState::Conflict,
+            (ItemState::Failed, _) | (_, ItemState::Failed) => ItemState::Failed,
             (ItemState::Receiving, _) | (_, ItemState::Receiving) => ItemState::Receiving,
             (ItemState::Sending, _) | (_, ItemState::Sending) => ItemState::Sending,
             (ItemState::Waiting, _) | (_, ItemState::Waiting) => ItemState::Waiting,

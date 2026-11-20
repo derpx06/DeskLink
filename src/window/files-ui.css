@@ -1,0 +1,4 @@
+.bucket-badge.synced { opacity: 0.55; }
+.bucket-badge.moving { color: @dl_accent_text; }
+.bucket-badge.waiting { opacity: 0.7; }
+.bucket-badge.failed { color: @dl_error_text; }

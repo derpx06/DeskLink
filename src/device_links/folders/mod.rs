@@ -293,9 +293,13 @@ enum Message {
         device: String,
         path: String,
     },
+    /// "Retry": the files that failed are asked for or sent again.
+    RetryFailed(String),
     NewFolder {
         device: String,
         parent: String,
+        /// The name the person typed (made unique if it was taken meanwhile).
+        name: String,
     },
     MoveItems {
         device: String,
@@ -392,11 +396,17 @@ pub(crate) fn import(device_id: &str, sources: Vec<PathBuf>, into: &str) -> bool
     })
 }
 
+/// "Retry" on a sync problem: every failed file is tried again.
+pub(crate) fn retry_failed(device_id: &str) -> bool {
+    send_message(Message::RetryFailed(device_id.to_string()))
+}
+
 /// F8c: a new folder in `parent` ("" the top).
-pub(crate) fn new_folder(device_id: &str, parent: &str) -> bool {
+pub(crate) fn new_folder(device_id: &str, parent: &str, name: &str) -> bool {
     send_message(Message::NewFolder {
         device: device_id.to_string(),
         parent: parent.to_string(),
+        name: name.to_string(),
     })
 }
 

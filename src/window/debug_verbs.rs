@@ -673,6 +673,16 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 ),
             ];
             let mut items = items;
+            if id == "failed" {
+                for item in items.iter_mut().filter(|item| {
+                    matches!(
+                        item.path.as_str(),
+                        "Quarterly report.pdf" | "github.com 2026-10-22.url"
+                    )
+                }) {
+                    item.state = ItemState::Failed;
+                }
+            }
             // A file that was moved away outside DeskLink: no file on disk.
             items.push(item(
                 "Old tickets.pdf",
@@ -738,7 +748,11 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         ignore: Vec::new(),
                         bucket: true,
                     },
-                    phase: Phase::UpToDate,
+                    phase: if id == "syncing" {
+                        Phase::Syncing(9)
+                    } else {
+                        Phase::UpToDate
+                    },
                     files: items.len(),
                     last_sync: Some(glib::real_time() / 1000 - 120_000),
                     conflicts: vec![folders::Conflict {
@@ -819,6 +833,30 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         "bucket-find" | "bucket-sort" | "bucket-mode" => {
             bucket::debug_view(verb, format!("{id} {arg}").trim())
         }
+        // "bucket-ui hover|split": the Files page's Bucket card as it looks
+        // with files dragged over it, or with its Add menu open.
+        "bucket-ui" => {
+            let mut stack = vec![win.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if widget.has_css_class("files-bucket") && id == "hover" {
+                    widget.add_css_class("bucket-drop-hover");
+                }
+                if let Some(split) = widget.downcast_ref::<adw::SplitButton>() {
+                    if id == "split" && split.is_mapped() && split.has_css_class("dl-split") {
+                        if let Some(popover) = split.popover() {
+                            popover.popup();
+                        }
+                    }
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    stack.push(next.clone());
+                    child = next.next_sibling();
+                }
+            }
+        }
+        // "bucket-name new|new-error|rename|rename-error": a name being typed.
+        "bucket-name" => bucket::debug_name(id),
         "bucket-select" => bucket::debug_select(id.split('|').map(str::to_string).collect()),
         "bucket-on" => {
             if let Some(device) = win.selected_id() {

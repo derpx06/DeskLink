@@ -1672,6 +1672,22 @@ mod tests {
     }
 
     #[test]
+    fn the_received_folder_is_made_on_demand_inside_downloads() {
+        let base = root("own-folder");
+        let dir = base.join("Downloads").join("DeskLink");
+        assert!(!dir.exists());
+        let store = Store::new(base.join("state"), dir.clone()).unwrap();
+        assert!(dir.is_dir());
+        // Another file of the same name is never overwritten.
+        fs::write(dir.join("a.txt"), b"x").unwrap();
+        assert_eq!(
+            store.available_destination_name("a.txt").unwrap(),
+            "a (2).txt"
+        );
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
     fn a_symlinked_state_directory_is_refused_and_a_symlinked_downloads_one_is_resolved() {
         let base = root("symlink-dirs");
         let real = base.join("real");

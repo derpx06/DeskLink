@@ -372,3 +372,95 @@ fn select_all_follows_the_filtered_order() {
         ["a.txt", "c.txt"]
     );
 }
+
+/// The card's Add split button and the empty card carry the plain names and
+/// tooltips, and both go through the page's own add paths.
+#[test]
+fn the_bucket_card_has_add_actions_with_plain_names() {
+    crate::test_display::run(|| {
+        let split = add_split("no-such-phone");
+        assert_eq!(
+            split.tooltip_text().as_deref(),
+            Some("Add files to the Bucket")
+        );
+        let empty = empty_card_actions("no-such-phone");
+        let mut words = Vec::new();
+        let mut child = empty.first_child();
+        while let Some(widget) = child {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                words.push(button.tooltip_text().map(|t| t.to_string()));
+            }
+            child = widget.next_sibling();
+        }
+        assert_eq!(
+            words,
+            [
+                Some("Add files to the Bucket".to_string()),
+                Some("Add a folder to the Bucket".to_string())
+            ]
+        );
+    });
+}
+
+/// On the Bucket card a drop goes to the Bucket's top, whatever page folder
+/// was last shown; elsewhere the explicit target wins and else the one shown.
+#[test]
+fn the_card_drops_into_the_top_of_the_bucket() {
+    assert_eq!(drop_folder(Some(""), "photos"), "");
+    assert_eq!(drop_folder(None, "photos"), "photos");
+}
+
+#[test]
+fn the_sync_line_says_one_thing() {
+    let c = |synced, total, failed, paused| Counts {
+        total,
+        synced,
+        failed,
+        paused,
+    };
+    let on = |phase: &Phase, counts: &Counts| sync_status(true, "Pixel 9", phase, counts);
+    assert_eq!(
+        on(&Phase::UpToDate, &c(12, 12, 0, false)),
+        ("Up to date".to_string(), true)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(9), &c(3, 12, 0, false)),
+        ("Syncing 3 of 12".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(1), &c(0, 1, 0, false)),
+        ("Syncing 0 of 1".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(4), &c(3, 12, 0, true)),
+        ("Paused".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::UpToDate, &c(10, 12, 2, false)),
+        ("Sync problem: 2 files failed".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::UpToDate, &c(11, 12, 1, false)),
+        ("Sync problem: 1 file failed".to_string(), false)
+    );
+    assert_eq!(
+        sync_status(false, "Pixel 9", &Phase::UpToDate, &c(12, 12, 0, false)),
+        ("Waiting for Pixel 9".to_string(), false)
+    );
+}
+
+#[test]
+fn the_queue_orders_syncing_waiting_failed_then_synced() {
+    let ranks: Vec<u8> = [
+        ItemState::Synced,
+        ItemState::Failed,
+        ItemState::Waiting,
+        ItemState::Sending,
+        ItemState::Receiving,
+        ItemState::Conflict,
+    ]
+    .into_iter()
+    .map(sync_rank)
+    .collect();
+    assert_eq!(ranks, [3, 2, 1, 0, 0, 0]);
+}

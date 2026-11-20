@@ -123,7 +123,7 @@ fn item(path: &str, dir: bool) -> Item {
     }
 }
 
-/// The header bar has Open Downloads and the one filled button, Send files;
+/// The header bar has Open received files and the one filled button, Send files;
 /// on a narrow window they show their icons only (the words stay the
 /// accessible names); and the page itself has no drop box and no drop target
 /// of its own, so the window's takes every drop and says so.
@@ -131,7 +131,7 @@ fn item(path: &str, dir: bool) -> Item {
 fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
     crate::test_display::run(|| {
         let (window, commands, id) = files_window();
-        assert_eq!(header_words(&window), ["Open Downloads", "Send files"]);
+        assert_eq!(header_words(&window), ["Open received files", "Send files"]);
 
         // Narrow: the words go, the buttons and their names stay.
         window.imp().narrow.set(true);
@@ -289,7 +289,7 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             if !sections() {
                 return Err("the history is back".into());
             }
-            if header_words(&window) != ["Open Downloads", "Send files"] {
+            if header_words(&window) != ["Open received files", "Send files"] {
                 return Err(format!("the page's actions: {:?}", header_words(&window)));
             }
             Ok(())

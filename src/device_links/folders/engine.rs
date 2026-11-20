@@ -70,6 +70,30 @@ impl Worker {
         }
     }
 
+    /// "Retry": what failed goes round again, by the same paths as the first
+    /// time (asked of the phone, or queued to send).
+    pub(super) fn retry_failed(&mut self, device: &str) {
+        let Some(index) = self.index_of(device, BUCKET_ID) else {
+            return;
+        };
+        let live = &mut self.pairs[index];
+        let failed: Vec<String> = live.failed.drain().collect();
+        for path in failed {
+            let mine = live.book.manifest.get(&path).filter(|entry| !entry.deleted);
+            let on_phone = mine.is_some_and(|entry| live.remote.get(&path) == Some(&entry.sha256));
+            if mine.is_some() && !on_phone {
+                if !live.send_queue.contains(&path) {
+                    live.send_queue.push_back(path);
+                }
+            } else if live.receiving.contains_key(&path) && !live.to_request.contains(&path) {
+                live.to_request.push_back(path);
+            }
+        }
+        self.pump_sends(index, &[]);
+        self.request_more(index);
+        self.publish();
+    }
+
     /// Something was added: scan the Bucket soon.
     pub(super) fn touched(&mut self, device: &str) {
         if let Some(index) = self.index_of(device, BUCKET_ID) {

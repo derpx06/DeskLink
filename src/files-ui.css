@@ -301,3 +301,15 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
  * the room under the chips instead of covering them. */
 .narrow .files-chips-row { padding-bottom: 14px; }
 .files-strip { padding-bottom: 18px; }
+
+.bucket-naming { padding: 6px 8px; }
+.bucket-name-entry { min-height: 32px; }
+splitbutton.bucket-add > button,
+splitbutton.bucket-add > menubutton > button { background-color: @dl_accent_container; color: @dl_on_accent_container; background-image: none; box-shadow: none; font-weight: 600; }
+splitbutton.bucket-add > button:hover,
+splitbutton.bucket-add > menubutton > button:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
+splitbutton.bucket-add > separator { background-color: alpha(@dl_on_accent_container, 0.3); }
+splitbutton.bucket-add > button:focus-visible,
+splitbutton.bucket-add > menubutton > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.bucket-tile-preview image.bucket-badge.failed { color: @dl_error_text; }
+.bucket-tile-preview image.bucket-badge.moving { color: @dl_accent_text; }
