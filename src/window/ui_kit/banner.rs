@@ -235,7 +235,7 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
 }
 
 /// How big the picture of an illustrated empty state is: a compact one
-/// (120 x 80) for widgets and lists, a hero (240 x 160) for a whole page.
+/// (132 x 88) for widgets and lists, a hero (280 x 187) for a whole page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EmptySize {
     Compact,
@@ -245,8 +245,8 @@ pub(crate) enum EmptySize {
 impl EmptySize {
     pub(crate) fn px(self) -> (i32, i32) {
         match self {
-            Self::Compact => (120, 80),
-            Self::Hero => (240, 160),
+            Self::Compact => (132, 88),
+            Self::Hero => (280, 187),
         }
     }
 }

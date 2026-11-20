@@ -188,8 +188,7 @@ fn cap(cr: &Context) {
 
 fn files(cr: &Context, p: &Pal, m: Motion) {
     flip(cr);
-    ground(cr, p, 1.0);
-    let d = phone(cr, p, (150.0, 30.0, 66.0, 112.0), m.enter(0));
+    let d = phone(cr, p, (156.0, 28.0, 66.0, 112.0), m.enter(0));
     dashed(
         cr,
         p,
@@ -202,7 +201,16 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
     } else {
         ease_out(tri(m.cycle(3.4, 0.0)))
     };
-    super::illustration::file_card(cr, p, (58.0 + 52.0 * f, 86.0), 0.0, m.enter(1));
+    let x = 56.0 + 50.0 * f;
+    for i in 1..=3 {
+        cr.new_sub_path();
+        cr.arc(x - 30.0 - 9.0 * i as f64, 84.0, 2.4, 0.0, 2.0 * PI);
+        col(cr, p.line(), (0.6 - 0.15 * i as f64) * m.enter(1));
+        let _ = cr.fill();
+    }
+    let a = m.enter(1);
+    card(cr, p, (x - 22.0, 58.0, 44.0, 54.0), 10.0, p.tile(), a);
+    glyph(cr, Glyph::Doc, (x, 85.0), 30.0, p.tile_fg(), a);
 }
 
 fn bucket(cr: &Context, p: &Pal, m: Motion) {
@@ -267,17 +275,50 @@ fn no_results(cr: &Context, p: &Pal, m: Motion) {
     let _ = cr.restore();
 }
 
+/// A bell: a dome that flares at the lip, a rim line and a clapper.
+fn bell(cr: &Context, (cx, cy): (f64, f64), c: Rgba, a: f64) {
+    cap(cr);
+    col(cr, c, a);
+    cr.set_line_width(4.0);
+    cr.move_to(cx - 24.0, cy + 14.0);
+    cr.curve_to(
+        cx - 16.0,
+        cy + 8.0,
+        cx - 16.0,
+        cy - 4.0,
+        cx - 14.0,
+        cy - 12.0,
+    );
+    cr.curve_to(
+        cx - 12.0,
+        cy - 22.0,
+        cx + 12.0,
+        cy - 22.0,
+        cx + 14.0,
+        cy - 12.0,
+    );
+    cr.curve_to(
+        cx + 16.0,
+        cy - 4.0,
+        cx + 16.0,
+        cy + 8.0,
+        cx + 24.0,
+        cy + 14.0,
+    );
+    cr.close_path();
+    let _ = cr.stroke();
+    cr.new_sub_path();
+    cr.arc(cx, cy + 23.0, 4.5, 0.0, 2.0 * PI);
+    let _ = cr.fill();
+    cr.move_to(cx, cy - 20.0);
+    cr.line_to(cx, cy - 26.0);
+    let _ = cr.stroke();
+}
+
 fn bell_quiet(cr: &Context, p: &Pal, m: Motion) {
     ground(cr, p, 1.0);
     disc(cr, p, (120.0, 80.0), 46.0, p.tile(), m.enter(0));
-    glyph(
-        cr,
-        Glyph::Bell,
-        (120.0, 80.0),
-        58.0,
-        p.tile_fg(),
-        m.enter(1),
-    );
+    bell(cr, (120.0, 80.0), p.tile_fg(), m.enter(1));
     ring_pulse(cr, p, (120.0, 80.0), 50.0, m, 1.0);
 }
 
@@ -285,7 +326,7 @@ fn bell_off(cr: &Context, p: &Pal, m: Motion) {
     ground(cr, p, 1.0);
     let a = m.enter(0);
     disc(cr, p, (120.0, 80.0), 46.0, p.surface_2, a);
-    glyph(cr, Glyph::Bell, (120.0, 80.0), 58.0, p.text_dim, a);
+    bell(cr, (120.0, 80.0), p.text_dim, a);
     cap(cr);
     for (c, w) in [(p.surface_2, 9.0), (p.text_dim, 4.0)] {
         col(cr, c, m.enter(1));
@@ -321,7 +362,7 @@ fn terminals(cr: &Context, p: &Pal, m: Motion) {
 
 fn terminals_locked(cr: &Context, p: &Pal, m: Motion) {
     ground(cr, p, 1.0);
-    terminal_body(cr, p, 0.5 * m.enter(0));
+    terminal_body(cr, p, m.enter(0));
     let a = m.enter(1);
     disc(cr, p, (180.0, 118.0), 24.0, p.surface, a);
     glyph(cr, Glyph::Lock, (180.0, 118.0), 26.0, p.tile_fg(), a);

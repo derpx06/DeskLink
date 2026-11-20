@@ -723,7 +723,14 @@ pub(crate) fn illustration(
                 .and_downcast::<gtk::Window>()
                 .is_none_or(|w| w.is_active());
             if !area.is_mapped() || !focused {
-                state.borrow_mut().start = None;
+                let mut state = state.borrow_mut();
+                state.start = None;
+                // Never started (shown in a window that is not focused): the
+                // finished picture, not an empty one waiting for its entrance.
+                if state.t == 0.0 {
+                    state.t = STILL_T;
+                    area.queue_draw();
+                }
                 return glib::ControlFlow::Continue;
             }
             let now = clock.frame_time();
