@@ -24,6 +24,7 @@ pub(crate) mod empty_scenes;
 pub(crate) mod grid;
 pub(crate) mod page_frame;
 pub(crate) mod icons;
+pub(crate) mod masonry;
 pub(crate) mod illustration;
 mod sheet;
 pub(crate) mod split;
@@ -331,6 +332,18 @@ pub(crate) fn segmented(
         track.append(&segment);
     }
     track
+}
+
+/// One segment of an icon-only segmented switch: a toggle with a tooltip and
+/// an accessible name (group the segments with `set_group`).
+pub(crate) fn segment_icon(icon_name: &str, name: &str) -> gtk::ToggleButton {
+    let segment = gtk::ToggleButton::builder()
+        .icon_name(icon_name)
+        .tooltip_text(name)
+        .css_classes(["dl-segment", "dl-segment-icon"])
+        .build();
+    label_property(&segment, name);
+    segment
 }
 
 /// A quick-action tile: icon, title, one line of hint (the reason, when the

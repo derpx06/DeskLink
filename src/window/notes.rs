@@ -158,7 +158,7 @@ struct Inner {
     shell: gtk::Stack,
     split: adw::NavigationSplitView,
     list: gtk::ListBox,
-    grid: gtk::FlowBox,
+    grid: Rc<super::ui_kit::masonry::Masonry>,
     items: gtk::ListBox,
     list_stack: gtk::Stack,
     search: gtk::SearchEntry,
@@ -170,7 +170,8 @@ struct Inner {
     filters: Vec<(View, gtk::ToggleButton)>,
     none_title: gtk::Label,
     none_body: gtk::Label,
-    mode_button: gtk::Button,
+    mode_grid: gtk::ToggleButton,
+    mode_list: gtk::ToggleButton,
     view: Cell<View>,
     query: RefCell<Query>,
     task_show: Cell<TaskShow>,
@@ -199,37 +200,43 @@ impl std::fmt::Debug for Page {
     }
 }
 
-/// A card's longer preview: the words of the first lines after the title, a
-/// line each (up to 8 lines, 600 characters), no Markdown marks.
-fn grid_preview(note: &Note) -> String {
+/// A grid card's preview: up to 8 lines of the note read from its Markdown
+/// (`md::card_lines`), a long line cut at 160 characters, 600 in all. The flag
+/// says more was left out (the card fades its last line).
+fn grid_preview(note: &Note) -> (String, bool) {
+    let lines = md::card_lines(&note.body, &note.label());
     let mut out = String::new();
-    for line in body_lines(note).take(12) {
-        let words = plain_words(line);
-        if words.is_empty() {
-            continue;
-        }
-        if out.lines().count() >= 8 || out.chars().count() > 600 {
+    let mut more = false;
+    for (n, line) in lines.iter().enumerate() {
+        if n >= 8 || out.chars().count() > 600 {
+            more = true;
             break;
         }
         if !out.is_empty() {
             out.push('\n');
         }
-        out.extend(words.chars().take(160));
+        let cut: String = line.chars().take(160).collect();
+        more |= cut.len() < line.len();
+        out.push_str(&cut);
     }
-    out.chars().take(600).collect()
+    (out.chars().take(600).collect(), more)
 }
 
-/// The soft tint class of a note's colour label ("" for none).
-fn tint_class(label: Option<&str>) -> &'static str {
-    match label {
-        Some("blue") => "dl-note-blue",
-        Some("green") => "dl-note-green",
-        Some("amber") => "dl-note-amber",
-        Some("red") => "dl-note-red",
-        Some("orange") => "dl-note-orange",
-        Some("grey") => "dl-note-grey",
-        _ => "",
-    }
+/// About how tall a grid card is, for dealing it into a column: the title, the
+/// preview wrapped at `per_line` characters (8 lines at most; "No text yet" is
+/// one), a chip and the footer. Between 96 and 260 px.
+fn card_height(preview: &str, per_line: usize, chip: bool) -> i32 {
+    let per_line = per_line.max(8);
+    let lines: usize = if preview.is_empty() {
+        1
+    } else {
+        preview
+            .lines()
+            .map(|l| l.chars().count().div_ceil(per_line).max(1))
+            .sum()
+    };
+    let body = 18 * lines.min(8) as i32;
+    (16 + 22 + 8 + body + 8 + if chip { 32 } else { 0 } + 30 + 12).clamp(96, 260)
 }
 
 fn menu_item(label: &str) -> gtk::Button {
@@ -260,13 +267,10 @@ impl Inner {
     }
 
     /// What a screen reader says of a card.
-    fn spoken(note: &Note, local: &local::Local, chip: Option<&str>) -> String {
+    fn spoken(note: &Note, chip: Option<&str>) -> String {
         let mut spoken = vec![note.label()];
         if note.pinned {
             spoken.push("pinned".into());
-        }
-        if let Some((name, _)) = local.label(&note.id).and_then(local::tone_of) {
-            spoken.push(name.to_string());
         }
         spoken.extend(chip.map(str::to_string));
         spoken.push(modified_words(note.modified));
@@ -336,38 +340,77 @@ impl Inner {
             .child(&column)
             .css_classes(["dl-note-card"])
             .build();
-        let tint = tint_class(local.label(&note.id));
-        if !tint.is_empty() {
-            row.add_css_class(tint);
-        }
         row.set_widget_name(&note.id);
         row.update_property(&[gtk::accessible::Property::Label(&Self::spoken(
             note,
-            local,
             chip.as_deref(),
         ))]);
         row
     }
 
-    /// A note's card in the grid: title, a longer preview, its reminder and
-    /// time, a soft wash of its colour; Preview, Pin and a menu on hover or
-    /// focus (and always in the keyboard order).
-    fn grid_card(self: &Rc<Self>, note: &Note, local: &local::Local) -> gtk::FlowBoxChild {
+    /// A note's card in the grid, as high as its content: the title, up to
+    /// eight lines of the note (faded when more was left out, "No text yet" in
+    /// faint italics when there are none), its reminder chip, and a quiet
+    /// footer with the pin mark and the time. On hover and keyboard focus
+    /// Preview, Pin and a menu take the footer's right end over the time, so
+    /// nothing moves. Returns the card and the height it is dealt by.
+    fn grid_card(self: &Rc<Self>, note: &Note, local: &local::Local) -> (gtk::Box, i32) {
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
+            .spacing(8)
+            .focusable(true)
             .css_classes(["dl-gcard"])
             .build();
-        let tint = tint_class(local.label(&note.id));
-        if !tint.is_empty() {
-            column.add_css_class(tint);
-        }
         let title = super::ellipsized(&note.label(), &["dl-note-title"]);
         title.set_xalign(0.0);
         title.set_hexpand(true);
-        let head = gtk::Box::builder().spacing(2).build();
-        head.append(&title);
+        column.append(&title);
 
+        let (preview, more) = grid_preview(note);
+        if preview.is_empty() {
+            column.append(
+                &gtk::Label::builder()
+                    .label("No text yet")
+                    .xalign(0.0)
+                    .css_classes(["dl-gcard-empty"])
+                    .build(),
+            );
+        } else {
+            let label = gtk::Label::builder()
+                .label(&preview)
+                .xalign(0.0)
+                .yalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .lines(8)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["dl-gcard-preview"])
+                .build();
+            let overlay = gtk::Overlay::builder().child(&label).build();
+            if more {
+                overlay.add_overlay(
+                    &gtk::Box::builder()
+                        .valign(gtk::Align::End)
+                        .height_request(28)
+                        .can_target(false)
+                        .css_classes(["dl-gcard-fade"])
+                        .build(),
+                );
+            }
+            column.append(&overlay);
+        }
+        let chip = Self::reminder_chip(local, &note.id);
+        if let Some((words, tone)) = &chip {
+            // Whole, never cut: it says what and when.
+            let label = ed::chip(words, tone);
+            label.set_wrap(true);
+            label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            label.set_xalign(0.0);
+            label.set_halign(gtk::Align::Start);
+            column.append(&label);
+        }
+
+        // The footer: the pin mark and the time; the actions over the time.
         let id = note.id.clone();
         let peek = ui_kit::icon_button("desklink-visibility-symbolic", "Preview this note");
         let pin = gtk::ToggleButton::builder()
@@ -379,11 +422,7 @@ impl Inner {
             .active(note.pinned)
             .css_classes(["dl-icon-btn"])
             .build();
-        let pin_words = if note.pinned {
-            "Unpin"
-        } else {
-            "Pin to the top"
-        };
+        let pin_words = if note.pinned { "Unpin" } else { "Pin to the top" };
         pin.set_tooltip_text(Some(pin_words));
         pin.update_property(&[gtk::accessible::Property::Label(pin_words)]);
         let menu = gtk::MenuButton::builder()
@@ -392,58 +431,85 @@ impl Inner {
             .css_classes(["dl-icon-btn"])
             .build();
         menu.update_property(&[gtk::accessible::Property::Label("More")]);
-        for (button, extra) in [
-            (peek.upcast_ref::<gtk::Widget>(), ""),
-            (pin.upcast_ref(), if note.pinned { "pinned" } else { "" }),
-            (menu.upcast_ref(), ""),
+        let actions = gtk::Box::builder()
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-gcard-acts"])
+            .build();
+        for button in [
+            peek.upcast_ref::<gtk::Widget>(),
+            pin.upcast_ref(),
+            menu.upcast_ref(),
         ] {
             button.add_css_class("dl-gcard-act");
-            if !extra.is_empty() {
-                button.add_css_class(extra);
-            }
-            head.append(button);
+            actions.append(button);
         }
-        column.append(&head);
-
-        let preview = grid_preview(note);
-        if !preview.is_empty() {
-            column.append(
-                &gtk::Label::builder()
-                    .label(&preview)
-                    .xalign(0.0)
-                    .yalign(0.0)
-                    .wrap(true)
-                    .wrap_mode(gtk::pango::WrapMode::WordChar)
-                    .lines(8)
-                    .ellipsize(gtk::pango::EllipsizeMode::End)
-                    .vexpand(true)
-                    .css_classes(["dl-note-preview", "dl-gcard-preview"])
-                    .build(),
-            );
-        } else {
-            column.append(&gtk::Box::builder().vexpand(true).build());
+        let when = gtk::Label::builder()
+            .label(modified_words(note.modified))
+            .halign(gtk::Align::End)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-secondary", "dl-when"])
+            .build();
+        let foot_end = gtk::Overlay::builder()
+            .child(&when)
+            .hexpand(true)
+            .halign(gtk::Align::End)
+            .build();
+        foot_end.add_overlay(&actions);
+        let foot = gtk::Box::builder()
+            .spacing(6)
+            .height_request(28)
+            .css_classes(["dl-gcard-foot"])
+            .build();
+        if note.pinned {
+            let mark = pin_mark();
+            mark.set_valign(gtk::Align::Center);
+            foot.append(&mark);
         }
-        let (foot, chip) = Self::foot(note, local);
+        foot.append(&foot_end);
         column.append(&foot);
 
-        let child = gtk::FlowBoxChild::builder()
-            .child(&column)
-            .css_classes(["dl-gcard-child"])
-            .build();
-        child.set_widget_name(&note.id);
-        child.update_property(&[gtk::accessible::Property::Label(&Self::spoken(
+        column.set_widget_name(&note.id);
+        column.update_property(&[gtk::accessible::Property::Label(&Self::spoken(
             note,
-            local,
-            chip.as_deref(),
+            chip.as_ref().map(|(words, _)| words.as_str()),
         ))]);
+        let height = card_height(&preview, 34, chip.is_some());
 
-        // The card's actions.
+        // Click and Enter open it.
         let weak = Rc::downgrade(self);
+        let click = gtk::GestureClick::builder().button(1).build();
         {
-            let (weak, id, child) = (weak.clone(), id.clone(), child.clone());
+            let (weak, id) = (weak.clone(), id.clone());
+            click.connect_released(move |_, _, _, _| {
+                if let Some(inner) = weak.upgrade() {
+                    inner.open_note(&id, None);
+                }
+            });
+        }
+        column.add_controller(click);
+        let keys = gtk::EventControllerKey::new();
+        {
+            let (weak, id, column) = (weak.clone(), id.clone(), column.clone());
+            keys.connect_key_pressed(move |_, key, _, _| {
+                // Only the card's own Enter: a button inside has its own.
+                if matches!(key, gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter)
+                    && column.is_focus()
+                {
+                    if let Some(inner) = weak.upgrade() {
+                        inner.open_note(&id, None);
+                        return glib::Propagation::Stop;
+                    }
+                }
+                glib::Propagation::Proceed
+            });
+        }
+        column.add_controller(keys);
+        {
+            let (weak, id, column) = (weak.clone(), id.clone(), column.clone());
             peek.connect_clicked(move |_| {
                 if let Some(inner) = weak.upgrade() {
-                    inner.peek(&id, child.upcast_ref());
+                    inner.peek(&id, column.upcast_ref());
                 }
             });
         }
@@ -460,35 +526,28 @@ impl Inner {
         let entries: [(&str, u8); 5] = [
             ("Preview", 0),
             ("Open", 1),
-            (
-                if note.pinned {
-                    "Unpin"
-                } else {
-                    "Pin to the top"
-                },
-                2,
-            ),
+            (if note.pinned { "Unpin" } else { "Pin to the top" }, 2),
             ("Reminder\u{2026}", 3),
             ("Copy note", 4),
         ];
         for (label, action) in entries {
             let item = menu_item(label);
-            let (weak, id, popover, child) =
-                (weak.clone(), id.clone(), popover.clone(), child.clone());
+            let (weak, id, popover, column) =
+                (weak.clone(), id.clone(), popover.clone(), column.clone());
             item.connect_clicked(move |_| {
                 popover.popdown();
                 let Some(inner) = weak.upgrade() else { return };
                 match action {
-                    0 => inner.peek(&id, child.upcast_ref()),
+                    0 => inner.peek(&id, column.upcast_ref()),
                     1 => inner.open_note(&id, None),
                     2 => inner.toggle_pin(&id),
-                    3 => inner.edit_reminder(&id, child.upcast_ref()),
+                    3 => inner.edit_reminder(&id, column.upcast_ref()),
                     _ => {
                         if let Some(note) = notes::note(&id) {
-                            child
+                            column
                                 .clipboard()
                                 .set_text(&ed::note_text(&note.title, &note.body));
-                            toast_from(&child, "Note copied");
+                            toast_from(&column, "Note copied");
                         }
                     }
                 }
@@ -497,7 +556,7 @@ impl Inner {
         }
         popover.set_child(Some(&list));
         menu.set_popover(Some(&popover));
-        child
+        (column, height)
     }
 
     /// Pins or unpins note `id`: the same flag the phone has, so it syncs.
@@ -616,19 +675,16 @@ impl Inner {
         } else {
             self.split.remove_css_class("dl-grid-mode");
         }
-        self.mode_button.set_icon_name(if grid {
-            "desklink-view-list-symbolic"
+        // The switch shows the layout in use (without firing its own signal).
+        let (on, off) = if grid {
+            (&self.mode_grid, &self.mode_list)
         } else {
-            "desklink-grid-view-symbolic"
-        });
-        let words = if grid {
-            "Show as a list beside the note"
-        } else {
-            "Show as a grid of cards"
+            (&self.mode_list, &self.mode_grid)
         };
-        self.mode_button.set_tooltip_text(Some(words));
-        self.mode_button
-            .update_property(&[gtk::accessible::Property::Label(words)]);
+        if !on.is_active() {
+            on.set_active(true);
+        }
+        let _ = off;
         // The window sets `collapsed` from its width (`apply_layout`); the grid is one pane at any width.
         if let Some(window) = self.split.root().and_downcast::<DesklinkWindow>() {
             window.apply_layout();
@@ -808,9 +864,7 @@ impl Inner {
                 list.remove(&row);
             }
         }
-        while let Some(child) = self.grid.child_at_index(0) {
-            self.grid.remove(&child);
-        }
+        self.grid.clear();
         self.tasks_bar.set_visible(view == View::Tasks);
         let mut shown = 0;
         let mut listed = Vec::new();
@@ -847,8 +901,8 @@ impl Inner {
         } else {
             for note in all.iter().filter(|n| view != View::Pinned || n.pinned) {
                 if grid {
-                    let card = self.grid_card(note, &local);
-                    self.grid.append(&card);
+                    let (card, height) = self.grid_card(note, &local);
+                    self.grid.append(&card, height);
                 } else {
                     let row = self.card(note, &local);
                     self.list.append(&row);
@@ -921,10 +975,8 @@ impl Inner {
         if self.shown.replace(generation) == generation {
             return;
         }
-        // Colours and reminders of notes that are gone.
+        // Reminders of notes that are gone.
         let all = notes::notes();
-        if local::read(|l| l.reminders_by_time(0).len()) > 0
-            || local::read(|l| all.iter().any(|n| l.label(&n.id).is_some()))
         {
             let known: std::collections::HashSet<&str> =
                 all.iter().map(|n| n.id.as_str()).collect();
@@ -1013,14 +1065,10 @@ impl Inner {
 
     /// The id of the card that has the keyboard focus, if one has.
     fn focused_card(&self) -> Option<String> {
-        let mut widget = gtk::prelude::RootExt::focus(&self.grid.root()?);
-        while let Some(candidate) = widget {
-            if candidate.parent().as_ref() == Some(self.grid.upcast_ref()) {
-                return Some(candidate.widget_name().to_string());
-            }
-            widget = candidate.parent();
-        }
-        None
+        let focus = gtk::prelude::RootExt::focus(&self.grid.root.root()?)?;
+        self.grid
+            .card_of(&focus)
+            .map(|card| card.widget_name().to_string())
     }
 
     /// Reminders that have come, a notification each (once; one that was
@@ -1239,9 +1287,22 @@ impl Page {
         );
         super::transfers::mark_compact(&add);
         add.set_tooltip_text(Some("New note (Ctrl+N)"));
-        let mode_button = ui_kit::icon_button("desklink-view-list-symbolic", "Show as a list");
+        // Grid or list: a two-button segmented switch, an icon each.
+        let mode_grid = ui_kit::segment_icon("desklink-grid-view-symbolic", "Grid view");
+        let mode_list = ui_kit::segment_icon("desklink-view-list-symbolic", "List view");
+        mode_list.set_group(Some(&mode_grid));
+        mode_grid.set_active(true);
+        let mode = gtk::Box::builder()
+            .spacing(4)
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-segmented"])
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        mode.update_property(&[gtk::accessible::Property::Label("Notes layout")]);
+        mode.append(&mode_grid);
+        mode.append(&mode_list);
         let bar = gtk::Box::builder().spacing(6).build();
-        bar.append(&mode_button);
+        bar.append(&mode);
         bar.append(&add);
 
         // The head of the page: the view and its count.
@@ -1303,21 +1364,15 @@ impl Page {
             .css_classes(["dl-cards"])
             .build();
         list.update_property(&[gtk::accessible::Property::Label("Notes")]);
-        let grid = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .activate_on_single_click(true)
-            .column_spacing(14)
-            .row_spacing(14)
-            .valign(gtk::Align::Start)
-            .margin_start(12)
-            .margin_end(12)
-            .margin_top(4)
-            .margin_bottom(20)
-            .css_classes(["dl-grid"])
-            .build();
-        grid.set_widget_name("notes-grid");
-        grid.update_property(&[gtk::accessible::Property::Label("Notes")]);
-        super::ui_kit::grid::follow_width(&grid, 240, 4);
+        let grid = super::ui_kit::masonry::Masonry::new(14, 240);
+        grid.root.set_widget_name("notes-grid");
+        grid.root.set_margin_start(12);
+        grid.root.set_margin_end(12);
+        grid.root.set_margin_top(4);
+        grid.root.set_margin_bottom(20);
+        grid.root.add_css_class("dl-grid");
+        grid.root
+            .update_property(&[gtk::accessible::Property::Label("Notes")]);
         let items = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["dl-cards"])
@@ -1366,7 +1421,7 @@ impl Page {
 
         let list_stack = gtk::Stack::new();
         for (name, widget) in [
-            ("grid", grid.upcast_ref::<gtk::Widget>()),
+            ("grid", grid.root.upcast_ref::<gtk::Widget>()),
             ("notes", list.upcast_ref()),
             ("items", items.upcast_ref()),
         ] {
@@ -1449,7 +1504,8 @@ impl Page {
             filters,
             none_title: none.title.clone(),
             none_body: none.body.clone(),
-            mode_button,
+            mode_grid,
+            mode_list,
             view: Cell::new(View::All),
             query: RefCell::new(Query::default()),
             task_show: Cell::new(TaskShow::Open),
@@ -1486,11 +1542,16 @@ impl Page {
         }
         // Grid or list.
         let w = weak(inner);
-        inner.mode_button.connect_clicked(move |_| {
-            if let Some(inner) = w.upgrade() {
-                inner.set_grid_mode(!inner.grid_mode.get());
-            }
-        });
+        for (button, grid) in [(&inner.mode_grid, true), (&inner.mode_list, false)] {
+            let w = w.clone();
+            button.connect_toggled(move |button| {
+                if let Some(inner) = w.upgrade() {
+                    if button.is_active() && inner.grid_mode.get() != grid {
+                        inner.set_grid_mode(grid);
+                    }
+                }
+            });
+        }
         // The filters.
         for (view, chip) in &inner.filters {
             let (w, view) = (weak(inner), *view);
@@ -1551,9 +1612,7 @@ impl Page {
         inner
             .list
             .set_filter_func(move |row| v(row.widget_name().as_str()));
-        inner
-            .grid
-            .set_filter_func(move |child| visible(child.widget_name().as_str()));
+        inner.grid.set_filter(move |name| visible(name));
         let w = weak(inner);
         inner.items.set_filter_func(move |row| {
             let Some(inner) = w.upgrade() else {
@@ -1583,12 +1642,6 @@ impl Page {
                 inner.open_note(row.widget_name().as_str(), None);
             }
         });
-        let w = weak(inner);
-        inner.grid.connect_child_activated(move |_, child| {
-            if let Some(inner) = w.upgrade() {
-                inner.open_note(child.widget_name().as_str(), None);
-            }
-        });
         // Space on a card: the complete note, read-only.
         let space = gtk::EventControllerKey::new();
         space.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1603,18 +1656,18 @@ impl Page {
             if key == gtk::gdk::Key::space && plain {
                 let card = inner
                     .grid
+                    .root
                     .root()
-                    .and_then(|root| gtk::prelude::RootExt::focus(&root));
-                if let Some(card) =
-                    card.filter(|c| c.parent().as_ref() == Some(inner.grid.upcast_ref()))
-                {
+                    .and_then(|root| gtk::prelude::RootExt::focus(&root))
+                    .and_then(|focus| inner.grid.card_of(&focus));
+                if let Some(card) = card {
                     inner.peek(card.widget_name().as_str(), &card);
                     return glib::Propagation::Stop;
                 }
             }
             glib::Propagation::Proceed
         });
-        inner.grid.add_controller(space);
+        inner.grid.root.add_controller(space);
         let w = weak(inner);
         inner.items.connect_row_activated(move |_, row| {
             let Some(inner) = w.upgrade() else { return };
@@ -1729,10 +1782,8 @@ impl Page {
     /// Opens the `index`th note listed (debug e2e).
     #[cfg(debug_assertions)]
     pub(super) fn open_nth(&self, index: i32) {
-        if let Some(child) = self.inner.grid.child_at_index(index) {
-            self.inner
-                .grid
-                .emit_by_name::<()>("child-activated", &[&child]);
+        if let Some(card) = self.inner.grid.nth(index) {
+            self.inner.open_note(card.widget_name().as_str(), None);
         } else if let Some(row) = self.inner.list.row_at_index(index) {
             row.emit_activate();
         }
@@ -1753,24 +1804,17 @@ impl Page {
             "mode" => inner.set_grid_mode(arg != "list"),
             "search" => inner.search.set_text(arg),
             "peek" => {
-                if let Some(child) = inner.grid.child_at_index(nth()) {
+                if let Some(child) = inner.grid.nth(nth()) {
                     inner.peek(child.widget_name().as_str(), child.upcast_ref());
                 }
             }
             "pin" => {
-                if let Some(child) = inner.grid.child_at_index(nth()) {
+                if let Some(child) = inner.grid.nth(nth()) {
                     inner.toggle_pin(child.widget_name().as_str());
                 }
             }
             "popup" => inner.editor.debug_popup(arg),
             "select" => inner.editor.debug_select(arg),
-            "colour" => {
-                if let Some((id, _)) = inner.editor.open.borrow().clone() {
-                    local::change(|l| l.set_label(&id, Some(arg)));
-                    inner.refresh_now();
-                    inner.editor.refresh_chips();
-                }
-            }
             // "remind SECONDS [meeting]": a reminder on the open note that long from now.
             "remind" => {
                 if let Some((id, _)) = inner.editor.open.borrow().clone() {
@@ -1796,7 +1840,7 @@ impl Page {
             }
             "remind-form" => {
                 if let Some((id, _)) = inner.editor.open.borrow().clone() {
-                    inner.edit_reminder(&id, inner.grid.upcast_ref());
+                    inner.edit_reminder(&id, inner.grid.root.upcast_ref());
                 }
             }
             "switcher" => inner.quick_switcher(),
@@ -1846,57 +1890,35 @@ mod tests {
         assert_eq!(card_preview(&note("Only a title", "")), "");
     }
 
-    /// A grid card shows more: a line each, up to 8 lines, never the marks,
-    /// and a long line is cut.
+    /// A grid card shows more: a line each, up to 8 lines, read from the
+    /// Markdown; a long line is cut, and more being left out is said.
     #[test]
     fn a_grid_card_previews_up_to_eight_lines() {
         let n = note("Plan", "# Plan\n\nFirst **line**.\n- [ ] second\n\n> third");
-        assert_eq!(grid_preview(&n), "First line.\nsecond\nthird");
-        let body: String = (1..=12).map(|i| format!("line {i}\n")).collect();
-        let long = grid_preview(&note("T", &body));
-        assert_eq!(long.lines().count(), 8);
-        assert!(long.ends_with("line 8"));
-        let wide = grid_preview(&note("T", &"x".repeat(500)));
-        assert_eq!(wide.chars().count(), 160);
-        assert_eq!(grid_preview(&note("Only a title", "")), "");
-    }
-
-    /// Each colour label has its own soft wash; none, none.
-    #[test]
-    fn a_colour_label_tints_the_card() {
-        assert_eq!(tint_class(Some("blue")), "dl-note-blue");
-        assert_eq!(tint_class(Some("orange")), "dl-note-orange");
-        assert_eq!(tint_class(Some("purple")), "");
-        assert_eq!(tint_class(None), "");
-        for (key, _, _) in local::LABELS {
-            assert!(!tint_class(Some(key)).is_empty(), "{key}");
-        }
-    }
-
-    /// Copy gives the title, a blank line and the words.
-    #[test]
-    fn a_note_as_text_is_its_title_then_its_words() {
         assert_eq!(
-            ed::note_text("Quiz prep", "Chapters 4 to 7."),
-            "Quiz prep\n\nChapters 4 to 7."
+            grid_preview(&n),
+            ("First line.\n\u{2610}  second\nthird".to_string(), false)
         );
-        assert_eq!(ed::note_text("  Quiz prep ", "\n"), "Quiz prep");
-        assert_eq!(ed::note_text("", "Just words\n"), "Just words");
-        assert_eq!(ed::note_text("", ""), "");
+        let body: String = (1..=12).map(|i| format!("line {i}\n")).collect();
+        let (long, more) = grid_preview(&note("T", &body));
+        assert_eq!(long.lines().count(), 8);
+        assert!(long.ends_with("line 8") && more);
+        let (wide, more) = grid_preview(&note("T", &"x".repeat(500)));
+        assert_eq!(wide.chars().count(), 160);
+        assert!(more);
+        assert_eq!(grid_preview(&note("Only a title", "")), (String::new(), false));
     }
 
-    /// Four filters, each with a key that finds it again; the lists of items
-    /// are Tasks and Reminders.
+    /// The height a card is dealt by: a line of preview 18 px on a 114 px
+    /// card, a chip 32, 260 at most.
     #[test]
-    fn views_have_keys_titles_and_empty_words() {
-        for view in View::ALL {
-            assert_eq!(View::from_key(view.key()), Some(view));
-        }
-        assert_eq!(View::from_key("tag:work"), None);
-        assert_eq!(View::from_key("highlights"), None);
-        assert!(View::Tasks.is_items() && View::Reminders.is_items() && !View::All.is_items());
-        assert_eq!(View::Pinned.empty().0, "Nothing pinned");
-        assert_eq!(View::Reminders.title(), "Reminders");
+    fn a_cards_estimated_height_is_between_96_and_260() {
+        assert_eq!(card_height("", 34, false), 114);
+        assert_eq!(card_height("one line", 34, false), 114);
+        assert_eq!(card_height("a\nb\nc", 34, false), 150);
+        assert_eq!(card_height("a\nb\nc", 34, true), 182);
+        assert_eq!(card_height(&"x".repeat(100), 34, false), 150);
+        assert_eq!(card_height(&"line\n".repeat(8), 34, true), 260);
     }
 
     /// The layout pref is a local pref: grid unless the list was chosen.

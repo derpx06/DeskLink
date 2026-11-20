@@ -46,6 +46,7 @@ row.dl-mono-row label.title { font-family: "JetBrains Mono", monospace; font-siz
 /* The header's switcher is slimmer than a page's. */
 .dl-header .dl-segmented { padding: 2px; }
 .dl-header .dl-segment { min-height: 28px; padding: 0 12px; }
+.dl-header .dl-segment.dl-segment-icon { min-width: 28px; padding: 0 6px; }
 
 /* ── Notifications ─────────────────────────────────────────────────────── */
 /* Flat rows on the page, a hairline between; the pointer and focus tint one. */
@@ -310,29 +311,22 @@ checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outlin
 /* ── Notes grid ────────────────────────────────────────────────────────── */
 .dl-error-text { color: @dl_error_text; font-weight: 500; }
 .dl-grid { background: none; }
-.dl-grid > flowboxchild { padding: 0; background: none; border-radius: 16px; outline-offset: 2px; }
-.dl-grid > flowboxchild:focus-visible { outline: 2px solid @dl_accent_text; }
 .dl-gcard {
   background-color: @dl_surface;
   border-radius: 16px;
   padding: 14px 14px 12px 16px;
   box-shadow: inset 0 0 0 1px @dl_edge;
   color: @dl_text;
-  min-height: 150px;
 }
-.dl-grid > flowboxchild:hover .dl-gcard { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
-.dl-grid > flowboxchild:selected { background: none; }
-.dl-grid > flowboxchild:selected .dl-gcard { box-shadow: inset 0 0 0 2px @dl_accent_fill; }
+.dl-gcard:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
 .dl-gcard-preview { color: @dl_text_dim; font-size: 0.93em; }
-/* The soft wash of a colour label (the name is in the editor's chip). */
-.dl-gcard.dl-note-blue, row.dl-note-card.dl-note-blue { background-color: mix(@dl_surface, @dl_tint_blue, 0.6); }
-.dl-gcard.dl-note-green, row.dl-note-card.dl-note-green { background-color: mix(@dl_surface, @dl_tint_green, 0.6); }
-.dl-gcard.dl-note-amber, row.dl-note-card.dl-note-amber { background-color: mix(@dl_surface, @dl_tint_amber, 0.6); }
-.dl-gcard.dl-note-red, row.dl-note-card.dl-note-red { background-color: mix(@dl_surface, @dl_tint_pink, 0.6); }
-.dl-gcard.dl-note-orange, row.dl-note-card.dl-note-orange { background-color: mix(@dl_surface, mix(@dl_tint_amber, @dl_tint_pink, 0.5), 0.6); }
-.dl-gcard.dl-note-grey, row.dl-note-card.dl-note-grey { background-color: mix(@dl_surface, @dl_tint_grey, 0.6); }
-/* Preview, Pin and the menu: shown on hover and focus, and always for a pinned note's pin. */
-.dl-gcard .dl-gcard-act { opacity: 0; min-width: 28px; min-height: 28px; }
-.dl-gcard:hover .dl-gcard-act, .dl-grid > flowboxchild:focus-within .dl-gcard-act, .dl-gcard .dl-gcard-act:focus-visible, .dl-gcard .dl-gcard-act.pinned, .dl-gcard .dl-gcard-act:checked { opacity: 1; }
-.dl-pin-mark { color: @dl_accent_text; }
+/* Preview, Pin and the menu take the footer's right end over the time on hover and focus; nothing moves. */
+.dl-gcard .dl-gcard-acts { opacity: 0; }
+.dl-gcard:hover .dl-gcard-acts, .dl-gcard:focus-within .dl-gcard-acts { opacity: 1; }
+.dl-gcard:hover .dl-when, .dl-gcard:focus-within .dl-when { opacity: 0; }
+.dl-gcard .dl-gcard-act { min-width: 28px; min-height: 28px; padding: 0; }
+.dl-gcard:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-gcard .dl-note-title { font-size: 1.07em; font-weight: 600; }
+.dl-gcard-empty { font-size: 0.93em; font-style: italic; color: @dl_text_dim; opacity: 0.6; }
+.dl-gcard-fade { background-image: linear-gradient(to bottom, alpha(@dl_surface, 0), @dl_surface); }
 flowbox.dl-overview-cards > flowboxchild { padding: 0; }
