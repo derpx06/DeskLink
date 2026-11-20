@@ -8,7 +8,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 
-use super::ui_kit::banner::{banner, empty_state, BannerKind};
+use super::ui_kit::banner::{banner, BannerKind};
 use super::ui_kit::{button, icon_button, icon_square, ButtonKind, Tone};
 use super::{
     device_type_icon, device_type_label, friendly_error, hero_error_words, spaced_code, text,
@@ -388,8 +388,8 @@ impl DesklinkWindow {
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["dl-row-group"])
             .build();
-        let looking = empty_state(
-            "desklink-search-symbolic",
+        let looking = super::ui_kit::banner::empty_state_illustrated(
+            super::ui_kit::empty_scenes::EmptyKind::Searching,
             "Looking for phones…",
             "Open DeskLink on your phone, on the same Wi-Fi as this computer.",
         );

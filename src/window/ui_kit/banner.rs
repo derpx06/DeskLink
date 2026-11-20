@@ -233,3 +233,73 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
     root.append(&clamp);
     EmptyState { root, title, body }
 }
+
+/// How big the picture of an illustrated empty state is: a compact one
+/// (132 x 88) for widgets and lists, a hero (280 x 187) for a whole page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EmptySize {
+    Compact,
+    Hero,
+}
+
+impl EmptySize {
+    pub(crate) fn px(self) -> (i32, i32) {
+        match self {
+            Self::Compact => (132, 88),
+            Self::Hero => (280, 187),
+        }
+    }
+}
+
+/// The empty state with a picture instead of the glyph circle: the same
+/// parts as [`empty_state`] (title, body, room for ONE action below). The
+/// picture is decorative (hidden from assistive technology), still when
+/// animations are off, flat outlines in high contrast. Search results are
+/// compact, everything else a hero; [`empty_state_sized`] chooses.
+pub(crate) fn empty_state_illustrated(
+    kind: super::empty_scenes::EmptyKind,
+    title: &str,
+    body: &str,
+) -> EmptyState {
+    let size = if kind.default_compact() {
+        EmptySize::Compact
+    } else {
+        EmptySize::Hero
+    };
+    empty_state_sized(kind, size, title, body)
+}
+
+pub(crate) fn empty_state_sized(
+    kind: super::empty_scenes::EmptyKind,
+    size: EmptySize,
+    title: &str,
+    body: &str,
+) -> EmptyState {
+    let state = empty_state("", title, body);
+    if let Some(circle) = state.root.first_child() {
+        state.root.remove(&circle);
+    }
+    let (w, h) = size.px();
+    let art =
+        super::illustration::illustration(super::empty_scenes::CANVAS, kind.scene(), false, 0.0);
+    art.set_content_width(w);
+    art.set_content_height(h);
+    art.set_hexpand(false);
+    art.set_vexpand(false);
+    art.set_halign(gtk::Align::Center);
+    state.root.prepend(&art);
+    state
+}
+
+/// The ONE action of an empty state: a filled pill under the words.
+pub(crate) fn empty_action(
+    state: &EmptyState,
+    label: &str,
+    on_click: impl Fn(&gtk::Button) + 'static,
+) -> gtk::Button {
+    let action = button(ButtonKind::Primary, label, None);
+    action.set_halign(gtk::Align::Center);
+    action.connect_clicked(move |b| on_click(b));
+    state.root.append(&action);
+    action
+}

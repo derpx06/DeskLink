@@ -1324,18 +1324,18 @@ impl Page {
             .build();
         items.update_property(&[gtk::accessible::Property::Label("Tasks and reminders")]);
         let none = clipboard::empty_state(
-            "desklink-search-symbolic",
+            ui_kit::empty_scenes::EmptyKind::NoResults,
             "No matching notes",
             "Try other words.",
         );
         let none_items = clipboard::empty_state(
-            "desklink-check-box-symbolic",
+            ui_kit::empty_scenes::EmptyKind::NoResults,
             "Nothing here",
             "Try other words.",
         );
         items.set_placeholder(Some(&none_items.root));
         let blank = clipboard::empty_state(
-            "desklink-edit-note-symbolic",
+            ui_kit::empty_scenes::EmptyKind::Notes,
             "No notes yet",
             "Notes you write here also appear on your phone, and the other way round.",
         );
@@ -1398,7 +1398,7 @@ impl Page {
         // The editor.
         let editor = Editor::new();
         let empty = clipboard::empty_state(
-            "desklink-edit-note-symbolic",
+            ui_kit::empty_scenes::EmptyKind::Notes,
             "No note selected",
             "Pick a note, or use New note.",
         );

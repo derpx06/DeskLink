@@ -20,6 +20,7 @@
 
 pub(crate) mod accent;
 pub(crate) mod banner;
+pub(crate) mod empty_scenes;
 pub(crate) mod grid;
 pub(crate) mod icons;
 pub(crate) mod illustration;
@@ -28,7 +29,7 @@ pub(crate) mod split;
 pub(crate) mod tokens;
 
 #[cfg(debug_assertions)]
-pub(crate) use sheet::present_sheet;
+pub(crate) use sheet::{present_empties, present_sheet};
 
 use adw::prelude::*;
 use gtk::glib;

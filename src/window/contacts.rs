@@ -400,8 +400,8 @@ impl Page {
             .valign(gtk::Align::Start)
             .build();
         list.update_property(&[gtk::accessible::Property::Label("Contacts")]);
-        let none = ui_kit::banner::empty_state(
-            "desklink-search-symbolic",
+        let none = ui_kit::banner::empty_state_illustrated(
+            ui_kit::empty_scenes::EmptyKind::NoResults,
             "No contacts match",
             "Try another name or number.",
         );
@@ -499,7 +499,7 @@ impl Page {
         }
 
         let empty = clipboard::empty_state(
-            "desklink-person-symbolic",
+            ui_kit::empty_scenes::EmptyKind::Contacts,
             "No contacts yet",
             "Contacts from the phone show here.",
         );
@@ -821,7 +821,7 @@ fn reset_pane(pane: &gtk::Box, opened: &RefCell<Option<(String, String)>>, list:
 /// The pane's words before a contact is chosen.
 fn pick_a_contact() -> gtk::Widget {
     let empty = clipboard::empty_state(
-        "desklink-person-symbolic",
+        ui_kit::empty_scenes::EmptyKind::Contacts,
         "No contact chosen",
         "Choose one in the list to see its numbers and call or message from here.",
     );

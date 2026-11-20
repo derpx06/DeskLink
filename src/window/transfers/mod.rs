@@ -317,7 +317,11 @@ impl Page {
             .css_classes(["files-list"])
             .build();
         history.update_property(&[gtk::accessible::Property::Label("Recent transfers")]);
-        let kit_empty = ui_kit::banner::empty_state("desklink-folder-symbolic", "No files yet", "");
+        let kit_empty = ui_kit::banner::empty_state_illustrated(
+            ui_kit::empty_scenes::EmptyKind::Files,
+            "No files yet",
+            "",
+        );
         let (empty, empty_title, empty_body) = (kit_empty.root, kit_empty.title, kit_empty.body);
         empty.set_margin_top(8);
         empty.set_margin_bottom(8);

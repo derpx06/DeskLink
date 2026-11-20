@@ -712,8 +712,8 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
 /// Nothing here yet: the empty state, which teaches the ways in. The page
 /// itself takes the drops (no box to aim at).
 pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
-    let inner = crate::window::ui_kit::banner::empty_state(
-        "desklink-inventory-symbolic",
+    let inner = crate::window::ui_kit::banner::empty_state_illustrated(
+        crate::window::ui_kit::empty_scenes::EmptyKind::Bucket,
         "Nothing in the Bucket yet",
         &format!(
             "Add files or drop them here. They show up on {} too.",

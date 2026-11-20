@@ -193,12 +193,12 @@ impl Page {
             .css_classes(["dl-note-list-flat"])
             .build();
         let empty = clipboard::empty_state(
-            "desklink-notifications-symbolic",
+            ui_kit::empty_scenes::EmptyKind::NotificationsQuiet,
             "You're all caught up",
             "Your phone's notifications show up here.",
         );
         let hidden = clipboard::empty_state(
-            "desklink-notifications-symbolic",
+            ui_kit::empty_scenes::EmptyKind::NotificationsOff,
             "Notifications are off",
             "Turn them on to read and reply to the phone's messages here.",
         );
