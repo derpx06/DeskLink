@@ -22,6 +22,7 @@ pub(crate) mod accent;
 pub(crate) mod banner;
 pub(crate) mod grid;
 pub(crate) mod icons;
+pub(crate) mod illustration;
 mod sheet;
 pub(crate) mod tokens;
 
