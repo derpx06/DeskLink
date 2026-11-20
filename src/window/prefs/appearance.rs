@@ -20,6 +20,9 @@ type Pick = (&'static str, glib::WeakRef<gtk::CheckButton>);
 thread_local! {
     /// The accent swatches' buttons, by id (the debug verb chooses one).
     static PICKS: RefCell<Vec<Pick>> = const { RefCell::new(Vec::new()) };
+    /// The colour picker is open, or the Custom radio is being set by code:
+    /// neither opens it (again).
+    static PICKER_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// What repaints when the style or the accent changes.
     static DRAWN: RefCell<Vec<glib::WeakRef<gtk::DrawingArea>>> = const { RefCell::new(Vec::new()) };
     /// The "high contrast ignores this" notes.
@@ -77,6 +80,11 @@ pub(in crate::window) fn choose_accent(id: &str) {
             .find(|(own, button)| *own == id && button.upgrade().is_some())
             .and_then(|(_, button)| button.upgrade())
     });
+    // "custom:#rrggbb" picks that colour as the picker's OK does.
+    if let Some(hex) = id.strip_prefix("custom:") {
+        apply_custom(hex);
+        return;
+    }
     match button {
         Some(button) => button.set_active(true),
         None => {
@@ -85,6 +93,31 @@ pub(in crate::window) fn choose_accent(id: &str) {
             redraw_all();
         }
     }
+}
+
+/// A colour picked for "Custom colour": kept, chosen, painted at once.
+fn apply_custom(hex: &str) {
+    if !accent::set_custom(hex) {
+        return;
+    }
+    accent::save_custom(&accent::custom_hex().unwrap_or_default());
+    accent::set_choice(accent::CUSTOM);
+    accent::save(accent::CUSTOM);
+    let button = PICKS.with(|picks| {
+        picks
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(own, b)| *own == accent::CUSTOM && b.upgrade().is_some())
+            .and_then(|(_, b)| b.upgrade())
+    });
+    if let Some(button) = button.filter(|b| !b.is_active()) {
+        let busy = PICKER_BUSY.with(|busy| busy.replace(true));
+        button.set_active(true);
+        PICKER_BUSY.with(|flag| flag.set(busy));
+    }
+    crate::application::reload_styles();
+    redraw_all();
 }
 
 fn follow_style() {
@@ -439,6 +472,23 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     let dark = adw::StyleManager::default().is_dark();
     let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
     let r = DISC / 2.0;
+    let custom = id == accent::CUSTOM;
+    if custom && accent::custom_hex().is_none() {
+        // No colour yet: a colour wheel, a small picker mark in the middle.
+        for step in 0..72 {
+            let (a0, a1) = (f64::from(step) * TAU / 72.0, f64::from(step + 1) * TAU / 72.0 + 0.02);
+            let [red, green, blue] = accent::from_oklch(0.74, 0.13, f64::from(step) * 5.0);
+            cr.set_source_rgb(red, green, blue);
+            cr.move_to(cx, cy);
+            cr.arc(cx, cy, r, a0, a1);
+            cr.close_path();
+            let _ = cr.fill();
+        }
+        cr.arc(cx, cy, 5.0, 0.0, TAU);
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+        let _ = cr.fill();
+        return;
+    }
     let mark;
     match swatch_colours(id, dark) {
         Some((disc, on)) => {
@@ -446,6 +496,20 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
             cr.arc(cx, cy, r, 0.0, TAU);
             let _ = cr.fill();
             mark = on;
+            if custom {
+                // A pick near the ground colour needs an edge.
+                cr.arc(cx, cy, r - 0.5, 0.0, TAU);
+                paint(cr, &colour("dl_hairline_strong", dark));
+                cr.set_line_width(1.0);
+                let _ = cr.stroke();
+                if !selected {
+                    // The picker mark: a small ring at the lower edge.
+                    paint(cr, &mark);
+                    cr.set_line_width(1.6);
+                    cr.arc(cx, cy, 4.5, 0.0, TAU);
+                    let _ = cr.stroke();
+                }
+            }
             if selected {
                 cr.set_line_width(2.0);
                 cr.arc(cx, cy, r + 3.0, 0.0, TAU);
@@ -559,6 +623,57 @@ fn match_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
     line
 }
 
+/// Opens the colour picker (`gtk::ColorDialog`: the wheel, the palette and a
+/// hex field) with the current colour; OK applies it, Cancel puts the swatch
+/// that was in force back.
+fn open_picker(button: &gtk::CheckButton) {
+    if PICKER_BUSY.with(|busy| busy.replace(true)) {
+        return;
+    }
+    let before = accent::choice();
+    let initial = accent::custom_hex()
+        .and_then(|hex| gtk::gdk::RGBA::parse(hex).ok())
+        .unwrap_or(gtk::gdk::RGBA::new(0.13, 0.56, 0.64, 1.0));
+    let window = button.root().and_downcast::<gtk::Window>();
+    let dialog = gtk::ColorDialog::builder()
+        .title("Custom colour")
+        .modal(true)
+        .with_alpha(false)
+        .build();
+    let weak = button.downgrade();
+    dialog.choose_rgba(
+        window.as_ref(),
+        Some(&initial),
+        gtk::gio::Cancellable::NONE,
+        move |result| {
+            PICKER_BUSY.with(|busy| busy.set(false));
+            match result {
+                Ok(rgba) => apply_custom(&accent::to_hex([
+                    f64::from(rgba.red()),
+                    f64::from(rgba.green()),
+                    f64::from(rgba.blue()),
+                ])),
+                Err(_) => {
+                    // Cancelled: the radio goes back to what was in force.
+                    let back = PICKS.with(|picks| {
+                        picks
+                            .borrow()
+                            .iter()
+                            .rev()
+                            .find(|(own, b)| *own == before && b.upgrade().is_some())
+                            .and_then(|(_, b)| b.upgrade())
+                    });
+                    if let Some(back) = back {
+                        back.set_active(true);
+                    } else if let Some(own) = weak.upgrade() {
+                        own.queue_draw();
+                    }
+                }
+            }
+        },
+    );
+}
+
 /// "Accent colour": the swatches, a note for high contrast and a Preview.
 pub(super) fn accent_row() -> adw::PreferencesRow {
     follow_style();
@@ -616,6 +731,63 @@ pub(super) fn accent_row() -> adw::PreferencesRow {
                 }
             }
         });
+        PICKS.with(|picks| picks.borrow_mut().push((id, button.downgrade())));
+        add_choice(&swatches, &button);
+    }
+    {
+        let id = accent::CUSTOM;
+        let name = "Custom colour";
+        let area = gtk::DrawingArea::builder()
+            .content_width((DISC + 2.0 * RING) as i32)
+            .content_height((DISC + 2.0 * RING) as i32)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        track(&area);
+        let button = gtk::CheckButton::builder()
+            .css_classes(["dl-swatch"])
+            .child(&area)
+            .active(id == current)
+            .tooltip_text(name)
+            .build();
+        button.update_property(&[gtk::accessible::Property::Label(name)]);
+        {
+            let button = button.downgrade();
+            area.set_draw_func(move |area, cr, w, h| {
+                let selected = button.upgrade().is_some_and(|button| button.is_active());
+                let rtl = area.direction() == gtk::TextDirection::Rtl;
+                draw_swatch(cr, (w, h), id, selected, rtl);
+            });
+        }
+        if let Some(first) = &first {
+            button.set_group(Some(first));
+        }
+        button.connect_toggled({
+            let area = area.downgrade();
+            move |button| {
+                if let Some(area) = area.upgrade() {
+                    area.queue_draw();
+                }
+                if button.is_active() {
+                    open_picker(button);
+                }
+            }
+        });
+        // Re-clicking the active swatch (a click or Space) opens it again.
+        button.connect_activate(|button| {
+            if button.is_active() {
+                open_picker(button);
+            }
+        });
+        let click = gtk::GestureClick::new();
+        click.connect_released({
+            let button = button.downgrade();
+            move |_, _, _, _| {
+                if let Some(button) = button.upgrade().filter(|b| b.is_active()) {
+                    open_picker(&button);
+                }
+            }
+        });
+        button.add_controller(click);
         PICKS.with(|picks| picks.borrow_mut().push((id, button.downgrade())));
         add_choice(&swatches, &button);
     }

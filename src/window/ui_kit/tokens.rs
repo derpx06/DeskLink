@@ -756,19 +756,23 @@ mod tests {
     /// The old names still resolve, to the computer app's values.
     #[test]
     fn the_aliases_resolve_to_the_new_look() {
+        // Dark: the neutral "cinematic" palette (OKLCH, chroma <= 0.006 on
+        // the ground; calm status tones at lightness ~0.78), and the accent
+        // names follow the tonal Blue set (no GNOME accent reported here).
+        let blue = super::super::accent::derive("#3584e4", true);
         for (name, light, dark) in [
-            ("window_bg_color", "#fafafa", "#1e1e1e"),
-            ("sidebar_bg_color", "#ebebeb", "#242424"),
-            ("secondary_sidebar_bg_color", "#f2f2f2", "#212121"),
-            ("accent_bg_color", "#1c71d8", "#1c71d8"),
-            ("accent_color", "#1c71d8", "#78aeed"),
-            ("error_color", "#c01c28", "#ff7b63"),
-            ("warning_color", "#7d5200", "#f8c64a"),
-            ("text_dim", "#5a5a5a", "#b8b8b8"),
-            ("text_faint", "#666666", "#9a9a9a"),
-            ("mint", "#0a6b42", "#57e389"),
-            ("coral", "#a84300", "#ffa348"),
-            ("surface_2", "#f0f0f0", "#353535"),
+            ("window_bg_color", "#fafafa", "#161619"),
+            ("sidebar_bg_color", "#ebebeb", "#111114"),
+            ("secondary_sidebar_bg_color", "#f2f2f2", "#131316"),
+            ("accent_bg_color", "#1c71d8", blue[0].as_str()),
+            ("accent_color", "#1c71d8", blue[2].as_str()),
+            ("error_color", "#c01c28", "#f19e97"),
+            ("warning_color", "#7d5200", "#d8b260"),
+            ("text_dim", "#5a5a5a", "#a4a4a8"),
+            ("text_faint", "#666666", "#8b8c8f"),
+            ("mint", "#0a6b42", "#82cb9b"),
+            ("coral", "#a84300", "#eca56f"),
+            ("surface_2", "#f0f0f0", "#2c2c30"),
             ("terminal_bg", "#0e0f11", "#0e0f11"),
         ] {
             assert_eq!(resolve(name, false, false), Some(light), "{name}");
@@ -808,7 +812,11 @@ mod tests {
         assert!(accent.contains(&format!("@define-color accent_color {};", orange[2])));
         assert_eq!(value("dl_accent_fill", false, true), Some("#1a5fb4"));
         set_system_accent(None);
-        assert_eq!(value("dl_accent_fill", true, false), Some("#3584e4"));
+        // Dark without a system accent: the tonal Blue set, not the light brand blue.
+        assert_eq!(
+            value("dl_accent_fill", true, false),
+            Some(super::super::accent::derive("#3584e4", true)[3].as_str())
+        );
     }
 
     /// Dialogs, popovers, views and cards (libadwaita's own surfaces) carry the
@@ -865,7 +873,10 @@ mod tests {
             assert!(light.contains(&format!("--{}:", name.replace('_', "-"))));
         }
         assert!(light.contains("@define-color dl_accent #1c71d8;"));
-        assert!(dark.contains("@define-color dl_accent_text #78aeed;"));
+        assert!(dark.contains(&format!(
+            "@define-color dl_accent_text {};",
+            super::super::accent::derive("#3584e4", true)[2]
+        )));
         assert!(high.contains("@define-color dl_text #000000;"));
         assert!(high.contains(".dl-card"));
         assert!(

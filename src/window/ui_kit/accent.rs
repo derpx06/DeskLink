@@ -297,6 +297,9 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
 
 /// The tokens of swatch `id` in a style; `None` for "system" or an unknown id.
 pub(crate) fn tokens(id: &str, dark: bool) -> Option<&'static [String; 6]> {
+    if id == CUSTOM {
+        return custom_tokens(dark);
+    }
     // One slot per swatch and style, filled on first use.
     static CACHE: [[OnceLock<[String; 6]>; 2]; SWATCHES.len()] =
         [const { [const { OnceLock::new() }; 2] }; SWATCHES.len()];
@@ -304,6 +307,86 @@ pub(crate) fn tokens(id: &str, dark: bool) -> Option<&'static [String; 6]> {
         .iter()
         .position(|s| s.id == id && !s.hex.is_empty())?;
     Some(CACHE[at][usize::from(dark)].get_or_init(|| derive(SWATCHES[at].hex, dark)))
+}
+
+/// The id of the person's own colour (not a swatch: no entry in [`SWATCHES`],
+/// which the phone mirrors).
+pub(crate) const CUSTOM: &str = "custom";
+
+static CUSTOM_HEX: Mutex<String> = Mutex::new(String::new());
+
+/// `#rrggbb` (lower case) from `#rrggbb` or `rrggbb`; `None` for anything else.
+pub(crate) fn sanitize_hex(text: &str) -> Option<String> {
+    let t = text.trim();
+    let digits = t.strip_prefix('#').unwrap_or(t);
+    (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| format!("#{}", digits.to_ascii_lowercase()))
+}
+
+/// The custom colour in force, if one was picked.
+pub(crate) fn custom_hex() -> Option<String> {
+    let hex = CUSTOM_HEX.lock().unwrap().clone();
+    (!hex.is_empty()).then_some(hex)
+}
+
+/// Sets the custom colour (false and unchanged when `hex` is not a colour).
+pub(crate) fn set_custom(hex: &str) -> bool {
+    let Some(hex) = sanitize_hex(hex) else {
+        return false;
+    };
+    *CUSTOM_HEX.lock().unwrap() = hex;
+    true
+}
+
+/// The six tokens for a colour the person picked: exactly that colour, never
+/// softened. Only legibility is added around it: the text on it is black or
+/// white (whichever reads better), the accent text and the label on the tint
+/// are the pick when it reads 4.5:1 on every ground (else shifted as little as
+/// it takes: text, not the accent), the tint is a share of the pick.
+pub(crate) fn derive_custom(hex: &str, dark: bool) -> [String; 6] {
+    let base = parse_hex(hex);
+    let g = |name: &str| ground(name, dark);
+    let on = if contrast(base, WHITE) >= contrast(base, BLACK) {
+        WHITE
+    } else {
+        BLACK
+    };
+    let container = parse_hex(&to_hex(mix(
+        g("dl_surface"),
+        base,
+        if dark { 0.22 } else { 0.14 },
+    )));
+    let grounds = [
+        g("dl_bg"),
+        g("dl_sidebar"),
+        g("dl_surface"),
+        g("dl_surface_2"),
+        container,
+    ];
+    let text = nearest(base, dark, |c| {
+        grounds.iter().all(|b| contrast(c, *b) >= 4.5)
+    });
+    [
+        to_hex(base),
+        to_hex(on),
+        to_hex(text),
+        to_hex(base),
+        to_hex(container),
+        to_hex(text),
+    ]
+}
+
+fn custom_tokens(dark: bool) -> Option<&'static [String; 6]> {
+    use std::collections::HashMap;
+    // Leaked on purpose, once per colour and style: a person picks a few.
+    static CACHE: Mutex<Option<HashMap<(String, bool), &'static [String; 6]>>> = Mutex::new(None);
+    let hex = custom_hex()?;
+    let mut cache = CACHE.lock().unwrap();
+    let map = cache.get_or_insert_with(HashMap::new);
+    Some(
+        *map.entry((hex.clone(), dark))
+            .or_insert_with(|| Box::leak(Box::new(derive_custom(&hex, dark)))),
+    )
 }
 
 static CHOICE: Mutex<String> = Mutex::new(String::new());
@@ -321,7 +404,7 @@ pub(crate) fn choice() -> String {
 /// Puts a choice in force (an unknown id is "system"). Call
 /// `application::reload_styles` afterwards to repaint.
 pub(crate) fn set_choice(id: &str) {
-    let known = SWATCHES.iter().any(|s| s.id == id);
+    let known = SWATCHES.iter().any(|s| s.id == id) || (id == CUSTOM && custom_hex().is_some());
     *CHOICE.lock().unwrap() = if known {
         id.to_string()
     } else {
@@ -338,10 +421,32 @@ fn path(dir: &std::path::Path) -> std::path::PathBuf {
 pub(crate) fn load_from(dir: &std::path::Path) -> String {
     let text = std::fs::read_to_string(path(dir)).unwrap_or_default();
     let id = text.trim();
-    if SWATCHES.iter().any(|s| s.id == id) {
+    if SWATCHES.iter().any(|s| s.id == id) || (id == CUSTOM && load_custom_from(dir).is_some()) {
         id.to_string()
     } else {
         "system".into()
+    }
+}
+
+fn custom_path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("appearance-accent-custom")
+}
+
+/// The stored custom colour in `dir`, validated (`#rrggbb`).
+pub(crate) fn load_custom_from(dir: &std::path::Path) -> Option<String> {
+    sanitize_hex(&std::fs::read_to_string(custom_path(dir)).ok()?)
+}
+
+pub(crate) fn save_custom_to(dir: &std::path::Path, hex: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(custom_path(dir), hex)
+}
+
+pub(crate) fn save_custom(hex: &str) {
+    if let Some(dir) = config_dir() {
+        if let Err(error) = save_custom_to(&dir, hex) {
+            eprintln!("[UI] Could not save the custom colour: {error}");
+        }
     }
 }
 
@@ -381,6 +486,9 @@ pub(crate) fn save_match(on: bool) {
 }
 
 pub(crate) fn load() -> String {
+    if let Some(hex) = config_dir().and_then(|dir| load_custom_from(&dir)) {
+        set_custom(&hex);
+    }
     config_dir().map_or_else(|| "system".into(), |dir| load_from(&dir))
 }
 
@@ -465,6 +573,63 @@ mod tests {
                 .any(|(n, _, _)| *n == name));
         }
         assert_eq!(tokens("red", true).unwrap()[0], derive("#e62d42", true)[0]);
+    }
+
+    /// A custom colour is used exactly as picked: the button and the fill are
+    /// the hex in light and dark, the text on it is whichever of black and
+    /// white reads better, the accent text reads on every ground.
+    #[test]
+    fn a_custom_colour_is_used_exactly_with_legible_text() {
+        for hex in [
+            "#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000", "#808080", "#ffff00",
+            "#2190a4", "#ff1493", "#f5f5f5", "#101010", "#7f7f80",
+        ] {
+            for dark in [false, true] {
+                let t = derive_custom(hex, dark);
+                let (base, on) = (parse_hex(hex), rgb("dl_on_accent", &t));
+                assert_eq!(t[0], hex, "{hex} button");
+                assert_eq!(t[3], hex, "{hex} fill");
+                let best = contrast(base, WHITE).max(contrast(base, BLACK));
+                assert!((contrast(base, on) - best).abs() < 1e-9, "{hex} on-text");
+                let text = rgb("dl_accent_text", &t);
+                let container = rgb("dl_accent_container", &t);
+                for name in ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2"] {
+                    let r = contrast(text, ground(name, dark));
+                    assert!(r >= 4.5, "{hex} dark={dark} text on {name} {r:.2}");
+                }
+                assert!(contrast(text, container) >= 4.5, "{hex} text on tint");
+            }
+        }
+    }
+
+    #[test]
+    fn custom_hex_is_validated_kept_and_resolved() {
+        assert_eq!(sanitize_hex(" #FF00aa\n").as_deref(), Some("#ff00aa"));
+        assert_eq!(sanitize_hex("ff00aa").as_deref(), Some("#ff00aa"));
+        for bad in ["", "#fff", "#ff00a", "#ff00aaa", "#gg0000", "red", "#ff00aa;x"] {
+            assert!(sanitize_hex(bad).is_none(), "{bad}");
+        }
+        let dir = std::env::temp_dir().join(format!("desklink-custom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(load_custom_from(&dir).is_none());
+        save_to(&dir, CUSTOM).unwrap();
+        assert_eq!(load_from(&dir), "system", "custom without a colour");
+        save_custom_to(&dir, "#2190A4").unwrap();
+        assert_eq!(load_custom_from(&dir).as_deref(), Some("#2190a4"));
+        assert_eq!(load_from(&dir), CUSTOM);
+        std::fs::write(custom_path(&dir), "nonsense").unwrap();
+        assert!(load_custom_from(&dir).is_none());
+        assert_eq!(load_from(&dir), "system");
+        let _ = std::fs::remove_dir_all(&dir);
+        // Token resolution: the choice reads the pick.
+        assert!(set_custom("#ff1493") && !set_custom("pink"));
+        let t = tokens(CUSTOM, true).unwrap();
+        assert_eq!(t[0], "#ff1493");
+        assert_eq!(tokens(CUSTOM, false).unwrap()[3], "#ff1493");
+        assert_eq!(
+            super::super::tokens::value_in(false, CUSTOM, "dl_accent_fill", true, false),
+            Some("#ff1493")
+        );
     }
 
     #[test]
