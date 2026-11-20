@@ -302,8 +302,12 @@ impl DesklinkWindow {
     /// the person dismissed it.
     pub(super) fn assert_sticky_notice(&self) -> bool {
         let imp = self.imp();
+        // A setup problem is a quiet note on Home and Settings, where it can
+        // be fixed; the other pages are not its business (Home has the card).
+        let on_page = matches!(imp.page.borrow().as_str(), "home" | "settings");
         let notice = crate::platform::sticky_notice()
-            .filter(|(id, _, _)| !imp.sticky_dismissed.borrow().contains(id));
+            .filter(|(id, _, _)| !imp.sticky_dismissed.borrow().contains(id))
+            .filter(|_| on_page);
         let showing = imp.sticky_id.borrow().is_some();
         match notice {
             Some((id, words, command)) if showing || !imp.error_banner.is_revealed() => {
@@ -322,6 +326,7 @@ impl DesklinkWindow {
                         "Dismiss"
                     }));
                 imp.sticky_command.replace(command);
+                imp.error_banner.add_css_class("calm");
                 imp.error_banner.set_revealed(true);
                 imp.sticky_id.replace(Some(id));
                 true
@@ -330,6 +335,7 @@ impl DesklinkWindow {
             None => {
                 if showing {
                     imp.sticky_id.replace(None);
+                    imp.error_banner.remove_css_class("calm");
                     imp.error_banner.set_revealed(false);
                 }
                 false
@@ -350,6 +356,7 @@ impl DesklinkWindow {
             self.show_feature_toast("Command copied");
         }
         imp.sticky_dismissed.borrow_mut().insert(id);
+        imp.error_banner.remove_css_class("calm");
         imp.error_banner.set_revealed(false);
         true
     }
@@ -372,6 +379,7 @@ impl DesklinkWindow {
             imp.last_raw_error.replace(raw.to_string());
             imp.sticky_id.replace(None);
             imp.banner_since.set(Some(std::time::Instant::now()));
+            imp.error_banner.remove_css_class("calm");
             imp.error_banner.set_title(&message);
             imp.error_banner.set_button_label(Some("Details"));
             imp.error_banner.set_revealed(true);

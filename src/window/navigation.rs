@@ -311,6 +311,8 @@ impl DesklinkWindow {
         }
         imp.page.replace(name.to_string());
         imp.page_stack.set_visible_child_name(name);
+        // The setup banner belongs to Home and Settings only.
+        self.assert_sticky_notice();
         if let Some(sidebar) = imp.sidebar.borrow().as_ref() {
             sidebar.select(name);
         }

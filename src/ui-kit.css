@@ -325,6 +325,9 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
   font-size: 0.93em;
 }
 .dl-toasts toast label { color: @dl_on_inverse; }
+/* Above the page's bottom edge, clear of its last row and the primary
+ * buttons there. */
+.dl-toasts toast { margin: 0 12px 28px 12px; }
 
 /* ── Progress ──────────────────────────────────────────────────────────── */
 progressbar.dl-progress > trough {
