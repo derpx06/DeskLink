@@ -358,7 +358,6 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
     set_root(&view.pair.root);
     // A folder being named shows first, before it exists (see `naming`).
     let count = items.len();
-    let mut items = items;
     if !searching && creating_in(&here) {
         items.insert(0, placeholder(&here));
     }

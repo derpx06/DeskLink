@@ -210,6 +210,18 @@ pub(super) fn is_gone(item: &Item, exists: bool) -> bool {
     !exists && item.state == super::ItemState::Synced
 }
 
+/// Where an item sits in the queue: moving (and conflicts, which need a
+/// choice) first, then waiting, then failed, then synced.
+pub(super) fn sync_rank(state: super::ItemState) -> u8 {
+    use super::ItemState::*;
+    match state {
+        Sending | Receiving | Conflict => 0,
+        Waiting => 1,
+        Failed => 2,
+        Synced => 3,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -391,17 +403,5 @@ mod tests {
             !is_gone(&moving, false),
             "a file still arriving is not gone"
         );
-    }
-}
-
-/// Where an item sits in the queue: moving (and conflicts, which need a
-/// choice) first, then waiting, then failed, then synced.
-pub(super) fn sync_rank(state: super::ItemState) -> u8 {
-    use super::ItemState::*;
-    match state {
-        Sending | Receiving | Conflict => 0,
-        Waiting => 1,
-        Failed => 2,
-        Synced => 3,
     }
 }

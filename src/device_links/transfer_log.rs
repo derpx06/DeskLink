@@ -63,7 +63,6 @@ pub const RECEIVED_FOLDER: &str = "DeskLink";
 /// The desktop's Downloads folder, or `~/Downloads` where no `user-dirs.dirs`
 /// names one (a bare window manager, a minimal install), never a hidden
 /// folder nobody would look in.
-
 fn downloads_dir_from(named: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
     named.or_else(|| home.map(|home| home.join("Downloads")))
 }

@@ -301,7 +301,7 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     line.set_wrap(counts.failed == 0);
     state.append(&line);
     if counts.failed > 0 && connected {
-        let retry = ui_kit::button(ButtonKind::Tonal, "Retry", None);
+        let retry = ui_kit::button(ButtonKind::Tonal, "Try again", None);
         retry.set_tooltip_text(Some("Try the files that failed again"));
         let id = device.id.clone();
         retry.connect_clicked(move |_| {
