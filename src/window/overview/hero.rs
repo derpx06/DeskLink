@@ -34,7 +34,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
     let words = Presentation::of(&steady);
     let panel = now_playing_panel(daemon, device);
     let root = gtk::Box::builder()
-        .spacing(24)
+        .spacing(22)
         .orientation(if wide {
             gtk::Orientation::Horizontal
         } else {
@@ -43,18 +43,28 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
         .css_classes(["dl-device-card"])
         .build();
     root.set_widget_name("device-layout");
-    let identity = gtk::Box::builder().spacing(20).hexpand(true).build();
+    // Left, the preview; right, everything about the phone and, last, what
+    // it plays (nothing when it plays nothing: no gap).
     let art = preview::preview(
         device,
         panel.is_some() && device.media_status.as_ref().is_some_and(|m| m.is_playing),
     );
     art.set_widget_name("device-preview");
-    identity.append(&art);
+    art.set_halign(if wide {
+        gtk::Align::Start
+    } else {
+        gtk::Align::Center
+    });
+    root.append(&art);
+    let identity = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(14)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
     let info = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
         .build();
     let name = gtk::Label::builder()
         .label(&device.name)
@@ -78,7 +88,6 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
     line.append(&pill);
     line.append(&detail);
     info.append(&line);
-    // Stacked (the preview, then the words) when the page is narrow.
     identity.set_widget_name("device-identity");
     tidy_name(&name, &device.name);
     let actions = wrap_row(1, 2);
@@ -223,18 +232,15 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
     }
     info.append(&actions);
     identity.append(info);
-    root.append(&identity);
     match panel {
-        Some(panel) => {
-            panel.set_hexpand(true);
-            root.append(&panel);
-        }
+        Some(panel) => identity.append(&panel),
         None => {
             if let Some(hint) = media_off_hint(device) {
-                info.append(&hint);
+                identity.append(&hint);
             }
         }
     }
+    root.append(&identity);
     root
 }
 

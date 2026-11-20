@@ -462,8 +462,8 @@ button.files-cardbtn { transition: background-color 140ms ease-out; }
 
 /* ── Device card (Home): preview, words and the phone's music ──────────── */
 .dl-device-card {
-  padding: 20px 24px;
-  border-radius: 22px;
+  padding: 20px;
+  border-radius: 18px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -473,21 +473,55 @@ button.files-cardbtn { transition: background-color 140ms ease-out; }
 .dl-device-card flowboxchild { padding: 0 8px 4px 0; }
 .dl-device-hint { margin-top: 2px; }
 .dl-now-playing {
-  padding: 14px;
+  padding: 10px 12px;
   border-radius: 14px;
   background-color: alpha(@dl_text, 0.06);
-  box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .dl-now-playing .dl-np-title { font-size: 1em; font-weight: 600; }
-.dl-now-playing .album-art { border-radius: 12px; }
-.dl-now-playing .album-art.dl-tint-grey { background-image: none; }
-.dl-now-playing .album-art image { -gtk-icon-size: 22px; }
-.dl-now-playing button.circular { min-width: 36px; min-height: 36px; padding: 0; }
-.dl-now-playing button.play-button { min-width: 44px; min-height: 44px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
+.dl-now-playing .album-art { border-radius: 10px; }
+.dl-now-playing .album-art image { -gtk-icon-size: 20px; }
+.dl-now-playing button.circular { min-width: 32px; min-height: 32px; padding: 0; }
+.dl-now-playing button.play-button { min-width: 40px; min-height: 40px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
 .dl-now-playing scale.track > trough > highlight { background-color: @dl_accent; }
 .dl-now-playing scale.track > trough > slider { background-color: @dl_accent; }
 .dl-now-playing scale.track > trough { background-color: alpha(@dl_text, 0.14); }
 
-/* The Files card's rows: one tile size, names at one x, the source at the end. */
+/* ── Home widgets: one card language (radius 18, a wash of the feature's tint) ── */
+.home-widget {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.home-widget.stale { opacity: 0.6; }
+.home-widget-head { min-height: 36px; }
+flowbox#tile-row > flowboxchild { padding: 0; }
+.home-widget-tile { min-width: 32px; min-height: 32px; border-radius: 10px; }
+.home-widget-tile image { -gtk-icon-size: 18px; }
+.home-widget-title { font-size: 1em; font-weight: 600; }
+.home-count-pill {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background-color: alpha(@dl_accent, 0.18);
+  color: @dl_accent_text;
+  font-size: 0.86em;
+  font-weight: 600;
+}
+.home-tall { min-height: 300px; }
+.home-empty { margin: 4px 0; }
+.home-widget .dl-flat-list > .dl-flat-row { padding: 10px 0; }
+.home-clip { padding: 9px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); font-size: 0.93em; }
+.home-term { padding: 10px 12px; border-radius: 12px; background-color: @dl_terminal_bg; }
+.home-term label { font-size: 12px; color: @dl_terminal_fg; }
+.home-term .home-term-title { color: @dl_terminal_dim; font-size: 11px; margin-bottom: 2px; }
+.home-term .home-term-prompt { color: @dl_terminal_prompt; }
+.home-term .home-term-error { color: @dl_terminal_coral; }
+.home-term .home-term-dim { color: @dl_terminal_dim; }
+button.home-term-open { padding: 0; border: none; border-radius: 12px; background: none; box-shadow: none; }
+button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.home-last-file { min-height: 36px; }
+.home-files-summary { color: @dl_text_dim; font-size: 0.86em; }
+
+/* The Files widget's rows: one tile size, names at one x, the source at the end. */
 .home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; }
 .home-card-files .bucket-recent .home-file-tile image { -gtk-icon-size: 18px; }

@@ -237,8 +237,8 @@ pub(crate) const HIGH_CONTRAST_RULES: &str = "\
  box-shadow: 0 0 0 1.5px @dl_edge; }\n\
 .dl-tile, .dl-quick, .dl-quick-tile, .dl-chip-face, .dl-btn-tonal, .dl-pill { background-image: none; background-color: transparent; }\n\
 .dl-tile.primary { background-color: @dl_accent; }\n\
-.dl-device-card { box-shadow: 0 0 0 1.5px @dl_edge; background-image: none; }\n\
-.dl-now-playing { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
+.dl-device-card, .home-widget { box-shadow: 0 0 0 1.5px @dl_edge; background-image: none; }\n\
+.dl-now-playing, .home-clip { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
 switch { box-shadow: inset 0 0 0 1.5px @dl_edge; }\n\
 switch:checked { background-color: @dl_accent_fill; }\n\
 switch:checked > slider { background-color: @dl_bg; }\n\

@@ -19,54 +19,41 @@ pub(super) fn media_to_show(
         .filter(|media| media.is_playing || !media.title.is_empty())
 }
 
-/// How far into the track, 0..1, when its length is known.
-pub(super) fn progress_fraction(position: i64, length: Option<i64>) -> Option<f64> {
-    length
-        .filter(|l| *l > 0)
-        .map(|l| (position as f64 / l as f64).clamp(0.0, 1.0))
-}
-
-/// The phone's music, as the device card's panel: art, track, the app it
-/// plays in, the timeline and the controls (with volume when the player
-/// reports one).
+/// The phone's music, as the strip inside the device card: the cover (a
+/// tinted tile when the phone sent none), the title, "artist · app", the
+/// controls, and under them the timeline with both times when the length is
+/// known. The player's volume sits in a small popover.
 pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
     let media = media_to_show(device)?;
     let panel = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .valign(gtk::Align::Center)
+        .spacing(8)
         .css_classes(["dl-now-playing", "now-playing"])
         .build();
     panel.set_widget_name("now-playing");
     let top = gtk::Box::builder().spacing(12).build();
-    top.append(&art(56, media.album_art.as_ref(), media.is_playing));
+    top.append(&art(44, media.album_art.as_ref()));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
+        .spacing(1)
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    let title = ellipsized(
-        if media.title.is_empty() {
-            "Playing"
-        } else {
-            &media.title
-        },
-        &["dl-np-title"],
-    );
+    let title = ellipsized(&track_title(media), &["dl-np-title"]);
+    title.set_width_chars(8);
     words.append(&title);
-    let app = if media.player.is_empty() {
-        device.name.clone()
-    } else {
-        media.player.clone()
-    };
-    let source = if media.artist.is_empty() {
-        app
-    } else {
-        format!("{} · {app}", media.artist)
-    };
-    words.append(&ellipsized(&source, &["dl-secondary", "caption"]));
+    let source = ellipsized(
+        &track_source(media, &device.name),
+        &["dl-secondary", "caption"],
+    );
+    source.set_width_chars(8);
+    words.append(&source);
     top.append(&words);
+    let controls = media_controls(daemon, device, &media.player, media.is_playing);
+    top.append(&controls);
+    if let Some(volume) = media.volume {
+        top.append(&volume_button(daemon, device, &media.player, volume));
+    }
     panel.append(&top);
     if let Some(length) = media.length.filter(|l| *l > 0) {
         let progress = gtk::Box::builder().spacing(10).build();
@@ -81,34 +68,47 @@ pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> O
         ));
         panel.append(&progress);
     }
-    let bottom = gtk::Box::builder().spacing(12).build();
-    let controls = media_controls(daemon, device, &media.player, media.is_playing);
-    controls.set_hexpand(true);
-    bottom.append(&controls);
-    if let Some(volume) = media.volume {
-        bottom.append(&volume_scale(daemon, device, &media.player, volume));
-    }
-    panel.append(&bottom);
     Some(panel)
 }
 
-/// The player's volume (0 to 100), sent as it is dragged, at most five a
-/// second, the last value always.
-fn volume_scale(daemon: &DaemonHandle, device: &DeviceView, player: &str, volume: i64) -> gtk::Box {
-    let row = gtk::Box::builder()
-        .spacing(6)
-        .valign(gtk::Align::Center)
-        .build();
-    row.append(
-        &gtk::Image::builder()
-            .icon_name("desklink-volume-up-symbolic")
-            .css_classes(["dl-secondary"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+/// The track's title; "Playing" when the player gave none.
+pub(super) fn track_title(media: &crate::device_links::device::MediaStatus) -> String {
+    if media.title.is_empty() {
+        "Playing".to_string()
+    } else {
+        media.title.clone()
+    }
+}
+
+/// "Arijit Singh · Spotify": the artist and the app it plays in (the phone's
+/// name when the player has none); only the app when there is no artist.
+pub(super) fn track_source(
+    media: &crate::device_links::device::MediaStatus,
+    phone: &str,
+) -> String {
+    let app = if media.player.is_empty() {
+        phone
+    } else {
+        &media.player
+    };
+    if media.artist.is_empty() {
+        app.to_string()
+    } else {
+        format!("{} · {app}", media.artist)
+    }
+}
+
+/// The volume: a speaker button with the slider in its popover (a strip
+/// has no room for a slider beside the controls).
+fn volume_button(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    player: &str,
+    volume: i64,
+) -> gtk::MenuButton {
     let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
     scale.set_draw_value(false);
-    scale.set_width_request(84);
+    scale.set_width_request(140);
     scale.set_value(volume.clamp(0, 100) as f64);
     scale.add_css_class("track");
     scale.update_property(&[gtk::accessible::Property::Label("Volume")]);
@@ -129,8 +129,17 @@ fn volume_scale(daemon: &DaemonHandle, device: &DeviceView, player: &str, volume
         }
         gtk::glib::Propagation::Proceed
     });
-    row.append(&scale);
-    row
+    let popover = gtk::Popover::builder().child(&scale).build();
+    popover.add_css_class("dl-popover");
+    let button = gtk::MenuButton::builder()
+        .icon_name("desklink-volume-up-symbolic")
+        .tooltip_text("Volume")
+        .valign(gtk::Align::Center)
+        .popover(&popover)
+        .css_classes(["circular", "flat"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Volume")]);
+    button
 }
 
 /// "1:12", "12:05", "1:02:03" for an hour or more.
@@ -271,22 +280,22 @@ fn media_controls(
     let can = can_send_feature(device, PACKET_TYPE_MPRIS_REQUEST) && device.feature_transport_ready;
     for (icon, label, action, class) in [
         (
-            "media-skip-backward-symbolic",
+            "desklink-skip-previous-symbolic",
             "Previous",
             "Previous",
             "flat",
         ),
         (
             if playing {
-                "media-playback-pause-symbolic"
+                "desklink-pause-symbolic"
             } else {
-                "media-playback-start-symbolic"
+                "desklink-play-arrow-symbolic"
             },
             if playing { "Pause" } else { "Play" },
             "PlayPause",
             "play-button",
         ),
-        ("media-skip-forward-symbolic", "Next", "Next", "flat"),
+        ("desklink-skip-next-symbolic", "Next", "Next", "flat"),
     ] {
         let button = gtk::Button::builder()
             .icon_name(icon)
@@ -312,11 +321,7 @@ fn media_controls(
 /// Album art stand-in: a soft gradient tile (the phone sends no artwork).
 /// The cover, or the gradient square when there is none. The pixels were
 /// decoded on the daemon thread; wrapping them is a copy-free texture.
-fn art(
-    size: i32,
-    cover: Option<&crate::device_links::media_art::PhoneArt>,
-    playing: bool,
-) -> gtk::Box {
+fn art(size: i32, cover: Option<&crate::device_links::media_art::PhoneArt>) -> gtk::Box {
     let art = gtk::Box::builder()
         .width_request(size)
         .height_request(size)
@@ -349,14 +354,10 @@ fn art(
         art.append(&picture);
     } else {
         // No cover: the tint, with the music glyph.
-        art.add_css_class("dl-tint-grey");
+        art.add_css_class("dl-tint-pink");
         art.append(
             &gtk::Image::builder()
-                .icon_name(if playing {
-                    "desklink-volume-up-symbolic"
-                } else {
-                    "media-playback-pause-symbolic"
-                })
+                .icon_name("desklink-music-note-symbolic")
                 .hexpand(true)
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),

@@ -360,16 +360,12 @@ fn the_media_row_shows_for_a_live_player_and_paused_and_hides_otherwise() {
 }
 
 #[test]
-fn track_times_read_as_clocks_and_progress_is_a_fraction() {
+fn track_times_read_as_clocks() {
     assert_eq!(clock(0), "0:00");
     assert_eq!(clock(72_000), "1:12");
     assert_eq!(clock(281_999), "4:41");
     assert_eq!(clock(3_723_000), "1:02:03");
     assert_eq!(clock(-5), "0:00");
-    assert_eq!(progress_fraction(72_000, Some(288_000)), Some(0.25));
-    assert_eq!(progress_fraction(999, Some(100)), Some(1.0));
-    assert_eq!(progress_fraction(5, None), None);
-    assert_eq!(progress_fraction(5, Some(0)), None);
 }
 
 /// The card shows the panel inside it (to the right when wide), and nothing

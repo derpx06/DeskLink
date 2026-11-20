@@ -19,8 +19,7 @@ use adw::subclass::prelude::*;
 use super::requirements::{blocker, Feature, Need, PhoneFacts};
 use super::ui_kit::banner::{banner, BannerKind};
 use super::ui_kit::{
-    button, card as kit_card, icon_button as kit_icon_button, quick_tile, section_header,
-    ButtonKind, Tone,
+    button, card as kit_card, icon_button as kit_icon_button, quick_tile, ButtonKind,
 };
 use super::{
     can_send_feature, device_type_label, ellipsized, named_widgets, pick_and_send_files,
@@ -29,15 +28,16 @@ use super::{
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DesktopSession, DeviceStatus, DeviceView};
 use crate::device_links::packet::{
-    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST,
-    PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_PING, PACKET_TYPE_SHARE_REQUEST,
+    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS_REQUEST,
+    PACKET_TYPE_SHARE_REQUEST,
 };
 use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;
-use crate::link_glyph::{battery_ring, presence_dot, LinkState, Presentation};
+use crate::link_glyph::{battery_ring, LinkState, Presentation};
 
 mod avatar;
 mod balance;
+mod bento;
 mod cards;
 mod hero;
 mod links;
@@ -45,15 +45,22 @@ mod media;
 mod notes_card;
 mod preview;
 mod tiles;
+mod widgets;
 use cards::*;
 use hero::*;
 use media::*;
 use notes_card::notes_card;
 use tiles::*;
+use widgets::*;
 
-/// Home's content width from which the device card puts the music beside
-/// its words (the Home columns split at 780 px).
-pub(in crate::window) const DEVICE_CARD_SIDE_BY_SIDE: i32 = 780;
+/// Home's content width from which the device card puts the preview beside
+/// its words; narrower (or compact, or large text), the preview sits above.
+const DEVICE_CARD_SIDE_BY_SIDE: i32 = 520;
+
+/// Whether the device card is laid out preview-beside-words.
+pub(in crate::window) fn device_card_side_by_side(width: i32, compact: bool, large: bool) -> bool {
+    !compact && !large && width >= DEVICE_CARD_SIDE_BY_SIDE
+}
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use links::link_to_send;
@@ -118,12 +125,18 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         settings.shows_notifications(&device.id),
         crate::device_links::folders::bucket_on(&device.id),
         gliding_onto(&device.id),
-        // Crossing the wide breakpoint, or a resize of the content, places the
-        // cards again (in 160 px steps; never on a tick).
-        imp.wide.get(),
-        balance::content_width(win) / 160,
         // The Notes card shows what is stored here (or sent by the phone).
         crate::device_links::notes::generation(),
+        // The Clipboard widget shows the newest item shared, the Activity
+        // widget the newest file that came or went.
+        crate::device_links::daemon::clipboard::history()
+            .first()
+            .map(|item| (item.text.clone(), item.at)),
+        crate::device_links::transfer_log::recent()
+            .iter()
+            .filter(|file| file.device_id == device.id)
+            .map(|file| (file.name.clone(), file.ts))
+            .max_by_key(|(_, ts)| *ts),
     ))
     .unwrap_or_default();
     if !win.page_changed("home", key) {
@@ -134,7 +147,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     }
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(24)
+        .spacing(14)
         .margin_top(16)
         .margin_bottom(48)
         .css_classes(["overview-page"])
@@ -155,58 +168,60 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if let Some(summary) = session_summary(device) {
             page.append(&live_strip(daemon, device, &summary, since.as_deref()));
         }
-        // What the phone plays is inside the device card: to the right on a
-        // wide window, under its words otherwise.
-        let wide = !imp.narrow.get()
-            && !imp.compact.get()
-            && balance::content_width(win) >= DEVICE_CARD_SIDE_BY_SIDE;
-        page.append(&hero(daemon, device, wide));
         if let Some(card) = activity_card(device, &settings) {
             page.append(&card);
         }
-        // Away, nothing here can reach the phone: the band says so once, with
+        // Away, nothing here can reach the phone: the card says so once, with
         // Try again; the quick actions (each "Can't reach") and the setup
         // steps (they need the phone; Settings lists them all the same) wait
         // until it is back. What came in stays.
         let away = phone_away(device);
-        // Can't reach is said once, in the band, with its Try again.
+        // Can't reach is said once, in the card, with its Try again.
         if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {
             page.append(&reconnecting_row(device));
         }
         // What needs doing is one line (the first step, "N steps left", its
-        // button; the whole list opens under it), then the quick actions:
-        // the list, often several steps tall, hid them below the fold when
-        // it was a card of its own.
+        // button; the whole list opens under it), above the grid.
         if !away {
             if let Some(card) = super::requirements::card(daemon, &needs) {
                 page.append(&card);
             }
-            page.append(&quick_actions(daemon, device));
         }
-        // Two columns on a big window (`home-split`, `apply_layout`): what
-        // came in, split by height (`balance`) so the two end near each
-        // other; one column, in that reading order, otherwise.
-        let left = column();
-        let right = column();
-        balance::place(
-            &left,
-            &right,
-            vec![
-                ("notifications", notifications_card(device).upcast()),
-                ("files", files_card(daemon, device).upcast()),
-                ("notes", notes_card(win, device).upcast()),
-                ("terminals", terminals_card(win, device).upcast()),
-            ],
+        // The widgets, on the bento grid (`bento`): the device card (with what
+        // the phone plays inside it, nothing when it plays nothing) and the
+        // clipboard, the quick actions, then what came in.
+        let grid = bento::grid();
+        let wide = !imp.narrow.get()
+            && device_card_side_by_side(
+                balance::content_width(win),
+                imp.compact.get(),
+                super::refresh::large_text(),
+            );
+        let solo = away || !desktop_sends(crate::device_links::packet::PACKET_TYPE_CLIPBOARD);
+        bento::add(
+            &grid,
+            if solo {
+                "home-w-device-solo"
+            } else {
+                "home-w-device"
+            },
+            &hero(daemon, device, wide),
         );
-        let split = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(24)
-            .homogeneous(false)
-            .build();
-        split.set_widget_name("home-split");
-        split.append(&left);
-        split.append(&right);
-        page.append(&split);
+        if !away {
+            if !solo {
+                bento::add(&grid, "home-w-clipboard", &clipboard_card(device));
+            }
+            bento::add(&grid, "home-w-tiles", &tiles(daemon, device));
+        }
+        bento::add(&grid, "home-w-notifications", &notifications_card(device));
+        bento::add(&grid, "home-w-files", &files_card(device));
+        bento::add(&grid, "home-w-notes", &notes_card(win, device));
+        bento::add(&grid, "home-w-terminals", &terminals_card(win, device));
+        if !away {
+            bento::add(&grid, "home-w-activity", &activity_widget(daemon, device));
+        }
+        bento::relayout(&grid, balance::content_width(win));
+        page.append(&grid);
     } else if device.status == DeviceStatus::PairRequestedByPeer {
         page.append(&super::pairing::pair_request_view(daemon, device));
     } else if device.status == DeviceStatus::PairRequested {
@@ -226,46 +241,11 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     show_round_trip(win, device);
 }
 
-/// Home's width: the design's 960 px content column plus its 32 px edges,
-/// in one column and in two (3fr/2fr, 34 px apart) alike.
-pub(in crate::window) const HOME_WIDTH: i32 = 1024;
+/// Home's width: the design's 1100 px content plus its 32 px edges.
+pub(in crate::window) const HOME_WIDTH: i32 = 1164;
 pub(in crate::window) const HOME_WIDE_WIDTH: i32 = HOME_WIDTH;
 pub(in crate::window) use balance::content_width;
-
-/// "Quick actions" with a link to the page that has every action, and the
-/// one row of buttons under it.
-fn quick_actions(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
-    let section = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .build();
-    let head = gtk::Box::builder().spacing(8).build();
-    let title = section_header("Quick actions");
-    title.set_hexpand(true);
-    head.append(&title);
-    let all = button(ButtonKind::Text, "See all", None);
-    all.set_widget_name("home-see-all");
-    all.add_css_class("dl-end-link");
-    all.set_tooltip_text(Some("Every action DeskLink has for this phone"));
-    all.set_action_name(Some("win.show-page"));
-    all.set_action_target_value(Some(&"actions".to_variant()));
-    all.update_property(&[gtk::accessible::Property::Label("See all actions")]);
-    head.append(&all);
-    section.append(&head);
-    section.append(&tiles(daemon, device));
-    section
-}
-
-/// A column of Home's lists.
-fn column() -> gtk::Box {
-    gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(24)
-        .hexpand(true)
-        .valign(gtk::Align::Start)
-        .css_classes(["home-column"])
-        .build()
-}
+pub(in crate::window) use bento::relayout as relayout_grid;
 
 /// The phone's ongoing items that show now (W13).
 fn shown_activities<'a>(
@@ -441,23 +421,34 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
         return;
     };
     let root = body.upcast::<gtk::Widget>();
+    // The mini terminal's lines: each is "strip-line:<session>:<index>".
+    let mut screens: std::collections::HashMap<String, Vec<String>> = Default::default();
     for widget in named_widgets(&root, "strip-line:") {
-        let id = widget
-            .widget_name()
+        let name = widget.widget_name();
+        let Some((id, index)) = name
             .trim_start_matches("strip-line:")
-            .to_string();
-        let Some(info) = crate::terminal_previews::sessions()
-            .into_iter()
-            .find(|info| info.id == id)
+            .rsplit_once(':')
+            .and_then(|(id, index)| Some((id.to_string(), index.parse::<usize>().ok()?)))
         else {
             continue;
         };
-        let (lines, _) = crate::terminal_previews::preview(&info);
-        let last = lines.last().cloned().unwrap_or_default();
-        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            if label.label() != last {
-                label.set_label(&last);
-            }
+        if !screens.contains_key(&id) {
+            let Some(info) = crate::terminal_previews::sessions()
+                .into_iter()
+                .find(|info| info.id == id)
+            else {
+                continue;
+            };
+            screens.insert(
+                id.clone(),
+                cards::padded_lines(cards::term_lines(&info), cards::TERM_LINES),
+            );
+        }
+        if let (Some(line), Some(label)) = (
+            screens.get(&id).and_then(|lines| lines.get(index)),
+            widget.downcast_ref::<gtk::Label>(),
+        ) {
+            cards::set_term_line(label, line);
         }
     }
     for widget in named_widgets(&root, "media-seek:") {
