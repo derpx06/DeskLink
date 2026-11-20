@@ -163,22 +163,6 @@ impl Span {
     }
 }
 
-/// The styled byte ranges of a line: its marker (dim), a checked task's
-/// words, then the inline styles.
-pub(super) fn line_spans(line: &str, kind: LineKind) -> Vec<Span> {
-    let mut out = Vec::new();
-    match kind {
-        LineKind::Fence | LineKind::Code | LineKind::Table | LineKind::Rule => return out,
-        _ => {}
-    }
-    let prefix = prefix_len(line, kind);
-    if prefix > 0 {
-        out.push(Span::new(0, prefix, Style::Mark));
-    }
-    out.extend(inline_spans(line, prefix));
-    out
-}
-
 /// The inline styles of `line` from byte `from`, outer ranges first.
 pub(super) fn inline_spans(line: &str, from: usize) -> Vec<Span> {
     let mut out = Vec::new();
@@ -571,7 +555,6 @@ pub(super) fn set_heading(text: &str, caret: usize, level: u8) -> Edit {
 pub(super) enum Block {
     Quote,
     Bullet,
-    Numbered,
     Task,
 }
 
@@ -584,7 +567,6 @@ pub(super) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
     let wanted = |kind: LineKind| match block {
         Block::Quote => kind == LineKind::Quote,
         Block::Bullet => kind == LineKind::Bullet,
-        Block::Numbered => kind == LineKind::Numbered,
         Block::Task => matches!(kind, LineKind::Task { .. }),
     };
     let blank = |i: usize| doc.lines[i].trim().is_empty();
@@ -592,7 +574,6 @@ pub(super) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
         .filter(|i| !blank(*i) || first == last)
         .collect();
     let all = targets.iter().all(|i| wanted(kinds[*i]));
-    let mut number = 0;
     let new: Vec<String> = (first..=last)
         .map(|i| {
             let line = doc.lines[i];
@@ -615,11 +596,9 @@ pub(super) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
             if all {
                 return format!("{indent}{rest}");
             }
-            number += 1;
             let marker = match block {
                 Block::Quote => "> ".to_string(),
                 Block::Bullet => "- ".to_string(),
-                Block::Numbered => format!("{number}. "),
                 Block::Task => "- [ ] ".to_string(),
             };
             format!("{indent}{marker}{rest}")
@@ -652,27 +631,6 @@ pub(super) fn insert_link(text: &str, sel: (usize, usize)) -> Edit {
         end: b,
         text: format!("[{words}](https://)"),
         select: (a + w + 3, a + w + 11),
-    }
-}
-
-/// A divider under the caret's line (on the line itself when it is empty). A
-/// blank line goes before it: a line of dashes straight under words would make
-/// them a heading.
-pub(super) fn insert_rule(text: &str, caret: usize) -> Edit {
-    let doc = Doc::new(text);
-    let at = doc.line_of(caret);
-    let end = doc.end_of(at);
-    let insert = if doc.lines[at].trim().is_empty() {
-        "---"
-    } else {
-        "\n\n---"
-    };
-    let caret = end + insert.chars().count();
-    Edit {
-        start: end,
-        end,
-        text: insert.to_string(),
-        select: (caret, caret),
     }
 }
 
@@ -817,36 +775,6 @@ pub(super) fn move_lines(text: &str, sel: (usize, usize), up: bool) -> Option<Ed
 
 // ── Reading a note ─────────────────────────────────────────────────────────
 
-/// Words: runs of text with a letter or digit in them.
-pub(super) fn word_count(text: &str) -> usize {
-    text.split_whitespace()
-        .filter(|w| w.chars().any(char::is_alphanumeric))
-        .count()
-}
-
-/// Minutes to read `words` at 230 a minute, 0 for no words.
-pub(super) fn reading_minutes(words: usize) -> usize {
-    words.div_ceil(230)
-}
-
-/// "412 words · 2,380 characters · 2 min read".
-pub(super) fn counts_words(text: &str) -> String {
-    let words = word_count(text);
-    let chars = text.chars().count();
-    let plural = |n: usize, one: &str| {
-        if n == 1 {
-            format!("{n} {one}")
-        } else {
-            format!("{n} {one}s")
-        }
-    };
-    let mut out = format!("{} · {}", plural(words, "word"), plural(chars, "character"));
-    if words > 0 {
-        out.push_str(&format!(" · {} min read", reading_minutes(words)));
-    }
-    out
-}
-
 /// Every line of the text with its kind, fences skipped for the readers below.
 fn prose(text: &str) -> impl Iterator<Item = (usize, &str, LineKind)> {
     text.split('\n')
@@ -854,29 +782,6 @@ fn prose(text: &str) -> impl Iterator<Item = (usize, &str, LineKind)> {
         .enumerate()
         .filter(|(_, (_, kind))| !matches!(kind, LineKind::Code | LineKind::Fence))
         .map(|(i, (line, kind))| (i, line, kind))
-}
-
-fn spans_of(line: &str, kind: LineKind, style: Style) -> impl Iterator<Item = Span> {
-    inline_spans(line, prefix_len(line, kind))
-        .into_iter()
-        .filter(move |s| s.style == style)
-}
-
-/// The #tags of a text, lowercase, each once, in order of appearance.
-pub(super) fn hashtags(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (_, line, kind) in prose(text) {
-        if matches!(kind, LineKind::Table) {
-            continue;
-        }
-        for span in spans_of(line, kind, Style::Tag) {
-            let tag = span.data.unwrap_or_default();
-            if !out.contains(&tag) {
-                out.push(tag);
-            }
-        }
-    }
-    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -894,64 +799,6 @@ pub(super) fn tasks(text: &str) -> Vec<Task> {
                 line: line_no,
                 done,
                 text: plain_inline(&line[prefix_len(line, kind)..]),
-            }),
-            _ => None,
-        })
-        .collect()
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Highlight {
-    pub(super) line: usize,
-    pub(super) text: String,
-}
-
-/// Every `==highlighted==` run.
-pub(super) fn highlights(text: &str) -> Vec<Highlight> {
-    let mut out = Vec::new();
-    for (line_no, line, kind) in prose(text) {
-        if kind == LineKind::Table {
-            continue;
-        }
-        for span in spans_of(line, kind, Style::Highlight) {
-            out.push(Highlight {
-                line: line_no,
-                text: plain_inline(&line[span.start + 2..span.end - 2]),
-            });
-        }
-    }
-    out
-}
-
-/// The titles of the `[[wiki links]]` of a text.
-pub(super) fn wikilinks(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for (_, line, kind) in prose(text) {
-        for span in spans_of(line, kind, Style::Wiki) {
-            let title = span.data.unwrap_or_default();
-            if !out.iter().any(|t| t.eq_ignore_ascii_case(&title)) {
-                out.push(title);
-            }
-        }
-    }
-    out
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Heading {
-    pub(super) level: u8,
-    pub(super) text: String,
-    pub(super) line: usize,
-}
-
-/// The headings, for the outline.
-pub(super) fn headings(text: &str) -> Vec<Heading> {
-    prose(text)
-        .filter_map(|(line_no, line, kind)| match kind {
-            LineKind::Heading(level) => Some(Heading {
-                level,
-                text: plain_inline(line[prefix_len(line, kind)..].trim_end_matches([' ', '#'])),
-                line: line_no,
             }),
             _ => None,
         })
@@ -986,15 +833,6 @@ pub(super) fn plain_line(line: &str) -> String {
         _ => &line[prefix_len(line, kind)..],
     };
     plain_inline(rest.trim())
-}
-
-/// Whether `body` links to the note called `title` with `[[title]]`.
-pub(super) fn links_to(body: &str, title: &str) -> bool {
-    !title.trim().is_empty()
-        && body.contains("[[")
-        && wikilinks(body)
-            .iter()
-            .any(|t| t.eq_ignore_ascii_case(title.trim()))
 }
 
 /// While typing `[[` + words: where the words start (char offset) and the words.
@@ -1049,40 +887,24 @@ pub(super) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(u
 
 // ── Search, switcher ───────────────────────────────────────────────────────
 
-/// A search: words that must all appear, and #tags that must all be there.
+/// A search: words that must all appear.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Query {
     pub(super) terms: Vec<String>,
-    pub(super) tags: Vec<String>,
 }
 
 pub(super) fn parse_query(text: &str) -> Query {
-    let mut query = Query::default();
-    for word in text.split_whitespace() {
-        match word.strip_prefix('#').filter(|tag| !tag.is_empty()) {
-            Some(tag) => query.tags.push(tag.to_lowercase()),
-            None => query.terms.push(word.to_lowercase()),
-        }
+    Query {
+        terms: text.split_whitespace().map(str::to_lowercase).collect(),
     }
-    query
 }
 
 impl Query {
     pub(super) fn is_empty(&self) -> bool {
-        self.terms.is_empty() && self.tags.is_empty()
+        self.terms.is_empty()
     }
 
-    pub(super) fn matches(&self, title: &str, body: &str, tags: &[String]) -> bool {
-        let tagged = |wanted: &String| {
-            tags.iter()
-                .any(|t| t == wanted || t.starts_with(&format!("{wanted}/")))
-        };
-        if !self.tags.iter().all(tagged) {
-            return false;
-        }
-        if self.terms.is_empty() {
-            return true;
-        }
+    pub(super) fn matches(&self, title: &str, body: &str) -> bool {
         let hay = format!("{title}\n{body}").to_lowercase();
         self.terms.iter().all(|t| hay.contains(t))
     }
@@ -1150,243 +972,18 @@ pub(super) fn preview_doc(text: &str) -> Vec<(String, LineKind, usize)> {
     out
 }
 
-/// The note as plain words: no marks, `[text](url)` as `text (url)`.
-pub(super) fn plain_text(text: &str) -> String {
-    let mut out = Vec::new();
-    for (line, kind) in text.split('\n').zip(line_kinds(text)) {
-        match kind {
-            LineKind::Fence => continue,
-            LineKind::Code | LineKind::Table => out.push(line.to_string()),
-            LineKind::Rule => out.push("----".to_string()),
-            _ => {
-                let prefix = prefix_len(line, kind);
-                let lead = match kind {
-                    LineKind::Bullet => format!("{}- ", &line[..indent_of(line)]),
-                    LineKind::Task { done } => {
-                        format!(
-                            "{}{} ",
-                            &line[..indent_of(line)],
-                            if done { "[x]" } else { "[ ]" }
-                        )
-                    }
-                    LineKind::Numbered => line[..prefix].to_string(),
-                    _ => String::new(),
-                };
-                out.push(format!("{lead}{}", inline_plain_with_urls(&line[prefix..])));
-            }
-        }
-    }
-    out.join("\n")
-}
-
-fn inline_plain_with_urls(line: &str) -> String {
-    let spans = inline_spans(line, 0);
-    let mut out = String::new();
-    let mut at = 0;
-    let mut pending: Vec<(usize, String)> = Vec::new();
-    let mut marks: Vec<(usize, usize)> = Vec::new();
-    for span in &spans {
-        match span.style {
-            Style::Mark => marks.push((span.start, span.end)),
-            Style::Link => pending.push((span.end, span.data.clone().unwrap_or_default())),
-            _ => {}
-        }
-    }
-    marks.sort_unstable();
-    let mut cuts: Vec<(usize, usize, Option<String>)> =
-        marks.into_iter().map(|(a, b)| (a, b, None)).collect();
-    // The `](url)` mark of a link is where its address goes.
-    for (end, url) in pending {
-        if let Some(cut) = cuts.iter_mut().find(|(a, _, _)| *a == end) {
-            cut.2 = Some(url);
-        }
-    }
-    for (start, end, url) in cuts {
-        if start >= at {
-            out.push_str(&line[at..start]);
-            if let Some(url) = url {
-                out.push_str(&format!(" ({url})"));
-            }
-            at = end;
-        }
-    }
-    out.push_str(&line[at..]);
-    out
-}
-
-pub(super) fn escape_html(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
-fn inline_html(line: &str) -> String {
-    let spans = inline_spans(line, 0);
-    // (position, closing?, span length, markup)
-    let mut events: Vec<(usize, bool, usize, String)> = Vec::new();
-    let mut skip: Vec<(usize, usize)> = Vec::new();
-    for s in &spans {
-        let len = s.end - s.start;
-        let tag = match s.style {
-            Style::Bold => Some(("<strong>".to_string(), "</strong>".to_string())),
-            Style::Italic => Some(("<em>".to_string(), "</em>".to_string())),
-            Style::Strike => Some(("<s>".to_string(), "</s>".to_string())),
-            Style::Code => Some(("<code>".to_string(), "</code>".to_string())),
-            Style::Highlight => Some(("<mark>".to_string(), "</mark>".to_string())),
-            Style::Link | Style::Url => s.data.as_deref().and_then(safe_url).map(|u| {
-                (
-                    format!("<a href=\"{}\">", escape_html(&u)),
-                    "</a>".to_string(),
-                )
-            }),
-            Style::Mark => {
-                skip.push((s.start, s.end));
-                None
-            }
-            _ => None,
-        };
-        if let Some((open, close)) = tag {
-            events.push((s.start, false, usize::MAX - len, open));
-            events.push((s.end, true, len, close));
-        }
-    }
-    events.sort_by_key(|(pos, closing, len, _)| (*pos, !*closing, *len));
-    let mut out = String::new();
-    let mut at = 0;
-    let emit = |from: usize, to: usize, out: &mut String| {
-        let mut piece = from;
-        for (a, b) in skip.iter().copied().filter(|(a, b)| *a >= from && *b <= to) {
-            out.push_str(&escape_html(&line[piece..a]));
-            piece = b;
-        }
-        out.push_str(&escape_html(&line[piece..to]));
-    };
-    for (pos, _, _, markup) in events {
-        if pos > at {
-            emit(at, pos, &mut out);
-            at = pos;
-        }
-        out.push_str(&markup);
-    }
-    emit(at, line.len(), &mut out);
-    out
-}
-
-/// The note as an HTML fragment (the text escaped; links only http, https and
-/// mail), for "Copy as rich text".
-pub(super) fn to_html(text: &str) -> String {
-    let mut out = String::new();
-    let mut open_list: Option<&str> = None;
-    let mut paragraph: Vec<String> = Vec::new();
-    let mut code = false;
-    let flush = |out: &mut String, paragraph: &mut Vec<String>| {
-        if !paragraph.is_empty() {
-            out.push_str(&format!("<p>{}</p>\n", paragraph.join("<br>")));
-            paragraph.clear();
-        }
-    };
-    for (line, kind) in text.split('\n').zip(line_kinds(text)) {
-        let list_tag = match kind {
-            LineKind::Bullet | LineKind::Task { .. } => Some("ul"),
-            LineKind::Numbered => Some("ol"),
-            _ => None,
-        };
-        if open_list.is_some() && open_list != list_tag {
-            out.push_str(&format!("</{}>\n", open_list.take().unwrap_or("ul")));
-        }
-        match kind {
-            LineKind::Fence => {
-                flush(&mut out, &mut paragraph);
-                out.push_str(if code { "</pre>\n" } else { "<pre>" });
-                code = !code;
-            }
-            LineKind::Code | LineKind::Table => {
-                out.push_str(&escape_html(line));
-                out.push('\n');
-            }
-            LineKind::Heading(n) => {
-                flush(&mut out, &mut paragraph);
-                out.push_str(&format!(
-                    "<h{n}>{}</h{n}>\n",
-                    inline_html(&line[prefix_len(line, kind)..])
-                ));
-            }
-            LineKind::Rule => {
-                flush(&mut out, &mut paragraph);
-                out.push_str("<hr>\n");
-            }
-            LineKind::Quote => {
-                flush(&mut out, &mut paragraph);
-                out.push_str(&format!(
-                    "<blockquote>{}</blockquote>\n",
-                    inline_html(&line[prefix_len(line, kind)..])
-                ));
-            }
-            LineKind::Bullet | LineKind::Numbered | LineKind::Task { .. } => {
-                flush(&mut out, &mut paragraph);
-                if open_list.is_none() {
-                    let tag = list_tag.unwrap_or("ul");
-                    out.push_str(&format!("<{tag}>\n"));
-                    open_list = Some(tag);
-                }
-                let box_ = match kind {
-                    LineKind::Task { done: true } => "&#9745; ",
-                    LineKind::Task { done: false } => "&#9744; ",
-                    _ => "",
-                };
-                out.push_str(&format!(
-                    "<li>{box_}{}</li>\n",
-                    inline_html(&line[prefix_len(line, kind)..])
-                ));
-            }
-            LineKind::Text if line.trim().is_empty() => flush(&mut out, &mut paragraph),
-            LineKind::Text => paragraph.push(inline_html(line)),
-        }
-    }
-    flush(&mut out, &mut paragraph);
-    if let Some(tag) = open_list {
-        out.push_str(&format!("</{tag}>\n"));
-    }
-    if code {
-        out.push_str("</pre>\n");
-    }
-    out
-}
-
-// ── Templates ──────────────────────────────────────────────────────────────
-
-/// (name, title, body) of the "New from template" choices; `today` is the date
-/// the templates carry.
-pub(super) fn templates(today: &str) -> [(&'static str, String, String); 4] {
-    [
-        ("Blank", String::new(), String::new()),
-        (
-            "Meeting",
-            format!("Meeting {today}"),
-            "## Attendees\n- \n\n## Agenda\n1. \n\n## Notes\n\n## Action items\n- [ ] \n"
-                .to_string(),
-        ),
-        (
-            "Checklist",
-            "Checklist".to_string(),
-            "- [ ] \n- [ ] \n- [ ] \n".to_string(),
-        ),
-        (
-            "Journal",
-            format!("Journal {today}"),
-            "## Today\n\n## Grateful for\n- \n\n## Tomorrow\n- [ ] \n".to_string(),
-        ),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The marker (as a mark) and the inline styles of a line.
     fn sp(line: &str) -> Vec<(usize, usize, Style)> {
-        line_spans(line, classify(line))
-            .into_iter()
+        let kind = classify(line);
+        let prefix = prefix_len(line, kind);
+        let mark = (prefix > 0 && !matches!(kind, LineKind::Fence | LineKind::Code | LineKind::Table | LineKind::Rule))
+            .then(|| Span::new(0, prefix, Style::Mark));
+        mark.into_iter()
+            .chain(inline_spans(line, prefix))
             .map(|s| (s.start, s.end, s.style))
             .collect()
     }
@@ -1504,14 +1101,7 @@ mod tests {
     }
 
     #[test]
-    fn hashtags_skip_headings_numbers_and_code() {
-        let text =
-            "# Title\n#Work and #home_1 #2024 #a/b-\n`#code`\n```\n#fenced\n```\nC# and issue#5";
-        assert_eq!(hashtags(text), vec!["work", "home_1", "a/b"]);
-    }
-
-    #[test]
-    fn tasks_highlights_wikilinks_headings() {
+    fn tasks_come_from_checkbox_lines() {
         let text = "## Plan #x\n- [ ] one **b**\n  - [x] two\n```\n- [ ] no\n```\nThe ==key== and ==two words==\nsee [[Other]] and [[other]]";
         assert_eq!(
             tasks(text),
@@ -1528,30 +1118,6 @@ mod tests {
                 }
             ]
         );
-        assert_eq!(
-            highlights(text),
-            vec![
-                Highlight {
-                    line: 6,
-                    text: "key".into()
-                },
-                Highlight {
-                    line: 6,
-                    text: "two words".into()
-                }
-            ]
-        );
-        assert_eq!(wikilinks(text), vec!["Other"]);
-        assert_eq!(
-            headings(text),
-            vec![Heading {
-                level: 2,
-                text: "Plan #x".into(),
-                line: 0
-            }]
-        );
-        assert!(links_to(text, "OTHER"));
-        assert!(!links_to(text, "Plan"));
     }
 
     #[test]
@@ -1609,10 +1175,6 @@ mod tests {
         let on = apply(t, &e);
         assert_eq!(apply(&on, &toggle_block(&on, (0, 11), Block::Bullet)), t);
         assert_eq!(
-            apply(t, &toggle_block(t, (0, 5), Block::Numbered)),
-            "1. a\n2. b\n3. c"
-        );
-        assert_eq!(
             apply(&on, &toggle_block(&on, (0, 11), Block::Task)),
             "- [ ] a\n- [ ] b\n- [ ] c"
         );
@@ -1622,13 +1184,13 @@ mod tests {
             "- h"
         );
         assert_eq!(
-            apply("a\n\nb", &toggle_block("a\n\nb", (0, 4), Block::Numbered)),
-            "1. a\n\n2. b"
+            apply("a\n\nb", &toggle_block("a\n\nb", (0, 4), Block::Bullet)),
+            "- a\n\n- b"
         );
     }
 
     #[test]
-    fn links_and_rules_are_inserted() {
+    fn links_are_inserted() {
         let e = insert_link("see docs now", (4, 8));
         assert_eq!(apply("see docs now", &e), "see [docs](https://) now");
         assert_eq!(e.select, (11, 19));
@@ -1636,14 +1198,6 @@ mod tests {
         assert_eq!(apply("https://a.io", &e), "[link](https://a.io)");
         let e = insert_link("", (0, 0));
         assert_eq!(apply("", &e), "[link](https://)");
-        assert_eq!(
-            apply("one\ntwo", &insert_rule("one\ntwo", 1)),
-            "one\n\n---\ntwo"
-        );
-        assert_eq!(
-            apply("one\n\ntwo", &insert_rule("one\n\ntwo", 4)),
-            "one\n---\ntwo"
-        );
     }
 
     #[test]
@@ -1718,18 +1272,6 @@ mod tests {
     }
 
     #[test]
-    fn counts_and_reading_time() {
-        assert_eq!(word_count("Hello, world - # 12"), 3);
-        assert_eq!(word_count("  \n "), 0);
-        assert_eq!(reading_minutes(0), 0);
-        assert_eq!(reading_minutes(1), 1);
-        assert_eq!(reading_minutes(230), 1);
-        assert_eq!(reading_minutes(231), 2);
-        assert_eq!(counts_words("one"), "1 word · 3 characters · 1 min read");
-        assert_eq!(counts_words(""), "0 words · 0 characters");
-    }
-
-    #[test]
     fn find_and_replace() {
         assert_eq!(find_all("Aa aA", "aa", false), vec![(0, 2), (3, 5)]);
         assert_eq!(find_all("Aa aA", "aa", true), vec![]);
@@ -1740,13 +1282,10 @@ mod tests {
 
     #[test]
     fn queries_and_fuzzy() {
-        let q = parse_query("Plan #Work budget");
+        let q = parse_query("Plan  budget");
         assert_eq!(q.terms, vec!["plan", "budget"]);
-        assert_eq!(q.tags, vec!["work"]);
-        let tags = vec!["work/q4".to_string()];
-        assert!(q.matches("Q4 plan", "the budget", &tags));
-        assert!(!q.matches("Q4 plan", "nothing", &tags));
-        assert!(!q.matches("Q4 plan", "the budget", &[]));
+        assert!(q.matches("Q4 plan", "the budget"));
+        assert!(!q.matches("Q4 plan", "nothing"));
         assert!(parse_query("").is_empty());
         assert!(
             fuzzy_score("mt", "Meeting today").unwrap() > fuzzy_score("mt", "A moment").unwrap()
@@ -1774,34 +1313,4 @@ mod tests {
         assert_eq!(doc[4].2, 5);
     }
 
-    #[test]
-    fn plain_text_drops_marks_and_keeps_addresses() {
-        assert_eq!(
-            plain_text(
-                "# Title\n**bold** and [site](https://a.io)\n- [x] done\n> quoted\n```\n*raw*\n```"
-            ),
-            "Title\nbold and site (https://a.io)\n[x] done\nquoted\n*raw*"
-        );
-    }
-
-    #[test]
-    fn rich_text_is_escaped_html() {
-        assert_eq!(
-            to_html("# A <b>\nx **y** [z](https://a.io)\n- one\n- [x] two\n\n1. n"),
-            "<h1>A &lt;b&gt;</h1>\n<p>x <strong>y</strong> <a href=\"https://a.io\">z</a></p>\n<ul>\n<li>one</li>\n<li>&#9745; two</li>\n</ul>\n<ol>\n<li>n</li>\n</ol>\n"
-        );
-        assert_eq!(to_html("[x](javascript:alert(1))"), "<p>x</p>\n");
-        assert_eq!(
-            to_html("```\n<a>\n```"),
-            "<pre><a>\n</pre>\n".replace("<a>", "&lt;a&gt;")
-        );
-    }
-
-    #[test]
-    fn templates_carry_the_date() {
-        let all = templates("2026-11-19");
-        assert_eq!(all[1].1, "Meeting 2026-11-19");
-        assert!(all[1].2.contains("- [ ] "));
-        assert_eq!(all[0].2, "");
-    }
 }

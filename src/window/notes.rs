@@ -18,7 +18,7 @@ use super::notes_local as local;
 use super::notes_md::{self as md, Query, Task};
 use super::notes_reminder as rem;
 use super::ui_kit::{self, ButtonKind};
-use super::{clipboard, text, toast_from, DesklinkWindow};
+use super::{clipboard, toast_from, DesklinkWindow};
 use crate::device_links::notes::{self, Note};
 
 /// Reminders are checked this often.
@@ -92,11 +92,10 @@ enum TaskShow {
 
 #[derive(Debug, Default)]
 struct NoteIndex {
-    tags: Vec<String>,
     tasks: Vec<Task>,
 }
 
-/// A note is read for tags and tasks only up to this size.
+/// A note is read for tasks only up to this size.
 const INDEX_LIMIT: usize = 400_000;
 
 
@@ -150,16 +149,6 @@ pub(in crate::window) fn modified_words(modified: i64) -> String {
 fn now_secs() -> i64 {
     glib::real_time() / 1_000_000
 }
-
-fn icon(name: &str) -> gtk::Image {
-    gtk::Image::builder()
-        .icon_name(name)
-        .pixel_size(16)
-        .css_classes(["dl-glyph"])
-        .build()
-}
-
-
 
 /// How the notes are laid out: a grid of cards (the default), or a list
 /// beside the editor. Kept as the local pref `list_view`.
@@ -630,9 +619,7 @@ impl Inner {
         let index = if note.body.len() > INDEX_LIMIT {
             NoteIndex::default()
         } else {
-            let all = format!("{}\n{}", note.title, note.body);
             NoteIndex {
-                tags: md::hashtags(&all),
                 tasks: md::tasks(&note.body),
             }
         };
@@ -915,7 +902,7 @@ impl Inner {
         let query = self.query.borrow();
         query.is_empty()
             || notes::note(id)
-                .is_some_and(|n| query.matches(&n.title, &n.body, &self.index_of(&n).tags))
+                .is_some_and(|n| query.matches(&n.title, &n.body))
     }
 
     fn open_title(self: &Rc<Self>, title: &str) {
@@ -1211,7 +1198,7 @@ impl Page {
         bar.append(&mode_button);
         bar.append(&add);
 
-        // The head of the page: the view, its count, new from a template.
+        // The head of the page: the view and its count.
         let title_label = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["dl-list-title"])
@@ -1222,16 +1209,6 @@ impl Page {
             .css_classes(["dl-secondary", "dl-when"])
             .valign(gtk::Align::Center)
             .build();
-        let templates = gtk::MenuButton::builder()
-            .icon_name("desklink-add-symbolic")
-            .tooltip_text("New note from a template")
-            .css_classes(["dl-icon-btn"])
-            .valign(gtk::Align::Center)
-            .build();
-        templates.update_property(&[gtk::accessible::Property::Label("New note from a template")]);
-        let template_pop = gtk::Popover::new();
-        let template_list = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        template_list.append(&text("New from template", &["dl-section"]));
         let top = gtk::Box::builder()
             .spacing(6)
             .margin_start(12)
@@ -1241,7 +1218,6 @@ impl Page {
         top.append(&title_label);
         top.append(&count);
         top.append(&gtk::Box::builder().hexpand(true).build());
-        top.append(&templates);
         let search_row = gtk::Box::builder()
             .margin_start(12)
             .margin_end(12)
@@ -1440,7 +1416,7 @@ impl Page {
             add: add.clone(),
             inner: Rc::clone(&inner),
         };
-        page.connect(win, &first, &templates, &template_pop, &template_list, &tasks_bar_inner);
+        page.connect(win, &first, &tasks_bar_inner);
         page
     }
 
@@ -1448,16 +1424,13 @@ impl Page {
         &self,
         win: &DesklinkWindow,
         first: &gtk::Button,
-        templates: &gtk::MenuButton,
-        template_pop: &gtk::Popover,
-        template_list: &gtk::Box,
         tasks_bar: &gtk::Box,
     ) {
         let inner = &self.inner;
         let weak = |inner: &Rc<Inner>| Rc::downgrade(inner);
         let editor = &inner.editor;
 
-        // New notes, blank and from a template.
+        // New notes.
         for button in [self.add.clone(), first.clone()] {
             let win = win.downgrade();
             button.connect_clicked(move |_| {
@@ -1466,25 +1439,6 @@ impl Page {
                 }
             });
         }
-        let today = glib::DateTime::now_local()
-            .ok()
-            .and_then(|d| d.format("%Y-%m-%d").ok())
-            .map(|s| s.to_string())
-            .unwrap_or_default();
-        for (name, title, body) in md::templates(&today) {
-            let item = menu_item(name);
-            let (w, popover) = (weak(inner), template_pop.clone());
-            item.connect_clicked(move |_| {
-                popover.popdown();
-                if let Some(inner) = w.upgrade() {
-                    inner.new_note_with(&title, &body);
-                }
-            });
-            template_list.append(&item);
-        }
-        template_pop.set_child(Some(template_list));
-        templates.set_popover(Some(template_pop));
-
         // Grid or list.
         let w = weak(inner);
         inner.mode_button.connect_clicked(move |_| {
