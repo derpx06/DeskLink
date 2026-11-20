@@ -269,31 +269,18 @@ fn overview_header(device: &DeviceView, to_set_up: usize) -> gtk::Box {
     header
 }
 
-/// A section's card on the overview: glyph, name, a line of status and a chevron.
-fn overview_card(icon: &str, title: &str, status: &str) -> gtk::Button {
-    let line = gtk::Box::builder().spacing(14).build();
-    line.append(&ui_kit::icon_square(icon, Tone::Neutral));
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    words.append(&super::wrapped(title, &["dl-set-title"]));
-    words.append(&super::wrapped(status, &["dl-set-desc"]));
-    line.append(&words);
-    line.append(
+/// A section's card on the overview: a one-row list (glyph, name, a line of
+/// status, a chevron); activating it opens the section.
+fn overview_card(icon: &str, title: &str, status: &str) -> (gtk::ListBox, adw::ActionRow) {
+    let row = ui_kit::list_row(icon, Tone::Neutral, title, Some(status));
+    row.set_activatable(true);
+    row.add_suffix(
         &gtk::Image::builder()
             .icon_name("desklink-chevron-right-symbolic")
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );
-    let card = gtk::Button::builder()
-        .child(&line)
-        .css_classes(["dl-overview-card"])
-        .build();
-    card.update_property(&[gtk::accessible::Property::Label(title)]);
-    card
+    (ui_kit::row_group(std::slice::from_ref(&row)), row)
 }
 
 /// The pages of Settings as a side list, for a big window: choosing one
@@ -837,6 +824,7 @@ fn build_view(
         .max_children_per_line(2)
         .column_spacing(12)
         .row_spacing(12)
+        .css_classes(["dl-overview-cards"])
         .build();
     cards.set_widget_name("settings-overview-cards");
     for (index, icon, summary) in PAGES {
@@ -850,9 +838,9 @@ fn build_view(
         } else {
             status
         };
-        let card = overview_card(icon, GROUPS[index], &status);
+        let (card, row) = overview_card(icon, GROUPS[index], &status);
         let nav = nav.downgrade();
-        card.connect_clicked(move |_| {
+        row.connect_activated(move |_| {
             // A second activation while the push animates (a double
             // click) would push it again: Adwaita-CRITICAL, not a page.
             if let Some(nav) = nav.upgrade().filter(|nav| !shows(nav, index)) {

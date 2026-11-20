@@ -304,8 +304,4 @@ checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-accent-sample flowboxchild { padding: 0; }
 .dl-choices > flowboxchild { padding: 0; }
 
-/* Settings overview: a card a section, with what it is set to now. */
-button.dl-overview-card { padding: 14px 16px; border-radius: 18px; background-image: none; background-color: @dl_surface; box-shadow: none; border: 1px solid @dl_hairline; min-height: 0; }
-button.dl-overview-card:hover { background-color: @dl_surface_2; }
-button.dl-overview-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.dl-overview-cards flowboxchild, flowbox flowboxchild { padding: 0; }
+flowbox.dl-overview-cards > flowboxchild { padding: 0; }
