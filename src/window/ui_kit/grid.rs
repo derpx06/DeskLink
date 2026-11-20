@@ -81,7 +81,16 @@ pub(crate) fn follow_width(grid: &gtk::FlowBox, min_card: i32, max: u32) {
     use gtk::prelude::*;
     grid.set_homogeneous(true);
     grid.add_tick_callback(move |grid, _| {
-        let columns = grid_columns(grid.width(), min_card, max, crate::window::large_text());
+        let mut columns = grid_columns(grid.width(), min_card, max, crate::window::large_text());
+        // Two or three cards fill the line instead of sitting at its start.
+        let (mut items, mut child) = (0u32, grid.first_child());
+        while let Some(next) = child {
+            items += 1;
+            child = next.next_sibling();
+        }
+        if items >= 2 {
+            columns = columns.min(items);
+        }
         if grid.max_children_per_line() != columns {
             grid.set_min_children_per_line(1);
             grid.set_max_children_per_line(columns);
