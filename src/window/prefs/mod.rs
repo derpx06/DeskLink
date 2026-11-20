@@ -125,8 +125,9 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         approving,
         approved,
         device.terminal_access,
-        top_bar_key(),
+        // The overview's lines ride with the top bar's.
         (
+            top_bar_key(),
             (0..5)
                 .map(|index| section_status(index, &settings, device, &glide_status))
                 .collect::<Vec<_>>(),
