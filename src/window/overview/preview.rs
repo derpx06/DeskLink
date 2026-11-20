@@ -83,8 +83,6 @@ pub(super) const TRANSITION_MS: i64 = 250;
 const PULSE_MS: i64 = 700;
 /// The slowest-moving ambient loops (charging glow, bolt) and the music bars.
 const LOOP_S: f64 = 2.4;
-/// How much larger than its own geometry the hero draws the phone.
-const HERO_SCALE: f64 = 1.55;
 
 /// Whether the frame clock is needed now.
 pub(super) fn needs_ticks(
@@ -146,7 +144,10 @@ struct Anim {
     playing: bool,
     motion: bool,
     dark: bool,
-    colours: Option<[gtk::gdk::RGBA; 5]>,
+    colours: Option<[gtk::gdk::RGBA; 6]>,
+    /// Lit link bars when the link is up (`dynamic::link_bars`).
+    bars: usize,
+    scale: f64,
 }
 
 impl Anim {
@@ -176,11 +177,11 @@ impl Anim {
 }
 
 /// The preview for `device`, `playing`: whether music is playing.
-pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
+pub(super) fn preview(device: &DeviceView, playing: bool, scale: f64) -> gtk::DrawingArea {
     let shape = shape_of(&device.device_type);
     let (w, h) = shape.area();
     // The hero draws it larger (the same drawing, scaled).
-    let (w, h) = ((f64::from(w) * HERO_SCALE) as i32, (f64::from(h) * HERO_SCALE) as i32);
+    let (w, h) = ((f64::from(w) * scale) as i32, (f64::from(h) * scale) as i32);
     let area = gtk::DrawingArea::builder()
         .content_width(w)
         .content_height(h)
@@ -218,6 +219,12 @@ pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
         motion: animations_on(),
         dark: false,
         colours: None,
+        bars: super::dynamic::link_bars(
+            link == Link::Up,
+            matches!(LinkState::of(device), LinkState::Relay),
+            device.rtt_ms.map(i64::from),
+        ),
+        scale,
     }));
     let label = format!(
         "{} {}",
@@ -244,10 +251,12 @@ pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
                     c("dl_error"),
                     c(&format!("dl_tint_{}", a.tint)),
                     c("dl_text"),
+                    c("dl_warn"),
                 ]);
             }
-            cr.scale(HERO_SCALE, HERO_SCALE);
-            draw(cr, f64::from(width) / HERO_SCALE, f64::from(height) / HERO_SCALE, &a);
+            let k = a.scale;
+            cr.scale(k, k);
+            draw(cr, f64::from(width) / k, f64::from(height) / k, &a);
             let shown = a.level();
             KEPT.with(|k| {
                 let mut k = k.borrow_mut();
@@ -357,7 +366,7 @@ fn rgba(cr: &gtk::cairo::Context, c: &gtk::gdk::RGBA, alpha: f64) {
 }
 
 fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
-    let Some([tint, mint, error, _wash, _text]) = a.colours else {
+    let Some([tint, mint, error, _wash, _text, warn]) = a.colours else {
         return;
     };
     let dim = if a.link == Link::Down { 0.5 } else { 1.0 };
@@ -437,9 +446,9 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
     let lit = match a.link {
         Link::Up => {
             if a.motion {
-                ((since / 80) as usize).min(3)
+                ((since / 80) as usize).min(a.bars)
             } else {
-                3
+                a.bars
             }
         }
         Link::Connecting => {
@@ -478,10 +487,13 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
     let (bcx, bcy) = (cx, sy + sh * 0.46);
     let (cl, ct) = (bcx - cw / 2.0, bcy - ch / 2.0);
     let level = a.level();
-    let fill_colour = if level <= 0.2 && !a.charging {
-        error
-    } else {
-        mint
+    // Green from 40 %, amber from 15, red under 15 (`dynamic::battery_step`);
+    // a charging phone stays green.
+    let fill_colour = match super::dynamic::battery_step((level * 100.0).round() as i64) {
+        _ if a.charging => mint,
+        super::dynamic::BatteryStep::Good => mint,
+        super::dynamic::BatteryStep::Low => warn,
+        super::dynamic::BatteryStep::Critical => error,
     };
     if a.link == Link::Connecting {
         // A spinner while the link is set up.

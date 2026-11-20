@@ -15,7 +15,7 @@ const NOTIF_PX: i32 = 380;
 const NOTIF_WIDE_PX: i32 = 440;
 /// The page width from which the notifications sit beside the hero, and
 /// from which the second row has three cards; under `TWO_FROM`, one column.
-pub(super) const SIDE_FROM: i32 = 980;
+pub(super) const SIDE_FROM: i32 = 1100;
 pub(super) const TWO_FROM: i32 = 700;
 /// How many notification rows, files and notes the cards hold.
 const NOTIFS: usize = 5;
@@ -26,7 +26,7 @@ const NOTES: usize = 3;
 /// tinted tile with the type's glyph.
 fn thumb(file: &crate::window::bucket::RecentFile) -> gtk::Widget {
     let frame = gtk::Box::builder()
-        .height_request(96)
+        .height_request(72)
         .css_classes(["home-thumb"])
         .overflow(gtk::Overflow::Hidden)
         .build();
@@ -46,6 +46,8 @@ fn thumb(file: &crate::window::bucket::RecentFile) -> gtk::Widget {
         {
             let picture = gtk::Picture::for_paintable(&gtk::gdk::Texture::for_pixbuf(&pixbuf));
             picture.set_content_fit(gtk::ContentFit::Cover);
+            picture.set_can_shrink(true);
+            picture.set_height_request(72);
             picture.set_hexpand(true);
             picture.set_accessible_role(gtk::AccessibleRole::Presentation);
             frame.append(&picture);
@@ -195,8 +197,7 @@ fn notifications_card_studio(device: &DeviceView) -> gtk::Box {
     }
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .max_content_height(420)
+        .min_content_height(230)
         .vexpand(true)
         .child(&list)
         .build();
@@ -248,7 +249,15 @@ fn files_section(device: &DeviceView) -> gtk::Box {
     let on = recent.is_some();
     match recent {
         Some(files) if !files.is_empty() => {
-            let row = gtk::Box::builder().spacing(10).homogeneous(true).build();
+            // Three to a line; under their width they wrap, never overflow.
+            let row = gtk::FlowBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .homogeneous(true)
+                .min_children_per_line(1)
+                .max_children_per_line(3)
+                .column_spacing(10)
+                .row_spacing(10)
+                .build();
             for file in &files {
                 let tile = card_body();
                 tile.append(&thumb(file));
@@ -272,6 +281,9 @@ fn files_section(device: &DeviceView) -> gtk::Box {
                 open.set_action_name(Some("win.show-page"));
                 open.set_action_target_value(Some(&"files".to_variant()));
                 row.append(&open);
+                if let Some(child) = open.parent() {
+                    child.set_focusable(false);
+                }
             }
             body.append(&row);
         }
@@ -353,7 +365,19 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
             &["dl-secondary", "caption"],
         ));
     }
-    let new = button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
+    let new = button(
+        if all.is_empty() {
+            ButtonKind::Tonal
+        } else {
+            ButtonKind::Text
+        },
+        "New note",
+        if all.is_empty() {
+            Some("desklink-add-symbolic")
+        } else {
+            None
+        },
+    );
     new.set_widget_name("home-new-note");
     let window = win.downgrade();
     new.connect_clicked(move |_| {
@@ -412,7 +436,8 @@ pub(super) fn body(
     left.append(&hero);
     top.append(&left);
     let notifications = notifications_card_studio(device);
-    notifications.set_valign(gtk::Align::Start);
+    // As tall as the hero; more rows than fit scroll inside it.
+    notifications.set_valign(gtk::Align::Fill);
     top.append(&notifications);
     root.append(&top);
     if !away {

@@ -23,7 +23,12 @@ pub(super) fn phone_away(device: &DeviceView) -> bool {
 /// phone plays music, the now-playing panel inside it (to the right on a
 /// wide window, under the words otherwise). When the music controls are off
 /// on the phone, one line says so, with the ask.
-pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gtk::Box {
+pub(super) fn hero(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    wide: bool,
+    width: i32,
+) -> gtk::Box {
     let away = device.status == DeviceStatus::Unreachable;
     // The pill and its detail. The round trip changes every reading and is
     // set in place (`show_round_trip`), so it is not part of the detail.
@@ -45,9 +50,13 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
     root.set_widget_name("device-layout");
     // Left, the preview; right, everything about the phone and, last, what
     // it plays (nothing when it plays nothing: no gap).
+    // The drawing follows the hero's width (`dynamic`): bigger as the window
+    // grows, and under 340 px a small chip with the charge and the link.
+    let mode = super::dynamic::hero_mode(width, crate::window::refresh::large_text());
     let art = preview::preview(
         device,
         panel.is_some() && device.media_status.as_ref().is_some_and(|m| m.is_playing),
+        super::dynamic::drawing_scale(width),
     );
     art.set_widget_name("device-preview");
     art.set_halign(if wide {
@@ -55,7 +64,18 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
     } else {
         gtk::Align::Center
     });
-    root.append(&art);
+    if mode == super::dynamic::HeroMode::Chip {
+        let charge = device
+            .battery_status
+            .as_ref()
+            .filter(|b| b.current_charge >= 0)
+            .map_or(String::new(), |b| format!("{}%", b.current_charge));
+        let chip = text(&charge, &["home-clip-chip", "dl-mono"]);
+        chip.set_halign(gtk::Align::Start);
+        root.append(&chip);
+    } else {
+        root.append(&art);
+    }
     let identity = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)

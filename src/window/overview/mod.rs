@@ -38,6 +38,7 @@ use crate::link_glyph::{battery_ring, LinkState, Presentation};
 mod avatar;
 mod balance;
 mod cards;
+mod dynamic;
 mod hero;
 mod links;
 mod media;
@@ -193,7 +194,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
                 imp.compact.get(),
                 super::refresh::large_text(),
             );
-        let hero = hero(daemon, device, wide);
+        let hero = hero(daemon, device, wide, balance::content_width(win));
         hero.set_widget_name("home-w-device");
         let shelves = studio::body(win, daemon, device, hero);
         studio::relayout(
