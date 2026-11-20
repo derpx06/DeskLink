@@ -43,7 +43,7 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // 1.6 reports one (see `set_system_accent`).
     ("dl_accent", "#1c71d8", "#1c71d8"),
     ("dl_on_accent", "#ffffff", "#ffffff"),
-    ("dl_accent_text", "#1c71d8", "#78aeed"),
+    ("dl_accent_text", "#1a64c0", "#78aeed"),
     ("dl_accent_fill", "#3584e4", "#3584e4"),
     ("dl_accent_container", "#e4ecf7", "#2c353f"),
     ("dl_on_accent_container", "#1a5fb4", "#78aeed"),
@@ -992,7 +992,7 @@ mod tests {
             ("sidebar_bg_color", "#ebebeb", "#111114"),
             ("secondary_sidebar_bg_color", "#f2f2f2", "#131316"),
             ("accent_bg_color", "#1c71d8", blue[0].as_str()),
-            ("accent_color", "#1c71d8", blue[2].as_str()),
+            ("accent_color", "#1a64c0", blue[2].as_str()),
             ("error_color", "#c01c28", "#f19e97"),
             ("warning_color", "#7d5200", "#d8b260"),
             ("text_dim", "#5a5a5a", "#a4a4a8"),

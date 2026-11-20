@@ -397,16 +397,16 @@ pub(crate) fn derive_custom(hex: &str, dark: bool) -> [String; 6] {
 }
 
 fn custom_tokens(dark: bool) -> Option<&'static [String; 6]> {
-    use std::collections::HashMap;
     // Leaked on purpose, once per colour and style: a person picks a few.
-    static CACHE: Mutex<Option<HashMap<(String, bool), &'static [String; 6]>>> = Mutex::new(None);
+    static CACHE: Mutex<Vec<(String, bool, &'static [String; 6])>> = Mutex::new(Vec::new());
     let hex = custom_hex()?;
     let mut cache = CACHE.lock().unwrap();
-    let map = cache.get_or_insert_with(HashMap::new);
-    Some(
-        *map.entry((hex.clone(), dark))
-            .or_insert_with(|| Box::leak(Box::new(derive_custom(&hex, dark)))),
-    )
+    if let Some((_, _, set)) = cache.iter().find(|(h, d, _)| *h == hex && *d == dark) {
+        return Some(set);
+    }
+    let set: &'static [String; 6] = Box::leak(Box::new(derive_custom(&hex, dark)));
+    cache.push((hex, dark, set));
+    Some(set)
 }
 
 static CHOICE: Mutex<String> = Mutex::new(String::new());
