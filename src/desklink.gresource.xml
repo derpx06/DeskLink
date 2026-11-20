@@ -9,6 +9,8 @@
     <file>wave-c.css</file>
     <file>fonts/JetBrainsMono.ttf</file>
     <file>fonts/JetBrainsMono-OFL.txt</file>
+    <file>fonts/Fraunces.ttf</file>
+    <file>fonts/Fraunces-OFL.txt</file>
     <!-- The app's own icon, found even when it is not installed (a binary run
          from where it was built, an AppImage). -->
     <file alias="icons/scalable/apps/derx06.desklink.com.svg">../data/icons/hicolor/scalable/apps/derx06.desklink.com.svg</file>

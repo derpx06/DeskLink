@@ -448,66 +448,93 @@ pub(super) fn set_term_line(label: &gtk::Label, line: &str) {
 /// How many lines the mini terminal shows.
 pub(super) const TERM_LINES: usize = 4;
 
-/// The Terminals widget: a small colourful preview of the newest terminal
-/// (a button that opens it) and New terminal; or one line and the button
-/// when none is open.
+/// How many terminals the card shows (three to a row, more wrap).
+const TERMINALS_SHOWN: usize = 6;
+
+/// The Terminals card: one small dark preview per open terminal (its name and
+/// where it is above it, the last lines coloured below; a click opens it),
+/// New terminal; or one line and the button when none is open.
 pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let sessions = crate::terminal_previews::sessions();
-    let shared = sessions
-        .iter()
-        .filter(|info| attached_devices(&info.id).contains(&device.id))
-        .count();
-    let words = if sessions.is_empty() {
-        String::new()
-    } else {
-        terminals_words(sessions.len(), shared, &device.name)
-    };
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .build();
-    if let Some(info) = sessions.first() {
-        let screen = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .css_classes(["home-term"])
-            .build();
-        // Terminal output reads left to right in any language.
-        screen.set_direction(gtk::TextDirection::Ltr);
-        let lines = term_lines(info);
-        screen.append(&text(
-            &crate::terminal_previews::display_title(&info.title),
-            &["home-term-title"],
-        ));
-        // Always the same number of lines, so the card keeps its height and
-        // each is refreshed in place (`refresh_in_place`).
-        for (index, line) in padded_lines(lines, TERM_LINES).iter().enumerate() {
-            let label = ellipsized(line, &["mono", LineKind::class(line_kind(line))]);
-            label.set_widget_name(&format!("strip-line:{}:{index}", info.id));
-            screen.append(&label);
-        }
-        let open = gtk::Button::builder()
-            .child(&screen)
-            .css_classes(["term-strip", "home-term-open"])
-            .build();
-        open.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Open the {} terminal",
-            crate::terminal_previews::display_title(&info.title)
-        ))]);
-        let (window, id) = (win.downgrade(), info.id.clone());
-        open.connect_clicked(move |_| {
-            if let Some(window) = window.upgrade() {
-                window.show_page("terminals");
-                if let Some(page) = window.imp().terminals.borrow().as_ref() {
-                    page.open_detail(&window, &id);
-                }
-            }
-        });
-        body.append(&open);
-    } else {
+    if sessions.is_empty() {
         body.append(&empty_note(
             "No terminals open. Start one and a live preview shows here.",
         ));
+    } else {
+        let grid = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .homogeneous(true)
+            .min_children_per_line(1)
+            .max_children_per_line(3)
+            .column_spacing(12)
+            .row_spacing(12)
+            .build();
+        grid.set_widget_name("terminal-previews");
+        for info in sessions.iter().take(TERMINALS_SHOWN) {
+            let cell = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(6)
+                .build();
+            let head = gtk::Box::builder().spacing(8).build();
+            let name = ellipsized(
+                &crate::terminal_previews::display_title(&info.title),
+                &["heading"],
+            );
+            name.set_hexpand(true);
+            name.set_xalign(0.0);
+            head.append(&name);
+            let status = ellipsized(
+                &terminal_status(info, device),
+                &["dl-secondary", "caption"],
+            );
+            status.set_xalign(1.0);
+            head.append(&status);
+            cell.append(&head);
+            let screen = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .css_classes(["home-term"])
+                .build();
+            // Terminal output reads left to right in any language.
+            screen.set_direction(gtk::TextDirection::Ltr);
+            // Always the same number of lines, so the card keeps its height
+            // and each is refreshed in place (`refresh_in_place`).
+            for (index, line) in padded_lines(term_lines(info), TERM_LINES)
+                .iter()
+                .enumerate()
+            {
+                let label = ellipsized(line, &["mono", LineKind::class(line_kind(line))]);
+                label.set_widget_name(&format!("strip-line:{}:{index}", info.id));
+                screen.append(&label);
+            }
+            let open = gtk::Button::builder()
+                .child(&screen)
+                .css_classes(["term-strip", "home-term-open"])
+                .build();
+            open.update_property(&[gtk::accessible::Property::Label(&format!(
+                "Open the {} terminal",
+                crate::terminal_previews::display_title(&info.title)
+            ))]);
+            let (window, id) = (win.downgrade(), info.id.clone());
+            open.connect_clicked(move |_| {
+                if let Some(window) = window.upgrade() {
+                    window.show_page("terminals");
+                    if let Some(page) = window.imp().terminals.borrow().as_ref() {
+                        page.open_detail(&window, &id);
+                    }
+                }
+            });
+            cell.append(&open);
+            grid.append(&cell);
+            if let Some(child) = cell.parent() {
+                child.set_focusable(false);
+            }
+        }
+        body.append(&grid);
     }
     let new = button(
         ButtonKind::Tonal,
@@ -515,14 +542,6 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
         Some("desklink-add-symbolic"),
     );
     new.set_halign(gtk::Align::Start);
-    // With a preview above it the button is the card's foot; without, it
-    // follows the one line.
-    new.set_valign(if sessions.is_empty() {
-        gtk::Align::Start
-    } else {
-        gtk::Align::End
-    });
-    new.set_vexpand(!sessions.is_empty());
     new.set_action_name(Some("win.new-terminal"));
     new.set_action_target_value(Some(&"shell".to_variant()));
     body.append(&new);
@@ -533,7 +552,7 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
             tone: "purple",
             title: "Terminals",
             count: None,
-            subtitle: &words,
+            subtitle: "",
             end: Some(link.upcast_ref()),
             stale: false,
         },
@@ -541,6 +560,21 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
     );
     card.add_css_class("home-card-terminals");
     card
+}
+
+/// Where a terminal is: "Ended · exit 0", "Open on Pixel 9" or "Only on
+/// this computer".
+pub(super) fn terminal_status(
+    info: &crate::device_links::pty::registry::SessionInfo,
+    device: &DeviceView,
+) -> String {
+    match info.exit_status {
+        Some(code) => format!("Ended · exit {code}"),
+        None if attached_devices(&info.id).contains(&device.id) => {
+            format!("Open on {}", device.name)
+        }
+        None => "Only on this computer".to_string(),
+    }
 }
 
 /// "1 open", "2 open · 1 shared with Pixel 9".

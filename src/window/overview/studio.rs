@@ -383,8 +383,9 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     card
 }
 
-/// The page under the call, banners and strips: row one (the hero with the
-/// dock under it, the notifications beside), row two (three cards).
+/// The page under the call, banners and strips: row one (the hero, the
+/// notifications beside it), the dock, row two (Recent files and Notes), and
+/// the Terminals card across the bottom.
 pub(super) fn body(
     win: &DesklinkWindow,
     daemon: &DaemonHandle,
@@ -409,21 +410,23 @@ pub(super) fn body(
         .build();
     hero.set_vexpand(false);
     left.append(&hero);
-    if !away {
-        let dock = tiles(daemon, device);
-        dock.set_halign(gtk::Align::Start);
-        left.append(&dock);
-        // A transfer that is running: one slim line under the dock.
-        if let Some(moving) = transfer_progress(daemon, device) {
-            moving.add_css_class("home-moving");
-            left.append(&moving);
-        }
-    }
     top.append(&left);
     let notifications = notifications_card_studio(device);
     notifications.set_valign(gtk::Align::Start);
     top.append(&notifications);
     root.append(&top);
+    if !away {
+        let dock = tiles(daemon, device);
+        dock.set_halign(gtk::Align::Center);
+        root.append(&dock);
+        // A transfer that is running: one slim line under the dock.
+        if let Some(moving) = transfer_progress(daemon, device) {
+            moving.add_css_class("home-moving");
+            moving.set_halign(gtk::Align::Center);
+            moving.set_width_request(420);
+            root.append(&moving);
+        }
+    }
     let row = gtk::Grid::builder()
         .column_homogeneous(true)
         .column_spacing(16)
@@ -433,25 +436,27 @@ pub(super) fn body(
     row.set_widget_name("home-row2");
     let files = files_section(device);
     let notes = notes_section(win, device);
-    let terminals = terminals_card(win, device);
-    terminals.set_widget_name("home-w-terminals");
-    for card in [&files, &notes, &terminals] {
+    for card in [&files, &notes] {
         card.set_vexpand(true);
         card.set_valign(gtk::Align::Fill);
         card.set_hexpand(true);
         row.attach(card, 0, 0, 1, 1);
     }
     root.append(&row);
+    let terminals = terminals_card(win, device);
+    terminals.set_widget_name("home-w-terminals");
+    terminals.set_hexpand(true);
+    root.append(&terminals);
     root
 }
 
-/// Places the two rows for a page `width` px wide: sixteen columns for three
-/// cards (6 + 5 + 5 = 1.2 : 1 : 1) from `SIDE_FROM`, two columns (files
-/// across, notes and terminals under) from `TWO_FROM`, else one; the
+/// Places the rows for a page `width` px wide: Recent files and Notes as 7 + 5
+/// of twelve columns from `SIDE_FROM`, two equal columns from `TWO_FROM`, else
+/// one; the
 /// notifications stack under the hero below `SIDE_FROM`. The layout changes
 /// only 24 px past a threshold (`ui_kit::grid::step_columns`).
 pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
-    let current = ["cols-16", "cols-2", "cols-1"]
+    let current = ["cols-12", "cols-2", "cols-1"]
         .iter()
         .find(|class| root.has_css_class(class))
         .and_then(|class| class.trim_start_matches("cols-").parse().ok())
@@ -462,7 +467,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         crate::window::ui_kit::grid::step_columns(
             width,
             current,
-            &[(SIDE_FROM, 16), (TWO_FROM, 2), (0, 1)],
+            &[(SIDE_FROM, 12), (TWO_FROM, 2), (0, 1)],
             24,
         )
     };
@@ -470,7 +475,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
     if root.has_css_class(&class) {
         return;
     }
-    for old in ["cols-16", "cols-2", "cols-1"] {
+    for old in ["cols-12", "cols-2", "cols-1"] {
         root.remove_css_class(old);
     }
     root.add_css_class(&class);
@@ -479,7 +484,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         .next()
         .and_downcast::<gtk::Box>()
     {
-        let side = columns == 16;
+        let side = columns == 12;
         top.set_orientation(if side {
             gtk::Orientation::Horizontal
         } else {
@@ -515,15 +520,13 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         for cell in &cells {
             grid.remove(cell);
         }
-        grid.set_column_homogeneous(columns != 16);
+        grid.set_column_homogeneous(true);
         for (index, cell) in cells.iter().enumerate() {
             let index = index as i32;
             match columns {
-                16 => grid.attach(cell, [0, 6, 11][index as usize], 0, [6, 5, 5][index as usize], 1),
-                2 => match index {
-                    0 => grid.attach(cell, 0, 0, 2, 1),
-                    _ => grid.attach(cell, index - 1, 1, 1, 1),
-                },
+                // Recent files 1.4 : Notes 1 (7 + 5 of twelve).
+                12 => grid.attach(cell, [0, 7][index as usize], 0, [7, 5][index as usize], 1),
+                2 => grid.attach(cell, index, 0, 1, 1),
                 _ => grid.attach(cell, 0, index, 1, 1),
             }
         }

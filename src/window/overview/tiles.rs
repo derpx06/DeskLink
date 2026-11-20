@@ -69,6 +69,38 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     };
     let phone = PhoneFacts::from_device(device);
     let blocked = |feature| blocker(feature, &phone);
+    // The dock: Send files, Clipboard, the phone's screen, Ring, Hand off, All.
+    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
+        let send = quick_tile("desklink-upload-file-symbolic", "Send files", "blue");
+        send.set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
+        match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
+            Some(need) => unavailable(&send, &need),
+            None => {
+                let (daemon, id) = (daemon.clone(), device.id.clone());
+                send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
+            }
+        }
+        add(&send);
+    }
+    let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
+    if desktop_sends(clipboard_type) {
+        let clip = quick_tile("desklink-content-paste-symbolic", "Clipboard", "pink");
+        clip.set_tooltip_text(Some(&format!(
+            "Send this computer's clipboard to {}",
+            device.name
+        )));
+        match blocked(Feature::Send(clipboard_type)) {
+            Some(need) => unavailable(&clip, &need),
+            None => {
+                clip.connect_clicked(|button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        window.quick_action(QuickAction::Clipboard);
+                    }
+                });
+            }
+        }
+        add(&clip);
+    }
     if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
         let need = blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST));
         let screen = quick_tile(
@@ -95,31 +127,6 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&screen);
 
-        let insert = quick_tile("desklink-photo-camera-symbolic", "Insert photo", "pink");
-        describe(&insert, "Photo, scan, text");
-        insert.set_tooltip_text(Some(&format!(
-            "Insert from {}: a photo, a scan, text or a QR code",
-            device.name
-        )));
-        match &need {
-            Some(need) => unavailable(&insert, need),
-            None => crate::window::insert::attach_menu(daemon, device, &insert),
-        }
-        add(&insert);
-
-        // Sound both ways (F1): its two switches in a popover.
-        let on = device.sound.is_some();
-        let sound = quick_tile("desklink-volume-up-symbolic", "Sound", "green");
-        describe(&sound, if on { "On" } else { "Phone to here" });
-        if on {
-            sound.add_css_class("on");
-        }
-        sound.set_tooltip_text(Some(&format!("Sound with {}", device.name)));
-        match &need {
-            Some(need) => unavailable(&sound, need),
-            None => crate::window::sound::attach_menu(daemon, device, &sound),
-        }
-        add(&sound);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
         let ring = quick_tile(

@@ -50,10 +50,10 @@ pub(crate) const RADII_V2: [i32; 6] = [6, 10, 12, 14, 18, 22];
 
 /// The type scale (px at a 14 px window font; stylesheets write it in `em`
 /// of the window font, so 13 px is `0.93em`).
-pub(crate) const FONT_PX: [f64; 7] = [12.0, 12.5, 13.0, 14.0, 16.0, 22.0, 28.0];
+pub(crate) const FONT_PX: [f64; 10] = [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0];
 
 /// The font weights (`normal` is 400).
-pub(crate) const WEIGHTS: [i32; 4] = [400, 500, 600, 650];
+pub(crate) const WEIGHTS: [i32; 5] = [400, 500, 600, 650, 700];
 
 /// The window font size `em` sizes are measured against, px.
 pub(crate) const BASE_FONT_PX: f64 = 14.0;
