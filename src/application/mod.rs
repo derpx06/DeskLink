@@ -122,7 +122,24 @@ mod imp {
             crate::platform::start();
             // The desk side of shared terminals (it leaves a running
             // instance's socket alone if this launch is a second one).
-            crate::device_links::pty::desk::start_server();
+            crate::device_links::pty::remote::start();
+            self.obj().withdraw_notification("terminals-running");
+            // If the terminal host dies under live terminals, say so plainly.
+            let app = self.obj().downgrade();
+            glib::timeout_add_seconds_local(5, move || {
+                let Some(app) = app.upgrade() else {
+                    return glib::ControlFlow::Break;
+                };
+                if let Some(text) = crate::device_links::pty::remote::lost_notice() {
+                    let note = crate::application::desk_notification("Terminals stopped");
+                    note.set_body(Some(&format!(
+                        "{text} Open a new terminal in DeskLink to start again."
+                    )));
+                    note.set_default_action("app.show-window");
+                    app.send_notification(Some("terminal-host-lost"), &note);
+                }
+                glib::ControlFlow::Continue
+            });
             // Housekeeping that reads and rewrites files: off the main
             // thread, so the window does not wait for it.
             let _ = std::thread::Builder::new()
@@ -221,6 +238,17 @@ mod imp {
                 }
             }
             crate::device_links::vault::flush();
+            // Terminals live in their own process and outlive this one: say so.
+            let running = crate::device_links::pty::remote::running_terminals();
+            if running > 0 {
+                let note = crate::application::desk_notification("Terminals are still running");
+                note.set_body(Some(&crate::device_links::pty::remote::keep_running_text(
+                    running,
+                )));
+                note.set_default_action("app.show-window");
+                note.add_button("End all terminals", "app.end-all-terminals");
+                self.obj().send_notification(Some("terminals-running"), &note);
+            }
             self.parent_shutdown();
         }
 

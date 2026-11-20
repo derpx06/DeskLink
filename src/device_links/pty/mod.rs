@@ -8,8 +8,10 @@
 mod conformance;
 pub(crate) mod desk;
 pub(crate) mod host;
+pub(crate) mod hostd;
 pub(crate) mod jobs;
 pub(crate) mod launchers;
 pub(crate) mod registry;
+pub(crate) mod remote;
 pub(crate) mod ring;
 pub(crate) mod session;

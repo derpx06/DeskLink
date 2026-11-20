@@ -31,8 +31,25 @@ impl DesklinkApplication {
                 let id = target
                     .and_then(|target| target.get::<String>())
                     .filter(|id| !id.is_empty());
+                let everything = id.is_none();
                 if let Some(daemon) = app.daemon_handle() {
                     daemon.send(crate::device_links::daemon::DaemonCommand::EndPhoneSessions(id));
+                }
+                // "End everything" also ends the terminals: asked first, since
+                // it is the one thing here that costs work.
+                if everything {
+                    let running = crate::device_links::pty::remote::running_terminals();
+                    if running > 0 {
+                        app.confirm_end_terminals(running, true);
+                    }
+                }
+            })
+            .build();
+        let end_terminals_action = gio::ActionEntry::builder("end-all-terminals")
+            .activate(move |app: &Self, _, _| {
+                let running = crate::device_links::pty::remote::running_terminals();
+                if running > 0 {
+                    app.confirm_end_terminals(running, false);
                 }
             })
             .build();
@@ -238,6 +255,7 @@ impl DesklinkApplication {
             preferences_action,
             shortcuts_action,
             end_sessions_action,
+            end_terminals_action,
             lock_hand_off_action,
             history_action,
             show_window_action,
@@ -448,5 +466,41 @@ impl DesklinkApplication {
             .child(&with_header(&content))
             .build()
             .present(Some(&parent));
+    }
+}
+
+impl DesklinkApplication {
+    /// Asks before ending `running` terminals and the host that keeps them.
+    fn confirm_end_terminals(&self, running: usize, everything: bool) {
+        let window = self.main_window();
+        super::present_window(&window);
+        let heading = if everything {
+            "End everything?"
+        } else {
+            "End all terminals?"
+        };
+        let body = format!(
+            "{} running. Ending them closes every program in them.",
+            match running {
+                1 => "1 terminal is".to_string(),
+                n => format!("{n} terminals are"),
+            }
+        );
+        let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("end", "End all terminals");
+        dialog.set_response_appearance("end", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let app = self.downgrade();
+        dialog.connect_response(None, move |_, response| {
+            if response == "end" {
+                crate::device_links::pty::remote::end_all();
+                if let Some(app) = app.upgrade() {
+                    app.withdraw_notification("terminals-running");
+                }
+            }
+        });
+        dialog.present(Some(&window));
     }
 }
