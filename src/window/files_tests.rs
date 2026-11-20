@@ -268,13 +268,10 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             }
             let mut opacities = Vec::new();
             menus(window.imp().page_stack.upcast_ref(), &mut opacities);
-            // Tiles keep their menu in view and a conflict's row always shows
-            // its own; the one plain row (Trips) shows its menu on hover only.
-            let hidden = opacities.iter().filter(|opacity| **opacity == 0.0).count();
-            if hidden != 1 {
-                return Err(format!(
-                    "only the plain row's menu waits for hover: {opacities:?}"
-                ));
+            // The default view is cards: every card keeps its menu in view
+            // (only the table's plain rows wait for hover).
+            if opacities.is_empty() || opacities.iter().any(|opacity| *opacity != 1.0) {
+                return Err(format!("every card's menu is shown: {opacities:?}"));
             }
             // The page has its own toolbar; the header keeps the menu only.
             for words in ["Add files", "New folder"] {

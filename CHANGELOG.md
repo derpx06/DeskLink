@@ -6,6 +6,8 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- Files: one accent family for file and folder tiles, card menus on hover or focus, a scrollbar cue on the filter chips and the Bucket strip when narrow, and one Open on the Bucket card (Send files stays the page's primary).
+- The Bucket's All files is a grid of cards by default (4, 3, 2 or 1 columns as the window narrows; folders as tinted tiles, a select mark on hover or focus), with the table one click away on the same list/grid switch; a saved choice of the table is kept.
 - The open Bucket is a file manager: a search field, Add files and New folder, Sort by name, date or size and a grid or list switch (both remembered), "Recently used" tiles, and All files as a table with checkboxes, sortable columns, a bulk Move, Copy and Remove bar, a breadcrumb, and moved or deleted files muted with Remove from list.
 - The desktop shell has a new look: a window and sidebar tinted from the accent colour, the page in one rounded inset panel, the phone card as a mini card with a glyph tile, Find anything as a pill, PHONE and TOOLS page groups with pill rows (the selected one raised), a Send files button above Settings, an icon rail under 1000sp and an edge-to-edge page when collapsed; high contrast stays plain.
 - Home and Files in a card language: a device band, six tinted quick-action tiles, app-coloured notification avatars, calm one-line banners, Files cards for the Bucket (first on the page, with a preview strip) and a grid of preview cards for sent and received files.
