@@ -17,12 +17,16 @@ use adw::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PageKind {
     Reading,
+    /// A long list of rows (Notifications): wider, its words are cut at two lines.
+    List,
     Grid,
     ListDetail,
 }
 
 /// Widest reading column.
 pub(crate) const READING_MAX: i32 = 960;
+/// Widest list page.
+pub(crate) const LIST_MAX: i32 = 1200;
 /// Widest grid page.
 pub(crate) const GRID_MAX: i32 = 1500;
 /// Settings' content beside its list (about 100 characters of text).
@@ -49,6 +53,7 @@ pub(crate) fn inset(width: i32) -> i32 {
 pub(crate) fn max_width(kind: PageKind) -> i32 {
     match kind {
         PageKind::Reading => READING_MAX,
+        PageKind::List => LIST_MAX,
         PageKind::Grid => GRID_MAX,
         PageKind::ListDetail => 0,
     }
@@ -78,7 +83,7 @@ pub(crate) fn content_width(kind: PageKind, width: i32) -> i32 {
 /// the rest up to [`SETTINGS_CONTENT`]; the pair is centred only when the
 /// window is wide enough for it to be narrower than the window.
 pub(crate) fn settings_group_width(list: i32) -> i32 {
-    list + 24 + SETTINGS_CONTENT
+    list + 40 + SETTINGS_CONTENT
 }
 
 /// Gives `clamp` the policy for `kind`, and keeps its side margins to the
@@ -89,7 +94,8 @@ pub(crate) fn apply(clamp: &adw::Clamp, kind: PageKind) {
         max => max + 2 * 32,
     };
     clamp.set_maximum_size(max);
-    clamp.set_tightening_threshold(0);
+    // A hard limit: the clamp's easing would size the page under its width.
+    clamp.set_tightening_threshold(max);
     clamp.add_tick_callback(move |clamp, _| {
         let side = inset(clamp.width());
         if clamp.margin_start() != side {
@@ -112,6 +118,7 @@ mod tests {
     #[test]
     fn each_kind_has_its_widest_content() {
         assert_eq!(content_width(PageKind::Reading, 1920), 960);
+        assert_eq!(content_width(PageKind::List, 1920), 1200);
         assert_eq!(content_width(PageKind::Grid, 1920), 1500);
         assert_eq!(content_width(PageKind::Grid, 1000), 952);
         assert_eq!(content_width(PageKind::ListDetail, 1920), 1856);
@@ -130,6 +137,6 @@ mod tests {
 
     #[test]
     fn settings_group_is_list_plus_content() {
-        assert_eq!(settings_group_width(260), 1124);
+        assert_eq!(settings_group_width(260), 1140);
     }
 }

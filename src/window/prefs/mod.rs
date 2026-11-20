@@ -167,6 +167,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     inner.set_child(Some(
         &adw::Clamp::builder()
             .maximum_size(super::ui_kit::page_frame::SETTINGS_CONTENT)
+            .tightening_threshold(super::ui_kit::page_frame::SETTINGS_CONTENT)
             .hexpand(true)
             .child(&view.root)
             .build(),
@@ -186,7 +187,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     // left and the page in the middle of what is left.
     let clamp = adw::Clamp::builder()
         .maximum_size(super::ui_kit::page_frame::settings_group_width(260))
-        .tightening_threshold(720)
+        .tightening_threshold(super::ui_kit::page_frame::settings_group_width(260))
         .vexpand(true)
         .child(&split)
         .build();
@@ -200,7 +201,9 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             move |width| {
                 if let (Some(side), Some(clamp)) = (weak_side.upgrade(), clamp.upgrade()) {
                     side.set_width_request(width);
-                    clamp.set_maximum_size(super::ui_kit::page_frame::settings_group_width(width));
+                    let group = super::ui_kit::page_frame::settings_group_width(width);
+                    clamp.set_maximum_size(group);
+                    clamp.set_tightening_threshold(group);
                 }
             },
         )

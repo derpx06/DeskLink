@@ -230,7 +230,7 @@ impl Page {
             .child(
                 &{
                     let clamp = adw::Clamp::builder().child(&page).build();
-                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Reading);
+                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::List);
                     clamp
                 },
             )
