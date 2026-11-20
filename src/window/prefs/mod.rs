@@ -1,5 +1,5 @@
 //! The Preferences page, for the selected phone and this computer: Access,
-//! Connection and Appearance, and Unpair. With no phone paired yet the
+//! Connection, Appearance and Desktop integration, and Unpair. With no phone paired yet the
 //! computer-wide part is offered as a dialog instead.
 //!
 //! Layout: this file holds the live switches, the pages and their navigation,
@@ -32,7 +32,7 @@ use search::*;
 // What the rest of the window uses (everything else stays inside).
 /// Repaints the style cards and swatches (the debug `accent` verb).
 #[cfg(debug_assertions)]
-pub(in crate::window) use appearance::choose_accent;
+pub(in crate::window) use appearance::{choose_accent, choose_system_look};
 pub(crate) use groups::show_dialog;
 pub(super) use phone_rows::approve_remote_control;
 #[cfg(test)]
@@ -126,6 +126,10 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         approved,
         device.terminal_access,
         top_bar_key(),
+        (0..5)
+            .map(|index| section_status(index, &settings, device, &glide_status))
+            .collect::<Vec<_>>(),
+        connection_line(device),
         settings.forward_notifications,
         &settings.forward_apps,
         crate::device_links::desk_notifications::seen_apps(),
@@ -137,23 +141,43 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         return;
     }
     LIVE.with(|live| live.borrow_mut().clear());
-    let scroll = imp
-        .bodies
-        .borrow()
-        .get("settings")
-        .map(|(scroll, _)| scroll.vadjustment());
-    let view = build_view(scroll, daemon, &settings, device, &glide_status, approving);
+    // The page scrolls in a scroller of its own, beside the side list: the
+    // list stays where it is while the page moves (the window's own scroller
+    // has nothing to scroll then: the split is exactly its height).
+    let kept = INNER.with(|slot| slot.borrow().upgrade().map(|s| s.vadjustment().value()));
+    let inner = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(false)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let view = build_view(
+        Some(inner.vadjustment()),
+        daemon,
+        &settings,
+        device,
+        &glide_status,
+        approving,
+    );
     // On a big window the pages are listed beside the open one
     // (`apply_layout` shows the list); the page keeps its 720 px measure.
-    let split = gtk::Box::builder().spacing(24).build();
-    split.append(&side_list(&view.root));
-    split.append(
+    inner.set_child(Some(
         &adw::Clamp::builder()
             .maximum_size(720)
             .hexpand(true)
             .child(&view.root)
             .build(),
-    );
+    ));
+    INNER.with(|slot| slot.replace(inner.downgrade()));
+    if let Some(value) = kept {
+        // After the page is laid out, or the offset would be clamped.
+        let adjustment = inner.vadjustment();
+        adjustment.set_value(value);
+        glib::idle_add_local_once(move || adjustment.set_value(value));
+    }
+    let split = gtk::Box::builder().spacing(24).vexpand(true).build();
+    split.append(&side_list(&view.root));
+    split.append(&inner);
     // The list and the page together, centred: not the list at the far
     // left and the page in the middle of what is left.
     win.replace_body(
@@ -161,9 +185,112 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         &adw::Clamp::builder()
             .maximum_size(260 + 24 + 720)
             .tightening_threshold(720)
+            .vexpand(true)
             .child(&split)
             .build(),
     );
+}
+
+/// What a section is set to now, in one short line for its card.
+fn section_status(
+    index: usize,
+    settings: &AppSettings,
+    device: &DeviceView,
+    glide: &crate::device_links::glide::Status,
+) -> String {
+    use crate::device_links::glide::Availability;
+    let on = |value: bool| if value { "on" } else { "off" };
+    match index {
+        0 => format!(
+            "{} · {} style",
+            if settings.start_at_login.unwrap_or(true) {
+                "Starts at login"
+            } else {
+                "Does not start at login"
+            },
+            match crate::application::load_appearance().as_str() {
+                "light" => "Light",
+                "dark" => "Dark",
+                _ => "System",
+            }
+        ),
+        1 => format!(
+            "Notifications {} · Clipboard {}",
+            on(settings.shows_notifications(&device.id)),
+            on(settings.clipboard_sync)
+        ),
+        2 => match glide.availability {
+            Availability::Available => "Glide is available".to_string(),
+            Availability::Checking => "Checking Glide…".to_string(),
+            Availability::Unavailable(_) => "Glide is not available here".to_string(),
+        },
+        3 => format!("Terminal access is {}", on(device.terminal_access)),
+        4 => if settings.update_check {
+            "Checks for updates by itself"
+        } else {
+            "Checks only when you ask"
+        }
+        .to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The phone and how it is reached, as the top of the overview says it.
+fn connection_line(device: &DeviceView) -> String {
+    use crate::device_links::device::DeviceStatus;
+    if super::unavailable_reason(device).is_none() {
+        "Connected".to_string()
+    } else if device.status == DeviceStatus::Paired && device.quiet {
+        "Checking connection…".to_string()
+    } else if device.status == DeviceStatus::Paired {
+        "Connecting…".to_string()
+    } else {
+        "Offline".to_string()
+    }
+}
+
+/// The overview's top: the phone these settings are for, whether it is
+/// reachable, and what is left to set up.
+fn overview_header(device: &DeviceView, to_set_up: usize) -> gtk::Box {
+    let header = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .build();
+    header.append(&super::wrapped(&device.name, &["dl-card-title"]));
+    let mut line = connection_line(device);
+    if to_set_up > 0 {
+        line.push_str(&format!(" · {to_set_up} to set up"));
+    }
+    header.append(&super::wrapped(&line, &["dl-secondary"]));
+    header.append(&super::wrapped("Changes apply right away.", &["dl-secondary"]));
+    header
+}
+
+/// A section's card on the overview: glyph, name, a line of status and a chevron.
+fn overview_card(icon: &str, title: &str, status: &str) -> gtk::Button {
+    let line = gtk::Box::builder().spacing(14).build();
+    line.append(&ui_kit::icon_square(icon, Tone::Neutral));
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    words.append(&super::wrapped(title, &["dl-set-title"]));
+    words.append(&super::wrapped(status, &["dl-set-desc"]));
+    line.append(&words);
+    line.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-chevron-right-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let card = gtk::Button::builder()
+        .child(&line)
+        .css_classes(["dl-overview-card"])
+        .build();
+    card.update_property(&[gtk::accessible::Property::Label(title)]);
+    card
 }
 
 /// The pages of Settings as a side list, for a big window: choosing one
@@ -335,6 +462,9 @@ thread_local! {
         std::cell::RefCell::new(glib::WeakRef::new());
     static SEARCH: std::cell::RefCell<glib::WeakRef<gtk::SearchEntry>> =
         std::cell::RefCell::new(glib::WeakRef::new());
+    /// The scroller of the open page (the side list does not scroll with it).
+    static INNER: std::cell::RefCell<glib::WeakRef<gtk::ScrolledWindow>> =
+        std::cell::RefCell::new(glib::WeakRef::new());
 }
 
 /// A sub-group's box, by (section, part).
@@ -363,7 +493,7 @@ thread_local! {
 
 /// The parts of the sections that have several, in the order they are built.
 pub(in crate::window) const SECTION_PARTS: [&[&str]; 6] = [
-    &["Connection", "Appearance"],
+    &["Connection", "Appearance", "Desktop integration"],
     &["Notifications", "Clipboard", "Calls", "Sound", "Files"],
     &[],
     &[],
@@ -690,40 +820,48 @@ fn build_view(
         pages.push(page);
     }
 
-    // The list.
+    // The list: who this is for, then a card for each section with a line of
+    // what it is set to now (the side list on a big window is only names).
     let list = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(16)
         .build();
-    let mut rows = Vec::new();
+    list.append(&overview_header(device, needs.len()));
+    let cards = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(true)
+        .min_children_per_line(1)
+        .max_children_per_line(2)
+        .column_spacing(12)
+        .row_spacing(12)
+        .build();
+    cards.set_widget_name("settings-overview-cards");
     for (index, icon, summary) in PAGES {
-        let summary = if index == 0 && !needs.is_empty() {
-            format!("{} to set up · {summary}", needs.len())
-        } else {
+        let status = if index == 5 {
             summary.to_string()
+        } else {
+            section_status(index, settings, device, glide_status)
         };
-        let row = ui_kit::list_row(icon, Tone::Neutral, GROUPS[index], Some(&summary));
-        row.set_activatable(true);
-        row.add_suffix(
-            &gtk::Image::builder()
-                .icon_name("desklink-chevron-right-symbolic")
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
+        let status = if index == 0 && !needs.is_empty() {
+            format!("{} to set up · {status}", needs.len())
+        } else {
+            status
+        };
+        let card = overview_card(icon, GROUPS[index], &status);
         let nav = nav.downgrade();
-        row.connect_activated(move |_| {
+        card.connect_clicked(move |_| {
             // A second activation while the push animates (a double
             // click) would push it again: Adwaita-CRITICAL, not a page.
             if let Some(nav) = nav.upgrade().filter(|nav| !shows(nav, index)) {
                 nav.push_by_tag(&tag(index));
             }
         });
-        rows.push(row);
+        cards.append(&card);
+        if let Some(child) = cards.last_child() {
+            child.set_focusable(false);
+        }
     }
-    // With the side list beside the page the same six are not listed twice.
-    let sections = ui_kit::row_group(&rows);
-    sections.set_widget_name("settings-overview-rows");
-    list.append(&sections);
+    list.append(&cards);
     // Help: the Get started guide (also in the main menu and Find anything).
     let guide = ui_kit::list_row(
         "desklink-info-symbolic",
@@ -813,10 +951,6 @@ fn build_view(
         .margin_bottom(28)
         .css_classes(["page-margins"])
         .build();
-    root_content.append(&super::wrapped(
-        "Changes apply right away.",
-        &["dl-page-sub"],
-    ));
     // The side list has its own search, so a wide window shows one.
     // (In a box of its own: the entry's own name is how Ctrl+F finds it.)
     let search_slot = gtk::Box::builder().build();

@@ -1086,6 +1086,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         "accent" => {
             prefs::choose_accent(id);
         }
+        // "systemlook on|off": Match the system look, as its switch does.
+        "systemlook" => prefs::choose_system_look(id == "on"),
         "open-pair" => win.show_discovery_dialog(true),
         // "phone-screen MODE": the Phone Screen window over a made-up
         // session (`connecting`, `live`, `viewonly`, `typing`, `stopped`, `denied`).

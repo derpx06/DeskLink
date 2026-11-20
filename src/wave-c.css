@@ -298,6 +298,14 @@ checkbutton.dl-theme-card:checked .dl-badge { opacity: 1; }
 checkbutton.dl-theme-card:checked .dl-theme-caption { font-weight: 650; }
 checkbutton.dl-swatch { border-radius: 999px; }
 checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
-.dl-accent-sample { padding: 14px 16px; border-radius: 14px; background-color: @dl_surface_2; }
+/* The preview sits under the swatches in the same card, parted by a hairline (not a card inside a card). */
+.dl-match-row { padding-top: 16px; border-top: 1px solid @dl_hairline; }
+.dl-accent-sample { padding: 16px 0 0; margin-top: 16px; border-top: 1px solid @dl_hairline; background: none; }
 .dl-accent-sample flowboxchild { padding: 0; }
 .dl-choices > flowboxchild { padding: 0; }
+
+/* Settings overview: a card a section, with what it is set to now. */
+button.dl-overview-card { padding: 14px 16px; border-radius: 18px; background-image: none; background-color: @dl_surface; box-shadow: none; border: 1px solid @dl_hairline; min-height: 0; }
+button.dl-overview-card:hover { background-color: @dl_surface_2; }
+button.dl-overview-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-overview-cards flowboxchild, flowbox flowboxchild { padding: 0; }

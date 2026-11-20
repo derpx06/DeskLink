@@ -238,7 +238,7 @@ fn each_settings_group_holds_the_rows_the_contract_lists() {
         assert_eq!(groups.len(), table.len());
         // The parts of a section with several, each under its own heading.
         let parts = [
-            vec!["Connection", "Appearance"],
+            vec!["Connection", "Appearance", "Desktop integration"],
             vec!["Notifications", "Clipboard", "Calls", "Sound", "Files"],
             vec![],
             vec![],
