@@ -204,9 +204,10 @@ pub fn show_remote_control_dialog(
     window.set_application(parent.as_ref().application().as_ref());
 
     let toolbar = adw::ToolbarView::new();
-    // Room for the phone's name and its line: only Close beside the buttons.
+    // A normal window: Minimise, Maximise and Close, never a true full screen
+    // (which hid the header and with it every way back).
     let header = adw::HeaderBar::builder()
-        .decoration_layout(":close")
+        .decoration_layout(":minimize,maximize,close")
         .build();
     let drops = Rc::new(RefCell::new(PacedCount::every(
         std::time::Duration::from_secs(3),
@@ -309,8 +310,8 @@ pub fn show_remote_control_dialog(
         keys.append(&button);
         nav_buttons.push((button, tooltip));
     }
-    // The phone's sound here while its screen shows (F1): in the header, with
-    // Full screen, beside the window's own buttons.
+    // The phone's sound here while its screen shows (F1): in the header,
+    // beside the window's own buttons.
     let speaker = gtk::ToggleButton::builder()
         .icon_name("audio-volume-muted-symbolic")
         .tooltip_text("Play the phone\u{2019}s sound here")
@@ -335,50 +336,8 @@ pub fn show_remote_control_dialog(
             ));
         });
     }
-    let fullscreen = gtk::Button::builder()
-        .icon_name("view-fullscreen-symbolic")
-        .tooltip_text("Full screen")
-        .css_classes(["flat"])
-        .build();
-    fullscreen.update_property(&[gtk::accessible::Property::Label("Full screen")]);
-    {
-        let window = window.downgrade();
-        fullscreen.connect_clicked(move |_| {
-            if let Some(window) = window.upgrade() {
-                if window.is_fullscreen() {
-                    window.unfullscreen();
-                } else {
-                    window.fullscreen();
-                }
-            }
-        });
-    }
-    header.pack_end(&fullscreen);
     header.pack_end(&speaker);
     toolbar.add_bottom_bar(&keys);
-    {
-        let (toolbar, fullscreen) = (toolbar.downgrade(), fullscreen.downgrade());
-        window.connect_fullscreened_notify(move |window| {
-            let full = window.is_fullscreen();
-            if let Some(toolbar) = toolbar.upgrade() {
-                toolbar.set_reveal_top_bars(!full);
-            }
-            if let Some(button) = fullscreen.upgrade() {
-                let label = if full {
-                    "Leave full screen"
-                } else {
-                    "Full screen"
-                };
-                button.set_icon_name(if full {
-                    "view-restore-symbolic"
-                } else {
-                    "view-fullscreen-symbolic"
-                });
-                button.set_tooltip_text(Some(label));
-                button.update_property(&[gtk::accessible::Property::Label(label)]);
-            }
-        });
-    }
 
     let picture = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Contain)
@@ -1580,17 +1539,15 @@ fn lock_screen() -> gdk::MemoryTexture {
 mod tests {
     use super::*;
 
-    /// The sound switch and Full screen are in the header (with the window's
-    /// Close), the phone's own keys alone in the floating pill under the
-    /// picture, which is flat and in the stage's colours.
+    /// The sound switch is in the header (with the window's own Minimise,
+    /// Maximise and Close), the phone's own keys alone in the floating pill
+    /// under the picture, which is flat and in the stage's colours.
     #[test]
-    fn the_header_holds_sound_and_full_screen_and_the_pill_only_the_phone_keys() {
+    fn the_header_holds_sound_and_the_pill_only_the_phone_keys() {
         let production = crate::source_scan::production(include_str!("remote_control.rs"));
-        assert!(production.contains("header.pack_end(&fullscreen);"));
         assert!(production.contains("header.pack_end(&speaker);"));
         assert!(!production.contains("keys.append(&speaker);"));
-        assert!(!production.contains("keys.append(&fullscreen);"));
-        assert!(production.contains(".decoration_layout(\":close\")"));
+        assert!(production.contains(".decoration_layout(\":minimize,maximize,close\")"));
         let css = include_str!("style.css");
         assert!(css.contains(".remote-window .floating-toolbar {"));
         assert!(css.contains("background-color: alpha(@dl_stage_raised, 0.92);"));
@@ -1598,10 +1555,29 @@ mod tests {
         assert!(production.contains("Play the phone\\u{2019}s sound here"));
     }
 
+    /// The window is a normal, maximisable one: true full screen (which hid
+    /// the header, the only way back, with no way to minimise) is gone, and
+    /// nothing hides the header, so it stays revealed when maximised too.
+    #[test]
+    fn the_window_never_goes_full_screen_or_hides_its_header() {
+        let production = crate::source_scan::production(include_str!("remote_control.rs"));
+        for gone in [
+            ".fullscreen()",
+            "unfullscreen",
+            "is_fullscreen",
+            "fullscreened",
+            "set_reveal_top_bars",
+            "view-fullscreen",
+        ] {
+            assert!(!production.contains(gone), "{gone}");
+        }
+        assert!(!production.contains("\"Full screen\""));
+    }
+
     /// (A COPY-2 pin for this window's own buttons; the rest of the desk is
     /// covered by the palette and notification tests.)
     /// Every tooltip and accessible name in this window is sentence case
-    /// ("Phone recent apps", "Full screen"), like the rest of the desk.
+    /// ("Phone recent apps"), like the rest of the desk.
     #[test]
     fn the_viewer_buttons_are_sentence_case() {
         let production = crate::source_scan::production(include_str!("remote_control.rs"));
@@ -1628,14 +1604,12 @@ mod tests {
                 }
             }
         }
-        assert!(seen > 3, "the scan found the buttons ({seen})");
+        assert!(seen > 1, "the scan found the buttons ({seen})");
         // The ones that were Title Case, as the tooltips list them.
         for text in [
             "Phone back (or right-click)",
             "Phone home (or middle-click)",
             "Phone recent apps",
-            "Full screen",
-            "Leave full screen",
         ] {
             assert!(production.contains(&format!("\"{text}\"")), "{text}");
         }

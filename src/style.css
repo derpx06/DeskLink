@@ -661,7 +661,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 
 /* ── Phone screen window: the viewers' dark stage, flat ────────────────── */
 .remote-window { background-color: @dl_stage; color: @dl_on_stage; }
-.remote-window .phone-screen { background-color: black; color: white; }
+.remote-window .phone-screen { background-color: @dl_stage; color: @dl_on_stage; }
 .remote-window headerbar {
   background-color: @dl_stage;
   color: @dl_on_stage;
