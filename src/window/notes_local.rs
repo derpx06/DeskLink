@@ -11,6 +11,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub(super) use super::notes_reminder::Reminder;
+
 const FILE: &str = "notes-local-v1.json";
 
 /// (key, name, css tone): the six colour labels. The name is shown with the
@@ -32,34 +34,34 @@ pub(super) fn tone_of(key: &str) -> Option<(&'static str, &'static str)> {
         .map(|(_, name, tone)| (*name, *tone))
 }
 
-/// A tag's tone, the same each time.
-pub(super) fn tag_tone(tag: &str) -> &'static str {
-    let sum = tag
-        .bytes()
-        .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
-    LABELS[(sum % 6) as usize].2
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Reminder {
-    /// Unix seconds.
-    pub(super) at: i64,
-    /// The notification went out.
-    #[serde(default)]
-    pub(super) fired: bool,
-}
-
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Local {
     #[serde(default)]
     labels: BTreeMap<String, String>,
     #[serde(default)]
     reminders: BTreeMap<String, Reminder>,
+    /// The list beside the editor instead of the grid (the grid is the default).
+    #[serde(default, skip_serializing_if = "is_false")]
+    list_view: bool,
+    /// Saved searches: no longer shown, kept so they are not lost.
     #[serde(default)]
+    #[allow(dead_code)]
     searches: Vec<String>,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 impl Local {
+    pub(super) fn list_view(&self) -> bool {
+        self.list_view
+    }
+
+    pub(super) fn set_list_view(&mut self, on: bool) {
+        self.list_view = on;
+    }
+
     pub(super) fn label(&self, id: &str) -> Option<&str> {
         self.labels.get(id).map(String::as_str)
     }
@@ -76,14 +78,13 @@ impl Local {
     }
 
     pub(super) fn reminder(&self, id: &str) -> Option<Reminder> {
-        self.reminders.get(id).copied()
+        self.reminders.get(id).cloned()
     }
 
-    pub(super) fn set_reminder(&mut self, id: &str, at: Option<i64>) {
-        match at {
-            Some(at) => {
-                self.reminders
-                    .insert(id.to_string(), Reminder { at, fired: false });
+    pub(super) fn set_reminder(&mut self, id: &str, reminder: Option<Reminder>) {
+        match reminder {
+            Some(reminder) => {
+                self.reminders.insert(id.to_string(), reminder);
             }
             None => {
                 self.reminders.remove(id);
@@ -91,49 +92,24 @@ impl Local {
         }
     }
 
-    /// The notes whose reminder time has come and that were not told yet.
-    pub(super) fn due(&self, now: i64) -> Vec<String> {
-        self.reminders
-            .iter()
-            .filter(|(_, r)| r.at <= now && !r.fired)
-            .map(|(id, _)| id.clone())
-            .collect()
-    }
-
-    pub(super) fn mark_fired(&mut self, id: &str) {
-        if let Some(r) = self.reminders.get_mut(id) {
-            r.fired = true;
-        }
-    }
-
-    /// Notes with a reminder, soonest first.
-    pub(super) fn reminders_by_time(&self) -> Vec<(String, Reminder)> {
+    /// The notes with a reminder, soonest event first (a one-off's own time,
+    /// a repeat's next).
+    pub(super) fn reminders_by_time(&self, now: i64) -> Vec<(String, Reminder)> {
+        let tz = gtk::glib::TimeZone::local();
         let mut all: Vec<_> = self
             .reminders
             .iter()
-            .map(|(id, r)| (id.clone(), *r))
+            .map(|(id, r)| (id.clone(), r.clone()))
             .collect();
-        all.sort_by_key(|(id, r)| (r.at, id.clone()));
+        all.sort_by_key(|(id, r)| (super::notes_reminder::shown_event(r, &tz, now), id.clone()));
         all
     }
 
-    pub(super) fn searches(&self) -> &[String] {
-        &self.searches
-    }
-
-    /// Saves a search (a new one goes first; at most 20).
-    pub(super) fn add_search(&mut self, query: &str) {
-        let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
-        if query.is_empty() {
-            return;
+    /// Updates reminder `id` in place.
+    pub(super) fn with_reminder(&mut self, id: &str, f: impl FnOnce(&mut Reminder)) {
+        if let Some(r) = self.reminders.get_mut(id) {
+            f(r);
         }
-        self.searches.retain(|s| !s.eq_ignore_ascii_case(&query));
-        self.searches.insert(0, query);
-        self.searches.truncate(20);
-    }
-
-    pub(super) fn remove_search(&mut self, query: &str) {
-        self.searches.retain(|s| s != query);
     }
 
     /// Forgets what belongs to notes that are gone; whether anything changed.
@@ -194,7 +170,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn labels_reminders_and_searches() {
+    fn labels_and_reminders() {
         let mut l = Local::default();
         l.set_label("a", Some("blue"));
         l.set_label("b", Some("purple"));
@@ -202,44 +178,27 @@ mod tests {
         l.set_label("a", None);
         assert_eq!(l.label("a"), None);
 
-        l.set_reminder("a", Some(100));
-        l.set_reminder("b", Some(50));
-        l.set_reminder("c", Some(500));
-        assert_eq!(l.due(100), vec!["a", "b"]);
-        l.mark_fired("a");
-        assert_eq!(l.due(100), vec!["b"]);
+        l.set_reminder("a", Some(Reminder::new(100)));
+        l.set_reminder("b", Some(Reminder::new(50)));
+        l.set_reminder("c", Some(Reminder::new(500)));
         assert_eq!(
-            l.reminders_by_time()
+            l.reminders_by_time(0)
                 .iter()
                 .map(|(id, _)| id.as_str())
                 .collect::<Vec<_>>(),
             vec!["b", "a", "c"]
         );
-        // A new time asks again.
-        l.set_reminder("a", Some(200));
-        assert_eq!(
-            l.reminder("a"),
-            Some(Reminder {
-                at: 200,
-                fired: false
-            })
-        );
-
-        l.add_search("  plan   #work ");
-        l.add_search("budget");
-        l.add_search("PLAN #work");
-        assert_eq!(l.searches(), ["PLAN #work", "budget"]);
-        l.remove_search("budget");
-        assert_eq!(l.searches(), ["PLAN #work"]);
-        l.add_search("   ");
-        assert_eq!(l.searches().len(), 1);
+        l.with_reminder("a", |r| r.notified = 100);
+        assert_eq!(l.reminder("a").map(|r| r.notified), Some(100));
+        l.set_reminder("a", None);
+        assert_eq!(l.reminder("a"), None);
     }
 
     #[test]
     fn pruning_and_the_file_format() {
         let mut l = Local::default();
         l.set_label("a", Some("red"));
-        l.set_reminder("b", Some(1));
+        l.set_reminder("b", Some(Reminder::new(1)));
         assert!(l.prune(|id| id == "a"));
         assert_eq!(l.reminder("b"), None);
         assert!(!l.prune(|id| id == "a"));
@@ -258,6 +217,5 @@ mod tests {
     fn tones_are_stable() {
         assert_eq!(tone_of("amber"), Some(("Amber", "warn")));
         assert_eq!(tone_of("pink"), None);
-        assert_eq!(tag_tone("work"), tag_tone("work"));
     }
 }

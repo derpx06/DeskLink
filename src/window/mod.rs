@@ -57,6 +57,8 @@ mod notes_clipboard;
 mod notes_editor;
 mod notes_local;
 mod notes_md;
+mod notes_reminder;
+mod notes_reminder_ui;
 pub(crate) mod notifications;
 mod onboarding;
 mod overview;
@@ -102,6 +104,12 @@ use words::*;
 // The crate-facing surface (everything else stays inside).
 pub(crate) use blocks::{confirm, remember_send_folder, send_files_dialog};
 pub(crate) use refresh::large_text;
+
+/// Snoozes the reminder of note `id` for `minutes` (a notification's button).
+pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
+    let now = gtk::glib::real_time() / 1_000_000;
+    notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
+}
 pub(crate) use words::{because, device_type_icon, device_type_label};
 
 /// Whether a Ctrl+digit page shortcut does anything now. Not over a dialog

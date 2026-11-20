@@ -140,6 +140,11 @@
     <file alias="icons/scalable/actions/desklink-warning-symbolic.svg">icons/desklink-warning-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-waving-hand-symbolic.svg">icons/desklink-waving-hand-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-wifi-symbolic.svg">icons/desklink-wifi-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-bold-symbolic.svg">icons/desklink-format-bold-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-italic-symbolic.svg">icons/desklink-format-italic-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-list-bulleted-symbolic.svg">icons/desklink-format-list-bulleted-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-checklist-symbolic.svg">icons/desklink-checklist-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-size-symbolic.svg">icons/desklink-format-size-symbolic.svg</file>
     <!-- material-symbols:end -->
   </gresource>
 </gresources>

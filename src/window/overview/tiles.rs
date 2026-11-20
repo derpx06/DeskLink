@@ -162,138 +162,21 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
     }
     add(&hand_off);
-    if let Some(more) = more_tile(daemon, device) {
-        add(&more);
-    }
+    add(&all_actions_tile());
 
     flow
 }
 
-/// "More actions for Pixel 9: Lock phone, Send a nudge": what is in it.
-pub(super) fn more_label(name: &str, titles: &[&str]) -> String {
-    format!("More actions for {name}: {}", titles.join(", "))
-}
-
-/// "More": Lock phone, Send a nudge, Send a link. A popover of rows, each an
-/// icon square, a title and a hint. `None` when the phone takes none.
-fn more_tile(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Button> {
-    type Run = Box<dyn Fn(&gtk::Widget)>;
-    let kind = device_type_label(&device.device_type);
-    let phone = PhoneFacts::from_device(device);
-    // Each row: icon, title, hint, what it needs, what it does.
-    let mut items: Vec<(&str, String, &str, Option<Need>, Run)> = Vec::new();
-    let need = |packet| blocker(Feature::Send(packet), &phone);
-    if desktop_sends(PACKET_TYPE_LOCK_REQUEST) {
-        items.push((
-            "desklink-lock-symbolic",
-            format!("Lock {}", kind.to_lowercase()),
-            "Lock its screen",
-            need(PACKET_TYPE_LOCK_REQUEST),
-            Box::new(|anchor: &gtk::Widget| {
-                if let Some(window) = anchor.root().and_downcast::<DesklinkWindow>() {
-                    window.quick_action(QuickAction::Lock);
-                }
-            }),
-        ));
-    }
-    if desktop_sends(PACKET_TYPE_PING) {
-        items.push((
-            "desklink-vibration-symbolic",
-            "Send a nudge".to_string(),
-            "A quiet notification",
-            need(PACKET_TYPE_PING),
-            Box::new(|anchor: &gtk::Widget| {
-                if let Some(window) = anchor.root().and_downcast::<DesklinkWindow>() {
-                    window.quick_action(QuickAction::Ping);
-                }
-            }),
-        ));
-    }
-    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
-        let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
-        items.push((
-            "desklink-link-symbolic",
-            "Send a link…".to_string(),
-            "Opens on the phone",
-            need(PACKET_TYPE_SHARE_REQUEST),
-            Box::new(move |anchor: &gtk::Widget| {
-                show_send_link_dialog(daemon.clone(), id.clone(), &name, anchor)
-            }),
-        ));
-    }
-    if items.is_empty() {
-        return None;
-    }
-    let more = quick_tile("desklink-more-horiz-symbolic", "More", "grey");
-    let titles: Vec<&str> = items
-        .iter()
-        .map(|(_, title, _, _, _)| title.as_str())
-        .collect();
-    more.update_property(&[gtk::accessible::Property::Label(&more_label(
-        &device.name,
-        &titles,
-    ))]);
-    // Not reachable: every row would say the same, so the tile says it.
-    if let Some(reach) = need(PACKET_TYPE_PING).filter(|need| need.id == "reach") {
-        unavailable(&more, &reach);
-        return Some(more);
-    }
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["dl-row-group"])
-        .build();
-    let runs: Vec<Result<Run, Need>> = items
-        .into_iter()
-        .map(|(icon, title, hint, need, run)| {
-            let row = crate::window::ui_kit::list_row(
-                icon,
-                Tone::Neutral,
-                &title,
-                Some(need.as_ref().map_or(hint, |need| need.title.as_str())),
-            );
-            row.set_activatable(true);
-            if need.is_some() {
-                // Listed, looks unavailable; choosing it says why.
-                row.add_css_class("dl-unavailable");
-            }
-            list.append(&row);
-            need.map_or(Ok(run), Err)
-        })
-        .collect();
-    let popover = gtk::Popover::builder()
-        .child(&list)
-        .css_classes(["more-popover"])
-        .build();
-    popover.set_parent(&more);
-    more.connect_destroy({
-        let popover = popover.clone();
-        move |_| popover.unparent()
-    });
-    let weak = popover.downgrade();
-    // Weakly: the tile owns the popover, which owns this closure.
-    let anchor = more.downgrade();
-    list.connect_row_activated(move |_, row| {
-        if let Some(popover) = weak.upgrade() {
-            popover.popdown();
-        }
-        let (Some(anchor), Some(run)) = (
-            anchor.upgrade(),
-            usize::try_from(row.index()).ok().and_then(|i| runs.get(i)),
-        ) else {
-            return;
-        };
-        match run {
-            Ok(run) => run(anchor.upcast_ref()),
-            Err(need) => crate::window::requirements::explain(&anchor, need),
-        }
-    });
-    let shown = popover.downgrade();
-    more.connect_clicked(move |_| {
-        if let Some(popover) = shown.upgrade() {
-            popover.popup();
-        }
-    });
-    Some(more)
+/// "All actions": the page that has every action (Lock, nudge, send a link
+/// and the rest).
+fn all_actions_tile() -> gtk::Button {
+    let all = quick_tile("desklink-more-horiz-symbolic", "All actions", "grey");
+    all.set_widget_name("home-see-all");
+    describe(&all, "Every action DeskLink has for this phone");
+    all.set_tooltip_text(Some("Every action DeskLink has for this phone"));
+    all.set_action_name(Some("win.show-page"));
+    all.set_action_target_value(Some(&"actions".to_variant()));
+    all
 }
 
 /// The small prompt Hand off shows with no open terminal: (heading, body,
@@ -305,7 +188,7 @@ pub(super) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static 
             "Start one now? DeskLink starts a shared terminal, then locks this computer and \
              opens it on {phone}."
         ),
-        "Start a terminal",
+        "Start one",
     )
 }
 
@@ -318,7 +201,7 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
         return;
     }
     let (heading, body, start) = no_terminal_words(phone);
-    let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
+    let dialog = crate::window::ui_kit::alert(Some(heading), Some(&body));
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("start", start);
     dialog.set_response_appearance("start", adw::ResponseAppearance::Suggested);

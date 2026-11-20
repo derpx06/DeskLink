@@ -298,6 +298,8 @@ impl ObjectImpl for DesklinkWindow {
             let window = window.downgrade();
             glib::idle_add_local_once(move || {
                 if let Some(window) = window.upgrade() {
+                    // Home's grid and device card follow the page's width.
+                    window.apply_layout();
                     window.apply_tile_columns();
                 }
             });

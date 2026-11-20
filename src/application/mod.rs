@@ -603,6 +603,36 @@ pub(crate) fn with_header(content: &impl IsA<gtk::Widget>) -> adw::ToolbarView {
     toolbar
 }
 
+/// `content` in a titled dialog that ends in a Close button (the one footer of
+/// every dialog: no corner cross). `dialog` takes it; Escape also closes.
+pub(crate) fn close_dialog(dialog: adw::Dialog, content: &impl IsA<gtk::Widget>) -> adw::Dialog {
+    let toolbar = adw::ToolbarView::new();
+    let header = adw::HeaderBar::new();
+    header.set_show_end_title_buttons(false);
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(content));
+    let close =
+        crate::window::ui_kit::button(crate::window::ui_kit::ButtonKind::Tonal, "Close", None);
+    close.set_hexpand(true);
+    close.set_halign(gtk::Align::End);
+    let foot = gtk::Box::builder()
+        .margin_top(12)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    foot.append(&close);
+    toolbar.add_bottom_bar(&foot);
+    let weak = dialog.downgrade();
+    close.connect_clicked(move |_| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.close();
+        }
+    });
+    dialog.set_child(Some(&toolbar));
+    dialog
+}
+
 /// The indicator's line for `device`, if it is using this computer.
 pub(crate) fn session_line(device: &crate::device_links::device::DeviceView) -> Option<String> {
     use crate::device_links::device::DesktopSession;

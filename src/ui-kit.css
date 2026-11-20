@@ -284,6 +284,14 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
 .dl-palette-foot { padding: 8px 16px; border-top: 1px solid @dl_hairline; }
 /* Dialogs: fields flat on the dialog's own ground, errors in the error text colour,
    code in a quiet monospace panel. */
+/* Cancel (any response that is neither the action nor destructive) is the
+   tinted secondary pill, like the kit's tonal button, not flat grey. */
+.alert button:not(.suggested):not(.destructive):not(.suggested-action):not(.destructive-action) {
+  background-color: @dl_accent_container;
+  background-image: none;
+  color: @dl_on_accent_container;
+  font-weight: 600;
+}
 .alert .boxed-list {
   background-color: @dl_surface_2;
   box-shadow: inset 0 0 0 1px @dl_edge;
@@ -325,6 +333,9 @@ button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 
   font-size: 0.93em;
 }
 .dl-toasts toast label { color: @dl_on_inverse; }
+/* Above the page's bottom edge, clear of its last row and the primary
+ * buttons there. */
+.dl-toasts toast { margin: 0 12px 24px 12px; }
 
 /* ── Progress ──────────────────────────────────────────────────────────── */
 progressbar.dl-progress > trough {
@@ -403,8 +414,8 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-band image.dl-band-glyph {
   padding: 12px;
   border-radius: 14px;
-  background-color: @dl_tint_blue;
-  color: @dl_tint_blue_fg;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
 }
 
 /* Quick-action tiles (Home): a surface tile with a soft-tinted icon square. */
@@ -422,14 +433,24 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-quick-tile:focus-visible { outline: 2px solid @dl_accent_fill; outline-offset: 2px; }
 .dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
 .dl-quick-tile.on { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+/* File-type tiles (Bucket, Home's recent files): the type is the
+ * information, so the kinds keep their hue, at reduced chroma (the tint
+ * eased towards the surface; the glyph keeps its 4.5:1 or gains on it). */
+.dl-tint-blue { background-color: mix(@dl_tint_blue, @dl_surface, 0.35); color: @dl_tint_blue_fg; }
+.dl-tint-pink { background-color: mix(@dl_tint_pink, @dl_surface, 0.35); color: @dl_tint_pink_fg; }
+.dl-tint-green { background-color: mix(@dl_tint_green, @dl_surface, 0.35); color: @dl_tint_green_fg; }
+.dl-tint-amber { background-color: mix(@dl_tint_amber, @dl_surface, 0.35); color: @dl_tint_amber_fg; }
+.dl-tint-purple { background-color: mix(@dl_tint_purple, @dl_surface, 0.35); color: @dl_tint_purple_fg; }
+.dl-tint-grey { background-color: mix(@dl_tint_grey, @dl_surface, 0.35); color: @dl_tint_grey_fg; }
+/* An icon square (quick actions, card heads) is not a file type: one tonal
+ * tile of the accent family whatever tint it was given. */
 .dl-tint-square { min-width: 34px; min-height: 34px; border-radius: 10px; }
+.dl-tint-square, .dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-green,
+.dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
 .dl-tint-square image { -gtk-icon-size: 18px; }
-.dl-tint-blue { background-color: @dl_tint_blue; color: @dl_tint_blue_fg; }
-.dl-tint-pink { background-color: @dl_tint_pink; color: @dl_tint_pink_fg; }
-.dl-tint-green { background-color: @dl_tint_green; color: @dl_tint_green_fg; }
-.dl-tint-amber { background-color: @dl_tint_amber; color: @dl_tint_amber_fg; }
-.dl-tint-purple { background-color: @dl_tint_purple; color: @dl_tint_purple_fg; }
-.dl-tint-grey { background-color: @dl_tint_grey; color: @dl_tint_grey_fg; }
 
 /* A notification's avatar on Home: the app's icon, or its initial on a
  * stable colour of six. */
@@ -459,3 +480,75 @@ button.files-cardbtn { transition: background-color 140ms ease-out; }
 .navigation-sidebar > row { transition: background-color 140ms ease-out; }
 .dl-flat-row, .home-note { transition: background-color 140ms ease-out; }
 .numeric, .dl-mono { font-feature-settings: "tnum"; }
+
+/* ── One accent family: fields, toasts, the tint of every surface ──────── */
+/* Fields sit on the tinted surface, not on libadwaita's neutral grey wash. */
+entry, spinbutton, textview.dl-field { background-color: @dl_surface_2; }
+/* The focus ring of a field and a selection are the accent text colour. */
+entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_text, 0.6); }
+.dl-toast, .dl-toasts toast { background-color: mix(@dl_inverse, @dl_accent, 0.14); }
+
+/* ── Device card (Home): preview, words and the phone's music ──────────── */
+.dl-device-card {
+  padding: 20px;
+  border-radius: 18px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-device-card .dl-band-name { font-size: 1.57em; font-weight: 650; }
+.dl-device-card .dl-pill { background: none; padding: 0; min-height: 0; }
+.dl-device-card flowbox { margin: 0; padding: 0; }
+.dl-device-card flowboxchild { padding: 0 8px 4px 0; }
+.dl-device-hint { margin-top: 2px; }
+.dl-now-playing {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background-color: alpha(@dl_text, 0.06);
+}
+.dl-now-playing .dl-np-title { font-size: 1em; font-weight: 600; }
+.dl-now-playing .album-art { border-radius: 10px; }
+.dl-now-playing .album-art image { -gtk-icon-size: 20px; }
+.dl-now-playing button.circular { min-width: 32px; min-height: 32px; padding: 0; }
+.dl-now-playing button.play-button { min-width: 40px; min-height: 40px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
+.dl-now-playing scale.track > trough > highlight { background-color: @dl_accent; }
+.dl-now-playing scale.track > trough > slider { background-color: @dl_accent; }
+.dl-now-playing scale.track > trough { background-color: alpha(@dl_text, 0.14); }
+
+/* ── Home widgets: one card language (radius 18, a wash of the feature's tint) ── */
+.home-widget {
+  padding: 16px;
+  border-radius: 18px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.home-widget.stale { opacity: 0.6; }
+.home-widget-head { min-height: 36px; }
+flowbox#tile-row > flowboxchild { padding: 0; }
+.home-widget-tile { min-width: 32px; min-height: 32px; border-radius: 10px; }
+.home-widget-tile image { -gtk-icon-size: 18px; }
+.home-widget-title { font-size: 1em; font-weight: 600; }
+.home-count-pill {
+  padding: 0 8px;
+  border-radius: 999px;
+  background-color: alpha(@dl_accent, 0.18);
+  color: @dl_accent_text;
+  font-size: 0.86em;
+  font-weight: 600;
+}
+.home-tall { min-height: 300px; }
+.home-empty { margin: 4px 0; }
+.home-clip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); font-size: 0.93em; }
+.home-term { padding: 12px; border-radius: 12px; background-color: @dl_terminal_bg; }
+.home-term label { font-size: 0.86em; color: @dl_terminal_fg; }
+.home-term .home-term-title { color: @dl_terminal_dim; margin-bottom: 2px; }
+.home-term .home-term-prompt { color: @dl_terminal_prompt; }
+.home-term .home-term-error { color: @dl_terminal_coral; }
+.home-term .home-term-dim { color: @dl_terminal_dim; }
+button.home-term-open { padding: 0; border: none; border-radius: 12px; background: none; box-shadow: none; }
+button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.home-last-file { min-height: 36px; }
+.home-files-summary { color: @dl_text_dim; font-size: 0.86em; }
+
+/* The Files widget's rows: one tile size, names at one x, the source at the end. */
+.home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; }
+.home-card-files .bucket-recent .home-file-tile image { -gtk-icon-size: 18px; }

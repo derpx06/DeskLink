@@ -153,17 +153,6 @@ impl Page {
         stack.add_titled_with_icon(&tab_body(&snippets), Some(TABS[1].0), TABS[1].1, TABS[1].2);
         stack.add_titled_with_icon(&tab_body(&clip_body), Some(TABS[2].0), TABS[2].1, TABS[2].2);
 
-        {
-            let stack = stack.downgrade();
-            notes.set_tabs(
-                Rc::new(move |tab| {
-                    if let Some(stack) = stack.upgrade() {
-                        stack.set_visible_child_name(tab);
-                    }
-                }),
-                true,
-            );
-        }
         // In the header bar; on a narrow window one under it (`apply_layout`
         // and `hide_for_narrow` show the one that fits).
         let in_header = switcher(TABS.map(|(_, title, _)| title), &stack);
@@ -207,7 +196,7 @@ impl Page {
             .hhomogeneous(true)
             .transition_type(gtk::StackTransitionType::None)
             .build();
-        action.add_named(&notes.add, Some("notes"));
+        action.add_named(&notes.bar, Some("notes"));
         action.add_named(&add_snippet, Some("snippets"));
         action.add_named(
             &gtk::Box::new(gtk::Orientation::Horizontal, 0),
@@ -294,7 +283,6 @@ impl Page {
             self.switch.set_active(on);
             self.syncing.set(false);
         }
-        self.notes.set_phone(Some(device));
         self.notes.update();
         self.vault.update();
         let generation = crate::device_links::notes::generation();

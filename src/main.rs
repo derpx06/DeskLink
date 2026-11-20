@@ -99,6 +99,7 @@ mod signals;
 #[cfg(test)]
 mod source_scan;
 mod terminal_previews;
+mod terminal_spans;
 #[cfg(test)]
 mod test_display;
 #[cfg(test)]

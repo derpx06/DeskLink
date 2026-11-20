@@ -1,6 +1,7 @@
-//! The Terminals page: every shared terminal at this computer as a flat
-//! 64 px row (its name and where it started, its last line of output in
-//! mono, a status pill), searchable; a click anywhere on the row opens the
+//! The Terminals page: every shared terminal at this computer as a card in a
+//! grid (3, 2 or 1 a line by width): a tinted terminal tile, its name and where
+//! it started, a status pill, and a mini terminal with its last lines of
+//! output in colour; searchable. A click anywhere on the card opens the
 //! terminal's detail: a slim bar (All terminals, the name, the size, Open in
 //! terminal window, End) over the live terminal, and a side panel of who has
 //! it open. New terminal (with its "Start in" folders) is in the header bar.
@@ -31,7 +32,10 @@ use crate::device_links::device::DeviceView;
 use crate::device_links::pty::registry::SessionInfo;
 use crate::device_links::webrtc::terminal_bridge::{attached_devices, end_device_sessions};
 use crate::link_glyph::presence_dot;
-use crate::terminal_previews::{display_title, screen_lines, sessions, started, waiting_for_input};
+use crate::terminal_previews::{
+    display_title, screen_lines, screen_view, sessions, started, waiting_for_input, CARD_LINES,
+};
+use crate::terminal_spans::{self as spans, Span};
 
 /// The keys of the Terminals page's terminal while it has focus (every other
 /// Ctrl key is the program's). Listed in the shortcuts dialog;
@@ -91,6 +95,68 @@ fn preview_line(lines: &[String]) -> String {
         .unwrap_or_else(|| "No output yet".to_string())
 }
 
+/// The tint of a card's terminal tile: blue while a phone has it, amber when it
+/// waits for the person, pink when it failed, grey when it ended, green when
+/// it runs only here. Never the only sign of the state: the pill says it.
+fn tile_tint(exit_status: Option<u32>, status: Status) -> &'static str {
+    match (exit_status, status) {
+        (Some(0), _) => "dl-tint-grey",
+        (Some(_), _) => "dl-tint-pink",
+        (None, Status::Warn) => "dl-tint-amber",
+        (None, Status::Live) => "dl-tint-blue",
+        _ => "dl-tint-green",
+    }
+}
+
+/// What a screen reader hears of a card: "Terminal Shell, only on this
+/// computer, last output: ls".
+fn card_label(title: &str, state: &str, line: &str) -> String {
+    let mut chars = state.chars();
+    let state = chars
+        .next()
+        .map(|first| first.to_lowercase().chain(chars).collect::<String>())
+        .unwrap_or_default();
+    format!("Terminal {title}, {state}, last output: {line}")
+}
+
+/// Fills a card's mini terminal: one label a line, the colours of the output
+/// (plain in high contrast), the prompt accented, a block cursor after the last
+/// line of a terminal that runs, the words "No output yet" for a quiet one.
+fn fill_screen(screen: &gtk::Box, lines: &[Vec<Span>], running: bool, colour: bool) {
+    let mut label = screen.first_child();
+    for slot in 0..CARD_LINES {
+        let Some(current) = label.and_downcast::<gtk::Label>() else {
+            break;
+        };
+        label = current.next_sibling();
+        let mut markup = match lines.get(slot) {
+            Some(line) => spans::markup(line, colour),
+            None if lines.is_empty() && slot == 0 => {
+                "<span alpha=\"65%\">No output yet</span>".to_string()
+            }
+            None => String::new(),
+        };
+        if running && !lines.is_empty() && slot + 1 == lines.len() {
+            markup.push_str(if colour {
+                "<span foreground=\"#86d3a8\"> \u{2588}</span>"
+            } else {
+                " \u{2588}"
+            });
+        }
+        if markup.is_empty() {
+            markup.push(' ');
+        }
+        if current.label() != markup {
+            current.set_markup(&markup);
+        }
+    }
+}
+
+/// Whether the preview may use colour (not in high contrast).
+fn preview_colour() -> bool {
+    !adw::StyleManager::default().is_high_contrast()
+}
+
 /// Whether a session's name matches the search words (case-insensitively,
 /// by what the row shows or the raw shell name).
 fn matches_query(title: &str, query: &str) -> bool {
@@ -127,7 +193,7 @@ pub(super) struct Page {
     /// on a compact window, the icon and the tooltip stay).
     new_button: adw::SplitButton,
     new_words: adw::ButtonContent,
-    list: gtk::Box,
+    list: gtk::FlowBox,
     note: gtk::Label,
     /// "Terminal access is off for <phone>", over a list of sessions.
     access: ui_kit::banner::Banner,
@@ -175,10 +241,15 @@ impl Page {
             .and_downcast::<adw::ButtonContent>()
             .expect("the button's content");
 
-        let list = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
+        let list = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .column_spacing(14)
+            .row_spacing(14)
+            .valign(gtk::Align::Start)
             .css_classes(["dl-term-list"])
             .build();
+        list.set_widget_name("terminal-grid");
+        ui_kit::grid::follow_width(&list, 320, 3);
         let note = wrapped("", &["dl-hint-line"]);
         note.set_margin_top(12);
 
@@ -196,9 +267,10 @@ impl Page {
 
         let empty = super::clipboard::empty_state(
             "desklink-terminal-symbolic",
-            "No terminals yet",
+            "No terminals open",
             "Start one here and pick it up on the phone.",
         );
+        empty.root.add_css_class("dl-term-empty");
         let start = ui_kit::button(ButtonKind::Primary, "New terminal", None);
         start.set_halign(gtk::Align::Center);
         start.set_action_name(Some("win.new-terminal"));
@@ -248,8 +320,8 @@ impl Page {
             .vexpand(true)
             .child(
                 &adw::Clamp::builder()
-                    .maximum_size(960)
-                    .tightening_threshold(700)
+                    .maximum_size(1320)
+                    .tightening_threshold(900)
                     .child(&page)
                     .build(),
             )
@@ -523,7 +595,7 @@ impl Page {
             }
             for (info, attached) in &shown {
                 self.list
-                    .append(&row(win.downgrade(), info, attached, device));
+                    .append(&card(win.downgrade(), info, attached, device));
             }
             // The new rows are laid out for the window's width at once (the
             // status pill under the words when compact).
@@ -551,8 +623,8 @@ impl Page {
             let Some(info) = all.iter().find(|info| info.id == id) else {
                 continue;
             };
-            let (lines, _) = screen_lines(info, usize::MAX);
-            set_text(&widget, &preview_line(&lines));
+            let view = screen_view(info, CARD_LINES);
+            let lines = crate::terminal_previews::last_lines(&view.contents, usize::MAX);
             let attached = attached_devices(&id);
             let waiting = info.exit_status.is_none() && waiting_for_input(&lines);
             let (status, words) = status_for(
@@ -562,6 +634,14 @@ impl Page {
                 attached.iter().any(|other| *other != device.id),
                 &device.name,
             );
+            if let Some(screen) = widget.downcast_ref::<gtk::Box>() {
+                fill_screen(
+                    screen,
+                    &view.styled,
+                    info.exit_status.is_none(),
+                    preview_colour() && info.exit_status.is_none(),
+                );
+            }
             let exact = |prefix: &str| {
                 let name = format!("{prefix}{id}");
                 named_widgets(self.root.upcast_ref(), &name)
@@ -574,8 +654,33 @@ impl Page {
                     set_status(pill, status, &words);
                 }
             }
-            for row in exact("terminal-tile:") {
-                row.update_property(&[gtk::accessible::Property::Description(&words)]);
+            for card in exact("terminal-tile:") {
+                card.update_property(&[
+                    gtk::accessible::Property::Label(&card_label(
+                        &display_title(&info.title),
+                        &words,
+                        &preview_line(&lines),
+                    )),
+                    gtk::accessible::Property::Description(&words),
+                ]);
+                if info.exit_status.is_some() {
+                    card.add_css_class("ended");
+                } else {
+                    card.remove_css_class("ended");
+                }
+            }
+            let tint = tile_tint(info.exit_status, status);
+            for tile in exact("terminal-icon:") {
+                for known in [
+                    "dl-tint-grey",
+                    "dl-tint-pink",
+                    "dl-tint-amber",
+                    "dl-tint-blue",
+                    "dl-tint-green",
+                ] {
+                    tile.remove_css_class(known);
+                }
+                tile.add_css_class(tint);
             }
         }
         for widget in named_widgets(self.root.upcast_ref(), "terminal-detail:") {
@@ -702,10 +807,11 @@ fn set_status(pill: &gtk::Box, status: Status, words: &str) {
 }
 
 /// A pill's words are never cut (they are the wording both apps share): no
-/// ellipsis, and under the row's words (`term-body`, stacked) they wrap.
+/// ellipsis, and they wrap under a narrow card's tile.
 fn words_wrap(pill: &gtk::Box) {
     if let Some(label) = pill.last_child().and_downcast::<gtk::Label>() {
         label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        label.set_wrap(true);
         label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         label.set_xalign(0.0);
     }
@@ -747,12 +853,12 @@ fn detach_device(parent: &impl IsA<gtk::Widget>, device_id: &str, name: &str) {
     }
 }
 
-/// One session's flat row, 64 px at least: the terminal glyph, its name and
-/// where and when it started, its last line of output, and a status pill.
-/// The whole row is one button (a click, Enter or Space opens it); nothing
-/// in it appears only on hover. Where the page is compact or the text is
-/// large the pill goes under the words (`responsive`).
-fn row(
+/// One session's card: a tinted terminal tile, its name and where and when it
+/// started, a status pill, and a mini terminal with its last lines of output
+/// in colour (a block cursor when it runs, muted when it ended). The whole
+/// card is one button (a click, Enter or Space opens it); nothing in it
+/// appears only on hover.
+fn card(
     window: gtk::glib::WeakRef<DesklinkWindow>,
     info: &SessionInfo,
     attached: &[String],
@@ -769,30 +875,17 @@ fn row(
         },
         &["dl-secondary"],
     );
-    origin.set_hexpand(true);
-    let line = gtk::Box::builder().spacing(8).build();
-    line.append(&name);
-    line.append(&origin);
-
-    let (lines, _) = screen_lines(info, usize::MAX);
-    let preview = gtk::Label::builder()
-        .label(preview_line(&lines))
-        .xalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dl-term-preview"])
-        .build();
-    preview.set_widget_name(&format!("terminal-lines:{}", info.id));
-    // Like the name and the pill the line sits at the start edge: GTK mirrors
-    // `xalign` in a right-to-left language (the text itself keeps its order).
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    words.append(&line);
-    words.append(&preview);
+    words.append(&name);
+    words.append(&origin);
 
+    let view = screen_view(info, CARD_LINES);
+    let lines = crate::terminal_previews::last_lines(&view.contents, usize::MAX);
     let here = attached.contains(&device.id);
     let waiting = info.exit_status.is_none() && waiting_for_input(&lines);
     let (status, state) = status_for(
@@ -802,42 +895,68 @@ fn row(
         attached.iter().any(|id| *id != device.id),
         &device.name,
     );
+    // The tile: a tinted square with the terminal glyph.
+    let tile = gtk::CenterBox::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-tint-square", tile_tint(info.exit_status, status)])
+        .center_widget(
+            &gtk::Image::builder()
+                .icon_name("desklink-terminal-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        )
+        .build();
+    tile.set_widget_name(&format!("terminal-icon:{}", info.id));
+    let head = gtk::Box::builder().spacing(12).build();
+    head.append(&tile);
+    head.append(&words);
+
     let pill = ui_kit::status_pill(status, &state);
     pill.set_widget_name(&format!("terminal-status:{}", info.id));
-    pill.set_valign(gtk::Align::Center);
     words_wrap(&pill);
-    let body = gtk::Box::builder().spacing(12).hexpand(true).build();
-    body.set_widget_name("term-body");
-    body.append(&words);
-    body.append(&pill);
 
-    let content = gtk::Box::builder().spacing(12).build();
-    content.append(
-        &gtk::Image::builder()
-            .icon_name("desklink-terminal-symbolic")
-            .pixel_size(20)
-            .valign(gtk::Align::Center)
-            .css_classes(["dl-term-glyph"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
+    // The mini terminal: a dark inset, mono, the last lines.
+    let screen = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["dl-term-screen"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    screen.set_widget_name(&format!("terminal-lines:{}", info.id));
+    for _ in 0..CARD_LINES {
+        screen.append(
+            &gtk::Label::builder()
+                .use_markup(true)
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .single_line_mode(true)
+                .css_classes(["dl-term-line"])
+                .build(),
+        );
+    }
+    fill_screen(
+        &screen,
+        &view.styled,
+        info.exit_status.is_none(),
+        preview_colour() && info.exit_status.is_none(),
     );
-    content.append(&body);
-    content.append(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .valign(gtk::Align::Center)
-            .css_classes(["dl-term-chevron"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .build();
+    content.append(&head);
+    content.append(&pill);
+    content.append(&screen);
     let button = gtk::Button::builder()
         .child(&content)
-        .height_request(64)
-        .css_classes(["dl-term-row"])
+        .css_classes(["dl-term-card"])
         .build();
+    if info.exit_status.is_some() {
+        button.add_css_class("ended");
+    }
     button.set_widget_name(&format!("terminal-tile:{}", info.id));
     button.update_property(&[
-        gtk::accessible::Property::Label(&format!("{title} terminal")),
+        gtk::accessible::Property::Label(&card_label(&title, &state, &preview_line(&lines))),
         gtk::accessible::Property::Description(&state),
     ]);
     let id = info.id.clone();
@@ -1481,7 +1600,7 @@ mod tests {
             // buttons count.
             page.empty.root.set_visible(true);
             page.off.root.set_visible(true);
-            assert_eq!(page.empty.title.label(), "No terminals yet");
+            assert_eq!(page.empty.title.label(), "No terminals open");
             assert_eq!(
                 page.empty.body.label(),
                 "Start one here and pick it up on the phone."
@@ -1537,18 +1656,17 @@ mod tests {
         });
     }
 
-    /// A row is one button: its name and what it says of the state are what a
-    /// screen reader gets, its status says "Only on this computer" until a
+    /// A card is one button: its name, its state and its last output are what
+    /// a screen reader gets, its status says "Only on this computer" until a
     /// phone has it, and a click anywhere on it is the only way in (no
-    /// hover-only control).
+    /// hover-only control). The mini terminal has a line for each of the six.
     #[test]
-    fn a_row_is_one_button_that_names_its_state() {
+    fn a_card_is_one_button_that_names_its_state() {
         crate::test_display::run(|| {
             let phone = device(true);
-            let alone = row(Default::default(), &session(80), &[], &phone);
+            let alone = card(Default::default(), &session(80), &[], &phone);
             assert_eq!(alone.widget_name(), "terminal-tile:t1");
-            assert!(alone.is_focusable() && alone.has_css_class("dl-term-row"));
-            assert_eq!(alone.height_request(), 64);
+            assert!(alone.is_focusable() && alone.has_css_class("dl-term-card"));
             let mut found = Vec::new();
             labels(alone.upcast_ref(), &mut found);
             assert!(found.is_empty(), "no inner button to miss: {found:?}");
@@ -1563,7 +1681,7 @@ mod tests {
             // The shared wording is never cut.
             let label = pill.last_child().and_downcast::<gtk::Label>().unwrap();
             assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::None);
-            let open = row(Default::default(), &session(80), &["phone".into()], &phone);
+            let open = card(Default::default(), &session(80), &["phone".into()], &phone);
             let pill = named_widgets(open.upcast_ref(), "terminal-status:t1").remove(0);
             assert_eq!(words(&pill), "Open on Pixel 9");
             // In place: the pill takes the new words and status and no other.
@@ -1571,10 +1689,80 @@ mod tests {
             set_status(&pill, Status::Warn, "Waiting for your input");
             assert_eq!(words(pill.upcast_ref()), "Waiting for your input");
             assert!(pill.has_css_class("warn") && !pill.has_css_class("live"));
-            let preview = named_widgets(open.upcast_ref(), "terminal-lines:t1").remove(0);
-            assert_eq!(
-                preview.downcast::<gtk::Label>().unwrap().label(),
-                "No output yet"
+            // A session that printed nothing says so in the first of six lines.
+            let screen = named_widgets(open.upcast_ref(), "terminal-lines:t1").remove(0);
+            let mut lines = Vec::new();
+            let mut child = screen.first_child();
+            while let Some(line) = child {
+                lines.push(
+                    line.downcast_ref::<gtk::Label>()
+                        .unwrap()
+                        .text()
+                        .to_string(),
+                );
+                child = line.next_sibling();
+            }
+            assert_eq!(lines.len(), CARD_LINES);
+            assert_eq!(lines[0], "No output yet");
+        });
+    }
+
+    /// The tile's tint and the screen reader's words, literally.
+    #[test]
+    fn a_card_has_a_tint_and_a_spoken_label() {
+        assert_eq!(tile_tint(None, Status::Live), "dl-tint-blue");
+        assert_eq!(tile_tint(None, Status::Warn), "dl-tint-amber");
+        assert_eq!(tile_tint(None, Status::Idle), "dl-tint-green");
+        assert_eq!(tile_tint(Some(0), Status::Idle), "dl-tint-grey");
+        assert_eq!(tile_tint(Some(2), Status::Err), "dl-tint-pink");
+        assert_eq!(
+            card_label("Shell", "Only on this computer", "ls"),
+            "Terminal Shell, only on this computer, last output: ls"
+        );
+        assert_eq!(
+            card_label("bash", "Exited (2)", "No output yet"),
+            "Terminal bash, exited (2), last output: No output yet"
+        );
+    }
+
+    /// Output is drawn in colour on the dark panel, the cursor block follows a
+    /// running terminal's last line, an ended one has none, and high contrast
+    /// is plain text.
+    #[test]
+    fn the_mini_terminal_draws_colour_and_a_cursor_for_a_running_terminal() {
+        crate::test_display::run(|| {
+            let screen = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            for _ in 0..CARD_LINES {
+                screen.append(&gtk::Label::builder().use_markup(true).build());
+            }
+            let mut parser = vt100::Parser::new(6, 40, 0);
+            parser.process(b"\x1b[32mok\x1b[0m done\r\n\x1b[31mfail\x1b[0m");
+            let rows = (0..6)
+                .map(|r| spans::row_spans(parser.screen(), r, 120))
+                .collect();
+            let lines = spans::tail(rows, CARD_LINES);
+            let text = |n: usize| {
+                let mut child = screen.first_child();
+                for _ in 0..n {
+                    child = child.and_then(|c| c.next_sibling());
+                }
+                child
+                    .and_downcast::<gtk::Label>()
+                    .unwrap()
+                    .text()
+                    .to_string()
+            };
+            fill_screen(&screen, &lines, true, true);
+            assert_eq!(text(0), "ok done");
+            assert_eq!(text(1), "fail \u{2588}", "the cursor follows the last line");
+            fill_screen(&screen, &lines, false, true);
+            assert_eq!(text(1), "fail", "an ended terminal has no cursor");
+            let first = screen.first_child().and_downcast::<gtk::Label>().unwrap();
+            assert!(first.label().contains("foreground=\"#7ee787\""));
+            fill_screen(&screen, &lines, false, false);
+            assert!(
+                !first.label().contains("foreground"),
+                "plain in high contrast"
             );
         });
     }

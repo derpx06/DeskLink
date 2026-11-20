@@ -139,6 +139,26 @@ impl DesklinkApplication {
                 }
             })
             .build();
+        // A note reminder's notification: its buttons and its click.
+        let note_open_action = gio::ActionEntry::builder("note-open")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |app: &Self, _, target| {
+                let window = app.main_window();
+                super::present_window(&window);
+                if let Some(id) = target.and_then(|target| target.get::<String>()) {
+                    window.open_note(&id);
+                }
+            })
+            .build();
+        let note_snooze_action = gio::ActionEntry::builder("note-snooze")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |app: &Self, _, target| {
+                if let Some(id) = target.and_then(|target| target.get::<String>()) {
+                    crate::window::snooze_note_reminder(&id, 10);
+                    app.main_window().refresh_soon();
+                }
+            })
+            .build();
         let history_action = gio::ActionEntry::builder("history")
             .activate(move |app: &Self, _, _| app.show_history())
             .build();
@@ -222,6 +242,8 @@ impl DesklinkApplication {
             history_action,
             show_window_action,
             show_page_action,
+            note_open_action,
+            note_snooze_action,
             open_bucket_action,
             turn_on_bucket_action,
             walk_away_cancel_action,

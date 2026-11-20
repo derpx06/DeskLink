@@ -159,8 +159,21 @@ fn initials(name: &str) -> String {
     }
 }
 
-/// The contact's picture: its photo, or its initials on one neutral tint (not
-/// a colour a name hashes to).
+/// The palette slot (0..6) of a name: FNV-1a of the case-folded name, as the
+/// Home notification tiles do, so a contact keeps its colour.
+fn avatar_slot(name: &str) -> usize {
+    let hash = name
+        .trim()
+        .to_lowercase()
+        .bytes()
+        .fold(0x811c_9dc5_u32, |h, b| {
+            (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+        });
+    hash as usize % 6
+}
+
+/// The contact's picture: its photo, or its initials on one of the six
+/// initial-tile colours (white text, 4.5:1).
 fn avatar(contact: &Contact, size: i32) -> gtk::Widget {
     // A photo is a phone's data: decoded only within bounds (a few KB of
     // JPEG can claim gigapixels).
@@ -183,11 +196,12 @@ fn avatar(contact: &Contact, size: i32) -> gtk::Widget {
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .css_classes([
-            "dl-avatar",
+            "dl-avatar".to_string(),
+            format!("dl-avatar-c{}", avatar_slot(&contact.name)),
             if size >= 64 {
-                "dl-avatar-lg"
+                "dl-avatar-lg".to_string()
             } else {
-                "dl-avatar-sm"
+                "dl-avatar-sm".to_string()
             },
         ])
         .accessible_role(gtk::AccessibleRole::Presentation)

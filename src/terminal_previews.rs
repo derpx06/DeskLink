@@ -6,9 +6,13 @@
 
 use crate::device_links::pty::registry::{registry, SessionInfo};
 use crate::device_links::pty::session::Resync;
+use crate::terminal_spans::{self as spans, Span};
 
 /// How many lines of output a preview tile shows.
 pub(crate) const PREVIEW_LINES: usize = 5;
+
+/// How many lines a card on the Terminals page shows.
+pub(crate) const CARD_LINES: usize = 6;
 
 /// Every live session at this computer, newest first.
 pub(crate) fn sessions() -> Vec<SessionInfo> {
@@ -47,23 +51,60 @@ pub(crate) fn preview(info: &SessionInfo) -> (Vec<String>, bool) {
 /// The last `count` lines `id` is showing, and whether it printed anything
 /// lately.
 pub(crate) fn screen_lines(info: &SessionInfo, count: usize) -> (Vec<String>, bool) {
+    let view = screen_view(info, 0);
+    (last_lines(&view.contents, count), view.live)
+}
+
+/// A session's screen, read once: its text (every line, for the checks of
+/// what it says) and its last `shown` lines as coloured spans (for the
+/// preview card).
+pub(crate) struct ScreenView {
+    pub(crate) contents: String,
+    pub(crate) styled: Vec<Vec<Span>>,
+    pub(crate) live: bool,
+}
+
+/// Reads session `info`'s screen: the snapshot replayed into a screen model
+/// of the same size (no polling of its own: the page's one-second refresh
+/// calls this).
+pub(crate) fn screen_view(info: &SessionInfo, shown: usize) -> ScreenView {
+    let none = |live| ScreenView {
+        contents: String::new(),
+        styled: Vec::new(),
+        live,
+    };
     let Some(session) = registry()
         .lock()
         .ok()
         .and_then(|registry| registry.get(&info.id))
     else {
-        return (Vec::new(), false);
+        return none(false);
     };
     let live = session.idle_for() < std::time::Duration::from_secs(3);
     // A snapshot is the current screen as escape codes; replaying it into a
     // screen model of the same size gives its text.
     let data = match session.resync(None, 0) {
         Ok(Resync::Snapshot { data, .. }) | Ok(Resync::Bytes { data, .. }) => data,
-        Err(_) => return (Vec::new(), live),
+        Err(_) => return none(live),
     };
     let mut parser = vt100::Parser::new(info.rows.max(1), info.cols.max(1), 0);
     parser.process(&data);
-    (last_lines(&parser.screen().contents(), count), live)
+    let screen = parser.screen();
+    let styled = if shown == 0 {
+        Vec::new()
+    } else {
+        let rows = (0..screen.size().0)
+            .map(|row| spans::row_spans(screen, row, spans::MAX_LINE_CHARS))
+            .collect();
+        let mut tail = spans::tail(rows, shown);
+        tail.iter_mut().for_each(|line| spans::accent_prompt(line));
+        tail
+    };
+    ScreenView {
+        contents: screen.contents(),
+        styled,
+        live,
+    }
 }
 
 /// The last `count` lines of a screen, without the blank rows below the

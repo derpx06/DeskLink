@@ -17,17 +17,17 @@ pub(crate) fn show_dialog(
     let clamp = adw::Clamp::builder().build();
     let shown = std::rc::Rc::new(std::cell::Cell::new(PAGE));
     fill(&clamp, types, only, &shown);
-    let dialog = adw::Dialog::builder()
-        .title("Connection history")
-        .content_width(520)
-        .content_height(620)
-        .child(&crate::application::with_header(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .child(&clamp)
-                .build(),
-        ))
-        .build();
+    let dialog = crate::application::close_dialog(
+        adw::Dialog::builder()
+            .title("Connection history")
+            .content_width(520)
+            .content_height(620)
+            .build(),
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&clamp)
+            .build(),
+    );
     dialog.present(Some(parent));
 }
 

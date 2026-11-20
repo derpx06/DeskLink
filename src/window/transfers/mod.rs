@@ -281,7 +281,10 @@ impl Page {
         moving_region.set_visible(false);
 
         // Filter chips: one choice, scrolling sideways when they do not fit.
-        let chips = gtk::Box::builder().spacing(8).build();
+        let chips = gtk::Box::builder()
+            .spacing(8)
+            .css_classes(["files-chips-row"])
+            .build();
         chips.update_property(&[gtk::accessible::Property::Label("Show")]);
         let mut first: Option<gtk::ToggleButton> = None;
         for choice in Filter::CHIPS {
@@ -305,6 +308,8 @@ impl Page {
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
+            // A visible scrollbar is the cue that more chips are beside.
+            .overlay_scrolling(false)
             .build();
 
         let history = gtk::Box::builder()

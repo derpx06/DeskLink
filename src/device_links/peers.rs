@@ -124,6 +124,9 @@ mod tests {
             "window/notes_local.rs:LOCAL",
             "remote_control.rs:OPEN_WINDOWS",
             "shell_dbus/model.rs:LIVE_SINCE",
+            // The device card preview's last drawn battery level and link
+            // state, per device: UI state of a few bytes, redrawn on the next look.
+            "window/overview/preview.rs:KEPT",
             "window/calls.rs:ANSWERED_HERE",
             "window/calls.rs:LAST_LIVE",
             "window/transfers/cards.rs:SHOWN",

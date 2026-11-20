@@ -83,8 +83,15 @@ menubutton.dl-note-more > button { color: @dl_text_dim; }
 .dl-reply-bar:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 
 /* ── Contacts ──────────────────────────────────────────────────────────── */
-/* Initials on one neutral tint (not a colour a name hashes to). */
-.dl-avatar { border-radius: 999px; background-color: alpha(@dl_text, 0.09); color: @dl_text_dim; font-weight: 600; }
+/* Initials on one of the six initial-tile colours (`dl_av_*`, white text
+ * 4.5:1), the same for a name every time. */
+.dl-avatar { border-radius: 999px; background-color: @dl_av_5; color: @dl_av_text; font-weight: 600; }
+.dl-avatar-c0 { background-color: @dl_av_0; }
+.dl-avatar-c1 { background-color: @dl_av_1; }
+.dl-avatar-c2 { background-color: @dl_av_2; }
+.dl-avatar-c3 { background-color: @dl_av_3; }
+.dl-avatar-c4 { background-color: @dl_av_4; }
+.dl-avatar-c5 { background-color: @dl_av_5; }
 .dl-avatar-sm { font-size: 0.93em; }
 .dl-avatar-lg { font-size: 2em; }
 .dl-contact-list { background: none; }
@@ -117,22 +124,26 @@ button.dl-list-button:focus-visible { outline: 2px solid @dl_accent_text; outlin
 /* Flat rows, 64 px at least: one button each, a hairline between; the pointer
    and the focus tint one. Nothing in a row is hover-only. */
 .dl-term-list { margin-top: 4px; }
-button.dl-term-row {
-  min-height: 64px;
-  padding: 8px 8px;
-  border-radius: 8px;
+.dl-term-list > flowboxchild { padding: 0; background: none; border-radius: 16px; }
+button.dl-term-card {
+  padding: 14px;
+  border-radius: 16px;
   border: none;
   background: none;
-  box-shadow: none;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
   font-weight: normal;
   color: @dl_text;
 }
-button.dl-term-row + button.dl-term-row { border-top: 1px solid @dl_hairline; border-top-left-radius: 0; border-top-right-radius: 0; }
-button.dl-term-row:hover { background-color: alpha(@dl_text, 0.04); }
-button.dl-term-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+button.dl-term-card:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
+button.dl-term-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+/* The mini terminal: dark in both styles (the palette is tuned to it). */
+.dl-term-screen { background-color: @dl_terminal_bg; border-radius: 10px; padding: 10px 12px; box-shadow: inset 0 0 0 1px alpha(white, 0.06); }
+.dl-term-line { font-family: "JetBrains Mono", monospace; font-size: 0.87em; color: @dl_terminal_fg; }
+button.dl-term-card.ended .dl-term-line { color: @dl_terminal_dim; }
+button.dl-term-card.ended .dl-term-name { color: @dl_text_dim; }
+.dl-term-empty { background-color: @dl_surface; border-radius: 16px; padding: 36px 24px; box-shadow: inset 0 0 0 1px @dl_edge; }
 .dl-term-name { font-weight: 600; }
-.dl-term-preview { font-family: "JetBrains Mono", monospace; font-size: 0.87em; color: @dl_text_dim; }
-.dl-term-glyph, .dl-term-chevron { color: @dl_text_dim; }
 /* The header's New terminal: the one accent fill, like every primary button. */
 splitbutton.dl-split > button,
 splitbutton.dl-split > menubutton > button { background-color: @dl_accent; color: @dl_on_accent; background-image: none; box-shadow: none; font-weight: 600; }
@@ -163,8 +174,8 @@ splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @d
 .dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 .dl-settings-group list.boxed-list > row label.title { font-weight: 600; }
 .dl-settings-group list.boxed-list > row label.subtitle { color: @dl_text_dim; opacity: 1; }
-/* Every switch takes the fixed accent blue, never a theme's green or the
-   system accent (the settings page and the no-phone dialog both); high
+/* Every switch takes the accent (the system accent goes through the same
+   tonal mapping, so it is the buttons' colour); high
    contrast has its own rule (`HIGH_CONTRAST_RULES`). */
 switch:checked { background-color: @dl_accent; }
 switch:checked > slider { background-color: @dl_on_accent; }
@@ -197,40 +208,25 @@ button.dl-tag:hover { background-image: linear-gradient(alpha(currentColor, 0.1)
 .dl-tag.warn { background-color: @dl_warn_container; color: @dl_on_warn_container; box-shadow: none; }
 .dl-tag.error { background-color: @dl_error_container; color: @dl_on_error_container; box-shadow: none; }
 .dl-tag.live { background-color: @dl_live_container; color: @dl_on_live_container; box-shadow: none; }
-/* Quick links. */
-.dl-note-links { box-shadow: inset -1px 0 0 @dl_hairline; padding-top: 6px; }
-.dl-note-links:dir(rtl) { box-shadow: inset 1px 0 0 @dl_hairline; }
-.dl-quick-links { background: none; padding: 6px 10px; }
-.dl-quick-links > row { background: none; border-radius: 10px; margin: 1px 0; padding: 0; }
-.dl-quick-links > row.dl-quick-row { padding: 8px 12px; }
-.dl-quick-links > row.dl-quick-row:hover { background-color: alpha(@dl_text, 0.05); }
-.dl-quick-links > row.dl-quick-row:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
-.dl-quick-links > row.dl-quick-row:selected .dl-secondary { color: @dl_on_accent_container; }
-.dl-quick-links > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-.dl-quick-head { padding: 14px 12px 4px 12px; }
-.dl-quick-head:first-child { padding-top: 6px; }
-/* The editor: toolbar, floating bar, find, outline. */
+/* The editor: the wrapping toolbar, find, the boxes over task lines. */
 .dl-md-toolbar { background-color: @dl_surface_2; border-radius: 12px; padding: 4px; box-shadow: inset 0 0 0 1px @dl_edge; }
 .dl-md-toolbar separator { margin: 6px 4px; background-color: @dl_hairline; }
-.dl-fmt { min-width: 30px; min-height: 28px; padding: 0 6px; border-radius: 8px; background: none; border: none; box-shadow: none; color: @dl_text_dim; font-weight: 700; font-size: 0.97em; }
+.dl-fmt { min-width: 32px; min-height: 32px; padding: 0 6px; border-radius: 6px; background: none; border: none; box-shadow: none; color: @dl_text_dim; font-weight: 500; }
 .dl-fmt:hover { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
 .dl-btn-text:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-fmt:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-fmt:disabled { opacity: 0.4; }
 .dl-fmt:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-.dl-fmt-menu { padding: 0 10px; font-weight: 600; }
-.dl-float-bar { background-color: @dl_inverse; color: @dl_on_inverse; border-radius: 10px; padding: 3px; box-shadow: 0 6px 18px alpha(black, 0.28); }
-.dl-float-btn { color: @dl_on_inverse; }
-.dl-float-btn:hover { background-color: alpha(@dl_on_inverse, 0.16); color: @dl_on_inverse; }
+.dl-fmt-menu { padding: 0 10px; }
+label.dl-note-dot { color: @dl_accent_text; font-weight: 700; }
+checkbutton.dl-note-check { padding: 0; margin: 0; min-height: 0; min-width: 0; }
+checkbutton.dl-note-check > check:checked { background-color: @dl_accent_fill; background-image: none; color: @dl_on_fill; border-color: transparent; }
+checkbutton.dl-note-check:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .dl-complete { background-color: @dl_surface; border-radius: 12px; padding: 4px; min-width: 220px; box-shadow: inset 0 0 0 1px @dl_edge, 0 8px 24px alpha(black, 0.22); }
 .dl-complete-list { background: none; }
 .dl-complete-list > row { padding: 6px 10px; border-radius: 8px; }
 .dl-complete-list > row:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-find-row { padding: 4px 0 2px 0; }
-.dl-note-meta { font-size: 0.9em; }
-.dl-note-side { padding: 12px; background-color: @dl_sidebar_2; box-shadow: inset 1px 0 0 @dl_hairline; }
-.dl-note-side:dir(rtl) { box-shadow: inset -1px 0 0 @dl_hairline; }
-.dl-outline-row { padding: 4px 8px; min-height: 0; font-size: 0.97em; font-weight: 400; }
 button.dl-menu-item { padding: 6px 10px; min-height: 0; border-radius: 8px; }
 button.dl-menu-item.destructive-action { color: @dl_error_text; }
 .dl-swatch { min-width: 22px; min-height: 22px; padding: 0; border-radius: 99px; border: none; box-shadow: none; background-image: none; color: @dl_on_fill; font-size: 0.9em; font-weight: 700; }
@@ -244,15 +240,12 @@ button.dl-menu-item.destructive-action { color: @dl_error_text; }
 .dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .dl-icon-btn.on { color: @dl_accent_text; }
 textview.note-body, textview.note-body text { background: none; color: @dl_text; font-size: 1.12em; }
-textview.note-preview text { font-size: 1.12em; }
 /* The colours the editor's text styling reads (colour is the value). */
 .dl-md-probe { min-width: 0; min-height: 0; padding: 0; margin: 0; opacity: 0; }
 .dl-md-p-dim { color: @dl_hint; }
 .dl-md-p-accent { color: @dl_accent_text; }
-.dl-md-p-hl-bg { color: @dl_warn_container; }
-.dl-md-p-hl-fg { color: @dl_on_warn_container; }
 .dl-md-p-code-bg { color: @dl_surface_2; }
-.dl-md-p-quote-bg { color: @dl_warn_container; }
+.dl-md-p-quote-bg { color: alpha(@dl_text, 0.06); }
 .dl-md-p-find-bg { color: @dl_accent_container; }
 
 /* ── Settings look (ui2): title, underlined tabs, cards, style and accent ── */
@@ -298,6 +291,38 @@ checkbutton.dl-theme-card:checked .dl-badge { opacity: 1; }
 checkbutton.dl-theme-card:checked .dl-theme-caption { font-weight: 650; }
 checkbutton.dl-swatch { border-radius: 999px; }
 checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
-.dl-accent-sample { padding: 14px 16px; border-radius: 14px; background-color: @dl_surface_2; }
+/* The preview sits under the swatches in the same card, parted by a hairline (not a card inside a card). */
+.dl-match-row { padding-top: 16px; border-top: 1px solid @dl_hairline; }
+.dl-accent-sample { padding: 16px 0 0; margin-top: 16px; border-top: 1px solid @dl_hairline; background: none; }
 .dl-accent-sample flowboxchild { padding: 0; }
 .dl-choices > flowboxchild { padding: 0; }
+
+/* ── Notes grid ────────────────────────────────────────────────────────── */
+.dl-error-text { color: @dl_error_text; font-weight: 500; }
+.dl-grid { background: none; }
+.dl-grid > flowboxchild { padding: 0; background: none; border-radius: 16px; outline-offset: 2px; }
+.dl-grid > flowboxchild:focus-visible { outline: 2px solid @dl_accent_text; }
+.dl-gcard {
+  background-color: @dl_surface;
+  border-radius: 16px;
+  padding: 14px 14px 12px 16px;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+  min-height: 150px;
+}
+.dl-grid > flowboxchild:hover .dl-gcard { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
+.dl-grid > flowboxchild:selected { background: none; }
+.dl-grid > flowboxchild:selected .dl-gcard { box-shadow: inset 0 0 0 2px @dl_accent_fill; }
+.dl-gcard-preview { color: @dl_text_dim; font-size: 0.93em; }
+/* The soft wash of a colour label (the name is in the editor's chip). */
+.dl-gcard.dl-note-blue, row.dl-note-card.dl-note-blue { background-color: mix(@dl_surface, @dl_tint_blue, 0.6); }
+.dl-gcard.dl-note-green, row.dl-note-card.dl-note-green { background-color: mix(@dl_surface, @dl_tint_green, 0.6); }
+.dl-gcard.dl-note-amber, row.dl-note-card.dl-note-amber { background-color: mix(@dl_surface, @dl_tint_amber, 0.6); }
+.dl-gcard.dl-note-red, row.dl-note-card.dl-note-red { background-color: mix(@dl_surface, @dl_tint_pink, 0.6); }
+.dl-gcard.dl-note-orange, row.dl-note-card.dl-note-orange { background-color: mix(@dl_surface, mix(@dl_tint_amber, @dl_tint_pink, 0.5), 0.6); }
+.dl-gcard.dl-note-grey, row.dl-note-card.dl-note-grey { background-color: mix(@dl_surface, @dl_tint_grey, 0.6); }
+/* Preview, Pin and the menu: shown on hover and focus, and always for a pinned note's pin. */
+.dl-gcard .dl-gcard-act { opacity: 0; min-width: 28px; min-height: 28px; }
+.dl-gcard:hover .dl-gcard-act, .dl-grid > flowboxchild:focus-within .dl-gcard-act, .dl-gcard .dl-gcard-act:focus-visible, .dl-gcard .dl-gcard-act.pinned, .dl-gcard .dl-gcard-act:checked { opacity: 1; }
+.dl-pin-mark { color: @dl_accent_text; }
+flowbox.dl-overview-cards > flowboxchild { padding: 0; }

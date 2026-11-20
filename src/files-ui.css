@@ -227,7 +227,7 @@ button.bucket-sort-item { min-width: 180px; }
 .bucket-seg > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .bucket-section { margin-top: 4px; }
 .bucket-section-title { font-size: 1.07em; font-weight: 600; }
-.bucket-shelf { padding: 2px 2px 6px 2px; }
+.bucket-shelf { padding: 2px 2px 14px 2px; }
 .bucket-panel {
   padding: 0 8px 4px 8px;
   border-radius: 14px;
@@ -270,7 +270,12 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
   background-color: alpha(@dl_surface, 0.8);
 }
 .bucket-tile-box .bucket-menu:hover { background-color: @dl_surface; }
-.tile-check { background-color: @dl_surface; }
+.tile-check { background-color: @dl_surface; opacity: 0; transition: opacity 120ms ease-out; }
+.bucket-tile-box:hover .tile-check,
+.bucket-tile-box:focus-within .tile-check,
+.tile-check.shown,
+.tile-check.on { opacity: 1; }
+.bucket-grid > flowboxchild { padding: 0; }
 .tile-check.on { background-color: @dl_accent; }
 /* Bulk actions while rows are chosen. */
 .bucket-bulk {
@@ -280,3 +285,19 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
   box-shadow: inset 0 0 0 1.5px @dl_accent_text;
 }
 .bucket-bulk-count { font-weight: 600; }
+/* One accent family: a file's tile is the quiet surface with an accent glyph
+ * (the folder tile keeps the accent tint); the type is the label, not a hue. */
+.bucket-tile-preview.dl-tint-grey,
+.bucket-ico.dl-tint-grey,
+.home-file-tile.dl-tint-grey { background-color: @dl_surface_2; color: @dl_accent_text; }
+
+/* A card's menu shows with its select mark: on hover or focus, and on the
+ * chosen cards (a quiet grid of previews, not a field of buttons). */
+.bucket-tile-box .bucket-menu { opacity: 0; transition: opacity 120ms ease-out; }
+.bucket-tile-box:hover .bucket-menu,
+.bucket-tile-box:focus-within .bucket-menu,
+.bucket-tile-box.chosen .bucket-menu { opacity: 1; }
+/* The chip row scrolls sideways when narrow: its scrollbar (the cue) takes
+ * the room under the chips instead of covering them. */
+.narrow .files-chips-row { padding-bottom: 14px; }
+.files-strip { padding-bottom: 18px; }

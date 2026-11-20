@@ -18,8 +18,9 @@ pub(super) enum SortKey {
 /// How the files are drawn: the table, or a grid of cards.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum ViewMode {
-    #[default]
     List,
+    /// The default: cards (a saved choice of the table is kept).
+    #[default]
     Grid,
 }
 
@@ -168,20 +169,14 @@ pub(super) fn recent(items: &[Item], count: usize) -> Vec<Item> {
     newest
 }
 
-/// Which of the kit's tints a name wears: pictures pink, video and audio
-/// purple, PDFs blue, text green, archives amber, folders blue, the rest grey.
-pub(super) fn tint_for(path: &str, dir: bool) -> &'static str {
+/// Which of the kit's tints an item wears: folders blue, every file grey.
+pub(super) fn tint_for(_path: &str, dir: bool) -> &'static str {
+    // One accent family: folders are the tinted tile, files a quiet type tile
+    // (the type is the label and glyph, not a colour).
     if dir {
-        return "blue";
-    }
-    let kind = gtk::gio::content_type_guess(Some(leaf(path)), &[]).0;
-    match kind.split('/').next().unwrap_or_default() {
-        "image" => "pink",
-        "video" | "audio" => "purple",
-        "text" => "green",
-        _ if kind.contains("pdf") => "blue",
-        _ if kind.contains("zip") || kind.contains("tar") || kind.contains("compressed") => "amber",
-        _ => "grey",
+        "blue"
+    } else {
+        "grey"
     }
 }
 
@@ -342,12 +337,17 @@ mod tests {
                 key: SortKey::Size,
                 descending: false,
             },
-            mode: ViewMode::Grid,
+            mode: ViewMode::List,
         };
-        assert_eq!(prefs.render(), "size asc grid");
-        assert_eq!(Prefs::parse("size asc grid"), prefs);
+        assert_eq!(prefs.render(), "size asc list");
+        assert_eq!(Prefs::parse("size asc list"), prefs);
+        assert_eq!(
+            Prefs::parse("name asc list").mode,
+            ViewMode::List,
+            "a saved table stays"
+        );
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
-        assert_eq!(Prefs::default().render(), "modified desc list");
+        assert_eq!(Prefs::default().render(), "modified desc grid");
         for bad in [
             "",
             "size",
@@ -363,12 +363,9 @@ mod tests {
     #[test]
     fn kinds_wear_their_tint_and_label() {
         assert_eq!(tint_for("Trips", true), "blue");
-        assert_eq!(tint_for("Sunset.jpg", false), "pink");
-        assert_eq!(tint_for("Screencast.mp4", false), "purple");
-        assert_eq!(tint_for("Report.pdf", false), "blue");
-        assert_eq!(tint_for("notes.txt", false), "green");
-        assert_eq!(tint_for("backup.zip", false), "amber");
-        assert_eq!(tint_for("thing.keystore", false), "grey");
+        for name in ["Sunset.jpg", "Screencast.mp4", "Report.pdf", "backup.zip"] {
+            assert_eq!(tint_for(name, false), "grey", "files share one tint");
+        }
         assert_eq!(type_label("Trips/Sunset.jpg"), "JPG");
         assert_eq!(type_label("Makefile"), "File");
         assert_eq!(type_label(".hidden"), "File");

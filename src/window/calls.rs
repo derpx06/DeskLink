@@ -766,7 +766,7 @@ fn confirm_telephony(
     let devices = daemon.devices();
     let phone = pick_phone(devices.clone(), wanted);
     let Some(phone) = phone else {
-        let dialog = adw::AlertDialog::new(
+        let dialog = crate::window::ui_kit::alert(
             Some("No phone to call with"),
             Some(
                 &match wanted.and_then(|id| devices.iter().find(|device| device.id == id)) {
@@ -801,7 +801,7 @@ fn confirm_telephony(
             "_Call",
         )
     };
-    let dialog = adw::AlertDialog::new(Some(&title), Some(&body));
+    let dialog = crate::window::ui_kit::alert(Some(&title), Some(&body));
     dialog.add_response("cancel", "_Cancel");
     dialog.add_response("go", button);
     dialog.set_response_appearance("go", adw::ResponseAppearance::Suggested);

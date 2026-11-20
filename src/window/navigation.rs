@@ -172,7 +172,7 @@ impl DesklinkWindow {
     }
 
     /// Opens the note `id` in the notes list (from "Find anything").
-    pub(super) fn open_note(&self, id: &str) {
+    pub(crate) fn open_note(&self, id: &str) {
         self.show_page("notes");
         let imp = self.imp();
         if imp.main_stack.visible_child_name().as_deref() == Some("solo") {
@@ -311,6 +311,8 @@ impl DesklinkWindow {
         }
         imp.page.replace(name.to_string());
         imp.page_stack.set_visible_child_name(name);
+        // The setup banner belongs to Home and Settings only.
+        self.assert_sticky_notice();
         if let Some(sidebar) = imp.sidebar.borrow().as_ref() {
             sidebar.select(name);
         }

@@ -701,26 +701,10 @@ impl DesklinkWindow {
                         });
                     }
                 }
-                // Home: two columns side by side on a big window, else one.
-                "home-split" => {
-                    if let Some(split) = widget.downcast_ref::<gtk::Box>() {
-                        // Two columns from 780 px of page (the design's
-                        // 960 px column at its narrowest two-column width).
-                        let page = self.imp().page_stack.width();
-                        let wide = !compact && !large && (page >= 780 || (page == 0 && wide));
-                        split.set_orientation(if wide {
-                            gtk::Orientation::Horizontal
-                        } else {
-                            gtk::Orientation::Vertical
-                        });
-                        split.set_homogeneous(false);
-                        split.set_spacing(if wide { 34 } else { 24 });
-                        // 3fr / 2fr: the right column is two fifths of the rest.
-                        if let Some(right) = split.last_child() {
-                            let total = (overview::content_width(self) - 64).max(300);
-                            right
-                                .set_size_request(if wide { (total - 34) * 2 / 5 } else { -1 }, -1);
-                        }
+                // Home: the bento grid has twelve columns, two or one by the page's width.
+                "home-bento" => {
+                    if let Some(grid) = widget.downcast_ref::<gtk::Grid>() {
+                        overview::relayout_grid(grid, overview::content_width(self), large);
                     }
                 }
                 // Settings: the pages listed beside the open one on a big window.
@@ -731,25 +715,6 @@ impl DesklinkWindow {
                 // ... and the overview does not repeat the six sections or
                 // the search that the side list has.
                 "settings-overview-rows" | "settings-overview-search" => widget.set_visible(!wide),
-                // A terminal's row: the status pill beside the words, or under
-                // them (its words wrapping, never cut) when compact or large.
-                "term-body" => {
-                    if let Some(body) = widget.downcast_ref::<gtk::Box>() {
-                        let stacked = compact || large;
-                        body.set_orientation(if stacked {
-                            gtk::Orientation::Vertical
-                        } else {
-                            gtk::Orientation::Horizontal
-                        });
-                        if let Some(label) = body
-                            .last_child()
-                            .and_then(|pill| pill.last_child())
-                            .and_downcast::<gtk::Label>()
-                        {
-                            label.set_wrap(stacked);
-                        }
-                    }
-                }
                 // The open terminal's bar: one line on a wide window, the name
                 // over the actions (which wrap) otherwise.
                 "term-bar" => {
@@ -797,16 +762,36 @@ impl DesklinkWindow {
                 }
                 // Right-aligned beside the hero's name; under it when the
                 // hero stacks.
-                "hero-actions" => widget.set_halign(if compact {
-                    gtk::Align::Fill
-                } else {
-                    gtk::Align::End
-                }),
+                "hero-actions" => widget.set_halign(gtk::Align::Start),
+                // The device card: words and music side by side on a wide
+                // window, stacked otherwise (and when the text is large).
+                "device-layout" => {
+                    if let Some(card) = widget.downcast_ref::<gtk::Box>() {
+                        let side = overview::device_card_side_by_side(
+                            overview::content_width(self),
+                            compact,
+                            large,
+                        );
+                        card.set_orientation(if side {
+                            gtk::Orientation::Horizontal
+                        } else {
+                            gtk::Orientation::Vertical
+                        });
+                        if let Some(art) = card.first_child() {
+                            art.set_halign(if side {
+                                gtk::Align::Start
+                            } else {
+                                gtk::Align::Center
+                            });
+                        }
+                    }
+                }
                 // Notes: the list or the note, one at a time, when narrow;
                 // on a big window a wider list (the note keeps its measure).
                 "notes-split" => {
                     if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
-                        split.set_collapsed(compact);
+                        // The grid of cards is one pane at any width.
+                        split.set_collapsed(compact || split.has_css_class("dl-grid-mode"));
                         split.set_max_sidebar_width(if wide { 420.0 } else { 320.0 });
                         split.set_sidebar_width_fraction(if wide { 0.32 } else { 0.25 });
                     }
@@ -907,7 +892,7 @@ impl DesklinkWindow {
         })));
     }
 
-    pub(super) fn refresh_soon(&self) {
+    pub(crate) fn refresh_soon(&self) {
         let window = self.downgrade();
         // Guarded like the tick: events (`wake_ui`) refresh through here, and a
         // panic cannot unwind into GLib.

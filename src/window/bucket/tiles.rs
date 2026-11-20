@@ -396,8 +396,12 @@ pub(super) fn tile(
     let path = level.root.join(&item.path);
     let item = &shown_item(item, &level.view);
     let gone = is_gone(item, std::fs::symlink_metadata(&path).is_ok());
+    // `width` 0 is a grid card: it fills its column, a folder is a tinted
+    // folder tile and the select mark shows on hover, focus or when chosen.
+    let fluid = width == 0;
+    // One folder tint everywhere (Recently used and the grid).
     let tint = if item.dir {
-        "grey"
+        "blue"
     } else {
         tint_for(&item.path, false)
     };
@@ -406,8 +410,13 @@ pub(super) fn tile(
     preview.add_css_class("bucket-tile-preview");
     preview.add_css_class(&format!("dl-tint-{tint}"));
     if let Some(base) = preview.child() {
-        base.set_size_request(width, width * 3 / 4);
-        base.set_hexpand(false);
+        if fluid {
+            base.set_size_request(-1, 112);
+            base.set_hexpand(true);
+        } else {
+            base.set_size_request(width, width * 3 / 4);
+            base.set_hexpand(false);
+        }
     }
     let kind = crate::thumbnails::kind_of(&path);
     let key = std::fs::metadata(&path).ok().and_then(|metadata| {
@@ -445,7 +454,7 @@ pub(super) fn tile(
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
-        .width_request(width)
+        .width_request(if fluid { 168 } else { width })
         .build();
     content.append(&preview);
     let name = ellipsized(leaf(&item.path), &["files-name", "bucket-tile-name"]);
@@ -462,6 +471,12 @@ pub(super) fn tile(
         } else {
             format!("{} · in {place}", size_text(item, &level.view))
         }
+    } else if fluid {
+        format!(
+            "{} · {}",
+            size_text(item, &level.view),
+            modified_words(item)
+        )
     } else {
         format!(
             "{} · {}",
@@ -502,9 +517,13 @@ pub(super) fn tile(
     let overlay = gtk::Overlay::builder()
         .child(&button)
         .css_classes(["files-item", "bucket-tile-box"])
-        .halign(gtk::Align::Start)
+        .halign(if fluid {
+            gtk::Align::Fill
+        } else {
+            gtk::Align::Start
+        })
         // A progress bar inside would make it expand and leave a gap after it.
-        .hexpand(false)
+        .hexpand(fluid)
         .build();
     let check = check_box();
     if selectable {
@@ -580,6 +599,10 @@ fn attach(
             menu.set_margin_end(16);
         }
         overlay.add_overlay(&menu);
+        if item.state == ItemState::Conflict {
+            // Its menu holds the choice: never hidden until hover.
+            overlay.add_css_class("chosen");
+        }
         // A conflict waits for a choice that is in this menu, and a tile's
         // menu is how it is reached: always shown for them (a touch or a
         // pen has no hover).
@@ -892,7 +915,7 @@ pub(super) fn rename(button: &impl IsA<gtk::Widget>, path: &Path) {
         .build();
     entry.update_property(&[gtk::accessible::Property::Label("New name")]);
     entry.set_width_request(320);
-    let dialog = adw::AlertDialog::new(Some("Rename"), None);
+    let dialog = crate::window::ui_kit::alert(Some("Rename"), None);
     dialog.set_extra_child(Some(&entry));
     dialog.add_responses(&[("cancel", "_Cancel"), ("rename", "_Rename")]);
     dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);

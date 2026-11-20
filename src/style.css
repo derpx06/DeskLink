@@ -105,8 +105,8 @@ menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_te
   min-width: 34px;
   min-height: 34px;
   border-radius: 11px;
-  background-color: @dl_tint_blue;
-  color: @dl_tint_blue_fg;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
 }
 .navigation-sidebar { padding: 0 12px; background: none; }
 /* The search pill's "Ctrl" and "K" as two small chips (11 px, off the kit's scale): the "+" between them loses its size. */
@@ -386,6 +386,14 @@ banner.dl-banner-host > revealer > widget {
   color: @dl_on_error_container;
   box-shadow: none;
 }
+/* A setup problem is calm: amber, slim, one line of words. */
+banner.dl-banner-host.calm > revealer > widget {
+  padding: 0 4px 0 16px;
+  background-color: @dl_warn_container;
+  color: @dl_on_warn_container;
+}
+banner.dl-banner-host.calm > revealer > widget label { font-weight: 500; font-size: 0.93em; }
+banner.dl-banner-host.calm > revealer > widget button { min-height: 32px; color: @dl_on_warn_container; }
 banner.dl-banner-host > revealer > widget label { font-weight: 600; }
 banner.dl-banner-host > revealer > widget button {
   min-height: 40px;

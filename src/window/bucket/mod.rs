@@ -152,7 +152,7 @@ fn region(title: &str) -> gtk::Box {
 }
 
 /// The Bucket, first on the Files page: a card with its state and size, Open
-/// and Add files (the one primary button), and a strip of the newest items'
+/// (adding is the page header's Send files, or inside the Bucket), and a strip of the newest items'
 /// pictures. A drop on it goes in the Bucket (a drop anywhere else on the
 /// page goes to the phone). Each picture opens the Bucket, where every item
 /// has its menu, keys and selection.
@@ -160,7 +160,7 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
     let region = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)
-        .css_classes(["files-bucket", "home-panel", "wash-green"])
+        .css_classes(["files-bucket", "home-panel", "wash-blue"])
         .build();
     // Stacked (the words, then the buttons) when the page is narrow.
     let head = gtk::Box::builder().spacing(14).build();
@@ -171,7 +171,7 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         .hexpand(false)
         .width_request(44)
         .height_request(44)
-        .css_classes(["dl-tint-square", "dl-tint-green"])
+        .css_classes(["dl-tint-square", "dl-tint-blue"])
         .build();
     tile.append(
         &gtk::Image::builder()
@@ -192,7 +192,7 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
     words.append(&title);
     words.append(&summary(view, device));
     head.append(&words);
-    let open = ui_kit::button(ButtonKind::Text, "Open", None);
+    let open = ui_kit::button(ButtonKind::Outline, "Open", None);
     open.set_valign(gtk::Align::Center);
     open.set_tooltip_text(Some(&shown_path(&view.pair.root)));
     open.update_property(&[gtk::accessible::Property::Label("Open the Bucket")]);
@@ -203,7 +203,6 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         }
     });
     head.append(&open);
-    head.append(&add_button_primary(&device.id));
     region.append(&head);
     if let Some(banner) = problem_banner(view) {
         region.append(&banner);
@@ -217,14 +216,17 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
     level.sort_by_key(|item| std::cmp::Reverse(item.mtime));
     if level.is_empty() {
         let hint = text(
-            "Nothing in it yet. Choose Add files, drop files on this card, or press Ctrl+V.",
+            "Nothing in it yet. Open it to add files, or drop files on this card.",
             &["dl-secondary"],
         );
         hint.set_wrap(true);
         hint.set_xalign(0.0);
         region.append(&hint);
     } else {
-        let strip = gtk::Box::builder().spacing(12).build();
+        let strip = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["files-strip"])
+            .build();
         for item in level.iter().take(OVERVIEW_ITEMS) {
             strip.append(&preview_tile(win, view, item));
         }
@@ -233,6 +235,8 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
+            // A scrollbar that stays visible is the cue that more is beside.
+            .overlay_scrolling(false)
             .build();
         region.append(&scroll);
         if level.len() > OVERVIEW_ITEMS {
