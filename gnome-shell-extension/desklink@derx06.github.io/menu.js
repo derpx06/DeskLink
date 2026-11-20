@@ -657,7 +657,8 @@ export function fillMenu(menu, ctx) {
     if (!menu.setHeader && selected) {
         // A plain popup menu has no header: a title row in its place.
         const head = box({style_class: 'desklink-head'});
-        const title = column();
+        head.add_child(new St.Icon({icon_name: headerGlyph(selected).icon, style_class: 'desklink-glyph', y_align: Clutter.ActorAlign.CENTER}));
+        const title = column({x_expand: true});
         title.add_child(label(selected.name, 'desklink-head-title'));
         title.add_child(dim(label(headerLine(selected), 'desklink-row-detail')));
         head.add_child(title);

@@ -100,7 +100,19 @@
 /* A switch row's words start where an icon row's words do. */
 .desklink-icon-space { width: 16px; }
 .desklink-switch-words { spacing: 2px; }
-.desklink-head { padding: 0 0 6px; }
+.desklink-head { padding: 0 0 6px; spacing: 12px; }
+/* The device's glyph tile: the accent at a low wash (GNOME 45 and 46 have no
+   accent colour: the fallback comes first). */
+.desklink-glyph {
+  icon-size: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: #3584e4;
+  background-color: rgba(53, 132, 228, 0.22);
+  color: -st-accent-color;
+  background-color: st-transparentize(-st-accent-color, 0.78);
+}
 .desklink-head-title { font-weight: bold; font-size: 1.1em; }
 .desklink-line { spacing: 6px; }
 .desklink-row-title { font-weight: bold; }
