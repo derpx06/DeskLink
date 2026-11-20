@@ -255,6 +255,13 @@ pub(super) fn refresh_selection() {
                 button.remove_css_class("selected");
                 check.remove_css_class("on");
             }
+            // A card's mark shows on hover or focus, and on every card once
+            // anything is chosen.
+            if on {
+                check.add_css_class("shown");
+            } else {
+                check.remove_css_class("shown");
+            }
             button.update_state(&[gtk::accessible::State::Selected(Some(chosen))]);
         }
     }

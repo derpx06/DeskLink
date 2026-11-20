@@ -396,8 +396,15 @@ pub(super) fn tile(
     let path = level.root.join(&item.path);
     let item = &shown_item(item, &level.view);
     let gone = is_gone(item, std::fs::symlink_metadata(&path).is_ok());
+    // `width` 0 is a grid card: it fills its column, a folder is a tinted
+    // folder tile and the select mark shows on hover, focus or when chosen.
+    let fluid = width == 0;
     let tint = if item.dir {
-        "grey"
+        if fluid {
+            "blue"
+        } else {
+            "grey"
+        }
     } else {
         tint_for(&item.path, false)
     };
@@ -406,8 +413,13 @@ pub(super) fn tile(
     preview.add_css_class("bucket-tile-preview");
     preview.add_css_class(&format!("dl-tint-{tint}"));
     if let Some(base) = preview.child() {
-        base.set_size_request(width, width * 3 / 4);
-        base.set_hexpand(false);
+        if fluid {
+            base.set_size_request(-1, 112);
+            base.set_hexpand(true);
+        } else {
+            base.set_size_request(width, width * 3 / 4);
+            base.set_hexpand(false);
+        }
     }
     let kind = crate::thumbnails::kind_of(&path);
     let key = std::fs::metadata(&path).ok().and_then(|metadata| {
@@ -445,7 +457,7 @@ pub(super) fn tile(
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
-        .width_request(width)
+        .width_request(if fluid { 168 } else { width })
         .build();
     content.append(&preview);
     let name = ellipsized(leaf(&item.path), &["files-name", "bucket-tile-name"]);
@@ -463,11 +475,19 @@ pub(super) fn tile(
             format!("{} · in {place}", size_text(item, &level.view))
         }
     } else {
-        format!(
-            "{} · {}",
-            type_label(&item.path),
-            size_text(item, &level.view)
-        )
+        if fluid {
+            format!(
+                "{} · {}",
+                size_text(item, &level.view),
+                modified_words(item)
+            )
+        } else {
+            format!(
+                "{} · {}",
+                type_label(&item.path),
+                size_text(item, &level.view)
+            )
+        }
     };
     let sub_line = ellipsized(&sub, &["dl-secondary", "numeric"]);
     sub_line.set_max_width_chars(14);
@@ -502,9 +522,13 @@ pub(super) fn tile(
     let overlay = gtk::Overlay::builder()
         .child(&button)
         .css_classes(["files-item", "bucket-tile-box"])
-        .halign(gtk::Align::Start)
+        .halign(if fluid {
+            gtk::Align::Fill
+        } else {
+            gtk::Align::Start
+        })
         // A progress bar inside would make it expand and leave a gap after it.
-        .hexpand(false)
+        .hexpand(fluid)
         .build();
     let check = check_box();
     if selectable {

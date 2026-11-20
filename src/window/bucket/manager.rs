@@ -416,15 +416,22 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
         let grid = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .homogeneous(true)
+            .css_classes(["bucket-grid"])
             .min_children_per_line(1)
-            .max_children_per_line(24)
+            .max_children_per_line(4)
             .column_spacing(12)
             .row_spacing(12)
             .valign(gtk::Align::Start)
             .build();
         grid.update_property(&[gtk::accessible::Property::Label("Bucket items")]);
         for item in items.iter().take(MAX_TILES) {
-            grid.append(&tile(win, item, &level, TILE, true));
+            let card = tile(win, item, &level, 0, true);
+            grid.append(&card);
+            // The card is the focus target (arrows move in 2D between
+            // cards), not the grid's own wrapper.
+            if let Some(wrapper) = card.parent() {
+                wrapper.set_focusable(false);
+            }
         }
         block.append(&grid);
     }
