@@ -43,7 +43,7 @@ pub(super) fn now_playing_panel(
         .hexpand(true)
         .css_classes(["dl-np-head"])
         .build();
-    head.append(&art(44, media.album_art.as_ref()));
+    head.append(&art(56, media.album_art.as_ref()));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(1)

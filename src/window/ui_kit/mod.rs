@@ -516,15 +516,15 @@ pub(crate) fn quick_action(icon_name: &str, label: &str) -> gtk::Button {
 pub(crate) fn quick_tile(icon_name: &str, label: &str, tint: &str) -> gtk::Button {
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .halign(gtk::Align::Start)
+        .spacing(8)
+        .halign(gtk::Align::Center)
         .build();
     let square = gtk::Box::builder()
-        .halign(gtk::Align::Start)
+        .halign(gtk::Align::Center)
         .valign(gtk::Align::Start)
         .hexpand(false)
-        .width_request(34)
-        .height_request(34)
+        .width_request(52)
+        .height_request(52)
         .css_classes(["dl-tint-square", &format!("dl-tint-{tint}")])
         .build();
     square.append(
@@ -540,7 +540,8 @@ pub(crate) fn quick_tile(icon_name: &str, label: &str, tint: &str) -> gtk::Butto
     content.append(
         &gtk::Label::builder()
             .label(label)
-            .xalign(0.0)
+            .xalign(0.5)
+            .justify(gtk::Justification::Center)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["dl-quick-label"])
             .build(),

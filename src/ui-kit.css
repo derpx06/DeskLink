@@ -607,3 +607,71 @@ popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
 }
 .dl-device-card { background-image: linear-gradient(135deg, @dl_card_glow, transparent 70%); }
 .dl-quick-tile:hover { background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%); }
+
+/* ── Home, Studio: a hero without a box, a round dock, shelves of cards ───── */
+/* The hero is not a card: a soft glow from the top left (the theme's glow
+ * token) behind it, no edge. */
+.dl-device-card {
+  background-color: transparent;
+  background-image: radial-gradient(ellipse at 14% 30%, @dl_card_glow, transparent 62%);
+  box-shadow: none;
+  border-radius: 22px;
+  padding: 24px;
+}
+/* The serif display face is for the phone's name and its percentage only. */
+.dl-device-card .dl-band-name {
+  font-family: "Fraunces", "Source Serif 4", "Noto Serif", "DejaVu Serif", serif;
+  font-size: 2em;
+  font-weight: 500;
+}
+.dl-device-card .battery-percent {
+  font-family: "Fraunces", "Source Serif 4", "Noto Serif", "DejaVu Serif", serif;
+  font-size: 1.57em;
+  font-weight: 500;
+}
+/* The music: a glass card. */
+.dl-now-playing { background-color: alpha(@dl_text, 0.07); box-shadow: inset 0 0 0 1px alpha(@dl_text, 0.08); border-radius: 18px; }
+.dl-now-playing .album-art { border-radius: 12px; }
+
+/* The dock: six round buttons with their words under them. */
+.dl-quick-tile {
+  min-height: 0;
+  padding: 8px 4px;
+  border-radius: 14px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+.dl-quick-tile:hover { background-color: alpha(@dl_text, 0.05); background-image: none; }
+.dl-quick-tile:active { background-color: alpha(@dl_text, 0.09); }
+.dl-quick-tile .dl-tint-square { min-width: 52px; min-height: 52px; border-radius: 999px; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-quick-tile .dl-tint-square image { -gtk-icon-size: 20px; }
+.dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
+
+/* Shelves. */
+.home-shelf-title { font-size: 1.14em; font-weight: 600; }
+.home-shelf.stale { opacity: 0.6; }
+scrolledwindow.home-shelf-scroll { background: none; }
+scrolledwindow.home-shelf-scroll undershoot.left { background-image: linear-gradient(to right, @dl_panel, transparent); }
+scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gradient(to left, @dl_panel, transparent); }
+.home-shelf-card {
+  padding: 12px;
+  border: none;
+  border-radius: 18px;
+  background-color: @dl_surface;
+  background-image: linear-gradient(135deg, @dl_card_wash, transparent 62%);
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+  font-weight: normal;
+  transition: background-color 140ms ease;
+}
+.home-shelf-card:hover { background-color: mix(@dl_surface, @dl_text, 0.05); }
+.home-shelf-card:active { background-color: mix(@dl_surface, @dl_text, 0.09); }
+.home-shelf-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.home-shelf-card .home-reply { opacity: 0; transition: opacity 140ms ease; }
+.home-shelf-card:hover .home-reply, .home-shelf-card:focus-within .home-reply, .home-shelf-card .home-reply:focus-visible { opacity: 1; }
+.home-shelf-empty { padding: 16px; }
+.home-thumb { border-radius: 12px; background-color: @dl_surface_2; }
+.home-thumb-tile { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.home-thumb-tile image { -gtk-icon-size: 24px; }
+.vertical .home-shelf-card { min-width: 0; }

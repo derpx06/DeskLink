@@ -691,10 +691,10 @@ impl DesklinkWindow {
                         });
                     }
                 }
-                // Home: the bento grid has twelve columns, two or one by the page's width.
-                "home-bento" => {
-                    if let Some(grid) = widget.downcast_ref::<gtk::Grid>() {
-                        overview::relayout_grid(grid, overview::content_width(self), large);
+                // Home: the shelves are rows that scroll sideways, or lists when narrow.
+                "home-shelves" => {
+                    if let Some(shelves) = widget.downcast_ref::<gtk::Box>() {
+                        overview::relayout_shelves(shelves, overview::content_width(self), large);
                     }
                 }
                 // Settings: the pages listed beside the open one on a big window.

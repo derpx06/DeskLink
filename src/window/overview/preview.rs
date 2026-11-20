@@ -83,6 +83,8 @@ pub(super) const TRANSITION_MS: i64 = 250;
 const PULSE_MS: i64 = 700;
 /// The slowest-moving ambient loops (charging glow, bolt) and the music bars.
 const LOOP_S: f64 = 2.4;
+/// How much larger than its own geometry the hero draws the phone.
+const HERO_SCALE: f64 = 1.55;
 
 /// Whether the frame clock is needed now.
 pub(super) fn needs_ticks(
@@ -177,6 +179,8 @@ impl Anim {
 pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
     let shape = shape_of(&device.device_type);
     let (w, h) = shape.area();
+    // The hero draws it larger (the same drawing, scaled).
+    let (w, h) = ((f64::from(w) * HERO_SCALE) as i32, (f64::from(h) * HERO_SCALE) as i32);
     let area = gtk::DrawingArea::builder()
         .content_width(w)
         .content_height(h)
@@ -242,7 +246,8 @@ pub(super) fn preview(device: &DeviceView, playing: bool) -> gtk::DrawingArea {
                     c("dl_text"),
                 ]);
             }
-            draw(cr, f64::from(width), f64::from(height), &a);
+            cr.scale(HERO_SCALE, HERO_SCALE);
+            draw(cr, f64::from(width) / HERO_SCALE, f64::from(height) / HERO_SCALE, &a);
             let shown = a.level();
             KEPT.with(|k| {
                 let mut k = k.borrow_mut();

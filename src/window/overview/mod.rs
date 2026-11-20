@@ -37,20 +37,19 @@ use crate::link_glyph::{battery_ring, LinkState, Presentation};
 
 mod avatar;
 mod balance;
-mod bento;
 mod cards;
 mod hero;
 mod links;
 mod media;
 mod notes_card;
 mod player;
+mod studio;
 mod preview;
 mod tiles;
 mod widgets;
 use cards::*;
 use hero::*;
 use media::*;
-use notes_card::notes_card;
 use tiles::*;
 use widgets::*;
 
@@ -187,53 +186,23 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
                 page.append(&card);
             }
         }
-        // The widgets, on the bento grid (`bento`): the device card (with what
-        // the phone plays inside it, nothing when it plays nothing) and the
-        // clipboard, the quick actions, then what came in.
-        let grid = bento::grid();
+        // Studio: the hero (no box), then the dock and the shelves.
         let wide = !imp.narrow.get()
             && device_card_side_by_side(
                 balance::content_width(win),
                 imp.compact.get(),
                 super::refresh::large_text(),
             );
-        let solo = away || !desktop_sends(crate::device_links::packet::PACKET_TYPE_CLIPBOARD);
-        bento::add(
-            &grid,
-            if solo {
-                "home-w-device-solo"
-            } else {
-                "home-w-device"
-            },
-            &hero(daemon, device, wide),
-        );
-        if !away {
-            if !solo {
-                bento::add(&grid, "home-w-clipboard", &clipboard_card(device));
-            }
-            bento::add(&grid, "home-w-tiles", &tiles(daemon, device));
-        }
-        bento::add(&grid, "home-w-notifications", &notifications_card(device));
-        bento::add(&grid, "home-w-files", &files_card(device));
-        bento::add(&grid, "home-w-notes", &notes_card(win, device));
-        bento::add(
-            &grid,
-            if away {
-                "home-w-terminals-solo"
-            } else {
-                "home-w-terminals"
-            },
-            &terminals_card(win, device),
-        );
-        if !away {
-            bento::add(&grid, "home-w-activity", &activity_widget(daemon, device));
-        }
-        bento::relayout(
-            &grid,
+        let hero = hero(daemon, device, wide);
+        hero.set_widget_name("home-w-device");
+        page.append(&hero);
+        let shelves = studio::body(win, daemon, device);
+        studio::relayout(
+            &shelves,
             balance::content_width(win),
             super::refresh::large_text(),
         );
-        page.append(&grid);
+        page.append(&shelves);
     } else if device.status == DeviceStatus::PairRequestedByPeer {
         page.append(&super::pairing::pair_request_view(daemon, device));
     } else if device.status == DeviceStatus::PairRequested {
@@ -257,7 +226,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
 pub(in crate::window) const HOME_WIDTH: i32 = 1164;
 pub(in crate::window) const HOME_WIDE_WIDTH: i32 = HOME_WIDTH;
 pub(in crate::window) use balance::content_width;
-pub(in crate::window) use bento::relayout as relayout_grid;
+pub(in crate::window) use studio::relayout as relayout_shelves;
 
 /// The phone's ongoing items that show now (W13).
 fn shown_activities<'a>(
