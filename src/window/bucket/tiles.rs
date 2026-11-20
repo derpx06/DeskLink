@@ -399,12 +399,9 @@ pub(super) fn tile(
     // `width` 0 is a grid card: it fills its column, a folder is a tinted
     // folder tile and the select mark shows on hover, focus or when chosen.
     let fluid = width == 0;
+    // One folder tint everywhere (Recently used and the grid).
     let tint = if item.dir {
-        if fluid {
-            "blue"
-        } else {
-            "grey"
-        }
+        "blue"
     } else {
         tint_for(&item.path, false)
     };
