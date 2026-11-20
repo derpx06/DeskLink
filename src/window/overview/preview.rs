@@ -535,7 +535,7 @@ fn draw(cr: &gtk::cairo::Context, width: f64, height: f64, a: &Anim) {
         let _ = cr.stroke();
     }
     // Music: four bars under the cell.
-    if a.playing || (a.link == Link::Up && a.playing) {
+    if a.playing {
         let hs = eq_heights(if a.motion { t } else { 0.0 }, true);
         let baseline = sy + sh * 0.80;
         for (i, k) in hs.iter().enumerate() {

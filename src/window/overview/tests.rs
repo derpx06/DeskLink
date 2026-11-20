@@ -292,7 +292,7 @@ fn the_preview_moves_only_when_something_moves() {
 #[test]
 fn the_level_eases_in_a_quarter_second_and_the_bars_stay_in_range() {
     use preview::{eq_heights, level_now, TRANSITION_MS};
-    assert!(TRANSITION_MS <= 250);
+    const { assert!(TRANSITION_MS <= 250) };
     assert_eq!(level_now(0.0, 0.8, 0), 0.0);
     assert!((level_now(0.0, 0.8, TRANSITION_MS) - 0.8).abs() < 1e-9);
     assert!((level_now(0.8, 0.2, 10_000) - 0.2).abs() < 1e-9);
