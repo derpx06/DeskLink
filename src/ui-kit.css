@@ -432,7 +432,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-quick-tile { transition: background-color 140ms ease; }
 .dl-quick-tile:hover { background-color: mix(@dl_surface, @dl_text, 0.06); }
 .dl-quick-tile:active { background-color: mix(@dl_surface, @dl_text, 0.10); }
-.dl-quick-tile:focus-visible { outline: 2px solid @dl_accent_fill; outline-offset: 2px; }
+.dl-quick-tile:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
 .dl-quick-tile.on { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 /* File-type tiles (Bucket, Home's recent files): the type is the
