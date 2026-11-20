@@ -32,7 +32,7 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // text, text2, text3; text_faint is for glyphs only, never text.
     ("dl_text", "#1c1c1c", "#e2e3e6"),
     ("dl_text_dim", "#5a5a5a", "#a4a4a8"),
-    ("dl_hint", "#666666", "#8b8c8f"),
+    ("dl_hint", "#666666", "#98989b"),
     ("dl_text_faint", "#8f8f97", "#747477"),
     // inverse / onInverse: the toast.
     ("dl_inverse", "#323232", "#dddee1"),
@@ -190,16 +190,30 @@ impl Theme {
     }
 }
 
+#[cfg(not(test))]
 static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+// Tests run in parallel: each test thread keeps its own theme.
+#[cfg(test)]
+thread_local! {
+    static THEME: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
 
 /// The theme in force (Mango until one is chosen or loaded).
 pub(crate) fn theme() -> Theme {
-    Theme::ALL[usize::from(THEME.load(std::sync::atomic::Ordering::Relaxed)).min(3)]
+    #[cfg(not(test))]
+    let at = THEME.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    let at = THEME.with(std::cell::Cell::get);
+    Theme::ALL[usize::from(at).min(3)]
 }
 
 pub(crate) fn set_theme(theme: Theme) {
-    let at = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
-    THEME.store(at as u8, std::sync::atomic::Ordering::Relaxed);
+    let at = Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0) as u8;
+    #[cfg(not(test))]
+    THEME.store(at, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    THEME.with(|cell| cell.set(at));
 }
 
 /// The look of the shell when the system look is not in force.
@@ -967,6 +981,8 @@ mod tests {
     /// The old names still resolve, to the computer app's values.
     #[test]
     fn the_aliases_resolve_to_the_new_look() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         // Dark: the neutral "cinematic" palette (OKLCH, chroma <= 0.006 on
         // the ground; calm status tones at lightness ~0.78), and the accent
         // names follow the tonal Blue set (no GNOME accent reported here).
@@ -980,7 +996,7 @@ mod tests {
             ("error_color", "#c01c28", "#f19e97"),
             ("warning_color", "#7d5200", "#d8b260"),
             ("text_dim", "#5a5a5a", "#a4a4a8"),
-            ("text_faint", "#666666", "#8b8c8f"),
+            ("text_faint", "#666666", "#98989b"),
             ("mint", "#0a6b42", "#82cb9b"),
             ("coral", "#a84300", "#eca56f"),
             ("surface_2", "#f0f0f0", "#2c2c30"),
@@ -1034,6 +1050,8 @@ mod tests {
     /// card tint too, as a concrete colour: not the plain neutral surface.
     #[test]
     fn libadwaita_surfaces_carry_the_accent_tint() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         for dark in [false, true] {
             let plain = value("dl_surface", dark, false).unwrap();
             let sheet = css(dark, true, false);
@@ -1061,6 +1079,8 @@ mod tests {
     /// and flat in high contrast.
     #[test]
     fn the_shell_tint_follows_the_accent_and_high_contrast_has_none() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         for dark in [false, true] {
             let tint = css(dark, true, false);
             assert!(tint.contains("@define-color dl_window_tint mix("), "{tint}");
@@ -1103,6 +1123,8 @@ mod tests {
     /// high contrast is the same either way.
     #[test]
     fn matching_the_system_look_makes_the_shell_neutral() {
+        // These pin the Classic look (the accent-tinted shell).
+        set_theme(Theme::Classic);
         for dark in [false, true] {
             let on = css_in(true, dark, true, false);
             let off = css_in(false, dark, true, false);
