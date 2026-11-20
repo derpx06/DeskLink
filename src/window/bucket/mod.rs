@@ -205,7 +205,10 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         }
     });
     head.append(&open);
-    head.append(&add_split(&device.id));
+    // An empty Bucket has the same two actions below, in full: not twice.
+    if !view.items.is_empty() {
+        head.append(&add_split(&device.id));
+    }
     region.append(&head);
     if let Some(banner) = problem_banner(view) {
         region.append(&banner);

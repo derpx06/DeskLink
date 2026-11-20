@@ -252,10 +252,17 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
         .build();
     let state = gtk::Box::builder().spacing(8).build();
     let connected = device.feature_transport_ready;
-    state.append(&ui_kit::status_dot(if connected {
-        Status::Ok
-    } else {
+    let failed_items = view
+        .items
+        .iter()
+        .filter(|item| item.state == ItemState::Failed)
+        .count();
+    state.append(&ui_kit::status_dot(if !connected {
         Status::Idle
+    } else if failed_items > 0 {
+        Status::Err
+    } else {
+        Status::Ok
     }));
     let counts = Counts {
         total: view.items.len(),
@@ -290,7 +297,8 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     };
     let idle = idle_now();
     let line = text(&idle, &["dl-secondary", "numeric"]);
-    line.set_wrap(true);
+    // The words stay on one line beside Retry.
+    line.set_wrap(counts.failed == 0);
     state.append(&line);
     if counts.failed > 0 && connected {
         let retry = ui_kit::button(ButtonKind::Tonal, "Retry", None);

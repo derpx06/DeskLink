@@ -304,6 +304,8 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 
 .bucket-naming { padding: 6px 8px; }
 .bucket-name-entry { min-height: 32px; }
-splitbutton.dl-split.bucket-add > button,
-splitbutton.dl-split.bucket-add > menubutton > button { background-color: @dl_accent_container; color: @dl_on_accent_container; }
-splitbutton.dl-split.bucket-add > separator { background-color: alpha(@dl_on_accent_container, 0.3); }
+window splitbutton.dl-split.bucket-add > button,
+window splitbutton.dl-split.bucket-add > menubutton > button { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+window splitbutton.dl-split.bucket-add > separator { background-color: alpha(@dl_on_accent_container, 0.3); }
+.bucket-tile-preview image.bucket-badge.failed { color: @dl_error_text; }
+.bucket-tile-preview image.bucket-badge.moving { color: @dl_accent_text; }
