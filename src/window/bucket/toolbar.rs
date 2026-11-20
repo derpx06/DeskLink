@@ -361,7 +361,11 @@ pub(super) fn sync_status(
     match phase {
         Phase::Syncing(_) if counts.paused => ("Paused".into(), false),
         Phase::Syncing(_) => (
-            format!("Syncing {} of {}", counts.synced.min(counts.total), counts.total),
+            format!(
+                "Syncing {} of {}",
+                counts.synced.min(counts.total),
+                counts.total
+            ),
             false,
         ),
         Phase::Scanning => ("Checking\u{2026}".into(), false),
@@ -491,7 +495,7 @@ pub(super) fn add_split(device: &str) -> adw::SplitButton {
         .tooltip_text(ADD_FILES_TIP)
         .dropdown_tooltip("More ways to add")
         .valign(gtk::Align::Center)
-        .css_classes(["dl-split", "bucket-add"])
+        .css_classes(["bucket-add"])
         .build();
     button.update_property(&[gtk::accessible::Property::Label(ADD_FILES_TIP)]);
     let id = device.to_string();

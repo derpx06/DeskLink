@@ -1680,7 +1680,10 @@ mod tests {
         assert!(dir.is_dir());
         // Another file of the same name is never overwritten.
         fs::write(dir.join("a.txt"), b"x").unwrap();
-        assert_eq!(store.available_destination_name("a.txt").unwrap(), "a (2).txt");
+        assert_eq!(
+            store.available_destination_name("a.txt").unwrap(),
+            "a (2).txt"
+        );
         let _ = fs::remove_dir_all(base);
     }
 

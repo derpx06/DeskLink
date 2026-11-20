@@ -38,7 +38,12 @@ pub(super) enum Decision {
 
 /// What Enter does with `typed`. `siblings` are the names beside it, `own`
 /// the item's current name when renaming.
-pub(super) fn decide(creating: bool, typed: &str, siblings: &[String], own: Option<&str>) -> Decision {
+pub(super) fn decide(
+    creating: bool,
+    typed: &str,
+    siblings: &[String],
+    own: Option<&str>,
+) -> Decision {
     let taken = |name: &str| {
         let folded = folders::fold_name(name);
         siblings
@@ -115,7 +120,10 @@ pub(super) fn begin_create() {
 
 /// F2 or "Rename" on the item at `path`.
 pub(super) fn begin_rename(path: &Path) {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
     start(Target::Rename(path.to_path_buf()), name);
 }
 
@@ -171,7 +179,16 @@ pub(super) fn inline(item: &Item, level: &Level, list: bool) -> Option<gtk::Over
             .css_classes(["files-li", "bucket-naming"])
             .build();
         row.append(&gtk::Box::builder().width_request(18).build());
-        row.append(&tint_icon(&item.path, item.dir, 28, if item.dir { "blue" } else { tint_for(&item.path, false) }));
+        row.append(&tint_icon(
+            &item.path,
+            item.dir,
+            28,
+            if item.dir {
+                "blue"
+            } else {
+                tint_for(&item.path, false)
+            },
+        ));
         row.append(&field);
         row
     } else {
@@ -184,7 +201,11 @@ pub(super) fn inline(item: &Item, level: &Level, list: bool) -> Option<gtk::Over
         let preview = crate::window::transfers::card_tile();
         preview.remove_css_class("files-thumb-clip");
         preview.add_css_class("bucket-tile-preview");
-        preview.add_css_class(if item.dir { "dl-tint-blue" } else { "dl-tint-grey" });
+        preview.add_css_class(if item.dir {
+            "dl-tint-blue"
+        } else {
+            "dl-tint-grey"
+        });
         if let Some(base) = preview.child() {
             base.set_size_request(-1, 112);
             base.set_hexpand(true);
@@ -206,7 +227,12 @@ pub(super) fn inline(item: &Item, level: &Level, list: bool) -> Option<gtk::Over
         card.append(&field);
         card
     };
-    Some(gtk::Overlay::builder().child(&content).css_classes(["files-item"]).build())
+    Some(
+        gtk::Overlay::builder()
+            .child(&content)
+            .css_classes(["files-item"])
+            .build(),
+    )
 }
 
 /// The entry, and under it the plain-words error when there is one.
@@ -359,7 +385,10 @@ mod tests {
 
     #[test]
     fn an_empty_name_falls_back_to_new_folder_and_counts_up() {
-        assert_eq!(decide(true, "", &[], None), Decision::Commit("New folder".into()));
+        assert_eq!(
+            decide(true, "", &[], None),
+            Decision::Commit("New folder".into())
+        );
         assert_eq!(
             decide(true, "  ", &names(&["New folder"]), None),
             Decision::Commit("New folder 2".into())
@@ -387,7 +416,9 @@ mod tests {
         for bad in ["a/b", "a:b", ".hidden", "name."] {
             assert_eq!(
                 decide(true, bad, &[], None),
-                Decision::Stay("That name cannot be used. Leave out / \\ : and dots at the ends.".into()),
+                Decision::Stay(
+                    "That name cannot be used. Leave out / \\ : and dots at the ends.".into()
+                ),
                 "{bad}"
             );
         }

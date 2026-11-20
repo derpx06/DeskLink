@@ -589,7 +589,9 @@ fn open_downloads_button() -> gtk::Button {
         "Open received files",
         Some("desklink-folder-symbolic"),
     );
-    button.set_tooltip_text(Some("Open the folder your received files are saved in (Downloads/DeskLink)"));
+    button.set_tooltip_text(Some(
+        "Open the folder your received files are saved in (Downloads/DeskLink)",
+    ));
     mark_narrow(&button);
     button
 }

@@ -259,9 +259,17 @@ fn empty_card_actions(device: &str) -> gtk::Box {
         .css_classes(["bucket-empty-actions"])
         .build();
     row.set_widget_name("responsive");
-    let files = ui_kit::button(ButtonKind::Primary, "Add files", Some("desklink-add-symbolic"));
+    let files = ui_kit::button(
+        ButtonKind::Primary,
+        "Add files",
+        Some("desklink-add-symbolic"),
+    );
     files.set_tooltip_text(Some(ADD_FILES_TIP));
-    let folder = ui_kit::button(ButtonKind::Tonal, "Add folder", Some("desklink-folder-symbolic"));
+    let folder = ui_kit::button(
+        ButtonKind::Tonal,
+        "Add folder",
+        Some("desklink-folder-symbolic"),
+    );
     folder.set_tooltip_text(Some(ADD_FOLDER_TIP));
     let id = device.to_string();
     files.connect_clicked(move |button| choose(button, &id));
@@ -269,7 +277,11 @@ fn empty_card_actions(device: &str) -> gtk::Box {
     folder.connect_clicked(move |button| choose_folder(button, &id));
     let or = text("or drop them here", &["dl-secondary"]);
     or.set_valign(gtk::Align::Center);
-    for widget in [files.upcast_ref::<gtk::Widget>(), folder.upcast_ref(), or.upcast_ref()] {
+    for widget in [
+        files.upcast_ref::<gtk::Widget>(),
+        folder.upcast_ref(),
+        or.upcast_ref(),
+    ] {
         row.append(widget);
     }
     row

@@ -379,7 +379,10 @@ fn select_all_follows_the_filtered_order() {
 fn the_bucket_card_has_add_actions_with_plain_names() {
     crate::test_display::run(|| {
         let split = add_split("no-such-phone");
-        assert_eq!(split.tooltip_text().as_deref(), Some("Add files to the Bucket"));
+        assert_eq!(
+            split.tooltip_text().as_deref(),
+            Some("Add files to the Bucket")
+        );
         let empty = empty_card_actions("no-such-phone");
         let mut words = Vec::new();
         let mut child = empty.first_child();
@@ -409,12 +412,29 @@ fn the_card_drops_into_the_top_of_the_bucket() {
 
 #[test]
 fn the_sync_line_says_one_thing() {
-    let c = |synced, total, failed, paused| Counts { total, synced, failed, paused };
+    let c = |synced, total, failed, paused| Counts {
+        total,
+        synced,
+        failed,
+        paused,
+    };
     let on = |phase: &Phase, counts: &Counts| sync_status(true, "Pixel 9", phase, counts);
-    assert_eq!(on(&Phase::UpToDate, &c(12, 12, 0, false)), ("Up to date".to_string(), true));
-    assert_eq!(on(&Phase::Syncing(9), &c(3, 12, 0, false)), ("Syncing 3 of 12".to_string(), false));
-    assert_eq!(on(&Phase::Syncing(1), &c(0, 1, 0, false)), ("Syncing 0 of 1".to_string(), false));
-    assert_eq!(on(&Phase::Syncing(4), &c(3, 12, 0, true)), ("Paused".to_string(), false));
+    assert_eq!(
+        on(&Phase::UpToDate, &c(12, 12, 0, false)),
+        ("Up to date".to_string(), true)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(9), &c(3, 12, 0, false)),
+        ("Syncing 3 of 12".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(1), &c(0, 1, 0, false)),
+        ("Syncing 0 of 1".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(4), &c(3, 12, 0, true)),
+        ("Paused".to_string(), false)
+    );
     assert_eq!(
         on(&Phase::UpToDate, &c(10, 12, 2, false)),
         ("Sync problem: 2 files failed".to_string(), false)

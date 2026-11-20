@@ -381,9 +381,15 @@ fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) ->
         };
         if same(folder, downloads) {
             // The received-files folder, inside Downloads.
-            return format!("Downloads/{}", crate::device_links::transfer_log::RECEIVED_FOLDER);
+            return format!(
+                "Downloads/{}",
+                crate::device_links::transfer_log::RECEIVED_FOLDER
+            );
         }
-        if downloads.parent().is_some_and(|parent| same(folder, parent)) {
+        if downloads
+            .parent()
+            .is_some_and(|parent| same(folder, parent))
+        {
             // A file received before the folder existed: loose in Downloads.
             return "Downloads".to_string();
         }
