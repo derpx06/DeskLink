@@ -267,6 +267,20 @@ pub(super) fn align_file_rows(list: &gtk::Widget) {
             label.set_xalign(1.0);
             label.set_halign(gtk::Align::End);
             label.set_hexpand(false);
+            // "Pixel 9", "This computer": the row has little width and the
+            // name is what it is for; the whole words are the tooltip.
+            let words = label.label().to_string();
+            if let Some(short) = words.strip_prefix("From ") {
+                let mut short = short.to_string();
+                if let Some(first) = short.get(..1) {
+                    short = first.to_uppercase() + &short[1..];
+                }
+                label.set_label(&short);
+                label.set_tooltip_text(Some(&words));
+            }
+        }
+        if let Some(label) = name.downcast_ref::<gtk::Label>() {
+            label.set_tooltip_text(Some(&label.label()));
         }
         current.set_size_request(-1, FILE_TILE_PX);
     }

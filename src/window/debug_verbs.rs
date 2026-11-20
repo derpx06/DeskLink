@@ -1236,7 +1236,17 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     body.height()
                 );
             }
-            for widget in named_widgets(&imp.page_stack.get().upcast(), "hero-") {
+            for prefix in ["hero-", "tile-row", "home-", "device-"] {
+                for widget in named_widgets(&imp.page_stack.get().upcast(), prefix) {
+                    let (min, nat, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+                    debug_log!(
+                        "[E2E] {}: {} wide, min {min}, natural {nat}",
+                        widget.widget_name(),
+                        widget.width()
+                    );
+                }
+            }
+            for widget in named_widgets(&imp.page_stack.get().upcast(), "hero-x") {
                 let (min, nat, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
                 debug_log!(
                     "[E2E] {}: {} wide, min {min}, natural {nat}",

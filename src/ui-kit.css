@@ -555,3 +555,8 @@ button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outlin
 /* The Files widget's rows: one tile size, names at one x, the source at the end. */
 .home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; }
 .home-card-files .bucket-recent .home-file-tile image { -gtk-icon-size: 18px; }
+
+/* Home: the quick-note field is a 12 px field like every inset block there. */
+entry#home-note-entry { border-radius: 12px; min-height: 36px; }
+/* One cursor and one calm hover for the widgets' tap targets. */
+.home-note, .dl-quick-tile, button.home-term-open { transition: background-color 140ms ease; }
