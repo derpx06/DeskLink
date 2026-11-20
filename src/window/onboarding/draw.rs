@@ -528,7 +528,7 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
         9.5,
         true,
         "Downloads/DeskLink",
-        (340.0, 82.0),
+        (340.0, 164.0),
         p.tile_fg(),
         a,
     );
