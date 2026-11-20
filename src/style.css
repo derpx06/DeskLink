@@ -711,6 +711,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .ob-brand-row { margin: 0 4px; }
 .ob-seg {
   min-height: 40px;
+  min-width: 0;
   padding: 0 2px;
   border: none;
   border-radius: 8px;
