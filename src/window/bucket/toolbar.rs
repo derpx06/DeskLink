@@ -257,26 +257,14 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     } else {
         Status::Idle
     }));
-    let mut parts = Vec::new();
-    let mut ages = false;
-    if connected {
-        match &view.phase {
-            Phase::Syncing(count) => parts.push(format!(
-                "Syncing {count} {}",
-                if *count == 1 { "item" } else { "items" }
-            )),
-            Phase::Scanning => parts.push("Checking…".into()),
-            _ => {
-                parts.push("Up to date".to_string());
-                ages = true;
-            }
-        }
-    } else {
-        parts.push(format!(
-            "{} is away · changes sync when it is back",
-            device.name
-        ));
-    }
+    let (status, ages) = sync_status(
+        connected,
+        &device.name,
+        &view.phase,
+        view.items.iter().filter(|item| item.state == ItemState::Synced).count(),
+        view.items.len(),
+    );
+    let parts = vec![status];
     let size = crate::bucket_progress::size_words(view.bytes).to_string();
     // "Last synced 2 min ago" changes by itself: worked out again on each
     // tick, so the page is not rebuilt (and its menus closed) every minute.
@@ -315,6 +303,26 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
         speed: Some(speed.downgrade()),
     });
     words
+}
+
+/// The one overall sync line, and whether "last synced" may follow it (only
+/// when idle): "Up to date", "Syncing 3 of 12", "Waiting for Pixel 9".
+pub(super) fn sync_status(
+    connected: bool,
+    phone: &str,
+    phase: &Phase,
+    synced: usize,
+    total: usize,
+) -> (String, bool) {
+    if !connected {
+        return (format!("Waiting for {phone}"), false);
+    }
+    match phase {
+        Phase::Syncing(_) => (format!("Syncing {} of {total}", synced.min(total)), false),
+        Phase::Scanning => ("Checking\u{2026}".into(), false),
+        Phase::Problem(_) => ("Sync problem".into(), false),
+        _ => ("Up to date".into(), true),
+    }
 }
 
 thread_local! {

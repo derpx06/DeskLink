@@ -406,3 +406,16 @@ fn the_card_drops_into_the_top_of_the_bucket() {
     assert_eq!(drop_folder(Some(""), "photos"), "");
     assert_eq!(drop_folder(None, "photos"), "photos");
 }
+
+#[test]
+fn the_sync_line_says_one_thing() {
+    let on = |phase: &Phase, done, total| sync_status(true, "Pixel 9", phase, done, total);
+    assert_eq!(on(&Phase::UpToDate, 12, 12), ("Up to date".to_string(), true));
+    assert_eq!(on(&Phase::Syncing(9), 3, 12), ("Syncing 3 of 12".to_string(), false));
+    assert_eq!(on(&Phase::Syncing(1), 0, 1), ("Syncing 0 of 1".to_string(), false));
+    assert_eq!(on(&Phase::Problem("x".into()), 1, 2), ("Sync problem".to_string(), false));
+    assert_eq!(
+        sync_status(false, "Pixel 9", &Phase::UpToDate, 12, 12),
+        ("Waiting for Pixel 9".to_string(), false)
+    );
+}
