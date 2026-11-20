@@ -54,6 +54,8 @@ pub(super) fn arrange_welcome(widget: &gtk::Widget, stacked: bool) {
     match widget.widget_name().as_str() {
         "welcome-steps" => widget.set_visible(!stacked),
         "welcome-help" => widget.set_visible(stacked),
+        // The drawn header gives way, like the steps: the code comes first.
+        "welcome-art" => widget.set_visible(!stacked),
         "welcome-layout" => {
             let Some(layout) = widget.downcast_ref::<gtk::FlowBox>() else {
                 return;
@@ -126,6 +128,12 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
+    // A friendly drawn header (decoration, still: nothing moves near the
+    // code, and it is hidden from assistive technology).
+    let art = super::onboarding::picture(super::onboarding::Kind::Pair, true);
+    art.set_content_height(96);
+    art.set_widget_name("welcome-art");
+    words.append(&art);
     words.append(
         &gtk::Label::builder()
             .label(WELCOME_TITLE)

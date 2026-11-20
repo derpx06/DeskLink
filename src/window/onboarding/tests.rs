@@ -606,9 +606,8 @@ fn check_again_keeps_the_keyboard_focus() {
 
 /// Every page of the tour fits the window it is shown in, from the 360 px
 /// minimum to a half-screen 800 px, at text scales 0.8, 1 and 1.25: nothing
-/// is cut off on the right (the scene at its full 360 px plus the card made
-/// 456 px; two columns of it needed 904 px). The scene is drawn smaller only
-/// in a window under 480 px, whatever the text size (it is drawn in px).
+/// is cut off on the right (the picture scales to the room it has). The header's name gives way only
+/// in a window under 480 px, whatever the text size.
 #[test]
 fn every_page_fits_a_narrow_window() {
     crate::test_display::run(|| {
@@ -647,15 +646,16 @@ fn every_page_fits_a_narrow_window() {
                 assert_eq!(
                     tour.tight.get(),
                     bin.width() < 480,
-                    "the scene is smaller only under 480 px ({width} px, text x{scale})"
+                    "the name gives way only under 480 px ({width} px, text x{scale})"
                 );
-                // Resizing the scene keeps the same one (its animation goes on).
-                tour.show(1);
-                let card = &tour.scenes[0];
-                let before = card.first_child().expect("the scene");
-                tour.tight.set(!tour.tight.get());
-                tour.fit_scene();
-                assert_eq!(card.first_child(), Some(before), "fitted in place");
+                // Every step has its picture, hidden from assistive technology,
+                // and never taller than the window.
+                for (step, card) in tour.scenes.iter().enumerate() {
+                    tour.show(step.min(SETUP - 1));
+                    let area = card.first_child().expect("the picture");
+                    assert_eq!(area.accessible_role(), gtk::AccessibleRole::Presentation);
+                    assert!(area.height() <= bin.height(), "step {step} at {width} px");
+                }
                 window.close();
             }
         }
