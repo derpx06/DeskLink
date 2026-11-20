@@ -34,7 +34,6 @@ pub(super) fn glance_page(
         row.append(&square);
         let words = label(line, &["ob-body", "ob-glance-line"]);
         words.set_valign(gtk::Align::Center);
-        words.set_hexpand(true);
         row.append(&words);
         lines.append(&row);
     }

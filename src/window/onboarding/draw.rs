@@ -58,7 +58,7 @@ fn scene_of(kind: Kind) -> Scene {
 /// window. Never more than the window has.
 pub(super) fn stage_height(w: f64, h: f64) -> i32 {
     let (lo, hi, share) = if w >= 920.0 {
-        (300.0, 520.0, 0.5)
+        (300.0, 430.0, 0.42)
     } else if w >= 480.0 {
         (230.0, 330.0, 0.34)
     } else {
@@ -248,13 +248,7 @@ fn share(cr: &Context, p: &Pal, m: Motion) {
     let a = e(0);
     // The phone holds a file and a note.
     let d = phone(cr, p, (28.0, 40.0, 124.0, 218.0), a);
-    file_row(
-        cr,
-        p,
-        (d.0 + 6.0, d.1 + 12.0, d.2 - 12.0),
-        "Invoice-March.pdf",
-        a,
-    );
+    file_row(cr, p, (d.0 + 6.0, d.1 + 12.0, d.2 - 12.0), "Invoice.pdf", a);
     note_card(cr, p, (d.0 + 6.0, d.1 + 58.0, d.2 - 12.0), a);
     let a = e(1);
     let dl = laptop(cr, p, (250.0, 70.0, 206.0, 132.0), a);
@@ -267,13 +261,7 @@ fn share(cr: &Context, p: &Pal, m: Motion) {
     let fade = 1.0 - ((f - 0.93) / 0.07).clamp(0.0, 1.0);
     let row_y = zone.1 + (zone.3 - 32.0) / 2.0;
     if f > 0.3 {
-        file_row(
-            cr,
-            p,
-            (zone.0, row_y, zone.2),
-            "Invoice-March.pdf",
-            a * fade,
-        );
+        file_row(cr, p, (zone.0, row_y, zone.2), "Invoice.pdf", a * fade);
         badge(cr, p, (zone.0 + zone.2 - 2.0, row_y), 9.0, a * fade);
     } else {
         rr(cr, zone, 9.0);
@@ -502,7 +490,7 @@ mod tests {
         assert!(stage_height(1920.0, 1056.0) > stage_height(1280.0, 800.0));
         assert!(stage_height(1280.0, 800.0) > stage_height(800.0, 600.0));
         assert!(stage_height(800.0, 600.0) > stage_height(420.0, 800.0) - 80);
-        assert!(stage_height(1920.0, 1056.0) >= 500);
+        assert!(stage_height(1920.0, 1056.0) >= 420);
         for (w, h) in [
             (420.0, 560.0),
             (800.0, 600.0),
