@@ -847,16 +847,6 @@ impl std::fmt::Debug for PtySession {
 }
 
 impl PtySession {
-    /// Starts a session in this process (the terminal host's own, and tests').
-    #[cfg(test)]
-    pub(crate) fn spawn(
-        command: Option<CommandBuilder>,
-        rows: u16,
-        cols: u16,
-    ) -> Result<Self, String> {
-        Self::spawn_in(command, rows, cols, None, None)
-    }
-
     pub(crate) fn spawn_in(
         command: Option<CommandBuilder>,
         rows: u16,

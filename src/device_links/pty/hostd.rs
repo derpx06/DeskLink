@@ -257,7 +257,7 @@ pub(crate) fn run(foreground: bool) -> i32 {
         }
     };
     for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-        unsafe { libc::signal(signal, on_stop as usize) };
+        unsafe { libc::signal(signal, on_stop as *const () as usize) };
     }
     eprintln!("[DeskLink] Terminal host {} started", std::process::id());
     let host = process_host();
@@ -481,7 +481,7 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
             }
         }
         Req::State { id } => Resp::State {
-            state: state_of(&session!(id)),
+            state: state_of(&*session!(id)),
         },
         Req::Input { id, data } => {
             let bytes = unb64(&data);

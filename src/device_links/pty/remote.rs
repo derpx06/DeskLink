@@ -236,18 +236,13 @@ struct Conn {
     reader: BufReader<UnixStream>,
 }
 
-pub(crate) struct HostInfo {
-    pub(crate) pid: u32,
-    pub(crate) sessions: usize,
-}
-
 pub(crate) enum ConnectError {
     /// Nothing listens (or what listens is not ours).
     Down,
     Incompatible(Compat),
 }
 
-fn open(path: &std::path::Path) -> Result<(Conn, HostInfo), ConnectError> {
+fn open(path: &std::path::Path) -> Result<Conn, ConnectError> {
     let stream = UnixStream::connect(path).map_err(|_| ConnectError::Down)?;
     stream
         .set_read_timeout(Some(CALL_TIMEOUT))
@@ -265,17 +260,16 @@ fn open(path: &std::path::Path) -> Result<(Conn, HostInfo), ConnectError> {
         .read_line(&mut line)
         .map_err(|_| ConnectError::Down)?;
     let parts: Vec<&str> = line.split_whitespace().collect();
-    let (host, min, pid, sessions) = match parts[..] {
-        ["READY", host, min, pid, sessions] => (
+    // READY <proto> <min-client> <pid> <sessions>
+    let (host, min) = match parts[..] {
+        ["READY", host, min, _pid, _sessions] => (
             host.parse::<u32>().map_err(|_| ConnectError::Down)?,
             min.parse::<u32>().map_err(|_| ConnectError::Down)?,
-            pid.parse::<u32>().unwrap_or(0),
-            sessions.parse::<usize>().unwrap_or(0),
         ),
         _ => return Err(ConnectError::Down),
     };
     match compat(host, min) {
-        Compat::Use => Ok((Conn { stream, reader }, HostInfo { pid, sessions })),
+        Compat::Use => Ok(Conn { stream, reader }),
         other => Err(ConnectError::Incompatible(other)),
     }
 }
@@ -287,18 +281,16 @@ pub(crate) struct HostClient {
     lost: AtomicBool,
     /// Sessions of this host the app knows and has not seen end.
     known: Mutex<std::collections::HashSet<String>>,
-    pub(crate) info: HostInfo,
 }
 
 impl HostClient {
     pub(crate) fn connect(path: &std::path::Path) -> Result<Arc<Self>, ConnectError> {
-        let (conn, info) = open(path)?;
+        let conn = open(path)?;
         let client = Arc::new(Self {
             path: path.to_path_buf(),
             conn: Mutex::new(Some(conn)),
             lost: AtomicBool::new(false),
             known: Mutex::new(Default::default()),
-            info,
         });
         client.start_notifications();
         Ok(client)
@@ -382,7 +374,7 @@ impl HostClient {
             return Err("The terminal host did not answer".into());
         }
         match open(&self.path) {
-            Ok((mut conn, _)) => {
+            Ok(mut conn) => {
                 let resp = Self::exchange(&mut conn, &text);
                 if resp.is_ok() {
                     *guard = Some(conn);
