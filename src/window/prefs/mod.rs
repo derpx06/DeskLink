@@ -211,6 +211,14 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     win.replace_body("settings", &clamp);
 }
 
+/// Hides an `AdwPreferencesGroup`'s heading box (title and description),
+/// the first child of its content box.
+fn hide_group_header(group: &adw::PreferencesGroup) {
+    if let Some(header) = group.first_child().and_then(|inner| inner.first_child()) {
+        header.set_visible(false);
+    }
+}
+
 /// What a section is set to now, in one short line for its card.
 fn section_status(
     index: usize,
@@ -799,6 +807,11 @@ fn build_view(
             shown.borrow_mut().push(home.clone());
             group.set_title(&own_titles[first + part]);
             group.add_css_class("dl-settings-group");
+            if parts.len() > 1 {
+                // The tab is the heading: the group's own title and line
+                // (still set, for search and screen readers) are not drawn.
+                hide_group_header(group);
+            }
             home.append(group);
             content.append(&home);
             registry.push(((index, part), home.downgrade()));
