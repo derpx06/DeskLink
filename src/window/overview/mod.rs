@@ -216,7 +216,15 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         bento::add(&grid, "home-w-notifications", &notifications_card(device));
         bento::add(&grid, "home-w-files", &files_card(device));
         bento::add(&grid, "home-w-notes", &notes_card(win, device));
-        bento::add(&grid, "home-w-terminals", &terminals_card(win, device));
+        bento::add(
+            &grid,
+            if away {
+                "home-w-terminals-solo"
+            } else {
+                "home-w-terminals"
+            },
+            &terminals_card(win, device),
+        );
         if !away {
             bento::add(&grid, "home-w-activity", &activity_widget(daemon, device));
         }

@@ -79,7 +79,14 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool) -> gt
         .wrap(true)
         .valign(gtk::Align::Center)
         .css_classes(["dl-secondary"])
-        .visible(!words.detail.is_empty())
+        // The line above the grid already says "Connecting to ..., setting up
+        // a secure connection" (`reconnecting_row`): not a third time here.
+        .visible(
+            !words.detail.is_empty()
+                && !(device.status == DeviceStatus::Paired
+                    && !device.feature_transport_ready
+                    && !phone_away(device)),
+        )
         .build();
     // Away, the line takes the room beside the pill; connected, it stays its
     // own width, with the round trip right after it.

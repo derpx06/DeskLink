@@ -60,6 +60,8 @@ pub(super) fn span_of(id: &str) -> Span {
         "home-w-files" => (4, 1),
         "home-w-notes" => (3, 1),
         "home-w-terminals" => (6, 1),
+        // Away there is no Activity beside it: the card takes the row.
+        "home-w-terminals-solo" => (12, 2),
         "home-w-activity" => (6, 1),
         _ => (12, 2),
     };
