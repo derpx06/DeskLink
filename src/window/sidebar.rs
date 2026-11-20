@@ -74,7 +74,7 @@ pub(super) mod words {
     }
 
     /// The card's second line: "Connected \u{b7} Wi-Fi", "Connecting\u{2026}",
-    /// "Can't reach \u{b7} last seen 21:55". `last_seen` is "last seen 21:55"
+    /// "Can't reach \u{b7} 21:55". `last_seen` is "last seen 21:55"
     /// when known. The round trip is left to the bars' tooltip.
     pub(in crate::window) fn card_status(device: &DeviceView, last_seen: Option<&str>) -> String {
         let words = Presentation::steady(device);
@@ -83,8 +83,13 @@ pub(super) mod words {
             (crate::window::ui_kit::Status::Ok, _) if !route.is_empty() => {
                 format!("{} \u{b7} {route}", words.word)
             }
+            // The time only ("last seen" is in the tooltip): the card is narrow.
             (crate::window::ui_kit::Status::Err, Some(seen)) => {
-                format!("{} \u{b7} {seen}", words.word)
+                format!(
+                    "{} \u{b7} {}",
+                    words.word,
+                    seen.trim_start_matches("last seen ")
+                )
             }
             _ => words.word.to_string(),
         }
@@ -1085,6 +1090,9 @@ impl Sidebar {
         if words.status == super::ui_kit::Status::Ok {
             word.add_css_class("ok");
         }
+        if let Some(seen) = &seen {
+            word.set_tooltip_text(Some(&format!("{}, {seen}", words.word)));
+        }
         status.append(&word);
         lines.append(&status);
         content.append(&lines);
@@ -1492,7 +1500,7 @@ mod tests {
         device.status = DeviceStatus::Unreachable;
         assert_eq!(
             words::card_status(&device, Some("last seen 21:55")),
-            "Can't reach \u{b7} last seen 21:55"
+            "Can't reach \u{b7} 21:55"
         );
         assert_eq!(words::card_status(&device, None), "Can't reach");
     }
