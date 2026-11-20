@@ -136,7 +136,12 @@ fn set_stage_height(stages: &[gtk::Box], w: i32, h: i32) {
     let height = draw::stage_height(f64::from(w), f64::from(h));
     for stage in stages {
         if let Some(area) = stage.first_child().and_downcast::<gtk::DrawingArea>() {
-            area.set_content_height(height);
+            // The look step's preview keeps the thumbnail's shape: not as tall.
+            area.set_content_height(if area.has_css_class("ob-preview") {
+                height.min(280)
+            } else {
+                height
+            });
         }
     }
 }
@@ -244,7 +249,12 @@ impl Onboarding {
                     stack.add_named(&tour_layout(&narrow_set, &outer, &words), Some(&name));
                 }
                 Step::Look => {
-                    card.append(&crate::window::prefs::live_preview());
+                    let preview = crate::window::prefs::live_preview();
+                    preview.add_css_class("ob-preview");
+                    card.append(&preview);
+                    // The choices are taller than the picture: it stays at the top.
+                    outer.set_valign(gtk::Align::Start);
+                    card.set_valign(gtk::Align::Start);
                     stack.add_named(&look_page(&narrow_set, &outer), Some(&name));
                 }
                 Step::Privacy => {

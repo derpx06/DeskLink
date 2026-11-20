@@ -277,10 +277,15 @@ pub(in crate::window) fn live_preview() -> gtk::DrawingArea {
     area.update_state(&[gtk::accessible::State::Hidden(true)]);
     area.set_draw_func(|_, cr, w, h| {
         let dark = adw::StyleManager::default().is_dark();
-        // The thumbnail's proportions, scaled up to fill the picture.
+        // The thumbnail's own proportions, scaled up and centred, with its
+        // corners rounded.
         let k = (f64::from(w) / f64::from(CARD.0)).min(f64::from(h) / f64::from(CARD.1));
+        let (pw, ph) = (f64::from(CARD.0) * k, f64::from(CARD.1) * k);
+        cr.translate((f64::from(w) - pw) / 2.0, (f64::from(h) - ph) / 2.0);
+        rounded(cr, 0.0, 0.0, pw, ph, 10.0 * k);
+        cr.clip();
         cr.scale(k, k);
-        mini_window(cr, (f64::from(w) / k, f64::from(h) / k), dark);
+        mini_window(cr, (f64::from(CARD.0), f64::from(CARD.1)), dark);
     });
     track(&area);
     area

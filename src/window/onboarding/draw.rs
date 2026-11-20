@@ -537,8 +537,8 @@ fn files(cr: &Context, p: &Pal, m: Motion) {
     let go = ease_out(f / 0.4);
     let fade = 1.0 - ((f - 0.93) / 0.07).clamp(0.0, 1.0);
     if f > 0.4 {
-        file_row(cr, p, (340.0, 94.0, 110.0), "Invoice.pdf", a * fade);
-        badge(cr, p, (446.0, 94.0), 9.0, a * fade);
+        file_row(cr, p, (340.0, 84.0, 110.0), "Invoice.pdf", a * fade);
+        badge(cr, p, (446.0, 84.0), 9.0, a * fade);
     }
     if f <= 0.4 && f > 0.0 {
         let at = (176.0 + 164.0 * go, 96.0 - 46.0 * (PI * go).sin());

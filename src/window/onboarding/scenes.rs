@@ -127,7 +127,12 @@ pub(super) fn page_layout_in(
         .valign(gtk::Align::Center)
         .build();
     layout.append(stage);
-    layout.append(&adw::Clamp::builder().maximum_size(words_max).child(words).build());
+    layout.append(
+        &adw::Clamp::builder()
+            .maximum_size(words_max)
+            .child(words)
+            .build(),
+    );
     let widget = layout.upcast_ref::<gtk::Widget>();
     narrow(widget, "orientation", gtk::Orientation::Vertical.to_value());
     narrow(widget, "spacing", 24.to_value());
@@ -212,6 +217,7 @@ pub(super) fn keys_list() -> gtk::Box {
             .width_request(92)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
+        caps.set_direction(gtk::TextDirection::Ltr);
         for key in keys {
             caps.append(
                 &gtk::Label::builder()
