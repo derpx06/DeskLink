@@ -205,6 +205,10 @@ pub(super) struct Sidebar {
     /// Whether the header showed its title before the rail hid it (a crowded
     /// window-button layout hides it on its own).
     title_before: std::cell::Cell<Option<bool>>,
+    /// Whether the last rail state was rail, and whether the list is growing back.
+    last_rail: std::cell::Cell<Option<bool>>,
+    expanding: std::cell::Cell<bool>,
+    width_animation: RefCell<Option<adw::TimedAnimation>>,
     /// The card's lines, link bars and rail ring (shown or hidden by `set_rail`).
     card_parts: RefCell<Option<(gtk::Widget, gtk::Widget, gtk::Widget)>>,
     /// The card's three link-quality bars, lit in place with the round trip.
@@ -353,14 +357,16 @@ fn place_count(content: &gtk::Box, glyph: &gtk::Overlay, end: &gtk::Box, rail: b
     if rail {
         end.set_halign(gtk::Align::End);
         end.set_valign(gtk::Align::Start);
-        end.set_margin_end(-8);
-        end.set_margin_top(-6);
+        // The overlay is wider than the icon, so the count sits beside its
+        // corner with no negative margin.
+        glyph.set_width_request(32);
+        glyph.set_height_request(26);
         glyph.add_overlay(end);
     } else {
         end.set_halign(gtk::Align::Fill);
         end.set_valign(gtk::Align::Center);
-        end.set_margin_end(0);
-        end.set_margin_top(0);
+        glyph.set_width_request(-1);
+        glyph.set_height_request(-1);
         content.append(end);
     }
 }
@@ -657,6 +663,9 @@ impl Sidebar {
             title_before: std::cell::Cell::new(None),
             bars: RefCell::default(),
             card_parts: RefCell::default(),
+            last_rail: std::cell::Cell::new(None),
+            expanding: std::cell::Cell::new(false),
+            width_animation: RefCell::default(),
             transfer,
             send,
             status,
@@ -673,6 +682,10 @@ impl Sidebar {
     /// tooltip instead (a row greyed for a reason keeps its own tooltip).
     pub(super) fn set_rail(&self, win: &DesklinkWindow, rail: bool) {
         let imp = win.imp();
+        self.animate_width(win, rail);
+        // While the sidebar grows back the rail look stays, so no name is
+        // cut by the narrow column; the names come with the last frame.
+        let rail = rail || self.expanding.get();
         let key = format!(
             "{rail}|{}|{}",
             self.card_key.borrow(),
@@ -777,6 +790,53 @@ impl Sidebar {
             "Switch phone".to_string()
         };
         imp.device_card.set_tooltip_text(Some(&tip));
+    }
+
+    /// The sidebar's width glides between the rail and the full list in
+    /// 180 ms (`AdwBreakpoint` setters change it at once): the breakpoint's
+    /// own width is replaced by a timed animation of the split view's min
+    /// and max, which is instant with animations off (reduced motion).
+    fn animate_width(&self, win: &DesklinkWindow, rail: bool) {
+        let before = self.last_rail.replace(Some(rail));
+        if before.is_none() || before == Some(rail) {
+            return;
+        }
+        let split = win.imp().split_view.get();
+        let (from, to, last) = if rail {
+            (232.0, 76.0, (76, 76))
+        } else {
+            (76.0, 232.0, (232, 300))
+        };
+        self.expanding.set(!rail);
+        let target = {
+            let split = split.clone();
+            adw::CallbackAnimationTarget::new(move |width| {
+                split.set_min_sidebar_width(width);
+                split.set_max_sidebar_width(width);
+            })
+        };
+        let animation = adw::TimedAnimation::builder()
+            .widget(&split)
+            .value_from(from)
+            .value_to(to)
+            .duration(180)
+            .easing(adw::Easing::EaseOutCubic)
+            .target(&target)
+            .build();
+        let window = win.downgrade();
+        animation.connect_done(move |_| {
+            split.set_min_sidebar_width(f64::from(last.0));
+            split.set_max_sidebar_width(f64::from(last.1));
+            if let Some(window) = window.upgrade() {
+                if let Some(sidebar) = window.imp().sidebar.borrow().as_ref() {
+                    sidebar.expanding.set(false);
+                    sidebar.rail_key.replace(String::new());
+                    sidebar.set_rail(&window, window.imp().rail.get());
+                }
+            }
+        });
+        animation.play();
+        self.width_animation.replace(Some(animation));
     }
 
     /// Selects page `name`'s row, and no row in the other list.
@@ -1515,7 +1575,9 @@ mod tests {
         assert_eq!(layout(1000.0, 1.0), Layout::Rail);
         assert_eq!(layout(900.0, 1.0), Layout::Rail);
         assert_eq!(layout(860.0, 1.0), Layout::Collapsed);
-        assert_eq!(layout(1280.0, 1.5), Layout::Rail, "large text: rail sooner");
+        // 1280 px is 985 sp at 1.3 (a rail) and 853 sp at 1.5 (folded away).
+        assert_eq!(layout(1280.0, 1.3), Layout::Rail, "large text: rail sooner");
+        assert_eq!(layout(1280.0, 1.5), Layout::Collapsed);
         assert_eq!(layout(1280.0, 2.0), Layout::Collapsed);
         let ui = include_str!("../window.ui");
         assert!(ui.contains(&format!("max-width: {}sp", words::RAIL_AT_SP)));
@@ -1611,6 +1673,55 @@ mod tests {
                     "{page}: {tip}"
                 );
             }
+            window.close();
+        });
+    }
+
+    /// Keyboard: Tab goes card, search, pages, Send files, Settings (the
+    /// tree order is the focus order), and the arrow keys move the focus from
+    /// row to row (Enter then opens it through `row-activated`).
+    #[test]
+    fn the_arrow_keys_move_between_rows_in_a_logical_focus_order() {
+        crate::test_display::run(|| {
+            let (window, _commands, _id) = window_with("paired");
+            let imp = window.imp();
+            let order = |widget: &gtk::Widget| {
+                let mut at = 0;
+                let mut node = widget.parent().and_then(|p| p.first_child());
+                // the index among its parent's children, climbing to the shared column
+                while let Some(n) = node {
+                    if n == *widget {
+                        break;
+                    }
+                    at += 1;
+                    node = n.next_sibling();
+                }
+                at
+            };
+            let column = imp.device_card.parent().expect("the column");
+            let index_in_column = |widget: &gtk::Widget| {
+                let mut w = widget.clone();
+                while w.parent().as_ref() != Some(&column) {
+                    w = w.parent().expect("inside the column");
+                }
+                order(&w)
+            };
+            let spots = [
+                index_in_column(imp.device_card.upcast_ref()),
+                index_in_column(imp.sidebar_search.upcast_ref()),
+                index_in_column(imp.nav_list.upcast_ref()),
+                index_in_column(imp.sidebar_foot.upcast_ref()),
+                index_in_column(imp.footer_list.upcast_ref()),
+            ];
+            assert!(spots.windows(2).all(|w| w[0] < w[1]), "{spots:?}");
+            let first = imp.nav_list.row_at_index(0).expect("Home");
+            first.grab_focus();
+            imp.nav_list.emit_by_name::<()>(
+                "move-cursor",
+                &[&gtk::MovementStep::DisplayLines, &1i32, &false, &false],
+            );
+            let focus = gtk::prelude::RootExt::focus(&window).expect("a focus");
+            assert_eq!(focus.widget_name(), "files", "Down goes to the next page");
             window.close();
         });
     }

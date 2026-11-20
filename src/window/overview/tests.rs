@@ -898,7 +898,8 @@ fn the_sidebar_is_a_narrow_rail_on_a_middling_window() {
             header_buttons().iter().all(|b| b.is_visible()),
             "header buttons back"
         );
-        assert_eq!(home.tooltip_text(), None);
+        // Rows always carry "Title (Ctrl+N)" now, in the full list too.
+        assert_eq!(home.tooltip_text().as_deref(), Some("Home (Ctrl+1)"));
         assert_eq!(
             imp.device_card.tooltip_text().as_deref(),
             Some("Switch phone")
