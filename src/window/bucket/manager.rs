@@ -75,7 +75,7 @@ fn choose_mode(mode: ViewMode) {
 }
 
 /// Draws the results again, once the click that asked is over.
-fn redraw() {
+pub(super) fn redraw() {
     glib::idle_add_local_once(|| {
         if let Some(draw) = REDRAW.with(|draw| draw.borrow().clone()) {
             draw();
@@ -154,10 +154,7 @@ fn toolbar(device: &DeviceView) -> gtk::Box {
             Some("desklink-folder-symbolic"),
         );
         new.set_valign(gtk::Align::Center);
-        let id = device.id.clone();
-        new.connect_clicked(move |_| {
-            folders::new_folder(&id, &current());
-        });
+        new.connect_clicked(|_| begin_create());
         left.append(&new);
     }
     bar.append(&left);
@@ -346,13 +343,25 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
         .filter(|item| searching || folders::parent_of(&item.path) == here)
         .cloned()
         .collect();
-    let items = arrange(&pool, &query, now.sort);
+    let mut items = arrange(&pool, &query, now.sort);
+    // Many files in the queue: what is moving, then waiting, then failed,
+    // then done (stable, so the chosen sort holds within each group).
+    if items.iter().any(|item| item.state != ItemState::Synced) {
+        items.sort_by_key(|item| sync_rank(item.state));
+    }
     BROWSE.with(|browse| {
         browse
             .borrow_mut()
             .show_level(items.iter().map(|item| item.path.as_str()));
     });
     let level = Level::new(&items, view, device, searching);
+    set_root(&view.pair.root);
+    // A folder being named shows first, before it exists (see `naming`).
+    let count = items.len();
+    let mut items = items;
+    if !searching && creating_in(&here) {
+        items.insert(0, placeholder(&here));
+    }
     if !searching && here.is_empty() {
         let newest = recent(&view.items, RECENT);
         if !newest.is_empty() {
@@ -392,7 +401,7 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
         } else {
             format!("In {}", leaf(&here))
         },
-        Some(items.len()),
+        Some(count),
     ));
     if items.is_empty() {
         let state = if searching {
@@ -435,8 +444,11 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
         }
         block.append(&grid);
     }
+    if current_depth() < folders::MAX_BUCKET_DEPTH {
+        new_folder_on_right_click(&block);
+    }
     results.append(&block);
-    if let Some(note) = more_note(items.len()) {
+    if let Some(note) = more_note(count) {
         let note = text(&note, &["dl-secondary"]);
         note.set_wrap(true);
         note.set_halign(gtk::Align::Center);
@@ -452,6 +464,31 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
         hint.set_justify(gtk::Justification::Center);
         results.append(&hint);
     }
+}
+
+/// A right-click on the list or grid's empty room offers "New folder".
+fn new_folder_on_right_click(area: &gtk::Box) {
+    let item = menu_item("New folder");
+    item.set_tooltip_text(Some("Make a folder here and name it"));
+    let popover = gtk::Popover::builder()
+        .child(&item)
+        .has_arrow(false)
+        .halign(gtk::Align::Start)
+        .build();
+    popover.set_parent(area);
+    let pop = popover.downgrade();
+    item.connect_clicked(move |_| {
+        if let Some(pop) = pop.upgrade() {
+            pop.popdown();
+        }
+        begin_create();
+    });
+    let click = gtk::GestureClick::builder().button(3).build();
+    click.connect_pressed(move |_, _, x, y| {
+        popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        popover.popup();
+    });
+    area.add_controller(click);
 }
 
 /// Ctrl+F goes to the search field, Ctrl+A chooses every row (not while the
@@ -488,6 +525,23 @@ pub(super) fn install_keys(page: &gtk::Box) {
     keys.add_shortcut(gtk::Shortcut::new(
         gtk::ShortcutTrigger::parse_string("<Control>a"),
         Some(all),
+    ));
+    let rename = gtk::CallbackAction::new(|widget, _| {
+        let typing = widget
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| focus.is::<gtk::Text>());
+        match selected_paths().as_slice() {
+            [one] if !typing && browsing() => {
+                begin_rename(&root().join(one));
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+    keys.add_shortcut(gtk::Shortcut::new(
+        gtk::ShortcutTrigger::parse_string("F2"),
+        Some(rename),
     ));
     page.add_controller(keys);
 }

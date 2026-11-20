@@ -33,6 +33,7 @@ mod arrange;
 mod browse;
 mod live;
 mod manager;
+mod naming;
 mod tiles;
 mod toolbar;
 use adding::*;
@@ -40,6 +41,7 @@ use arrange::*;
 use browse::*;
 use live::*;
 use manager::*;
+use naming::*;
 use tiles::*;
 use toolbar::*;
 

@@ -301,3 +301,6 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
  * the room under the chips instead of covering them. */
 .narrow .files-chips-row { padding-bottom: 14px; }
 .files-strip { padding-bottom: 18px; }
+
+.bucket-naming { padding: 6px 8px; }
+.bucket-name-entry { min-height: 32px; }

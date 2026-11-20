@@ -257,13 +257,21 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     } else {
         Status::Idle
     }));
-    let (status, ages) = sync_status(
-        connected,
-        &device.name,
-        &view.phase,
-        view.items.iter().filter(|item| item.state == ItemState::Synced).count(),
-        view.items.len(),
-    );
+    let counts = Counts {
+        total: view.items.len(),
+        synced: view
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Synced)
+            .count(),
+        failed: view
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Failed)
+            .count(),
+        paused: crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
+    };
+    let (status, ages) = sync_status(connected, &device.name, &view.phase, &counts);
     let parts = vec![status];
     let size = crate::bucket_progress::size_words(view.bytes).to_string();
     // "Last synced 2 min ago" changes by itself: worked out again on each
@@ -284,6 +292,15 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     let line = text(&idle, &["dl-secondary", "numeric"]);
     line.set_wrap(true);
     state.append(&line);
+    if counts.failed > 0 && connected {
+        let retry = ui_kit::button(ButtonKind::Tonal, "Retry", None);
+        retry.set_tooltip_text(Some("Try the files that failed again"));
+        let id = device.id.clone();
+        retry.connect_clicked(move |_| {
+            folders::retry_failed(&id);
+        });
+        state.append(&retry);
+    }
     words.append(&state);
     // While files move: a thin bar for the whole sync, and its speed.
     let progress = gtk::Box::builder().spacing(10).margin_top(2).build();
@@ -305,20 +322,40 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     words
 }
 
+/// What the one sync line is made from.
+pub(super) struct Counts {
+    pub(super) total: usize,
+    pub(super) synced: usize,
+    pub(super) failed: usize,
+    /// Every file still moving is paused.
+    pub(super) paused: bool,
+}
+
 /// The one overall sync line, and whether "last synced" may follow it (only
-/// when idle): "Up to date", "Syncing 3 of 12", "Waiting for Pixel 9".
+/// when idle): "Up to date", "Syncing 3 of 12", "Waiting for Pixel 9",
+/// "Paused", "Sync problem: 2 files failed".
 pub(super) fn sync_status(
     connected: bool,
     phone: &str,
     phase: &Phase,
-    synced: usize,
-    total: usize,
+    counts: &Counts,
 ) -> (String, bool) {
     if !connected {
         return (format!("Waiting for {phone}"), false);
     }
+    if counts.failed > 0 {
+        let files = if counts.failed == 1 { "file" } else { "files" };
+        return (
+            format!("Sync problem: {} {files} failed", counts.failed),
+            false,
+        );
+    }
     match phase {
-        Phase::Syncing(_) => (format!("Syncing {} of {total}", synced.min(total)), false),
+        Phase::Syncing(_) if counts.paused => ("Paused".into(), false),
+        Phase::Syncing(_) => (
+            format!("Syncing {} of {}", counts.synced.min(counts.total), counts.total),
+            false,
+        ),
         Phase::Scanning => ("Checking\u{2026}".into(), false),
         Phase::Problem(_) => ("Sync problem".into(), false),
         _ => ("Up to date".into(), true),

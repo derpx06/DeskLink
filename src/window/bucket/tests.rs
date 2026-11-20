@@ -409,13 +409,38 @@ fn the_card_drops_into_the_top_of_the_bucket() {
 
 #[test]
 fn the_sync_line_says_one_thing() {
-    let on = |phase: &Phase, done, total| sync_status(true, "Pixel 9", phase, done, total);
-    assert_eq!(on(&Phase::UpToDate, 12, 12), ("Up to date".to_string(), true));
-    assert_eq!(on(&Phase::Syncing(9), 3, 12), ("Syncing 3 of 12".to_string(), false));
-    assert_eq!(on(&Phase::Syncing(1), 0, 1), ("Syncing 0 of 1".to_string(), false));
-    assert_eq!(on(&Phase::Problem("x".into()), 1, 2), ("Sync problem".to_string(), false));
+    let c = |synced, total, failed, paused| Counts { total, synced, failed, paused };
+    let on = |phase: &Phase, counts: &Counts| sync_status(true, "Pixel 9", phase, counts);
+    assert_eq!(on(&Phase::UpToDate, &c(12, 12, 0, false)), ("Up to date".to_string(), true));
+    assert_eq!(on(&Phase::Syncing(9), &c(3, 12, 0, false)), ("Syncing 3 of 12".to_string(), false));
+    assert_eq!(on(&Phase::Syncing(1), &c(0, 1, 0, false)), ("Syncing 0 of 1".to_string(), false));
+    assert_eq!(on(&Phase::Syncing(4), &c(3, 12, 0, true)), ("Paused".to_string(), false));
     assert_eq!(
-        sync_status(false, "Pixel 9", &Phase::UpToDate, 12, 12),
+        on(&Phase::UpToDate, &c(10, 12, 2, false)),
+        ("Sync problem: 2 files failed".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::UpToDate, &c(11, 12, 1, false)),
+        ("Sync problem: 1 file failed".to_string(), false)
+    );
+    assert_eq!(
+        sync_status(false, "Pixel 9", &Phase::UpToDate, &c(12, 12, 0, false)),
         ("Waiting for Pixel 9".to_string(), false)
     );
+}
+
+#[test]
+fn the_queue_orders_syncing_waiting_failed_then_synced() {
+    let ranks: Vec<u8> = [
+        ItemState::Synced,
+        ItemState::Failed,
+        ItemState::Waiting,
+        ItemState::Sending,
+        ItemState::Receiving,
+        ItemState::Conflict,
+    ]
+    .into_iter()
+    .map(sync_rank)
+    .collect();
+    assert_eq!(ranks, [3, 2, 1, 0, 0, 0]);
 }

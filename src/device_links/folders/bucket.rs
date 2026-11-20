@@ -181,7 +181,7 @@ impl Worker {
     }
 
     /// F8c: "New Folder" in `parent`; not past the depth limit.
-    pub(super) fn new_folder(&mut self, device: &str, parent: &str) {
+    pub(super) fn new_folder(&mut self, device: &str, parent: &str, name: &str) {
         let Some(dir) = self.bucket_dir(device) else {
             return;
         };
@@ -198,7 +198,10 @@ impl Worker {
         } else if self.bucket_used(device).1 >= MAX_BUCKET_ITEMS {
             report.over_items = 1;
         } else if let Ok(folder) = make_dir(&dir, parent) {
-            let _ = fs::create_dir(unique_in(&folder, "New Folder"));
+            let _ = fs::create_dir(unique_in(
+                &folder,
+                if name_ok(name) { name } else { "New folder" },
+            ));
             self.touched(device);
         }
         tell(&report);

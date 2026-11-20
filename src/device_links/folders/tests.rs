@@ -1178,15 +1178,18 @@ fn new_folder_is_refused_at_level_two_and_names_stay_unique() {
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: String::new(),
+        name: "New Folder".into(),
     });
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: String::new(),
+        name: "New Folder".into(),
     });
     assert!(root.join("New Folder").is_dir() && root.join("New Folder (2)").is_dir());
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: "New Folder".into(),
+        name: "New Folder".into(),
     });
     assert!(
         root.join("New Folder/New Folder").is_dir(),
@@ -1196,6 +1199,7 @@ fn new_folder_is_refused_at_level_two_and_names_stay_unique() {
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: "New Folder/New Folder".into(),
+        name: "New Folder".into(),
     });
     assert!(!root.join("New Folder/New Folder/New Folder").exists());
     assert_eq!(
