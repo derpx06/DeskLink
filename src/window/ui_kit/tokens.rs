@@ -108,7 +108,11 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_card_glow", "transparent", "transparent"),
     // The inset panel's top-left highlight edge and the shadow under it:
     // dark only a lit edge (light keeps its soft hairline look: no edge).
-    ("dl_panel_hi", "rgba(255,255,255,0)", "rgba(255,255,255,0.09)"),
+    (
+        "dl_panel_hi",
+        "rgba(255,255,255,0)",
+        "rgba(255,255,255,0.09)",
+    ),
     ("dl_panel_shadow", "rgba(14,15,17,0.6)", "rgba(0,0,0,0.7)"),
     // The terminal stays dark in both styles: it is the hero object.
     ("dl_terminal_bg", "#0e0f11", "#0e0f11"),
@@ -160,7 +164,8 @@ pub(crate) enum Theme {
 }
 
 impl Theme {
-    pub(crate) const ALL: [Theme; 4] = [Theme::Mango, Theme::Classic, Theme::Neutral, Theme::System];
+    pub(crate) const ALL: [Theme; 4] =
+        [Theme::Mango, Theme::Classic, Theme::Neutral, Theme::System];
 
     pub(crate) fn id(self) -> &'static str {
         match self {
@@ -271,13 +276,37 @@ pub(crate) const MANGO: &[(&str, &str, &str)] = &[
     ("dl_av_3", "#6f4871", "#6f4871"),
     ("dl_av_4", "#7b4c00", "#7b4c00"),
     ("dl_av_5", "#60564d", "#60564d"),
-    ("dl_panel_hi", "rgba(255,255,255,0.8)", "rgba(255,236,210,0.09)"),
-    ("dl_card_glow", "rgba(255,196,128,0.20)", "rgba(255,190,110,0.05)"),
-    ("dl_panel_shadow", "rgba(150,90,30,0.30)", "rgba(0,0,0,0.70)"),
-    ("dl_hairline", "rgba(110,70,20,0.13)", "rgba(255,236,210,0.07)"),
-    ("dl_hairline_strong", "rgba(110,70,20,0.22)", "rgba(255,236,210,0.13)"),
+    (
+        "dl_panel_hi",
+        "rgba(255,255,255,0.8)",
+        "rgba(255,236,210,0.09)",
+    ),
+    (
+        "dl_card_glow",
+        "rgba(255,196,128,0.20)",
+        "rgba(255,190,110,0.05)",
+    ),
+    (
+        "dl_panel_shadow",
+        "rgba(150,90,30,0.30)",
+        "rgba(0,0,0,0.70)",
+    ),
+    (
+        "dl_hairline",
+        "rgba(110,70,20,0.13)",
+        "rgba(255,236,210,0.07)",
+    ),
+    (
+        "dl_hairline_strong",
+        "rgba(110,70,20,0.22)",
+        "rgba(255,236,210,0.13)",
+    ),
     ("dl_edge", "rgba(110,70,20,0.13)", "rgba(255,236,210,0.07)"),
-    ("dl_live_edge", "rgba(168,67,0,0.25)", "rgba(236,165,111,0.28)"),
+    (
+        "dl_live_edge",
+        "rgba(168,67,0,0.25)",
+        "rgba(236,165,111,0.28)",
+    ),
 ];
 
 /// libadwaita's named colours (and its 1.6 `--x-y-color` variables), as
@@ -721,10 +750,11 @@ pub(crate) fn css_th(theme: Theme, dark: bool, modern: bool, contrast: bool) -> 
         // breath of the accent, so the panel and what is on it are one colour
         // family (high contrast stays plain). The `:root` variable keeps the
         // plain value.
-        let defined = match surface_tint(name, dark).filter(|_| !contrast && theme == Theme::Classic) {
-            Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
-            None => value.to_string(),
-        };
+        let defined =
+            match surface_tint(name, dark).filter(|_| !contrast && theme == Theme::Classic) {
+                Some(amount) => format!("mix({value}, @dl_accent, {amount})"),
+                None => value.to_string(),
+            };
         css.push_str(&format!("@define-color {name} {defined};\n"));
         root.push_str(&format!("--{}: {value}; ", name.replace('_', "-")));
     }
@@ -1154,10 +1184,18 @@ mod tests {
                 // Expression values (the classic wash) are measured on their base.
                 let hex = |name: &str| -> [f64; 3] {
                     let v = value_th(theme, "system", name, dark, false).unwrap();
-                    let v = v.strip_prefix("mix(").map_or(v, |m| m.split(',').next().unwrap());
+                    let v = v
+                        .strip_prefix("mix(")
+                        .map_or(v, |m| m.split(',').next().unwrap());
                     parse_hex(v)
                 };
-                let grounds = ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2", "dl_panel"];
+                let grounds = [
+                    "dl_bg",
+                    "dl_sidebar",
+                    "dl_surface",
+                    "dl_surface_2",
+                    "dl_panel",
+                ];
                 for text in ["dl_text", "dl_text_dim", "dl_hint"] {
                     for ground in grounds {
                         let r = contrast(hex(text), hex(ground));
@@ -1166,16 +1204,33 @@ mod tests {
                 }
                 for status in ["success", "warn", "error", "live"] {
                     let text = hex(&format!("dl_{status}_text"));
-                    for ground in ["dl_bg", "dl_surface", "dl_surface_2", &format!("dl_{status}_container")] {
+                    for ground in [
+                        "dl_bg",
+                        "dl_surface",
+                        "dl_surface_2",
+                        &format!("dl_{status}_container"),
+                    ] {
                         let r = contrast(text, hex(ground));
-                        assert!(r >= 4.5, "{}", at(&format!("{status} text on {ground} {r:.2}")));
+                        assert!(
+                            r >= 4.5,
+                            "{}",
+                            at(&format!("{status} text on {ground} {r:.2}"))
+                        );
                     }
                 }
                 for tile in ["blue", "pink", "green", "amber", "purple", "grey"] {
-                    let r = contrast(hex(&format!("dl_tint_{tile}_fg")), hex(&format!("dl_tint_{tile}")));
+                    let r = contrast(
+                        hex(&format!("dl_tint_{tile}_fg")),
+                        hex(&format!("dl_tint_{tile}")),
+                    );
                     assert!(r >= 4.5, "{}", at(&format!("tile {tile} {r:.2}")));
                 }
-                for (fg, bg) in [("dl_on_error", "dl_error_fill"), ("dl_on_fill", "dl_success"), ("dl_on_fill", "dl_warn"), ("dl_on_inverse", "dl_inverse")] {
+                for (fg, bg) in [
+                    ("dl_on_error", "dl_error_fill"),
+                    ("dl_on_fill", "dl_success"),
+                    ("dl_on_fill", "dl_warn"),
+                    ("dl_on_inverse", "dl_inverse"),
+                ] {
                     let r = contrast(hex(fg), hex(bg));
                     assert!(r >= 4.5, "{}", at(&format!("{fg} on {bg} {r:.2}")));
                 }
@@ -1204,7 +1259,11 @@ mod tests {
         accent::save_theme_to(&dir, Theme::Neutral).unwrap();
         assert_eq!(accent::load_theme_from(&dir), Theme::Neutral);
         std::fs::write(dir.join("appearance-theme"), "plaid").unwrap();
-        assert_eq!(accent::load_theme_from(&dir), Theme::System, "a bad file migrates");
+        assert_eq!(
+            accent::load_theme_from(&dir),
+            Theme::System,
+            "a bad file migrates"
+        );
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(theme(), Theme::Mango, "the process default");
     }

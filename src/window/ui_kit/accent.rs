@@ -152,10 +152,16 @@ fn ground_both(name: &str, dark: bool) -> [Rgb; 2] {
 
 /// Every ground text sits on, in both looks, and the tint.
 fn all_grounds(dark: bool, container: Rgb) -> Vec<Rgb> {
-    let mut all: Vec<Rgb> = ["dl_bg", "dl_sidebar", "dl_surface", "dl_surface_2", "dl_panel"]
-        .iter()
-        .flat_map(|n| ground_both(n, dark))
-        .collect();
+    let mut all: Vec<Rgb> = [
+        "dl_bg",
+        "dl_sidebar",
+        "dl_surface",
+        "dl_surface_2",
+        "dl_panel",
+    ]
+    .iter()
+    .flat_map(|n| ground_both(n, dark))
+    .collect();
     all.push(container);
     all
 }
@@ -176,7 +182,6 @@ fn nearest(base: Rgb, dark: bool, ok: impl Fn(Rgb) -> bool) -> Rgb {
     mix(base, ways[0], 1.0)
 }
 
-
 /// sRGB (0..1) to OKLCH: lightness, chroma, hue in degrees.
 pub(crate) fn to_oklch(rgb: Rgb) -> (f64, f64, f64) {
     let lin = |c: f64| {
@@ -193,7 +198,11 @@ pub(crate) fn to_oklch(rgb: Rgb) -> (f64, f64, f64) {
     let lab_l = 0.210_454_255_3 * l + 0.793_617_785 * m - 0.004_072_046_8 * s;
     let a = 1.977_998_495_1 * l - 2.428_592_205 * m + 0.450_593_709_9 * s;
     let bb = 0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766 * s;
-    (lab_l, a.hypot(bb), bb.atan2(a).to_degrees().rem_euclid(360.0))
+    (
+        lab_l,
+        a.hypot(bb),
+        bb.atan2(a).to_degrees().rem_euclid(360.0),
+    )
 }
 
 /// OKLCH to sRGB; the chroma is lowered until the colour is in gamut.
@@ -230,7 +239,10 @@ pub(crate) fn from_oklch(l: f64, chroma: f64, hue: f64) -> Rgb {
 /// with light text. The first lightness that keeps each contrast wins.
 fn derive_dark(brand: &str) -> [String; 6] {
     let (_, c0, h) = to_oklch(parse_hex(brand));
-    let pages: Vec<Rgb> = ["dl_bg", "dl_surface"].iter().flat_map(|n| ground_both(n, true)).collect();
+    let pages: Vec<Rgb> = ["dl_bg", "dl_surface"]
+        .iter()
+        .flat_map(|n| ground_both(n, true))
+        .collect();
     let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
     let up = |from: f64, chroma: f64, ok: &dyn Fn(Rgb) -> bool| {
         let mut l = from;
@@ -270,7 +282,10 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
     }
     let base = parse_hex(brand);
     let g = |name: &str| ground(name, dark);
-    let pages: Vec<Rgb> = ["dl_bg", "dl_surface"].iter().flat_map(|n| ground_both(n, dark)).collect();
+    let pages: Vec<Rgb> = ["dl_bg", "dl_surface"]
+        .iter()
+        .flat_map(|n| ground_both(n, dark))
+        .collect();
     // The button: the text on it 4.5:1 and the shape 3:1 on the page; of
     // white and near-black text, the one that needs the smaller shift.
     let seen = |c: Rgb| pages.iter().all(|p| contrast(c, *p) >= 3.0);
@@ -496,9 +511,13 @@ pub(crate) fn load_theme_from(dir: &std::path::Path) -> super::tokens::Theme {
     }
     if load_match_from(dir) {
         Theme::System
-    } else if ["appearance", "appearance-accent", "appearance-accent-custom"]
-        .iter()
-        .any(|name| dir.join(name).exists())
+    } else if [
+        "appearance",
+        "appearance-accent",
+        "appearance-accent-custom",
+    ]
+    .iter()
+    .any(|name| dir.join(name).exists())
     {
         Theme::Classic
     } else {
@@ -506,7 +525,10 @@ pub(crate) fn load_theme_from(dir: &std::path::Path) -> super::tokens::Theme {
     }
 }
 
-pub(crate) fn save_theme_to(dir: &std::path::Path, theme: super::tokens::Theme) -> std::io::Result<()> {
+pub(crate) fn save_theme_to(
+    dir: &std::path::Path,
+    theme: super::tokens::Theme,
+) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     std::fs::write(theme_path(dir), theme.id())
 }
@@ -640,8 +662,8 @@ mod tests {
     #[test]
     fn a_custom_colour_is_used_exactly_with_legible_text() {
         for hex in [
-            "#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000", "#808080", "#ffff00",
-            "#2190a4", "#ff1493", "#f5f5f5", "#101010", "#7f7f80",
+            "#ff0000", "#00ff00", "#0000ff", "#ffffff", "#000000", "#808080", "#ffff00", "#2190a4",
+            "#ff1493", "#f5f5f5", "#101010", "#7f7f80",
         ] {
             for dark in [false, true] {
                 let t = derive_custom(hex, dark);
@@ -665,7 +687,15 @@ mod tests {
     fn custom_hex_is_validated_kept_and_resolved() {
         assert_eq!(sanitize_hex(" #FF00aa\n").as_deref(), Some("#ff00aa"));
         assert_eq!(sanitize_hex("ff00aa").as_deref(), Some("#ff00aa"));
-        for bad in ["", "#fff", "#ff00a", "#ff00aaa", "#gg0000", "red", "#ff00aa;x"] {
+        for bad in [
+            "",
+            "#fff",
+            "#ff00a",
+            "#ff00aaa",
+            "#gg0000",
+            "red",
+            "#ff00aa;x",
+        ] {
             assert!(sanitize_hex(bad).is_none(), "{bad}");
         }
         let dir = std::env::temp_dir().join(format!("desklink-custom-{}", std::process::id()));

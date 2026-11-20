@@ -42,7 +42,10 @@ pub(in crate::window) fn choose_theme(id: &str) {
     let Some(theme) = tokens::Theme::from_id(id) else {
         return;
     };
-    let at = tokens::Theme::ALL.iter().position(|t| *t == theme).unwrap_or(0);
+    let at = tokens::Theme::ALL
+        .iter()
+        .position(|t| *t == theme)
+        .unwrap_or(0);
     let card = THEME_CARDS.with(|cards| cards.borrow().get(at).and_then(glib::WeakRef::upgrade));
     match card {
         Some(card) => card.set_active(true),
@@ -200,7 +203,12 @@ fn mini_window_in(cr: &gtk::cairo::Context, (w, h): (f64, f64), dark: bool, them
         let wash = gtk::cairo::LinearGradient::new(0.0, 0.0, w, h);
         for (at, name) in [(0.0, "dl_window_tint"), (1.0, "dl_window_tint_2")] {
             let c = colour(name, dark);
-            wash.add_color_stop_rgb(at, f64::from(c.red()), f64::from(c.green()), f64::from(c.blue()));
+            wash.add_color_stop_rgb(
+                at,
+                f64::from(c.red()),
+                f64::from(c.green()),
+                f64::from(c.blue()),
+            );
         }
         let _ = cr.set_source(&wash);
         let _ = cr.paint();
@@ -508,7 +516,10 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     if custom && accent::custom_hex().is_none() {
         // No colour yet: a colour wheel, a small picker mark in the middle.
         for step in 0..72 {
-            let (a0, a1) = (f64::from(step) * TAU / 72.0, f64::from(step + 1) * TAU / 72.0 + 0.02);
+            let (a0, a1) = (
+                f64::from(step) * TAU / 72.0,
+                f64::from(step + 1) * TAU / 72.0 + 0.02,
+            );
             let [red, green, blue] = accent::from_oklch(0.74, 0.13, f64::from(step) * 5.0);
             cr.set_source_rgb(red, green, blue);
             cr.move_to(cx, cy);
