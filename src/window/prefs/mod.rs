@@ -265,7 +265,10 @@ fn overview_header(device: &DeviceView, to_set_up: usize) -> gtk::Box {
         line.push_str(&format!(" · {to_set_up} to set up"));
     }
     header.append(&super::wrapped(&line, &["dl-secondary"]));
-    header.append(&super::wrapped("Changes apply right away.", &["dl-secondary"]));
+    header.append(&super::wrapped(
+        "Changes apply right away.",
+        &["dl-secondary"],
+    ));
     header
 }
 

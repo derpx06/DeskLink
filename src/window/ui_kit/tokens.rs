@@ -319,7 +319,13 @@ pub(crate) fn set_system_accent(hex: Option<String>) {
 
 /// The value of `name` in a style, high contrast included.
 pub(crate) fn value(name: &str, dark: bool, contrast: bool) -> Option<&'static str> {
-    value_in(match_system(), &super::accent::choice(), name, dark, contrast)
+    value_in(
+        match_system(),
+        &super::accent::choice(),
+        name,
+        dark,
+        contrast,
+    )
 }
 
 /// [`value`] under the accent choice `choice` ([`super::accent`]): a swatch
@@ -757,12 +763,21 @@ mod tests {
             let off = css_in(false, dark, true, false);
             let bg = value_in(true, "purple", "dl_bg", dark, false).unwrap();
             let surface = value_in(true, "purple", "dl_surface", dark, false).unwrap();
-            assert!(on.contains(&format!("@define-color dl_window_tint {bg};")), "{on}");
+            assert!(
+                on.contains(&format!("@define-color dl_window_tint {bg};")),
+                "{on}"
+            );
             assert!(on.contains(&format!("@define-color dl_window_tint_2 {bg};")));
             assert!(on.contains(&format!("@define-color dl_panel {surface};")));
-            assert!(on.contains(&format!("@define-color dl_surface {surface};")), "no wash");
+            assert!(
+                on.contains(&format!("@define-color dl_surface {surface};")),
+                "no wash"
+            );
             assert!(!on.contains("mix("), "nothing tinted");
-            assert!(off.contains("@define-color dl_window_tint mix(") && off.contains("dl_surface mix("));
+            assert!(
+                off.contains("@define-color dl_window_tint mix(")
+                    && off.contains("dl_surface mix(")
+            );
             // The pick is ignored while matched, and kept for later.
             for name in super::super::accent::NAMES {
                 assert_eq!(
@@ -776,7 +791,10 @@ mod tests {
                 value_in(true, "purple", "dl_accent", dark, false)
             );
             // High contrast ignores it.
-            assert_eq!(css_in(true, dark, true, true), css_in(false, dark, true, true));
+            assert_eq!(
+                css_in(true, dark, true, true),
+                css_in(false, dark, true, true)
+            );
         }
     }
 
@@ -791,7 +809,11 @@ mod tests {
             };
             for ground in ["dl_window_tint", "dl_panel"] {
                 let bg = at(ground);
-                for (fg, min) in [("dl_text", 7.0), ("dl_text_dim", 4.5), ("dl_accent_text", 4.5)] {
+                for (fg, min) in [
+                    ("dl_text", 7.0),
+                    ("dl_text_dim", 4.5),
+                    ("dl_accent_text", 4.5),
+                ] {
                     let r = ratio(at(fg), bg);
                     assert!(r >= min, "{fg} on {ground} dark={dark}: {r:.2}");
                 }

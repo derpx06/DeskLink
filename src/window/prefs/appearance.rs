@@ -466,7 +466,10 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
                 };
                 cr.arc(cx, cy, r, from, to);
                 cr.close_path();
-                paint(cr, &colour(if dark_half { "dl_bg" } else { "dl_surface" }, dark_half));
+                paint(
+                    cr,
+                    &colour(if dark_half { "dl_bg" } else { "dl_surface" }, dark_half),
+                );
                 let _ = cr.fill();
             }
             // The half-dark side is the style's own dark ground; the light
