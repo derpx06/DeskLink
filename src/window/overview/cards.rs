@@ -226,7 +226,7 @@ pub(super) const FILE_ROW_MAX_PX: i32 = 44;
 /// Lays the rows of the recent-files list out the same way: the type's tile
 /// at one fixed size and one x (the glyph's expand made some tiles
 /// stretch), the name left-aligned at one x and cut in the middle, the
-/// source ("From this computer") muted and right-aligned.
+/// source ("From this computer") whole, muted, on a line under the name.
 pub(super) fn align_file_rows(list: &gtk::Widget) {
     let mut row = list.first_child();
     while let Some(current) = row {
@@ -263,27 +263,32 @@ pub(super) fn align_file_rows(list: &gtk::Widget) {
             label.set_width_chars(8);
             label.set_hexpand(true);
         }
-        if let Some(label) = source.downcast_ref::<gtk::Label>() {
-            label.set_xalign(1.0);
-            label.set_halign(gtk::Align::End);
-            label.set_hexpand(false);
-            // "Pixel 9", "This computer": the row has little width and the
-            // name is what it is for; the whole words are the tooltip.
-            // Dim, not faint: "This computer" must read on the card.
-            label.remove_css_class("text-faint");
-            label.add_css_class("dl-secondary");
-            let words = label.label().to_string();
-            if let Some(short) = words.strip_prefix("From ") {
-                let mut short = short.to_string();
-                if let Some(first) = short.get(..1) {
-                    short = first.to_uppercase() + &short[1..];
-                }
-                label.set_label(&short);
-                label.set_tooltip_text(Some(&words));
-            }
-        }
-        if let Some(label) = name.downcast_ref::<gtk::Label>() {
-            label.set_tooltip_text(Some(&label.label()));
+        // The source goes on a second muted line under the name, whole: the
+        // row's width is for the name (cut in the middle, tooltip), never for
+        // "This com...".
+        if let (Some(row), Some(name), Some(source)) = (
+            current.downcast_ref::<gtk::Box>(),
+            name.downcast_ref::<gtk::Label>(),
+            source.downcast_ref::<gtk::Label>(),
+        ) {
+            let words = source.label().to_string();
+            let stack = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .valign(gtk::Align::Center)
+                .hexpand(true)
+                .build();
+            row.remove(name);
+            row.remove(source);
+            name.set_tooltip_text(Some(&name.label()));
+            stack.append(name);
+            source.set_xalign(0.0);
+            source.set_halign(gtk::Align::Start);
+            source.set_hexpand(false);
+            source.remove_css_class("text-faint");
+            source.add_css_class("dl-secondary");
+            source.set_tooltip_text(Some(&words));
+            stack.append(source);
+            row.append(&stack);
         }
         current.set_size_request(-1, FILE_TILE_PX);
     }
@@ -586,7 +591,7 @@ pub(super) fn notifications_card(device: &DeviceView) -> gtk::Box {
                 .hexpand(true)
                 .build();
             words.append(&crate::window::notifications::heading_line(newest));
-            words.append(&crate::window::notifications::body_label(newest, 2));
+            words.append(&crate::window::notifications::body_label(newest, 3));
             row.append(&words);
             // Away, Reply could not be sent: it is left out, not greyed.
             if newest.request_reply_id.is_some() && !phone_away(device) {
