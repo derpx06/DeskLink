@@ -1,11 +1,12 @@
-//! The note editor of the Notes page: a title, a formatting toolbar, a
-//! Markdown source view styled as you type (never executing or fetching
-//! anything: it only styles text), a floating selection toolbar, find and
-//! replace, a rendered preview and the outline and links panel. A note is
-//! plain text: what is saved and synced is what is typed.
+//! The note editor of the Notes page: a big title, a small toolbar and the
+//! note edited in its rendered form. The text is plain Markdown (what is
+//! saved and synced is what is typed); its marks are hidden except on the
+//! line the cursor is on, so headings look like headings, bold bold, and a
+//! `- [ ]` line is a real checkbox. Nothing is executed or fetched: it only
+//! styles text.
 //!
 //! Sibling edges: `notes` (the page that owns it), `notes_md` (the logic),
-//! `notes_local` (colour and reminder, this computer only).
+//! `notes_local` (colour, this computer only), `notes_reminder(_ui)`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
@@ -14,13 +15,12 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, glib};
 
-use super::notes_local as local;
-use super::notes_reminder as reminder;
 use super::notes_md::{self as md, Block, Edit, LineKind, Style};
+use super::notes_reminder as reminder;
 use super::toast_from;
-use super::ui_kit::{self, ButtonKind};
+use super::ui_kit;
 use crate::device_links::notes::{self, Note};
 
 /// Saved this long after the last keystroke.
@@ -31,24 +31,21 @@ const TEXT_WIDTH: i32 = 720;
 
 type EventHandler = Rc<dyn Fn(Event)>;
 type Action = Box<dyn Fn(&Rc<Editor>)>;
-type When = fn(&glib::DateTime) -> Option<glib::DateTime>;
 
 /// What the editor tells the page.
 #[derive(Debug, Clone)]
 pub(super) enum Event {
     /// A `[[title]]` was followed.
     OpenTitle(String),
-    /// A label, reminder or pin changed: the list should redraw.
+    /// A reminder or pin changed: the list should redraw.
     Changed,
 }
 
 pub(super) struct Editor {
-    /// The whole pane (head, title, toolbar, text).
+    /// The whole pane (head, toolbar, title, text).
     pub(super) root: gtk::Box,
     pub(super) title: gtk::Entry,
     pub(super) body: gtk::TextView,
-    preview: gtk::TextView,
-    view: gtk::Stack,
     pub(super) pin: gtk::ToggleButton,
     pub(super) delete: gtk::Button,
     pub(super) copy: gtk::Button,
@@ -56,21 +53,14 @@ pub(super) struct Editor {
     pub(super) saved: gtk::Label,
     pub(super) stack: gtk::Stack,
     pub(super) back: gtk::Button,
-    meta: gtk::Label,
     chips: gtk::Box,
-    toolbar_box: gtk::Widget,
-    preview_toggle: gtk::ToggleButton,
-    pub(super) outline_toggle: gtk::ToggleButton,
     reminder_button: gtk::Button,
-    colour_buttons: Vec<(String, gtk::ToggleButton)>,
+    style_label: gtk::Label,
+    style_menu: gtk::MenuButton,
     more: gtk::MenuButton,
-    float: gtk::Box,
     complete: gtk::ListBox,
     complete_box: gtk::Box,
     find: Find,
-    side: gtk::Revealer,
-    outline: gtk::Box,
-    links: gtk::Box,
     look: RefCell<Look>,
     /// The note open, and the `modified` it had when loaded or saved.
     pub(super) open: RefCell<Option<(String, i64)>>,
@@ -88,12 +78,15 @@ pub(super) struct Editor {
     snapshot: RefCell<Option<(String, Vec<LineKind>)>>,
     work: Cell<Option<(usize, usize)>>,
     styling: RefCell<Option<glib::SourceId>>,
-    refresh: RefCell<Option<glib::SourceId>>,
-    float_timer: RefCell<Option<glib::SourceId>>,
-    dragging: Cell<bool>,
-    float_dismissed: Cell<bool>,
-    force_float: Cell<bool>,
     plain: Cell<bool>,
+    /// The line whose marks are shown (the one the cursor is on), -1 for none.
+    caret_line: Cell<i32>,
+    caret_pending: Cell<bool>,
+    /// Only a focused editor shows a line's marks (off in tests).
+    focus_gate: Cell<bool>,
+    /// The checkboxes drawn over the `[ ]` of the task lines.
+    checks: RefCell<Vec<gtk::CheckButton>>,
+    checks_timer: RefCell<Option<glib::SourceId>>,
 }
 
 #[derive(Debug)]
@@ -113,8 +106,6 @@ struct Find {
 struct Look {
     dim: gdk::RGBA,
     accent: gdk::RGBA,
-    hl_bg: gdk::RGBA,
-    hl_fg: gdk::RGBA,
     code_bg: gdk::RGBA,
     quote_bg: gdk::RGBA,
     find_bg: gdk::RGBA,
@@ -126,8 +117,6 @@ impl Default for Look {
         Self {
             dim: none,
             accent: none,
-            hl_bg: none,
-            hl_fg: none,
             code_bg: none,
             quote_bg: none,
             find_bg: none,
@@ -146,16 +135,6 @@ pub(super) fn note_text(title: &str, body: &str) -> String {
     }
 }
 
-/// What the status line says about a note just opened: "Saved · 5 min ago".
-fn saved_words(modified: i64) -> String {
-    let when = super::notes::modified_words(modified);
-    if when.is_empty() {
-        "Saved".to_string()
-    } else {
-        format!("Saved · {when}")
-    }
-}
-
 fn wire(button: &gtk::Button, editor: &Rc<Editor>, act: impl Fn(&Rc<Editor>) + 'static) {
     let weak = Rc::downgrade(editor);
     button.connect_clicked(move |_| {
@@ -165,18 +144,28 @@ fn wire(button: &gtk::Button, editor: &Rc<Editor>, act: impl Fn(&Rc<Editor>) + '
     });
 }
 
-/// A toolbar button: `markup` drawn, `name` read out and shown on hover.
-fn tool(markup: &str, name: &str) -> gtk::Button {
-    let label = gtk::Label::new(None);
-    label.set_markup(markup);
+/// A toolbar button: a symbolic icon, `name` read out and shown on hover.
+fn tool(icon: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::builder()
-        .child(&label)
+        .icon_name(icon)
         .tooltip_text(name)
         .focus_on_click(false)
         .css_classes(["dl-fmt"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button.update_property(&[gtk::accessible::Property::Label(
+        name.split(" (").next().unwrap_or(name),
+    )]);
     button
+}
+
+/// The words the Text style menu shows for a line.
+fn style_words(kind: LineKind) -> &'static str {
+    match kind {
+        LineKind::Heading(1) => "Title",
+        LineKind::Heading(2) => "Heading",
+        LineKind::Heading(_) => "Subheading",
+        _ => "Text",
+    }
 }
 
 fn probe(class: &str) -> gtk::Label {
@@ -228,7 +217,7 @@ fn centre_margin(scroller: &gtk::ScrolledWindow, view: &gtk::TextView) {
 impl Editor {
     pub(super) fn new() -> Rc<Self> {
         let title = gtk::Entry::builder()
-            .placeholder_text("Title")
+            .placeholder_text("Untitled")
             .hexpand(true)
             .css_classes(["flat", "note-title"])
             .build();
@@ -243,7 +232,7 @@ impl Editor {
         let copy = popover_item("Copy note");
         let delete = popover_item("Delete note");
         delete.add_css_class("destructive-action");
-        let back = ui_kit::icon_button("desklink-arrow-back-symbolic", "All notes");
+        let back = ui_kit::icon_button("desklink-arrow-back-symbolic", "Back to notes");
         back.set_valign(gtk::Align::Center);
         let saved = gtk::Label::builder()
             .css_classes(["dl-saved"])
@@ -253,22 +242,6 @@ impl Editor {
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .accessible_role(gtk::AccessibleRole::Status)
             .build();
-
-        let preview_toggle = gtk::ToggleButton::builder()
-            .label("Preview")
-            .tooltip_text("Show the note formatted (Ctrl+Alt+P)")
-            .valign(gtk::Align::Center)
-            .css_classes(["dl-btn", "dl-btn-text", "dl-compact"])
-            .build();
-        let outline_toggle = gtk::ToggleButton::builder()
-            .icon_name("desklink-description-symbolic")
-            .tooltip_text("Outline and links")
-            .valign(gtk::Align::Center)
-            .css_classes(["dl-icon-btn"])
-            .build();
-        outline_toggle.update_property(&[gtk::accessible::Property::Label("Outline and links")]);
-
-        // The reminder popover.
         let reminder_button = gtk::Button::builder()
             .icon_name("desklink-notifications-symbolic")
             .tooltip_text("Reminder")
@@ -276,8 +249,6 @@ impl Editor {
             .css_classes(["dl-icon-btn"])
             .build();
         reminder_button.update_property(&[gtk::accessible::Property::Label("Reminder")]);
-
-        // The more menu: colour, export, copy as.
         let more = gtk::MenuButton::builder()
             .icon_name("desklink-more-vert-symbolic")
             .tooltip_text("More")
@@ -285,41 +256,31 @@ impl Editor {
             .css_classes(["dl-icon-btn"])
             .build();
         more.update_property(&[gtk::accessible::Property::Label("More actions")]);
-        let colour_row = gtk::Box::builder().spacing(6).build();
-        let mut colour_buttons = Vec::new();
-        for (key, name, tone) in local::LABELS {
-            let button = gtk::ToggleButton::builder()
-                .tooltip_text(name)
-                .focus_on_click(false)
-                .css_classes(["dl-swatch", tone])
-                .build();
-            button.update_property(&[gtk::accessible::Property::Label(&format!("Colour {name}"))]);
-            colour_row.append(&button);
-            colour_buttons.push((key.to_string(), button));
-        }
-
-        let meta = gtk::Label::builder()
-            .xalign(0.0)
-            .hexpand(true)
-            .wrap(true)
-            .css_classes(["dl-secondary", "dl-note-meta"])
-            .build();
         let chips = gtk::Box::builder().spacing(6).build();
 
-        // The formatting toolbar.
-        let toolbar = gtk::Box::builder()
-            .spacing(2)
+        // The toolbar wraps onto a second row rather than clip.
+        let toolbar = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .homogeneous(false)
+            .max_children_per_line(30)
+            .column_spacing(2)
+            .row_spacing(2)
+            .activate_on_single_click(false)
             .css_classes(["dl-md-toolbar"])
             .build();
         toolbar.update_property(&[gtk::accessible::Property::Label("Formatting")]);
-        let toolbar_scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Automatic)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .propagate_natural_width(true)
-            .halign(gtk::Align::Start)
-            .child(&toolbar)
+        let style_label = gtk::Label::new(Some("Text"));
+        let style_face = gtk::Box::builder().spacing(6).build();
+        style_face.append(&gtk::Image::from_icon_name("desklink-format-size-symbolic"));
+        style_face.append(&style_label);
+        style_face.append(&gtk::Image::from_icon_name("desklink-expand-more-symbolic"));
+        let style_menu = gtk::MenuButton::builder()
+            .child(&style_face)
+            .tooltip_text("Text style")
+            .focus_on_click(false)
+            .css_classes(["dl-fmt", "dl-fmt-menu"])
             .build();
+        style_menu.update_property(&[gtk::accessible::Property::Label("Text style")]);
 
         let body = gtk::TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
@@ -329,35 +290,15 @@ impl Editor {
             .vexpand(true)
             .css_classes(["note-body"])
             .build();
-        body.update_property(&[gtk::accessible::Property::Label("Note text, Markdown")]);
-        let preview = gtk::TextView::builder()
-            .wrap_mode(gtk::WrapMode::WordChar)
-            .editable(false)
-            .cursor_visible(false)
-            .top_margin(8)
-            .bottom_margin(48)
-            .pixels_below_lines(3)
-            .vexpand(true)
-            .css_classes(["note-body", "note-preview"])
-            .build();
-        preview.update_property(&[gtk::accessible::Property::Label("Formatted note")]);
+        body.update_property(&[gtk::accessible::Property::Label("Note text")]);
         let edit_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .child(&body)
             .build();
-        let preview_scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .child(&preview)
-            .build();
         centre_margin(&edit_scroll, &body);
-        centre_margin(&preview_scroll, &preview);
-        let view = gtk::Stack::new();
-        view.add_named(&edit_scroll, Some("edit"));
-        view.add_named(&preview_scroll, Some("preview"));
 
-        // Find and replace.
+        // Find and replace (Ctrl+F).
         let find_entry = gtk::SearchEntry::builder()
             .placeholder_text("Find in note")
             .hexpand(true)
@@ -382,8 +323,8 @@ impl Editor {
             .spacing(6)
             .css_classes(["dl-find-row"])
             .build();
-        let prev = tool("&#8593;", "Previous match");
-        let next = tool("&#8595;", "Next match");
+        let prev = tool("desklink-arrow-upward-symbolic", "Previous match");
+        let next = tool("desklink-arrow-downward-symbolic", "Next match");
         let one = popover_item("Replace");
         let all = popover_item("Replace all");
         let close = ui_kit::icon_button("desklink-close-symbolic", "Close find");
@@ -412,14 +353,6 @@ impl Editor {
             .child(&find_scroll)
             .build();
 
-        // The floating selection toolbar (an overlay of the text).
-        let float = gtk::Box::builder()
-            .spacing(2)
-            .css_classes(["dl-float-bar"])
-            .visible(false)
-            .build();
-        float.update_property(&[gtk::accessible::Property::Label("Format the selection")]);
-        body.add_overlay(&float, 0, 0);
         let complete = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .css_classes(["dl-complete-list"])
@@ -432,43 +365,12 @@ impl Editor {
         complete_box.append(&complete);
         body.add_overlay(&complete_box, 0, 0);
 
-        // Outline and backlinks panel.
-        let outline = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .build();
-        let links = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .build();
-        let side_box = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .width_request(220)
-            .css_classes(["dl-note-side"])
-            .build();
-        side_box.append(&super::text("Outline", &["dl-section"]));
-        side_box.append(&outline);
-        side_box.append(&super::text("Linked from", &["dl-section"]));
-        side_box.append(&links);
-        let side = gtk::Revealer::builder()
-            .transition_type(gtk::RevealerTransitionType::SlideLeft)
-            .child(
-                &gtk::ScrolledWindow::builder()
-                    .hscrollbar_policy(gtk::PolicyType::Never)
-                    .child(&side_box)
-                    .build(),
-            )
-            .build();
-
         // The probes the styling reads its colours from.
         let probes = gtk::Box::builder().height_request(0).build();
         probes.set_visible(true);
         for class in [
             "dl-md-p-dim",
             "dl-md-p-accent",
-            "dl-md-p-hl-bg",
-            "dl-md-p-hl-fg",
             "dl-md-p-code-bg",
             "dl-md-p-quote-bg",
             "dl-md-p-find-bg",
@@ -476,23 +378,8 @@ impl Editor {
             probes.append(&probe(class));
         }
 
-        // The head: status on the left, the note's actions on the right.
-        let left = gtk::Box::builder().spacing(4).hexpand(true).build();
-        left.append(&back);
-        left.append(&saved);
-        let actions = gtk::Box::builder()
-            .spacing(2)
-            .halign(gtk::Align::End)
-            .build();
-        for widget in [
-            preview_toggle.upcast_ref::<gtk::Widget>(),
-            outline_toggle.upcast_ref(),
-            reminder_button.upcast_ref(),
-            pin.upcast_ref(),
-            more.upcast_ref(),
-        ] {
-            actions.append(widget);
-        }
+        // The head: back and the autosave state on the left, the bell, pin
+        // and menu on the right.
         let head = gtk::Box::builder()
             .spacing(4)
             .margin_start(20)
@@ -500,19 +387,23 @@ impl Editor {
             .margin_top(8)
             .build();
         head.set_widget_name("responsive");
-        head.append(&left);
-        head.append(&actions);
-        let meta_row = gtk::Box::builder().spacing(8).build();
-        meta_row.append(&meta);
+        head.append(&back);
+        head.append(&saved);
+        for widget in [
+            reminder_button.upcast_ref::<gtk::Widget>(),
+            pin.upcast_ref(),
+            more.upcast_ref(),
+        ] {
+            head.append(widget);
+        }
         let top = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
             .build();
-        top.append(&toolbar_scroll);
+        top.append(&toolbar);
         top.append(&find_bar);
-        top.append(&meta_row);
-        top.append(&chips);
         top.append(&title);
+        top.append(&chips);
         let clamp = adw::Clamp::builder()
             .maximum_size(TEXT_WIDTH)
             .tightening_threshold(TEXT_WIDTH)
@@ -527,35 +418,27 @@ impl Editor {
             .build();
         column.append(&head);
         column.append(&clamp);
-        column.append(&view);
+        column.append(&edit_scroll);
         column.append(&probes);
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.append(&column);
-        root.append(&side);
 
         let stack = gtk::Stack::new();
-
         let editor = Rc::new(Self {
             root,
             title,
             body,
-            preview,
-            view,
             pin,
             delete,
             copy,
             saved,
             stack,
             back,
-            meta,
             chips,
-            toolbar_box: toolbar_scroll.upcast(),
-            preview_toggle,
-            outline_toggle,
             reminder_button,
-            colour_buttons,
+            style_label,
+            style_menu,
             more,
-            float,
             complete,
             complete_box,
             find: Find {
@@ -567,9 +450,6 @@ impl Editor {
                 matches: RefCell::new(Vec::new()),
                 at: Cell::new(0),
             },
-            side,
-            outline,
-            links,
             look: RefCell::new(Look::default()),
             open: RefCell::new(None),
             pending: RefCell::new(None),
@@ -580,15 +460,14 @@ impl Editor {
             snapshot: RefCell::new(None),
             work: Cell::new(None),
             styling: RefCell::new(None),
-            refresh: RefCell::new(None),
-            float_timer: RefCell::new(None),
-            dragging: Cell::new(false),
-            float_dismissed: Cell::new(false),
-            force_float: Cell::new(false),
             plain: Cell::new(false),
+            caret_line: Cell::new(-1),
+            caret_pending: Cell::new(false),
+            focus_gate: Cell::new(true),
+            checks: RefCell::new(Vec::new()),
+            checks_timer: RefCell::new(None),
         });
         editor.build_toolbar(&toolbar);
-        editor.build_floating();
         editor.build_menus();
         editor.connect_reminder();
         editor.build_find(&prev, &next, &one, &all, &close);
@@ -651,16 +530,12 @@ impl Editor {
         let look = Look {
             dim: find("dl-md-p-dim"),
             accent: find("dl-md-p-accent"),
-            hl_bg: find("dl-md-p-hl-bg"),
-            hl_fg: find("dl-md-p-hl-fg"),
             code_bg: find("dl-md-p-code-bg"),
             quote_bg: find("dl-md-p-quote-bg"),
             find_bg: find("dl-md-p-find-bg"),
         };
         self.look.replace(look);
-        for buffer in [self.body.buffer(), self.preview.buffer()] {
-            self.ensure_tags(&buffer);
-        }
+        self.ensure_tags(&self.body.buffer());
     }
 
     /// Creates the styling tags of `buffer` (once) and gives them the colours.
@@ -708,21 +583,20 @@ impl Editor {
         code.set_family(Some("monospace"));
         code.set_background_rgba(Some(&look.code_bg));
         code.set_scale(0.92);
-        let highlight = tag("highlight");
-        highlight.set_background_rgba(Some(&look.hl_bg));
-        highlight.set_foreground_rgba(Some(&look.hl_fg));
         for name in ["link", "url", "wiki"] {
             let tag = tag(name);
             tag.set_foreground_rgba(Some(&look.accent));
             tag.set_underline(gtk::pango::Underline::Single);
         }
-        let hash = tag("hashtag");
-        hash.set_foreground_rgba(Some(&look.accent));
-        hash.set_weight(600);
         let done = tag("done");
         done.set_strikethrough(true);
         done.set_foreground_rgba(Some(&look.dim));
         tag("mark").set_foreground_rgba(Some(&look.dim));
+        let bullet = tag("bullet");
+        bullet.set_foreground_rgba(Some(&look.accent));
+        bullet.set_weight(700);
+        // The box is a widget over these three characters: they keep the room.
+        tag("checkbox").set_foreground_rgba(Some(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)));
         tag("invisible").set_invisible(true);
         let found = tag("find");
         found.set_background_rgba(Some(&look.find_bg));
@@ -735,11 +609,10 @@ impl Editor {
         self.dirty.set(false);
         self.saved.set_label("");
         self.loading.set(true);
-        self.hide_float();
         self.complete_box.set_visible(false);
         match note {
             Some(note) => {
-                self.saved.set_label(&saved_words(note.modified));
+                self.saved.set_label("Saved");
                 self.title.set_text(&note.title);
                 let buffer = self.body.buffer();
                 buffer.begin_irreversible_action();
@@ -749,7 +622,6 @@ impl Editor {
                 self.pin.set_active(note.pinned);
                 self.open.replace(Some((note.id.clone(), note.modified)));
                 self.stack.set_visible_child_name("editor");
-                self.preview_toggle.set_active(false);
             }
             None => {
                 self.open.replace(None);
@@ -763,7 +635,7 @@ impl Editor {
         self.restyle();
         self.loading.set(false);
         self.find.matches.borrow_mut().clear();
-        self.refresh_now();
+        self.refresh_chips();
         self.sync_share();
     }
 
@@ -777,16 +649,6 @@ impl Editor {
         buffer
             .text(&buffer.start_iter(), &buffer.end_iter(), false)
             .to_string()
-    }
-
-    /// The note as Markdown: the title as its first heading.
-    fn markdown(&self) -> String {
-        let (title, body) = (self.title.text().trim().to_string(), self.text());
-        if title.is_empty() {
-            body
-        } else {
-            format!("# {title}\n\n{}", body.trim_start())
-        }
     }
 
     /// Copy is for a note with words.
@@ -869,25 +731,25 @@ impl Editor {
             if let Some(editor) = weak.upgrade() {
                 if !editor.loading.get() {
                     editor.restyle();
-                    editor.schedule_refresh();
                     editor.update_complete();
                 }
                 editor.schedule_save();
             }
         });
+        // The cursor moving (a key, a click or a typed character) changes
+        // which line shows its marks: settled once the text is.
         let weak = Rc::downgrade(self);
-        self.body.buffer().connect_mark_set(move |_, _, mark| {
-            if let Some(editor) = weak.upgrade() {
-                if matches!(mark.name().as_deref(), Some("insert" | "selection_bound")) {
-                    editor.float_dismissed.set(false);
-                    editor.schedule_float();
+        self.body
+            .buffer()
+            .connect_notify_local(Some("cursor-position"), move |_, _| {
+                if let Some(editor) = weak.upgrade() {
+                    editor.caret_moved();
                 }
-            }
-        });
+            });
         let weak = Rc::downgrade(self);
         self.body.connect_has_focus_notify(move |_| {
             if let Some(editor) = weak.upgrade() {
-                editor.schedule_float();
+                editor.caret_moved();
             }
         });
         let weak = Rc::downgrade(self);
@@ -896,19 +758,11 @@ impl Editor {
                 editor.accept_complete(row.widget_name().as_str());
             }
         });
-        // Checkboxes and links.
+        // Links: Ctrl+click.
         let click = gtk::GestureClick::builder().button(1).build();
-        let weak = Rc::downgrade(self);
-        click.connect_pressed(move |_, _, _, _| {
-            if let Some(editor) = weak.upgrade() {
-                editor.dragging.set(true);
-            }
-        });
         let weak = Rc::downgrade(self);
         click.connect_released(move |gesture, presses, x, y| {
             let Some(editor) = weak.upgrade() else { return };
-            editor.dragging.set(false);
-            editor.schedule_float();
             if presses != 1 {
                 return;
             }
@@ -918,17 +772,17 @@ impl Editor {
             editor.click_at(x, y, ctrl);
         });
         self.body.add_controller(click);
-        // The preview: links and checkboxes act on a plain click.
-        let click = gtk::GestureClick::builder().button(1).build();
+        // The boxes sit at the characters: they follow the width.
+        let last = Cell::new(-1);
         let weak = Rc::downgrade(self);
-        click.connect_released(move |_, presses, x, y| {
-            if let Some(editor) = weak.upgrade() {
-                if presses == 1 {
-                    editor.click_in_preview(x, y);
+        self.body.add_tick_callback(move |body, _| {
+            if body.width() != last.replace(body.width()) {
+                if let Some(editor) = weak.upgrade() {
+                    editor.sync_checks_soon();
                 }
             }
+            glib::ControlFlow::Continue
         });
-        self.preview.add_controller(click);
     }
 
     /// Where a click landed: (line, byte in the line) in `view`.
@@ -950,7 +804,7 @@ impl Editor {
 
     fn click_at(self: &Rc<Self>, x: f64, y: f64, ctrl: bool) {
         let buffer = self.body.buffer();
-        if buffer.has_selection() {
+        if buffer.has_selection() || !ctrl {
             return;
         }
         let Some((line, index)) = Self::line_at(&self.body, x, y) else {
@@ -959,20 +813,19 @@ impl Editor {
         let Some(text) = Self::line_text(&buffer, line) else {
             return;
         };
-        let index = index as usize;
-        let kind = md::classify(&text);
-        if matches!(kind, LineKind::Task { .. })
-            && index < md::prefix_len(&text, kind).saturating_sub(1)
-        {
-            if let Some(flipped) = md::toggle_task_line(&text) {
-                self.replace_line(line, &text, &flipped);
-            }
-            return;
+        if let Some(span) = md::link_at(&text, index as usize) {
+            self.follow(&span);
         }
-        if ctrl {
-            if let Some(span) = md::link_at(&text, index) {
-                self.follow(&span);
-            }
+    }
+
+    /// Flips the box of the task on `line`.
+    fn toggle_task(self: &Rc<Self>, line: i32) {
+        let buffer = self.body.buffer();
+        let Some(text) = Self::line_text(&buffer, line) else {
+            return;
+        };
+        if let Some(flipped) = md::toggle_task_line(&text) {
+            self.replace_line(line, &text, &flipped);
         }
     }
 
@@ -1004,16 +857,66 @@ impl Editor {
         }
     }
 
+    // ── Live styling ───────────────────────────────────────────────────────
 
-    /// Puts `text` in the editor as one edit (undoable) and saves it.
-    fn set_text_from(&self, text: &str) {
+    /// The line whose marks show now: the cursor's, when the editor has focus.
+    fn marks_line(&self) -> i32 {
+        if self.focus_gate.get() && !self.body.has_focus() {
+            return -1;
+        }
         let buffer = self.body.buffer();
-        buffer.begin_user_action();
-        buffer.set_text(text);
-        buffer.end_user_action();
+        buffer.iter_at_mark(&buffer.get_insert()).line()
     }
 
-    // ── Live styling ───────────────────────────────────────────────────────
+    /// The cursor or the focus moved: once the text is settled, the line left
+    /// hides its marks and the line entered shows them.
+    fn caret_moved(self: &Rc<Self>) {
+        if self.caret_pending.replace(true) {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(editor) = weak.upgrade() else { return };
+            editor.caret_pending.set(false);
+            editor.refresh_caret();
+        });
+    }
+
+    fn refresh_caret(self: &Rc<Self>) {
+        let now = self.marks_line();
+        let before = self.caret_line.replace(now);
+        if before != now {
+            for line in [before, now] {
+                if line >= 0 {
+                    self.restyle_line(line as usize, now);
+                }
+            }
+            self.sync_checks_soon();
+        }
+        let kind = md::classify(&Self::line_text(&self.body.buffer(), self.cursor_line()).unwrap_or_default());
+        self.style_label.set_label(style_words(kind));
+    }
+
+    fn cursor_line(&self) -> i32 {
+        let buffer = self.body.buffer();
+        buffer.iter_at_mark(&buffer.get_insert()).line()
+    }
+
+    fn restyle_line(&self, line: usize, shown: i32) {
+        let snapshot = self.snapshot.borrow();
+        let Some((text, kinds)) = snapshot.as_ref() else {
+            return;
+        };
+        if let (Some(row), Some(kind)) = (text.split('\n').nth(line), kinds.get(line)) {
+            style_line(
+                &self.body.buffer(),
+                line as i32,
+                row,
+                *kind,
+                Mode::Live(line as i32 == shown),
+            );
+        }
+    }
 
     /// Restyles what changed: the lines whose text or kind differ from what
     /// was styled last. A slice of it now, the rest between frames.
@@ -1028,6 +931,7 @@ impl Editor {
             }
             self.sigs.borrow_mut().clear();
             self.snapshot.replace(None);
+            self.clear_checks();
             return;
         }
         if self.plain.replace(false) {
@@ -1052,6 +956,8 @@ impl Editor {
         };
         self.sigs.replace(new);
         self.snapshot.replace(Some((text, kinds)));
+        self.caret_line.set(self.marks_line());
+        self.sync_checks_soon();
         if from >= to {
             return;
         }
@@ -1070,6 +976,7 @@ impl Editor {
         let Some((mut at, end)) = self.work.get() else {
             return;
         };
+        let shown = self.caret_line.get();
         let snapshot = self.snapshot.borrow();
         let Some((text, kinds)) = snapshot.as_ref() else {
             return;
@@ -1078,7 +985,13 @@ impl Editor {
         let lines: Vec<&str> = text.split('\n').collect();
         let end = end.min(lines.len());
         while at < end {
-            style_line(&buffer, at as i32, lines[at], kinds[at], false);
+            style_line(
+                &buffer,
+                at as i32,
+                lines[at],
+                kinds[at],
+                Mode::Live(at as i32 == shown),
+            );
             at += 1;
             if started.elapsed() > SLICE && at < end {
                 break;
@@ -1101,55 +1014,101 @@ impl Editor {
             }
         } else {
             self.work.set(None);
+            self.sync_checks_soon();
             if self.find.bar.reveals_child() {
                 self.refresh_find(false);
             }
         }
     }
 
+    // ── The checkboxes ─────────────────────────────────────────────────────
 
+    fn clear_checks(&self) {
+        for check in self.checks.borrow_mut().drain(..) {
+            self.body.remove(&check);
+        }
+    }
 
-    // ── Debounced refresh: counts, tags, outline, links ─────────────────────
-
-    fn schedule_refresh(self: &Rc<Self>) {
-        if self.refresh.borrow().is_some() {
+    fn sync_checks_soon(self: &Rc<Self>) {
+        if self.checks_timer.borrow().is_some() {
             return;
         }
         let weak = Rc::downgrade(self);
-        let source = glib::timeout_add_local_once(Duration::from_millis(250), move || {
+        let source = glib::timeout_add_local_once(Duration::from_millis(40), move || {
             if let Some(editor) = weak.upgrade() {
-                editor.refresh.replace(None);
-                editor.refresh_now();
+                editor.checks_timer.replace(None);
+                editor.sync_checks();
             }
         });
-        self.refresh.replace(Some(source));
+        self.checks_timer.replace(Some(source));
     }
 
-    pub(super) fn refresh_now(self: &Rc<Self>) {
-        if let Some(source) = self.refresh.borrow_mut().take() {
-            source.remove();
-        }
-        let text = self.text();
-        let open = self.open.borrow().clone();
-        // Meta: the colour, when it was edited, the counts.
-        let mut parts: Vec<String> = Vec::new();
-        if let Some((id, modified)) = &open {
-            let when = super::notes::modified_words(*modified);
-            if !when.is_empty() {
-                parts.push(format!("Edited {}", when.to_lowercase_first()));
-            }
-            let _ = id;
-        }
-        parts.push(md::counts_words(&text));
+    /// A real check button over the `[ ]` of every task line but the
+    /// cursor's (which shows its marks).
+    fn sync_checks(self: &Rc<Self>) {
+        self.clear_checks();
         if self.plain.get() {
-            parts.push("Large note: shown as plain text".to_string());
+            return;
         }
-        self.meta.set_label(&parts.join(" · "));
-        self.refresh_chips();
-        self.refresh_side(&text);
+        let shown = self.caret_line.get();
+        let snapshot = self.snapshot.borrow();
+        let Some((text, kinds)) = snapshot.as_ref() else {
+            return;
+        };
+        let buffer = self.body.buffer();
+        let mut made = Vec::new();
+        for (number, (line, kind)) in text.split('\n').zip(kinds).enumerate() {
+            let LineKind::Task { done } = kind else {
+                continue;
+            };
+            if number as i32 == shown {
+                continue;
+            }
+            let indent = line.len() - line.trim_start().len();
+            let Some(at) = buffer.iter_at_line_index(number as i32, (indent + 2) as i32) else {
+                continue;
+            };
+            let rect = self.body.iter_location(&at);
+            let check = gtk::CheckButton::builder()
+                .active(*done)
+                .focus_on_click(false)
+                .css_classes(["dl-note-check"])
+                .build();
+            check.update_property(&[gtk::accessible::Property::Label(if *done {
+                "Done"
+            } else {
+                "Not done"
+            })]);
+            let (weak, line) = (Rc::downgrade(self), number as i32);
+            check.connect_toggled(move |_| {
+                if let Some(editor) = weak.upgrade() {
+                    editor.toggle_task(line);
+                }
+            });
+            self.body
+                .add_overlay(&check, rect.x(), rect.y() + (rect.height() - 20).max(0) / 2);
+            made.push(check);
+        }
+        drop(snapshot);
+        self.checks.replace(made);
     }
 
-    /// The colour and the reminder, as chips under the title.
+    #[cfg(test)]
+    fn check_count(&self) -> usize {
+        self.checks.borrow().len()
+    }
+
+    pub(super) fn goto_line(&self, line: usize) {
+        let buffer = self.body.buffer();
+        if let Some(iter) = buffer.iter_at_line(line as i32) {
+            buffer.place_cursor(&iter);
+            let mark = buffer.get_insert();
+            self.body.scroll_to_mark(&mark, 0.1, true, 0.0, 0.2);
+            self.body.grab_focus();
+        }
+    }
+
+    /// The reminder as a chip under the title, and the bell lit.
     pub(super) fn refresh_chips(self: &Rc<Self>) {
         while let Some(child) = self.chips.first_child() {
             self.chips.remove(&child);
@@ -1157,16 +1116,11 @@ impl Editor {
         let Some((id, _)) = self.open.borrow().clone() else {
             return;
         };
-        if let Some((name, tone)) = local::read(|l| l.label(&id).map(str::to_string))
-            .as_deref()
-            .and_then(local::tone_of)
-        {
-            self.chips.append(&chip(name, tone));
-        }
-        match local::read(|l| l.reminder(&id)) {
+        match super::notes_local::read(|l| l.reminder(&id)) {
             Some(r) => {
                 let now = glib::real_time() / 1_000_000;
-                let words = reminder::chip_words(&r, now, &glib::TimeZone::local(), reminder::clock_12h());
+                let words =
+                    reminder::chip_words(&r, now, &glib::TimeZone::local(), reminder::clock_12h());
                 self.chips.append(&chip(
                     &words,
                     if reminder::overdue(&r, now) { "error" } else { "accent" },
@@ -1180,27 +1134,7 @@ impl Editor {
                 self.reminder_button.set_tooltip_text(Some("Reminder"));
             }
         }
-        let current = local::read(|l| l.label(&id).map(str::to_string));
-        for (key, button) in &self.colour_buttons {
-            let on = current.as_deref() == Some(key.as_str());
-            button.set_active(on);
-            button.set_label(if on { "\u{2713}" } else { "" });
-        }
         self.chips.set_visible(self.chips.first_child().is_some());
-    }
-
-
-    pub(super) fn goto_line(&self, line: usize) {
-        if self.view.visible_child_name().as_deref() == Some("preview") {
-            self.preview_toggle.set_active(false);
-        }
-        let buffer = self.body.buffer();
-        if let Some(iter) = buffer.iter_at_line(line as i32) {
-            buffer.place_cursor(&iter);
-            let mark = buffer.get_insert();
-            self.body.scroll_to_mark(&mark, 0.1, true, 0.0, 0.2);
-            self.body.grab_focus();
-        }
     }
 
     // ── Edits from the toolbar and keys ────────────────────────────────────
@@ -1238,9 +1172,6 @@ impl Editor {
     }
 
     fn edit_with(&self, make: impl FnOnce(&str, (usize, usize)) -> Edit) {
-        if self.view.visible_child_name().as_deref() == Some("preview") {
-            return;
-        }
         let edit = make(&self.text(), self.selection());
         self.apply(&edit);
         self.body.grab_focus();
@@ -1258,43 +1189,11 @@ impl Editor {
         self.edit_with(|t, s| md::set_heading(t, s.0, level));
     }
 
-    fn build_toolbar(self: &Rc<Self>, toolbar: &gtk::Box) {
-        let undo = tool("&#8630;", "Undo (Ctrl+Z)");
-        let redo = tool("&#8631;", "Redo (Ctrl+Shift+Z)");
-        for (button, property) in [(&undo, "can-undo"), (&redo, "can-redo")] {
-            self.body
-                .buffer()
-                .bind_property(property, button, "sensitive")
-                .sync_create()
-                .build();
-        }
-        let buffer = self.body.buffer();
-        undo.connect_clicked({
-            let buffer = buffer.clone();
-            move |_| buffer.undo()
-        });
-        redo.connect_clicked(move |_| buffer.redo());
-        toolbar.append(&undo);
-        toolbar.append(&redo);
-        toolbar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-
-        // Heading menu.
-        let menu = gtk::MenuButton::builder()
-            .label("H")
-            .tooltip_text("Heading level")
-            .focus_on_click(false)
-            .css_classes(["dl-fmt", "dl-fmt-menu"])
-            .build();
-        menu.update_property(&[gtk::accessible::Property::Label("Heading level")]);
+    fn build_toolbar(self: &Rc<Self>, toolbar: &gtk::FlowBox) {
+        // The Text style menu.
         let popover = gtk::Popover::new();
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        for (level, name) in [
-            (1, "Heading 1"),
-            (2, "Heading 2"),
-            (3, "Heading 3"),
-            (4, "Heading 4"),
-            (0, "Plain text"),
-        ] {
+        for (level, name) in [(0, "Text"), (1, "Title"), (2, "Heading"), (3, "Subheading")] {
             let item = popover_item(name);
             let (weak, popover) = (Rc::downgrade(self), popover.clone());
             item.connect_clicked(move |_| {
@@ -1306,82 +1205,48 @@ impl Editor {
             list.append(&item);
         }
         popover.set_child(Some(&list));
-        menu.set_popover(Some(&popover));
-        toolbar.append(&menu);
-
-        let add = |markup: &str, name: &str, act: Action| {
-            let button = tool(markup, name);
-            wire(&button, self, act);
-            toolbar.append(&button);
+        self.style_menu.set_popover(Some(&popover));
+        let add = |widget: &gtk::Widget| {
+            toolbar.append(widget);
+            // The button takes the focus, not the box around it.
+            if let Some(child) = widget.parent() {
+                child.set_focusable(false);
+            }
         };
-        add(
-            "<b>B</b>",
-            "Bold (Ctrl+B)",
-            Box::new(|e| e.wrap("**", "**")),
-        );
-        add(
-            "<i>I</i>",
-            "Italic (Ctrl+I)",
-            Box::new(|e| e.wrap("*", "*")),
-        );
-        add(
-            "<s>S</s>",
-            "Strikethrough (Ctrl+Shift+X)",
-            Box::new(|e| e.wrap("~~", "~~")),
-        );
-        add(
-            "<tt>&lt;/&gt;</tt>",
-            "Code (Ctrl+E)",
-            Box::new(|e| e.wrap("`", "`")),
-        );
-        add(
-            "==",
-            "Highlight (Ctrl+Shift+H)",
-            Box::new(|e| e.wrap("==", "==")),
-        );
-        toolbar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        add(
-            "&#10077;",
-            "Quote (Ctrl+Shift+.)",
-            Box::new(|e| e.block(Block::Quote)),
-        );
-        add(
-            "&#8226;",
-            "Bullet list (Ctrl+Shift+8)",
-            Box::new(|e| e.block(Block::Bullet)),
-        );
-        add(
-            "1.",
-            "Numbered list (Ctrl+Shift+7)",
-            Box::new(|e| e.block(Block::Numbered)),
-        );
-        add(
-            "&#9745;",
-            "Checklist (Ctrl+Shift+9)",
-            Box::new(|e| e.block(Block::Task)),
-        );
-        toolbar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-        add(
-            "Link",
-            "Link (Ctrl+K)",
-            Box::new(|e| e.edit_with(md::insert_link)),
-        );
-        add(
-            "&#8213;",
-            "Divider",
-            Box::new(|e| e.edit_with(|t, s| md::insert_rule(t, s.1))),
-        );
-        add(
-            "Find",
-            "Find and replace (Ctrl+F)",
-            Box::new(|e| e.open_find()),
-        );
+        add(self.style_menu.upcast_ref());
+        let buttons: [(&str, &str, Action); 5] = [
+            (
+                "desklink-format-bold-symbolic",
+                "Bold (Ctrl+B)",
+                Box::new(|e| e.wrap("**", "**")),
+            ),
+            (
+                "desklink-format-italic-symbolic",
+                "Italic (Ctrl+I)",
+                Box::new(|e| e.wrap("*", "*")),
+            ),
+            (
+                "desklink-format-list-bulleted-symbolic",
+                "Bullet list (Ctrl+Shift+8)",
+                Box::new(|e| e.block(Block::Bullet)),
+            ),
+            (
+                "desklink-checklist-symbolic",
+                "Checklist (Ctrl+Shift+9)",
+                Box::new(|e| e.block(Block::Task)),
+            ),
+            (
+                "desklink-link-symbolic",
+                "Link (Ctrl+K)",
+                Box::new(|e| e.edit_with(md::insert_link)),
+            ),
+        ];
+        for (icon, name, act) in buttons {
+            let button = tool(icon, name);
+            wire(&button, self, act);
+            add(button.upcast_ref());
+        }
     }
-
-
-
-
-
 
     // ── Wiki link autocomplete ─────────────────────────────────────────────
 
@@ -1472,7 +1337,7 @@ impl Editor {
             }
         });
         self.body.add_controller(keys);
-        // Ctrl+F, Ctrl+Shift+P (pin) and Ctrl+Alt+P (formatted) anywhere in the pane.
+        // Ctrl+F and Ctrl+Shift+P (pin) anywhere in the pane.
         let pane = gtk::EventControllerKey::new();
         pane.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
@@ -1492,27 +1357,10 @@ impl Editor {
                     editor.pin.set_active(on);
                     glib::Propagation::Stop
                 }
-                gdk::Key::p | gdk::Key::P if ctrl && state.contains(gdk::ModifierType::ALT_MASK) => {
-                    let on = !editor.preview_toggle.is_active();
-                    editor.preview_toggle.set_active(on);
-                    glib::Propagation::Stop
-                }
                 _ => glib::Propagation::Proceed,
             }
         });
         self.root.add_controller(pane);
-        let weak = Rc::downgrade(self);
-        self.preview_toggle.connect_toggled(move |button| {
-            if let Some(editor) = weak.upgrade() {
-                editor.set_preview(button.is_active());
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.outline_toggle.connect_toggled(move |button| {
-            if let Some(editor) = weak.upgrade() {
-                editor.side.set_reveal_child(button.is_active());
-            }
-        });
     }
 
     fn key(self: &Rc<Self>, key: gdk::Key, state: gdk::ModifierType) -> bool {
@@ -1548,11 +1396,6 @@ impl Editor {
             }
         }
         if key == gdk::Key::Escape {
-            if self.float.is_visible() {
-                self.float_dismissed.set(true);
-                self.hide_float();
-                return true;
-            }
             if self.find.bar.reveals_child() {
                 self.close_find();
                 return true;
@@ -1564,11 +1407,8 @@ impl Editor {
             match (base, shift) {
                 (gdk::Key::b, false) => self.wrap("**", "**"),
                 (gdk::Key::i, false) => self.wrap("*", "*"),
-                (gdk::Key::e, false) => self.wrap("`", "`"),
                 (gdk::Key::k, false) => self.edit_with(md::insert_link),
-                (gdk::Key::x, true) => self.wrap("~~", "~~"),
-                (gdk::Key::h, true) => self.wrap("==", "=="),
-                (gdk::Key::_7 | gdk::Key::ampersand, true) => self.block(Block::Numbered),
+                (gdk::Key::y, false) => self.body.buffer().redo(),
                 (gdk::Key::_8 | gdk::Key::asterisk, true) => self.block(Block::Bullet),
                 (gdk::Key::_9 | gdk::Key::parenleft, true) => self.block(Block::Task),
                 (gdk::Key::period | gdk::Key::greater, true) => self.block(Block::Quote),
@@ -1619,9 +1459,6 @@ impl Editor {
     // ── Find and replace ───────────────────────────────────────────────────
 
     pub(super) fn open_find(self: &Rc<Self>) {
-        if self.view.visible_child_name().as_deref() == Some("preview") {
-            self.preview_toggle.set_active(false);
-        }
         let buffer = self.body.buffer();
         if let Some((a, b)) = buffer.selection_bounds() {
             let picked = buffer.text(&a, &b, false);
@@ -1782,64 +1619,17 @@ impl Editor {
     fn build_menus(self: &Rc<Self>) {
         let popover = gtk::Popover::new();
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        list.set_width_request(240);
-        list.append(&super::text("Colour", &["dl-section"]));
-        let row = self.colour_buttons.first().and_then(|(_, b)| b.parent());
-        if let Some(row) = row {
-            list.append(&row);
-        }
-        for (key, button) in &self.colour_buttons {
-            let (weak, key) = (Rc::downgrade(self), key.clone());
-            button.connect_clicked(move |button| {
-                let Some(editor) = weak.upgrade() else { return };
-                let Some((id, _)) = editor.open.borrow().clone() else {
-                    return;
-                };
-                // A second click on the one that is on takes it off.
-                let off = !button.is_active();
-                local::change(|l| l.set_label(&id, if off { None } else { Some(&key) }));
-                editor.refresh_chips();
-                editor.emit(Event::Changed);
-            });
-        }
-        list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        let export = popover_item("Export as Markdown file…");
-        let md_copy = popover_item("Copy as Markdown");
-        let plain = popover_item("Copy as plain text");
-        let rich = popover_item("Copy as rich text");
-        for item in [&self.copy, &md_copy, &plain, &rich, &export] {
-            list.append(item);
-        }
-        list.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        list.set_width_request(200);
+        list.append(&self.copy);
         list.append(&self.delete);
         popover.set_child(Some(&list));
         self.more.set_popover(Some(&popover));
         // Each item closes the menu.
-        for item in [&self.copy, &md_copy, &plain, &rich, &export, &self.delete] {
+        for item in [&self.copy, &self.delete] {
             let popover = popover.clone();
             item.connect_clicked(move |_| popover.popdown());
         }
-        wire(&md_copy, self, |e| {
-            e.body.clipboard().set_text(&e.markdown());
-            toast_from(&e.body, "Copied as Markdown");
-        });
-        wire(&plain, self, |e| {
-            let text = md::plain_text(&e.words());
-            e.body.clipboard().set_text(&text);
-            toast_from(&e.body, "Copied as plain text");
-        });
-        wire(&rich, self, |e| {
-            let html = md::to_html(&e.markdown());
-            let provider = gdk::ContentProvider::new_union(&[
-                gdk::ContentProvider::for_bytes("text/html", &glib::Bytes::from(html.as_bytes())),
-                gdk::ContentProvider::for_value(&md::plain_text(&e.words()).to_value()),
-            ]);
-            let _ = e.body.clipboard().set_content(Some(&provider));
-            toast_from(&e.body, "Copied as rich text");
-        });
-        wire(&export, self, |e| e.export());
     }
-
 
     /// The bell opens the reminder form for the open note.
     fn connect_reminder(self: &Rc<Self>) {
@@ -1876,7 +1666,7 @@ impl Editor {
         let shown: Vec<&str> = doc.iter().map(|(line, _, _)| line.as_str()).collect();
         buffer.set_text(&shown.join("\n"));
         for (number, (line, kind, _)) in doc.iter().enumerate() {
-            style_line(buffer, number as i32, line, *kind, true);
+            style_line(buffer, number as i32, line, *kind, Mode::Preview);
         }
     }
 }
@@ -1890,26 +1680,18 @@ pub(super) fn chip(words: &str, tone: &str) -> gtk::Label {
         .build()
 }
 
-trait LowerFirst {
-    fn to_lowercase_first(&self) -> String;
-}
-
-impl LowerFirst for String {
-    /// "Today, 15:24" read after "Edited": "today, 15:24".
-    fn to_lowercase_first(&self) -> String {
-        let mut chars = self.chars();
-        match chars.next() {
-            Some(first) if self.chars().nth(1).is_some_and(|c| c.is_lowercase()) => {
-                first.to_lowercase().chain(chars).collect()
-            }
-            _ => self.clone(),
-        }
-    }
+/// How a line is drawn: the rendered peek (display text, no marks) or the
+/// editor (the Markdown itself, its marks hidden unless this is the line the
+/// cursor is on).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Preview,
+    Live(bool),
 }
 
 /// Styles one line of `buffer` for its kind: the block's look, then the
-/// inline styles. In the preview the marks are hidden, in the editor dim.
-fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind, preview: bool) {
+/// inline styles.
+fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind, mode: Mode) {
     let (Some(start), Some(end)) = (
         buffer.iter_at_line_index(number, 0),
         buffer.iter_at_line_index(number, line.len() as i32),
@@ -1934,69 +1716,83 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
     ) {
         return;
     }
-    if let LineKind::Task { done: true } = kind {
-        if !preview {
-            let prefix = md::prefix_len(line, kind);
-            if let Some(from) = buffer.iter_at_line_index(number, prefix as i32) {
-                buffer.apply_tag_by_name("done", &from, &end);
+    let at = |byte: usize| buffer.iter_at_line_index(number, byte.min(line.len()) as i32);
+    let tag = |from: usize, to: usize, name: &str| {
+        if let (Some(a), Some(b)) = (at(from), at(to)) {
+            buffer.apply_tag_by_name(name, &a, &b);
+        }
+    };
+    let prefix = md::prefix_len(line, kind);
+    let indent = line.len() - line.trim_start().len();
+    let hide = mode == Mode::Live(false);
+    match mode {
+        Mode::Preview => {
+            if let LineKind::Task { done: true } = kind {
+                tag(indent + 5, line.len(), "done");
             }
-        } else if let Some(from) =
-            buffer.iter_at_line_index(number, (line.len() - line.trim_start().len() + 5) as i32)
-        {
-            buffer.apply_tag_by_name("done", &from, &end);
+        }
+        Mode::Live(_) => {
+            if let LineKind::Task { done: true } = kind {
+                tag(prefix, line.len(), "done");
+            }
+            if prefix > 0 {
+                match kind {
+                    // Rendered: the marker goes, the heading or quote stays.
+                    LineKind::Heading(_) | LineKind::Quote if hide => tag(0, prefix, "invisible"),
+                    LineKind::Bullet if hide => tag(indent, prefix, "bullet"),
+                    // The box is drawn over the brackets.
+                    LineKind::Task { .. } if hide => {
+                        tag(0, indent + 2, "invisible");
+                        tag(indent + 2, indent + 5, "checkbox");
+                    }
+                    _ => tag(0, prefix, "mark"),
+                }
+            }
         }
     }
-    let spans = if preview {
-        md::inline_spans(line, 0)
-    } else {
-        md::line_spans(line, kind)
-    };
+    let spans = md::inline_spans(line, if mode == Mode::Preview { 0 } else { prefix });
     for span in spans {
         let name = match span.style {
             Style::Bold => "bold",
             Style::Italic => "italic",
             Style::Strike => "strike",
             Style::Code => "code",
-            Style::Highlight => "highlight",
             Style::Link => "link",
             Style::Url => "url",
             Style::Wiki => "wiki",
-            Style::Tag => "hashtag",
-            Style::Mark if preview => "invisible",
+            Style::Mark if mode == Mode::Preview || hide => "invisible",
             Style::Mark => "mark",
+            // Tags and highlights have no look of their own.
+            Style::Tag | Style::Highlight => continue,
         };
-        if let (Some(a), Some(b)) = (
-            buffer.iter_at_line_index(number, span.start as i32),
-            buffer.iter_at_line_index(number, span.end.min(line.len()) as i32),
-        ) {
-            buffer.apply_tag_by_name(name, &a, &b);
-        }
+        tag(span.start, span.end, name);
     }
 }
 
 #[cfg(debug_assertions)]
 impl Editor {
-
-
-    /// Opens the "more" menu or the reminder popover.
+    /// Opens the "more" menu, the Text style menu or the reminder form.
     pub(super) fn debug_popup(&self, which: &str) {
         match which {
             "more" => self.more.popup(),
+            "style" => self.style_menu.popup(),
             "remind" => self.reminder_button.emit_clicked(),
-            _ => self.more.popdown(),
+            _ => {
+                self.more.popdown();
+                self.style_menu.popdown();
+            }
         }
     }
 
-    /// "FROM-TO": selects those chars and shows the floating toolbar.
+    /// "FROM-TO": selects those chars (FROM-FROM puts the cursor there).
     pub(super) fn debug_select(&self, range: &str) {
         let buffer = self.body.buffer();
         if let Some((a, b)) = range
             .split_once('-')
             .and_then(|(a, b)| Some((a.parse::<i32>().ok()?, b.parse::<i32>().ok()?)))
         {
+            self.body.grab_focus();
             buffer.select_range(&buffer.iter_at_offset(a), &buffer.iter_at_offset(b));
-            self.force_float.set(a != b);
-            self.update_float_for(true);
         }
     }
 }
@@ -2015,7 +1811,9 @@ mod tests {
     fn editor() -> Rc<Editor> {
         let resources = crate::load_resources().expect("the bundled resources");
         gtk::gio::resources_register(&resources);
-        Editor::new()
+        let editor = Editor::new();
+        editor.focus_gate.set(false);
+        editor
     }
 
     fn tagged(editor: &Editor, name: &str, offset: i32) -> bool {
@@ -2026,58 +1824,106 @@ mod tests {
             .is_some_and(|tag| buffer.iter_at_offset(offset).has_tag(&tag))
     }
 
-    /// The text is styled as Markdown as it loads, and edits restyle only what
-    /// changed; a huge note is left as plain text with a notice.
+    fn put_cursor(editor: &Rc<Editor>, offset: i32) {
+        let buffer = editor.body.buffer();
+        buffer.place_cursor(&buffer.iter_at_offset(offset));
+        editor.refresh_caret();
+    }
+
+    /// Marks are hidden except on the cursor's line; the stored text is the
+    /// Markdown as typed.
     #[test]
-    fn markdown_is_styled_live_and_a_huge_note_stays_plain() {
+    fn the_rendered_note_hides_marks_off_the_cursor_line() {
         crate::test_display::run(|| {
             let editor = editor();
-            editor.load(Some(&note("# Head\nsome **bold** and #tag\n- [x] done")));
+            editor.load(Some(&note("# Head
+some **bold** end
+> quoted")));
+            // The cursor opens on line 0: its `# ` shows, line 1's stars hide.
             assert!(tagged(&editor, "h1", 2));
-            assert!(tagged(&editor, "bold", 15));
-            assert!(tagged(&editor, "mark", 12), "the stars are marks");
-            assert!(tagged(&editor, "hashtag", 26));
-            assert!(tagged(&editor, "done", 37));
-            // Typing turns the next line into a heading.
+            assert!(tagged(&editor, "mark", 0), "the cursor line shows its marks");
+            assert!(!tagged(&editor, "invisible", 0));
+            assert!(tagged(&editor, "invisible", 12), "the stars of line 1 are hidden");
+            assert!(tagged(&editor, "bold", 14));
+            assert!(tagged(&editor, "invisible", 23), "the quote mark is hidden");
+            // Moving onto line 1 shows its stars and hides line 0's mark.
+            put_cursor(&editor, 10);
+            assert!(tagged(&editor, "mark", 12));
+            assert!(tagged(&editor, "invisible", 0));
+            assert_eq!(editor.text(), "# Head
+some **bold** end
+> quoted");
+        });
+    }
+
+    /// A task line gets a real check button; the cursor's line shows its
+    /// `[ ]` instead; ticking it rewrites the Markdown.
+    #[test]
+    fn task_lines_get_real_checkboxes_that_edit_the_text() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            editor.load(Some(&note("plain
+- [ ] one
+- [x] two")));
+            editor.sync_checks();
+            assert_eq!(editor.check_count(), 2);
+            assert!(tagged(&editor, "checkbox", 9));
+            assert!(tagged(&editor, "invisible", 6));
+            let first = editor.checks.borrow()[0].clone();
+            first.set_active(true);
+            assert_eq!(editor.text(), "plain
+- [x] one
+- [x] two");
+            // On a task line the box gives way to the raw marks.
+            put_cursor(&editor, 8);
+            editor.sync_checks();
+            assert_eq!(editor.check_count(), 1);
+            assert!(!tagged(&editor, "checkbox", 9));
+        });
+    }
+
+    /// Typing `- ` makes a bullet, `# ` a heading, as the line is left.
+    #[test]
+    fn typed_markers_become_the_rendered_block_when_the_line_is_left() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            editor.load(Some(&note("")));
             let buffer = editor.body.buffer();
             let mut end = buffer.end_iter();
-            buffer.insert(&mut end, "\n## Later");
-            assert!(tagged(&editor, "h2", buffer.char_count() - 2));
-            assert!(!editor.plain.get());
-            // A note over the limit gets no styling at all.
-            let huge = "word **x**\n".repeat(md::STYLE_LIMIT / 10);
+            buffer.insert(&mut end, "## Sub
+- item
+");
+            editor.refresh_caret();
+            assert!(tagged(&editor, "h2", 4));
+            assert!(tagged(&editor, "invisible", 0));
+            assert!(tagged(&editor, "bullet", 8));
+            assert_eq!(editor.text(), "## Sub
+- item
+");
+        });
+    }
+
+    /// The Text style menu names the line it is on.
+    #[test]
+    fn the_text_style_follows_the_line() {
+        assert_eq!(
+            [LineKind::Text, LineKind::Heading(1), LineKind::Heading(2), LineKind::Heading(3), LineKind::Heading(5)]
+                .map(style_words),
+            ["Text", "Title", "Heading", "Subheading", "Subheading"]
+        );
+    }
+
+    /// A note over the limit gets no styling and no boxes.
+    #[test]
+    fn a_huge_note_stays_plain() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            let huge = "word **x**\n- [ ] t\n".repeat(md::STYLE_LIMIT / 10);
             editor.load(Some(&note(&huge)));
             assert!(editor.plain.get());
             assert!(!tagged(&editor, "bold", 8));
-            assert!(editor.meta.label().contains("plain text"));
+            editor.sync_checks();
+            assert_eq!(editor.check_count(), 0);
         });
-    }
-
-    /// The preview shows the words without their marks, and a toggled box in
-    /// it changes the note's text.
-    #[test]
-    fn the_preview_hides_marks_and_toggles_checkboxes() {
-        crate::test_display::run(|| {
-            let editor = editor();
-            editor.load(Some(&note("**hi** there\n- [ ] one")));
-            editor.set_preview(true);
-            let buffer = editor.preview.buffer();
-            let all = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
-            assert_eq!(all, "**hi** there\n☐  one");
-            assert!(tagged_in(&buffer, "invisible", 0));
-            assert!(tagged_in(&buffer, "bold", 3));
-            let flipped = md::toggle_task_in(&editor.text(), 1).unwrap();
-            editor.set_text_from(&flipped);
-            editor.render_preview();
-            let all = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
-            assert!(all.ends_with("☑  one"));
-        });
-    }
-
-    fn tagged_in(buffer: &gtk::TextBuffer, name: &str, offset: i32) -> bool {
-        buffer
-            .tag_table()
-            .lookup(name)
-            .is_some_and(|tag| buffer.iter_at_offset(offset).has_tag(&tag))
     }
 }
