@@ -1317,9 +1317,15 @@ mod tests {
     #[test]
     fn a_number_that_is_its_own_name_is_shown_once() {
         let some = |text: &str| Some(text.to_string());
-        assert_eq!(subtitle_for("+1-650-460-3230", some("+1 650 460 3230")), None);
+        assert_eq!(
+            subtitle_for("+1-650-460-3230", some("+1 650 460 3230")),
+            None
+        );
         assert_eq!(subtitle_for("82082 67328", some("82082 67328")), None);
-        assert_eq!(subtitle_for("A Didu", some("+919405889256")), some("+919405889256"));
+        assert_eq!(
+            subtitle_for("A Didu", some("+919405889256")),
+            some("+919405889256")
+        );
         assert_eq!(subtitle_for("Dad", None), None);
     }
 

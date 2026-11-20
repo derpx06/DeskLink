@@ -406,7 +406,9 @@ fn info_of(registry: &TerminalRegistry, info: &SessionInfo) -> WireInfo {
         title: info.title.clone(),
         owner: registry.owner_of(&info.id).unwrap_or_default().to_string(),
         started_at: info.started_at,
-        shell_pid: registry.get(&info.id).and_then(|session| session.shell_pid()),
+        shell_pid: registry
+            .get(&info.id)
+            .and_then(|session| session.shell_pid()),
         rows: info.rows,
         cols: info.cols,
     }
@@ -460,8 +462,14 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
             let Ok(mut registry) = host.registry.lock() else {
                 return err("terminal registry lock poisoned".into());
             };
-            match registry.create_in(command, rows, cols, &owner, cwd.as_deref(), title.as_deref())
-            {
+            match registry.create_in(
+                command,
+                rows,
+                cols,
+                &owner,
+                cwd.as_deref(),
+                title.as_deref(),
+            ) {
                 Ok(info) => Resp::Created {
                     info: info_of(&registry, &info),
                 },
@@ -574,7 +582,10 @@ pub(crate) fn control(
     mut stream: UnixStream,
     mut reader: BufReader<UnixStream>,
 ) -> Result<(), String> {
-    let sessions = host.registry.lock().map_or(0, |registry| registry.list().len());
+    let sessions = host
+        .registry
+        .lock()
+        .map_or(0, |registry| registry.list().len());
     stream
         .write_all(
             format!(
@@ -601,7 +612,9 @@ pub(crate) fn control(
         };
         let mut out = serde_json::to_string(&resp).map_err(|e| e.to_string())?;
         out.push('\n');
-        stream.write_all(out.as_bytes()).map_err(|e| e.to_string())?;
+        stream
+            .write_all(out.as_bytes())
+            .map_err(|e| e.to_string())?;
     }
 }
 
@@ -615,7 +628,11 @@ mod tests {
         let t0 = Instant::now();
         let minute = IDLE_EXIT;
         assert!(!idle_exit(0, None, t0), "nothing seen empty yet");
-        assert!(!idle_exit(0, Some(t0), t0 + minute - Duration::from_secs(1)));
+        assert!(!idle_exit(
+            0,
+            Some(t0),
+            t0 + minute - Duration::from_secs(1)
+        ));
         assert!(idle_exit(0, Some(t0), t0 + minute));
         assert!(
             !idle_exit(1, Some(t0), t0 + minute * 10),
@@ -628,7 +645,10 @@ mod tests {
     use super::super::remote::{compat, Compat, ConnectError, HostClient};
 
     fn socket_dir(name: &str) -> PathBuf {
-        PathBuf::from(format!("/tmp/dlh-{name}-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]))
+        PathBuf::from(format!(
+            "/tmp/dlh-{name}-{}",
+            &uuid::Uuid::new_v4().simple().to_string()[..8]
+        ))
     }
 
     fn test_host(name: &str) -> (&'static Host, PathBuf) {
@@ -760,7 +780,11 @@ mod tests {
         // before any byte is read from a client.
         let source = include_str!("hostd.rs");
         let accept = source.split("pub(crate) fn accept_loop").nth(1).unwrap();
-        assert!(accept.split("pub(crate) fn spawn_detached").next().unwrap().contains("!same_user(&stream)"));
+        assert!(accept
+            .split("pub(crate) fn spawn_detached")
+            .next()
+            .unwrap()
+            .contains("!same_user(&stream)"));
     }
 
     /// The sweeper: a day-old unattended session goes (an hour-old one stays),

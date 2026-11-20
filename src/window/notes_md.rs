@@ -867,9 +867,15 @@ pub(super) fn card_lines(body: &str, title: &str) -> Vec<String> {
         let shown = match kind {
             LineKind::Heading(_) if words == title => continue,
             LineKind::Bullet => format!("\u{2022}  {words}"),
-            LineKind::Task { done } => format!("{}  {words}", if done { '\u{2611}' } else { '\u{2610}' }),
+            LineKind::Task { done } => {
+                format!("{}  {words}", if done { '\u{2611}' } else { '\u{2610}' })
+            }
             LineKind::Numbered => {
-                let digits: String = line.trim_start().chars().take_while(char::is_ascii_digit).collect();
+                let digits: String = line
+                    .trim_start()
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect();
                 format!("{digits}. {words}")
             }
             _ if words == title => continue,
@@ -1038,7 +1044,15 @@ pub(super) fn backspace(text: &str, caret: usize) -> Option<Edit> {
     );
     // Deleting the last word of a bold or code run leaves its marks empty
     // (`****`): they would show as stars, so they go with it.
-    if matches!(kind, LineKind::Text | LineKind::Bullet | LineKind::Numbered | LineKind::Task { .. } | LineKind::Quote | LineKind::Heading(_)) {
+    if matches!(
+        kind,
+        LineKind::Text
+            | LineKind::Bullet
+            | LineKind::Numbered
+            | LineKind::Task { .. }
+            | LineKind::Quote
+            | LineKind::Heading(_)
+    ) {
         let mut chars: Vec<char> = line.chars().collect();
         let (qc, pc) = (from - doc.starts[at], to - doc.starts[at]);
         chars.drain(qc..pc);
@@ -1402,7 +1416,10 @@ mod tests {
         assert_eq!(card_lines("hekki\n'", "hi"), ["hekki"]);
         // The meeting note: bare "-" and "1." lines are not items.
         assert_eq!(
-            card_lines("Attendees\n-\nAgenda\n1.\nNotes\nAction items", "Meeting 2026-11-20"),
+            card_lines(
+                "Attendees\n-\nAgenda\n1.\nNotes\nAction items",
+                "Meeting 2026-11-20"
+            ),
             ["Attendees", "Agenda", "Notes", "Action items"]
         );
         assert_eq!(

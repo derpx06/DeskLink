@@ -247,7 +247,8 @@ mod imp {
                 )));
                 note.set_default_action("app.show-window");
                 note.add_button("End all terminals", "app.end-all-terminals");
-                self.obj().send_notification(Some("terminals-running"), &note);
+                self.obj()
+                    .send_notification(Some("terminals-running"), &note);
             }
             self.parent_shutdown();
         }

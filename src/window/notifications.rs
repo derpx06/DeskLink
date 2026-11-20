@@ -227,13 +227,11 @@ impl Page {
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
-            .child(
-                &{
-                    let clamp = adw::Clamp::builder().child(&page).build();
-                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::List);
-                    clamp
-                },
-            )
+            .child(&{
+                let clamp = adw::Clamp::builder().child(&page).build();
+                ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::List);
+                clamp
+            })
             .build();
 
         let (window, shown) = (win.downgrade(), filter.clone());
@@ -2072,7 +2070,10 @@ mod tests {
                         out.push(if widget.has_css_class("dl-group-head") {
                             let labels: Vec<String> = descendants(&widget)
                                 .into_iter()
-                                .filter(|w| w.has_css_class("dl-group-name") || w.has_css_class("dl-group-count"))
+                                .filter(|w| {
+                                    w.has_css_class("dl-group-name")
+                                        || w.has_css_class("dl-group-count")
+                                })
                                 .filter_map(|w| w.downcast::<gtk::Label>().ok())
                                 .map(|l| l.label().to_string())
                                 .collect();

@@ -1040,13 +1040,7 @@ impl Editor {
         let lines: Vec<&str> = text.split('\n').collect();
         let end = end.min(lines.len());
         while at < end {
-            style_line(
-                &buffer,
-                at as i32,
-                lines[at],
-                kinds[at],
-                Mode::Live,
-            );
+            style_line(&buffer, at as i32, lines[at], kinds[at], Mode::Live);
             at += 1;
             if started.elapsed() > SLICE && at < end {
                 break;
@@ -1197,7 +1191,10 @@ impl Editor {
                 let dot = &dots_ref[dots];
                 let mark = if *kind == LineKind::Numbered {
                     let indent = line.len() - line.trim_start().len();
-                    let digits: String = line[indent..].chars().take_while(char::is_ascii_digit).collect();
+                    let digits: String = line[indent..]
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect();
                     format!("{digits}.")
                 } else {
                     "\u{2022}".to_string()
@@ -1990,7 +1987,10 @@ mod tests {
             assert!(tagged(&editor, "invisible", 25), "the quote mark");
             assert!(tagged(&editor, "invisible", 34), "the number");
             put_cursor(&editor, 10);
-            assert!(tagged(&editor, "invisible", 12), "still, with the caret there");
+            assert!(
+                tagged(&editor, "invisible", 12),
+                "still, with the caret there"
+            );
             assert_eq!(editor.text(), "# Head\nsome **bold** end\n> quoted\n1. one");
         });
     }
@@ -2011,7 +2011,11 @@ mod tests {
             put_cursor(&editor, 1);
             assert_eq!(at(&editor), 3);
             put_cursor(&editor, 10);
-            assert!(matches!(at(&editor), 9 | 11), "not between the stars: {}", at(&editor));
+            assert!(
+                matches!(at(&editor), 9 | 11),
+                "not between the stars: {}",
+                at(&editor)
+            );
             // Typing there lands in the words.
             put_cursor(&editor, 0);
             let buffer = editor.body.buffer();
@@ -2076,7 +2080,10 @@ mod tests {
             assert_eq!(labels, ["3.", "\u{2022}"]);
             let first = editor.checks.borrow()[0].0.clone();
             first.set_active(true);
-            assert_eq!(editor.text(), "plain\n- [x] one\n- [x] two\n3. three\n- dot");
+            assert_eq!(
+                editor.text(),
+                "plain\n- [x] one\n- [x] two\n3. three\n- dot"
+            );
         });
     }
 
@@ -2094,7 +2101,15 @@ mod tests {
             assert!(tagged(&editor, "invisible", 0));
             assert!(tagged(&editor, "list0", 8));
             editor.sync_checks();
-            assert_eq!(editor.dots.borrow().iter().filter(|d| d.is_visible()).count(), 1);
+            assert_eq!(
+                editor
+                    .dots
+                    .borrow()
+                    .iter()
+                    .filter(|d| d.is_visible())
+                    .count(),
+                1
+            );
             assert_eq!(editor.text(), "## Sub\n- item\n");
         });
     }

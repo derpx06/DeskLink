@@ -69,7 +69,12 @@ impl Masonry {
         let weak = Rc::downgrade(&me);
         me.root.add_tick_callback(move |root, _| {
             if let Some(me) = weak.upgrade() {
-                let wanted = columns(root.width(), me.min_card, me.gap, crate::window::large_text());
+                let wanted = columns(
+                    root.width(),
+                    me.min_card,
+                    me.gap,
+                    crate::window::large_text(),
+                );
                 if wanted != me.count.get() {
                     me.layout(wanted);
                 }
@@ -147,7 +152,11 @@ impl Masonry {
         let filter = self.filter.borrow();
         let shown: Vec<&Item> = items
             .iter()
-            .filter(|i| filter.as_ref().is_none_or(|keep| keep(i.widget.widget_name().as_str())))
+            .filter(|i| {
+                filter
+                    .as_ref()
+                    .is_none_or(|keep| keep(i.widget.widget_name().as_str()))
+            })
             .collect();
         let heights: Vec<i32> = shown.iter().map(|i| i.height).collect();
         for (item, at) in shown.iter().zip(pack(&heights, boxes.len(), self.gap)) {

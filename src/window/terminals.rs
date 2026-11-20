@@ -318,13 +318,11 @@ impl Page {
         let scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
-            .child(
-                &{
-                    let clamp = adw::Clamp::builder().child(&page).build();
-                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Grid);
-                    clamp
-                },
-            )
+            .child(&{
+                let clamp = adw::Clamp::builder().child(&page).build();
+                ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Grid);
+                clamp
+            })
             .build();
 
         let detail = gtk::Box::builder()

@@ -422,7 +422,11 @@ impl Inner {
             .active(note.pinned)
             .css_classes(["dl-icon-btn"])
             .build();
-        let pin_words = if note.pinned { "Unpin" } else { "Pin to the top" };
+        let pin_words = if note.pinned {
+            "Unpin"
+        } else {
+            "Pin to the top"
+        };
         pin.set_tooltip_text(Some(pin_words));
         pin.update_property(&[gtk::accessible::Property::Label(pin_words)]);
         let menu = gtk::MenuButton::builder()
@@ -526,7 +530,14 @@ impl Inner {
         let entries: [(&str, u8); 5] = [
             ("Preview", 0),
             ("Open", 1),
-            (if note.pinned { "Unpin" } else { "Pin to the top" }, 2),
+            (
+                if note.pinned {
+                    "Unpin"
+                } else {
+                    "Pin to the top"
+                },
+                2,
+            ),
             ("Reminder\u{2026}", 3),
             ("Copy note", 4),
         ];
@@ -1906,7 +1917,10 @@ mod tests {
         let (wide, more) = grid_preview(&note("T", &"x".repeat(500)));
         assert_eq!(wide.chars().count(), 160);
         assert!(more);
-        assert_eq!(grid_preview(&note("Only a title", "")), (String::new(), false));
+        assert_eq!(
+            grid_preview(&note("Only a title", "")),
+            (String::new(), false)
+        );
     }
 
     /// The height a card is dealt by: a line of preview 18 px on a 114 px

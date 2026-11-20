@@ -921,7 +921,8 @@ mod tests {
         session.claim_for_phone("phone-1", 30, 50).unwrap();
         for _ in 0..2 {
             let (mut client, server) = UnixStream::pair().unwrap();
-            let served = std::thread::spawn(move || serve(server, super::super::hostd::process_host()));
+            let served =
+                std::thread::spawn(move || serve(server, super::super::hostd::process_host()));
             client
                 .write_all(format!("ATTACH {id} 40 120\n").as_bytes())
                 .unwrap();

@@ -156,14 +156,28 @@ pub(crate) enum Req {
 #[serde(tag = "re", rename_all = "snake_case")]
 pub(crate) enum Resp {
     Ok,
-    Err { message: String },
+    Err {
+        message: String,
+    },
     /// No such session (it ended and was forgotten).
     Gone,
-    Created { info: WireInfo },
-    Sessions { list: Vec<WireInfo> },
-    State { state: WireState },
-    Flag { value: bool },
-    Bytes { snapshot: bool, at: u64, data: String },
+    Created {
+        info: WireInfo,
+    },
+    Sessions {
+        list: Vec<WireInfo>,
+    },
+    State {
+        state: WireState,
+    },
+    Flag {
+        value: bool,
+    },
+    Bytes {
+        snapshot: bool,
+        at: u64,
+        data: String,
+    },
 }
 
 // ---- version and link rules -------------------------------------------------
@@ -196,7 +210,9 @@ pub(crate) enum Link {
     /// A host of another version is running sessions: left alone until they end.
     Deferred(Compat),
     /// The host went away with `ended` sessions in it.
-    Lost { ended: usize },
+    Lost {
+        ended: usize,
+    },
 }
 
 pub(crate) enum LinkEvent {
@@ -774,9 +790,11 @@ pub(crate) fn host(start: bool) -> Result<Arc<HostClient>, String> {
         }
         Err(ConnectError::Incompatible(why)) => {
             global.link = next_link(&global.link, LinkEvent::Hello(why));
-            Err("Terminals from an earlier DeskLink are still running. New ones can start \
+            Err(
+                "Terminals from an earlier DeskLink are still running. New ones can start \
                  when those end."
-                .into())
+                    .into(),
+            )
         }
         Err(ConnectError::Down) => {
             if !start {
@@ -903,7 +921,11 @@ mod tests {
                 live: 0,
             },
         );
-        assert_eq!(link, Link::Lost { ended: 3 }, "a second failure keeps the count");
+        assert_eq!(
+            link,
+            Link::Lost { ended: 3 },
+            "a second failure keeps the count"
+        );
         link = next_link(&link, LinkEvent::Hello(Compat::Use));
         assert_eq!(link, Link::Connected, "a new host");
         assert_eq!(next_link(&Link::Idle, LinkEvent::NoHost), Link::Idle);

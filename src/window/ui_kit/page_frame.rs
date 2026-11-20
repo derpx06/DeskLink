@@ -112,7 +112,10 @@ mod tests {
 
     #[test]
     fn the_inset_grows_with_the_window() {
-        assert_eq!([420, 599, 600, 1199, 1200, 1920].map(inset), [16, 16, 24, 24, 32, 32]);
+        assert_eq!(
+            [420, 599, 600, 1199, 1200, 1920].map(inset),
+            [16, 16, 24, 24, 32, 32]
+        );
     }
 
     #[test]
