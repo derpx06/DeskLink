@@ -147,10 +147,63 @@ pub(super) fn files_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box
         );
         line.prepend(&tile);
     }
+    if let Some(list) = card
+        .last_child()
+        .filter(|list| list.has_css_class("bucket-recent"))
+    {
+        align_file_rows(&list);
+    }
     if let Some(progress) = transfer_progress(daemon, device) {
         card.append(&progress);
     }
     card
+}
+
+/// A file row's tile: one size for every row.
+pub(super) const FILE_TILE_PX: i32 = 36;
+/// No file row is taller than this.
+pub(super) const FILE_ROW_MAX_PX: i32 = 44;
+
+/// Lays the rows of the recent-files list out the same way: the type's tile
+/// at one fixed size and one x (the glyph's expand made some tiles
+/// stretch), the name left-aligned at one x and cut in the middle, the
+/// source ("From this computer") muted and right-aligned.
+pub(super) fn align_file_rows(list: &gtk::Widget) {
+    let mut row = list.first_child();
+    while let Some(current) = row {
+        row = current.next_sibling();
+        let (Some(tile), Some(name), Some(source)) = (
+            current.first_child(),
+            current.first_child().and_then(|t| t.next_sibling()),
+            current.last_child(),
+        ) else {
+            continue;
+        };
+        if !tile.has_css_class("home-file-tile") {
+            continue;
+        }
+        tile.set_halign(gtk::Align::Start);
+        tile.set_valign(gtk::Align::Center);
+        tile.set_hexpand(false);
+        tile.set_size_request(FILE_TILE_PX, FILE_TILE_PX);
+        if let Some(glyph) = tile.first_child() {
+            glyph.set_hexpand(true);
+            glyph.set_halign(gtk::Align::Center);
+        }
+        if let Some(label) = name.downcast_ref::<gtk::Label>() {
+            label.set_xalign(0.0);
+            label.set_halign(gtk::Align::Fill);
+            label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            label.set_width_chars(8);
+            label.set_hexpand(true);
+        }
+        if let Some(label) = source.downcast_ref::<gtk::Label>() {
+            label.set_xalign(1.0);
+            label.set_halign(gtk::Align::End);
+            label.set_hexpand(false);
+        }
+        current.set_size_request(-1, FILE_TILE_PX);
+    }
 }
 
 /// A region of Home: a head (its title and a dim count at the start, an

@@ -171,14 +171,10 @@ fn a_tile_that_cannot_be_used_says_why() {
 fn a_long_name_is_two_lines_then_cut() {
     crate::test_display::run(|| {
         let long = "Aman's Pixel 9 Pro XL Fold ".repeat(6);
-        let band = device_band(
-            "desklink-device-phone-symbolic",
-            &long,
-            super::super::ui_kit::Status::Ok,
-            "Connected",
-            "",
-        );
-        let name = band.name;
+        let name = gtk::Label::builder()
+            .label(&long)
+            .css_classes(["dl-band-name"])
+            .build();
         tidy_name(&name, &long);
         assert_eq!(name.lines(), 2);
         assert_eq!(name.ellipsize(), gtk::pango::EllipsizeMode::End);
@@ -221,7 +217,7 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         });
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
         let once = |device: &DeviceView| {
-            let band = hero(&daemon, device, None);
+            let band = hero(&daemon, device, false);
             let root = band.upcast_ref::<gtk::Widget>().clone();
             let (words, _) = words_and(&root, "");
             let reach = words.iter().filter(|w| w.contains("Can't reach")).count();
@@ -238,16 +234,10 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         );
         let (_, stale) = words_and(&root, "dl-stale");
         assert_eq!(stale.len(), 2, "the ring and its percent");
-        let glyph = |root: &gtk::Widget| {
-            words_and(root, "dl-band-glyph").1[0]
-                .downcast_ref::<gtk::Image>()
-                .and_then(|image| image.icon_name())
-                .map(|name| name.to_string())
-        };
-        assert_eq!(
-            glyph(&root).as_deref(),
-            Some("desklink-device-tablet-symbolic")
-        );
+        // The device card draws its preview (not an icon): a tablet as one.
+        let shape = |device: &DeviceView| preview::shape_of(&device.device_type);
+        assert_eq!(shape(&device), preview::Shape::Tablet);
+        assert_eq!(named_widgets(&root, "device-preview").len(), 1);
 
         // The ladder's own "Can't reach … · Try again" adds nothing more.
         device.last_error = Some(crate::device_links::webrtc::coordinator::unavailable_words(
@@ -270,10 +260,203 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         assert_eq!((reach, retries), (0, 0));
         assert!(words_and(&root, "dl-unavailable").1.is_empty());
         assert!(words_and(&root, "dl-stale").1.is_empty());
+        assert_eq!(shape(&device), preview::Shape::Phone);
+        assert_eq!(named_widgets(&root, "device-preview").len(), 1);
+    });
+}
+
+#[test]
+fn the_device_type_picks_the_preview_shape() {
+    use preview::{shape_of, Shape};
+    assert_eq!(shape_of("phone"), Shape::Phone);
+    assert_eq!(shape_of("tablet"), Shape::Tablet);
+    assert_eq!(shape_of("Tablet"), Shape::Tablet);
+    for other in ["", "tv", "desktop", "laptop", "unknown"] {
+        assert_eq!(shape_of(other), Shape::Phone, "{other}: a generic phone");
+    }
+    let (pw, ph) = Shape::Phone.area();
+    let (tw, th) = Shape::Tablet.area();
+    assert!(ph > pw && tw > pw && th >= ph.min(th), "a tablet is wider");
+}
+
+/// Motion only while something moves, and never when animations are off.
+#[test]
+fn the_preview_moves_only_when_something_moves() {
+    use preview::{needs_ticks, Link};
+    assert!(!preview::motion_allowed(false));
+    assert!(preview::motion_allowed(true));
+    // Settled and idle: no frame clock.
+    assert!(!needs_ticks(Link::Up, false, false, 5_000, 5_000));
+    assert!(!needs_ticks(Link::Down, true, true, 5_000, 5_000));
+    // A link coming up, charging, music, a level change, connecting.
+    assert!(needs_ticks(Link::Up, false, false, 100, 5_000));
+    assert!(needs_ticks(Link::Up, true, false, 5_000, 5_000));
+    assert!(needs_ticks(Link::Up, false, true, 5_000, 5_000));
+    assert!(needs_ticks(Link::Up, false, false, 5_000, 100));
+    assert!(needs_ticks(Link::Connecting, false, false, 5_000, 5_000));
+}
+
+#[test]
+fn the_level_eases_in_a_quarter_second_and_the_bars_stay_in_range() {
+    use preview::{eq_heights, level_now, TRANSITION_MS};
+    assert!(TRANSITION_MS <= 250);
+    assert_eq!(level_now(0.0, 0.8, 0), 0.0);
+    assert!((level_now(0.0, 0.8, TRANSITION_MS) - 0.8).abs() < 1e-9);
+    assert!((level_now(0.8, 0.2, 10_000) - 0.2).abs() < 1e-9);
+    let mid = level_now(0.0, 1.0, TRANSITION_MS / 2);
+    assert!(mid > 0.5 && mid < 1.0, "eased out");
+    for i in 0..200 {
+        for h in eq_heights(f64::from(i) * 0.1, true) {
+            assert!((0.1..=1.0).contains(&h));
+        }
+    }
+    assert_eq!(eq_heights(3.3, false), [0.2; 4], "paused: low and still");
+}
+
+fn track(title: &str, playing: bool) -> crate::device_links::device::MediaStatus {
+    crate::device_links::device::MediaStatus {
+        player: "Spotify".into(),
+        player_list: vec!["Spotify".into()],
+        title: title.into(),
+        artist: "Arijit Singh".into(),
+        album: String::new(),
+        is_playing: playing,
+        volume: Some(60),
+        position: Some(72_000),
+        length: Some(281_000),
+        can_seek: true,
+        position_at: None,
+        seek_hold: None,
+        album_art_url: None,
+        album_art: None,
+    }
+}
+
+/// The owner played music and Home showed nothing. On the desk the row
+/// shows for any player the phone reports while the link is live (here); the
+/// phone only reports when its Music controls are on (off by default there:
+/// `MprisReceiverPlugin.isEnabledByDefault`), so Home now says so.
+#[test]
+fn the_media_row_shows_for_a_live_player_and_paused_and_hides_otherwise() {
+    let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
+    let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+    device.status = DeviceStatus::Paired;
+    device.feature_transport_ready = true;
+    assert!(media_to_show(&device).is_none(), "no player");
+    device.media_status = Some(track("Kesariya", true));
+    assert!(media_to_show(&device).is_some());
+    device.media_status = Some(track("Kesariya", false));
+    assert!(media_to_show(&device).is_some(), "paused keeps Play");
+    device.media_status = Some(track("", true));
+    assert!(media_to_show(&device).is_some(), "playing, no title yet");
+    device.media_status = Some(track("", false));
+    assert!(media_to_show(&device).is_none(), "an empty player");
+    device.media_status = Some(track("Kesariya", true));
+    device.feature_transport_ready = false;
+    assert!(
+        media_to_show(&device).is_none(),
+        "stale while the link is down"
+    );
+}
+
+#[test]
+fn track_times_read_as_clocks_and_progress_is_a_fraction() {
+    assert_eq!(clock(0), "0:00");
+    assert_eq!(clock(72_000), "1:12");
+    assert_eq!(clock(281_999), "4:41");
+    assert_eq!(clock(3_723_000), "1:02:03");
+    assert_eq!(clock(-5), "0:00");
+    assert_eq!(progress_fraction(72_000, Some(288_000)), Some(0.25));
+    assert_eq!(progress_fraction(999, Some(100)), Some(1.0));
+    assert_eq!(progress_fraction(5, None), None);
+    assert_eq!(progress_fraction(5, Some(0)), None);
+}
+
+/// The card shows the panel inside it (to the right when wide), and nothing
+/// when no player: it reflows without a gap. (Needs a display.)
+#[test]
+fn the_device_card_holds_the_music_and_reflows_without_it() {
+    crate::test_display::run(|| {
+        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
+        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        device.status = DeviceStatus::Paired;
+        device.feature_transport_ready = true;
+        device.connection_path = Some("lan".into());
+        device.incoming_capabilities = vec![PACKET_TYPE_MPRIS_REQUEST.into()];
+        let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
+        let silent = hero(&daemon, &device, true);
+        assert!(named_widgets(silent.upcast_ref(), "now-playing").is_empty());
         assert_eq!(
-            glyph(&root).as_deref(),
-            Some("desklink-device-phone-symbolic")
+            silent.observe_children().n_items(),
+            1,
+            "the identity alone, no panel"
         );
+        device.media_status = Some(track("Kesariya", true));
+        let card = hero(&daemon, &device, true);
+        let (words, _) = words_and(card.upcast_ref(), "");
+        assert!(words.iter().any(|w| w == "Kesariya"), "{words:?}");
+        assert!(words.iter().any(|w| w.starts_with("Arijit Singh")));
+        assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
+        assert_eq!(card.orientation(), gtk::Orientation::Horizontal);
+        assert_eq!(
+            hero(&daemon, &device, false).orientation(),
+            gtk::Orientation::Vertical
+        );
+    });
+}
+
+/// The Files card's rows: every tile the same size and x, names at one x,
+/// none taller than 44 px. (Needs a display.)
+#[test]
+fn the_file_rows_line_up() {
+    crate::test_display::run(|| {
+        let list = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .css_classes(["bucket-recent"])
+            .build();
+        for (name, glyph) in [
+            ("pop-quest-release.keystore", "text-x-generic-symbolic"),
+            (
+                "Screencast From 2026-02-12 20-18-53.mp4",
+                "video-x-generic-symbolic",
+            ),
+            ("Pictures to documents", "folder-symbolic"),
+        ] {
+            let row = gtk::Box::builder().spacing(10).build();
+            let tile = gtk::Box::builder().css_classes(["home-file-tile"]).build();
+            tile.append(&gtk::Image::builder().icon_name(glyph).hexpand(true).build());
+            row.append(&tile);
+            let label = ellipsized(name, &[]);
+            label.set_hexpand(true);
+            row.append(&label);
+            row.append(&ellipsized("From this computer", &["caption"]));
+            list.append(&row);
+        }
+        align_file_rows(list.upcast_ref());
+        let window = gtk::Window::builder()
+            .default_width(420)
+            .child(&list)
+            .build();
+        window.present();
+        spin();
+        let mut xs = Vec::new();
+        let mut row = list.first_child();
+        while let Some(r) = row {
+            let tile = r.first_child().unwrap();
+            let name = tile.next_sibling().unwrap();
+            let (tb, nb) = (
+                tile.compute_bounds(&list).unwrap(),
+                name.compute_bounds(&list).unwrap(),
+            );
+            assert_eq!(tile.width(), FILE_TILE_PX);
+            assert_eq!(tile.height(), FILE_TILE_PX);
+            assert!(r.height() <= FILE_ROW_MAX_PX, "row {}", r.height());
+            xs.push((tb.x(), nb.x()));
+            row = r.next_sibling();
+        }
+        assert!(xs.windows(2).all(|w| w[0] == w[1]), "{xs:?}");
+        window.destroy();
     });
 }
 

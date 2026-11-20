@@ -1,109 +1,146 @@
-//! Home's now-playing bar: position, seek, controls and the cover art.
+//! The device card's now-playing panel: position, seek, controls, volume and the cover art.
 //!
 //! Sibling edges: none. Outside: `media_art`, `media_seek`.
 
 use super::*;
 
-/// The phone's music while it plays: track, progress and controls.
-///
-/// `in_band` (a wide window): the strip at the end of the device band, a
-/// bordered block of two lines (art, track and controls; the timeline under
-/// them) instead of a card across the page.
-pub(super) fn now_playing_bar(
-    daemon: &DaemonHandle,
+/// The media the device card shows: only while the link is live (what the
+/// phone last said is stale otherwise), and paused too (hiding it on Pause
+/// left no button to play again); not an empty player.
+pub(super) fn media_to_show(
     device: &DeviceView,
-    in_band: bool,
-) -> Option<gtk::Box> {
-    // Not while the link is down: what the phone last said is stale.
+) -> Option<&crate::device_links::device::MediaStatus> {
     if !device.feature_transport_ready {
         return None;
     }
-    // Paused too: hiding the bar on Pause left no button to play again.
-    let media = device
+    device
         .media_status
         .as_ref()
-        .filter(|media| media.is_playing || !media.title.is_empty())?;
-    let bar = gtk::Box::builder()
-        .spacing(16)
-        .css_classes(if in_band {
-            ["now-playing", "in-band"]
-        } else {
-            ["dl-card", "now-playing"]
-        })
+        .filter(|media| media.is_playing || !media.title.is_empty())
+}
+
+/// How far into the track, 0..1, when its length is known.
+pub(super) fn progress_fraction(position: i64, length: Option<i64>) -> Option<f64> {
+    length
+        .filter(|l| *l > 0)
+        .map(|l| (position as f64 / l as f64).clamp(0.0, 1.0))
+}
+
+/// The phone's music, as the device card's panel: art, track, the app it
+/// plays in, the timeline and the controls (with volume when the player
+/// reports one).
+pub(super) fn now_playing_panel(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
+    let media = media_to_show(device)?;
+    let panel = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-now-playing", "now-playing"])
         .build();
-    if in_band {
-        bar.set_orientation(gtk::Orientation::Vertical);
-        bar.set_spacing(8);
-        bar.set_valign(gtk::Align::Center);
-    } else {
-        bar.add_css_class("dl-card-new");
-    }
-    // In the band the first line is art, words and controls; the timeline
-    // goes under it.
-    let top = if in_band {
-        let top = gtk::Box::builder().spacing(12).build();
-        bar.append(&top);
-        top
-    } else {
-        bar.clone()
-    };
-    top.append(&art(
-        if in_band { 40 } else { 52 },
-        media.album_art.as_ref(),
-    ));
+    panel.set_widget_name("now-playing");
+    let top = gtk::Box::builder().spacing(12).build();
+    top.append(&art(56, media.album_art.as_ref(), media.is_playing));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(3)
-        .width_request(if in_band { 120 } else { 200 })
-        .hexpand(in_band)
+        .spacing(2)
+        .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    words.append(&ellipsized(
+    let title = ellipsized(
         if media.title.is_empty() {
             "Playing"
         } else {
             &media.title
         },
-        &["heading"],
-    ));
-    let state = if media.is_playing {
-        "playing"
+        &["dl-np-title"],
+    );
+    words.append(&title);
+    let app = if media.player.is_empty() {
+        device.name.clone()
     } else {
-        "paused"
+        media.player.clone()
     };
     let source = if media.artist.is_empty() {
-        format!("{state} on {}", device.name)
+        app
     } else {
-        format!("{} · {state} on {}", media.artist, device.name)
+        format!("{} · {app}", media.artist)
     };
-    words.append(&ellipsized(&source, &["caption", "text-dim"]));
+    words.append(&ellipsized(&source, &["dl-secondary", "caption"]));
     top.append(&words);
-    let progress = gtk::Box::builder()
-        .spacing(10)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
+    panel.append(&top);
     if let Some(length) = media.length.filter(|l| *l > 0) {
+        let progress = gtk::Box::builder().spacing(10).build();
         let at = shown_position(media, std::time::Instant::now());
-        let pos = text(&clock(at), &["mono", "caption", "text-faint"]);
+        let pos = text(&clock(at), &["dl-mono", "caption", "dl-secondary"]);
         pos.set_widget_name(&format!("media-pos:{}", device.id));
         progress.append(&pos);
         progress.append(&seek_scale(daemon, device, media, &pos, at, length));
-        progress.append(&text(&clock(length), &["mono", "caption", "text-faint"]));
+        progress.append(&text(
+            &clock(length),
+            &["dl-mono", "caption", "dl-secondary"],
+        ));
+        panel.append(&progress);
     }
+    let bottom = gtk::Box::builder().spacing(12).build();
     let controls = media_controls(daemon, device, &media.player, media.is_playing);
-    if in_band {
-        top.append(&controls);
-        bar.append(&progress);
-    } else {
-        bar.append(&progress);
-        bar.append(&controls);
+    controls.set_hexpand(true);
+    bottom.append(&controls);
+    if let Some(volume) = media.volume {
+        bottom.append(&volume_scale(daemon, device, &media.player, volume));
     }
-    Some(bar)
+    panel.append(&bottom);
+    Some(panel)
 }
 
+/// The player's volume (0 to 100), sent as it is dragged, at most five a
+/// second, the last value always.
+fn volume_scale(daemon: &DaemonHandle, device: &DeviceView, player: &str, volume: i64) -> gtk::Box {
+    let row = gtk::Box::builder()
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+    row.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-volume-up-symbolic")
+            .css_classes(["dl-secondary"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 1.0);
+    scale.set_draw_value(false);
+    scale.set_width_request(84);
+    scale.set_value(volume.clamp(0, 100) as f64);
+    scale.add_css_class("track");
+    scale.update_property(&[gtk::accessible::Property::Label("Volume")]);
+    scale.set_sensitive(
+        can_send_feature(device, PACKET_TYPE_MPRIS_REQUEST) && device.feature_transport_ready,
+    );
+    let (daemon, id, player) = (daemon.clone(), device.id.clone(), player.to_string());
+    let last = std::cell::Cell::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    scale.connect_change_value(move |_, _, value| {
+        let now = std::time::Instant::now();
+        if now.duration_since(last.get()) >= std::time::Duration::from_millis(200) {
+            last.set(now);
+            daemon.send(DaemonCommand::SendMprisSetVolume(
+                id.clone(),
+                player.clone(),
+                value.round() as i64,
+            ));
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    row.append(&scale);
+    row
+}
+
+/// "1:12", "12:05", "1:02:03" for an hour or more.
 pub(super) fn clock(ms: i64) -> String {
-    format!("{}:{:02}", ms / 60_000, (ms / 1000) % 60)
+    let secs = ms.max(0) / 1000;
+    if secs >= 3600 {
+        format!("{}:{:02}:{:02}", secs / 3600, (secs / 60) % 60, secs % 60)
+    } else {
+        format!("{}:{:02}", secs / 60, secs % 60)
+    }
 }
 
 /// Where the phone's track is now: the last report, moved on while it plays.
@@ -275,7 +312,11 @@ fn media_controls(
 /// Album art stand-in: a soft gradient tile (the phone sends no artwork).
 /// The cover, or the gradient square when there is none. The pixels were
 /// decoded on the daemon thread; wrapping them is a copy-free texture.
-fn art(size: i32, cover: Option<&crate::device_links::media_art::PhoneArt>) -> gtk::Box {
+fn art(
+    size: i32,
+    cover: Option<&crate::device_links::media_art::PhoneArt>,
+    playing: bool,
+) -> gtk::Box {
     let art = gtk::Box::builder()
         .width_request(size)
         .height_request(size)
@@ -306,6 +347,20 @@ fn art(size: i32, cover: Option<&crate::device_links::media_art::PhoneArt>) -> g
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         art.append(&picture);
+    } else {
+        // No cover: the tint, with the music glyph.
+        art.add_css_class("dl-tint-grey");
+        art.append(
+            &gtk::Image::builder()
+                .icon_name(if playing {
+                    "desklink-volume-up-symbolic"
+                } else {
+                    "media-playback-pause-symbolic"
+                })
+                .hexpand(true)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
     }
     art
 }

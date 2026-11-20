@@ -19,12 +19,12 @@ use adw::subclass::prelude::*;
 use super::requirements::{blocker, Feature, Need, PhoneFacts};
 use super::ui_kit::banner::{banner, BannerKind};
 use super::ui_kit::{
-    button, card as kit_card, device_band, icon_button as kit_icon_button, quick_tile,
-    section_header, ButtonKind, Tone,
+    button, card as kit_card, icon_button as kit_icon_button, quick_tile, section_header,
+    ButtonKind, Tone,
 };
 use super::{
-    can_send_feature, device_type_icon, device_type_label, ellipsized, named_widgets,
-    pick_and_send_files, session_summary, text, toast_from, wrapped, DesklinkWindow, QuickAction,
+    can_send_feature, device_type_label, ellipsized, named_widgets, pick_and_send_files,
+    session_summary, text, toast_from, wrapped, DesklinkWindow, QuickAction,
 };
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DesktopSession, DeviceStatus, DeviceView};
@@ -43,12 +43,17 @@ mod hero;
 mod links;
 mod media;
 mod notes_card;
+mod preview;
 mod tiles;
 use cards::*;
 use hero::*;
 use media::*;
 use notes_card::notes_card;
 use tiles::*;
+
+/// Home's content width from which the device card puts the music beside
+/// its words (the Home columns split at 780 px).
+pub(in crate::window) const DEVICE_CARD_SIDE_BY_SIDE: i32 = 780;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use links::link_to_send;
@@ -150,16 +155,14 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if let Some(summary) = session_summary(device) {
             page.append(&live_strip(daemon, device, &summary, since.as_deref()));
         }
-        // On a wide window what the phone plays sits in the band; otherwise
-        // it is a row under it.
-        let wide = imp.wide.get() && !imp.narrow.get() && !imp.compact.get();
-        let playing = now_playing_bar(daemon, device, wide);
-        page.append(&hero(daemon, device, playing.clone().filter(|_| wide)));
+        // What the phone plays is inside the device card: to the right on a
+        // wide window, under its words otherwise.
+        let wide = !imp.narrow.get()
+            && !imp.compact.get()
+            && balance::content_width(win) >= DEVICE_CARD_SIDE_BY_SIDE;
+        page.append(&hero(daemon, device, wide));
         if let Some(card) = activity_card(device, &settings) {
             page.append(&card);
-        }
-        if let Some(bar) = playing.filter(|_| !wide) {
-            page.append(&bar);
         }
         // Away, nothing here can reach the phone: the band says so once, with
         // Try again; the quick actions (each "Can't reach") and the setup

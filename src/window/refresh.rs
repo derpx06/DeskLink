@@ -794,11 +794,24 @@ impl DesklinkWindow {
                 }
                 // Right-aligned beside the hero's name; under it when the
                 // hero stacks.
-                "hero-actions" => widget.set_halign(if compact {
-                    gtk::Align::Fill
-                } else {
-                    gtk::Align::End
-                }),
+                "hero-actions" => widget.set_halign(gtk::Align::Start),
+                // The device card: words and music side by side on a wide
+                // window, stacked otherwise (and when the text is large).
+                "device-layout" => {
+                    if let Some(card) = widget.downcast_ref::<gtk::Box>() {
+                        card.set_orientation(
+                            if !compact
+                                && !large
+                                && overview::content_width(self)
+                                    >= overview::DEVICE_CARD_SIDE_BY_SIDE
+                            {
+                                gtk::Orientation::Horizontal
+                            } else {
+                                gtk::Orientation::Vertical
+                            },
+                        );
+                    }
+                }
                 // Notes: the list or the note, one at a time, when narrow;
                 // on a big window a wider list (the note keeps its measure).
                 "notes-split" => {
