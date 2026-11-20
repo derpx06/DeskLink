@@ -426,7 +426,8 @@ impl DesklinkWindow {
         if self.visible_dialog().is_some() {
             return;
         }
-        let dialog = crate::window::ui_kit::alert(Some("Error details"), Some(&friendly_error(raw).0));
+        let dialog =
+            crate::window::ui_kit::alert(Some("Error details"), Some(&friendly_error(raw).0));
         dialog.set_extra_child(Some(
             &gtk::Label::builder()
                 .label(raw)
