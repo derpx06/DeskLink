@@ -1036,6 +1036,35 @@ pub(super) fn backspace(text: &str, caret: usize) -> Option<Edit> {
         doc.starts[at] + line[..q].chars().count(),
         doc.starts[at] + line[..p].chars().count(),
     );
+    // Deleting the last word of a bold or code run leaves its marks empty
+    // (`****`): they would show as stars, so they go with it.
+    if matches!(kind, LineKind::Text | LineKind::Bullet | LineKind::Numbered | LineKind::Task { .. } | LineKind::Quote | LineKind::Heading(_)) {
+        let mut chars: Vec<char> = line.chars().collect();
+        let (qc, pc) = (from - doc.starts[at], to - doc.starts[at]);
+        chars.drain(qc..pc);
+        let mut caret = qc;
+        for pat in ["****", "~~~~", "``"] {
+            let pat: Vec<char> = pat.chars().collect();
+            while let Some(i) = chars.windows(pat.len()).position(|w| w == pat.as_slice()) {
+                chars.drain(i..i + pat.len());
+                if caret >= i + pat.len() {
+                    caret -= pat.len();
+                } else if caret > i {
+                    caret = i;
+                }
+            }
+        }
+        let cleaned: String = chars.iter().collect();
+        if cleaned.chars().count() + 1 != line.chars().count() {
+            let start = doc.starts[at];
+            return Some(Edit {
+                start,
+                end: doc.end_of(at),
+                text: cleaned,
+                select: (start + caret, start + caret),
+            });
+        }
+    }
     Some(Edit {
         start: from,
         end: to,
@@ -1439,7 +1468,11 @@ mod tests {
         // Elsewhere it takes the character before, past hidden marks.
         let t = "a **b** c";
         assert_eq!(apply(t, &backspace(t, 9).unwrap()), "a **b** ");
-        assert_eq!(apply(t, &backspace(t, 7).unwrap()), "a **** c");
+        let e = backspace(t, 7).unwrap();
+        assert_eq!((apply(t, &e).as_str(), e.select), ("a  c", (2, 2)));
+        // Code too, and the caret stays put after the cleaned marks.
+        let e = backspace("x `c` y", 5).unwrap();
+        assert_eq!((apply("x `c` y", &e).as_str(), e.select), ("x  y", (2, 2)));
         let e = backspace("x ## y", 4).unwrap();
         assert_eq!(apply("x ## y", &e), "x # y");
     }

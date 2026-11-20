@@ -339,7 +339,7 @@ pub(crate) fn segment_icon(icon_name: &str, name: &str) -> gtk::ToggleButton {
     let segment = gtk::ToggleButton::builder()
         .icon_name(icon_name)
         .tooltip_text(name)
-        .css_classes(["dl-segment"])
+        .css_classes(["dl-segment", "dl-segment-icon"])
         .build();
     label_property(&segment, name);
     segment

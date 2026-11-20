@@ -46,6 +46,7 @@ row.dl-mono-row label.title { font-family: "JetBrains Mono", monospace; font-siz
 /* The header's switcher is slimmer than a page's. */
 .dl-header .dl-segmented { padding: 2px; }
 .dl-header .dl-segment { min-height: 28px; padding: 0 12px; }
+.dl-header .dl-segment.dl-segment-icon { min-width: 28px; padding: 0 6px; }
 
 /* ── Notifications ─────────────────────────────────────────────────────── */
 /* Flat rows on the page, a hairline between; the pointer and focus tint one. */
