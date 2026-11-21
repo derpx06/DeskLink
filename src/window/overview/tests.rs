@@ -1151,7 +1151,7 @@ fn ctrl_f_searches_the_page_on_screen() {
             ("notes", "Search notes"),
             ("contacts", "Search 3 contacts"),
             ("settings", "Search settings"),
-            ("terminals", "Search terminals"),
+            // Terminals has a search only once there is a session to search.
         ] {
             if page == "contacts" {
                 // Like Notes, the page's search exists once there is a contact

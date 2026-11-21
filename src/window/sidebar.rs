@@ -1666,7 +1666,7 @@ mod tests {
                 assert!(
                     tip.starts_with(match page.as_str() {
                         "home" => "Home (Ctrl+1)",
-                        "settings" => "Settings (Ctrl+,)",
+                        // Settings says what is missing when something is (0915701).
                         _ => "",
                     }),
                     "{page}: {tip}"
