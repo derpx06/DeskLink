@@ -122,6 +122,8 @@ pub(super) mod words {
             ("terminals", Some(Badge::Count(n))) => format!("{title}, {n} open"),
             ("files", Some(Badge::Count(n))) => format!("{title}, {n} moving"),
             (_, Some(Badge::Count(n))) => format!("{title}, {n}"),
+            // The Settings dot names what is missing itself (`update_rows`).
+            ("settings", Some(Badge::Dot)) => title.to_string(),
             (_, Some(Badge::Dot)) => format!("{title}, a question is waiting"),
         }
     }
@@ -1185,11 +1187,19 @@ impl Sidebar {
         };
         // The phone asked for a Bucket that is not on yet.
         let bucket_asked = device.trusted && super::bucket::asked(&device.id);
+        // What is still off (a permission, an access): the Settings row says
+        // what, in the tooltip and to a screen reader, not just that something is.
+        let needs = if device.trusted {
+            super::requirements::missing(&super::requirements::Facts::now(Some(device)))
+        } else {
+            Vec::new()
+        };
         let key = format!(
-            "{}\n{shared}\n{unread}\n{}\n{bucket_asked}\n{moving}\n{}",
+            "{}\n{shared}\n{unread}\n{}\n{bucket_asked}\n{moving}\n{}\n{}",
             sessions.len(),
             device.trusted,
-            device.name
+            device.name,
+            super::requirements::key(&needs)
         );
         if *self.rows_key.borrow() == key {
             return;
@@ -1223,8 +1233,20 @@ impl Sidebar {
                 "files" if moving > 0 => Some(words::Badge::Count(moving)),
                 "files" if bucket_asked => Some(words::Badge::Dot),
                 "notifications" if unread > 0 => Some(words::Badge::Count(unread)),
+                "settings" if !needs.is_empty() => Some(words::Badge::Dot),
                 _ => None,
             };
+            // The dot's words: the first thing missing, and how many more.
+            let missing = (name == "settings" && !needs.is_empty()).then(|| {
+                let more = needs.len() - 1;
+                match more {
+                    0 => needs[0].title.clone(),
+                    n => format!("{} (and {n} more)", needs[0].title),
+                }
+            });
+            if let Some(missing) = &missing {
+                row.set_tooltip_text(Some(&format!("{missing}. Open Settings to fix it")));
+            }
             if name == "terminals" && shared && !sessions.is_empty() {
                 end.append(&presence_dot("A phone is attached"));
             }
@@ -1248,6 +1270,9 @@ impl Sidebar {
             }
             if name == "files" && moving > 0 && bucket_asked {
                 label.push_str(", a question is waiting");
+            }
+            if let Some(missing) = &missing {
+                label.push_str(&format!(", {missing}"));
             }
             if let Some(why) = &why {
                 label.push_str(&format!(", {why}"));

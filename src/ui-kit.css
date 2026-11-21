@@ -620,12 +620,11 @@ popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
   border-radius: 22px;
   padding: 24px;
 }
-/* The serif display face is for the phone's name and its percentage only. */
+/* The phone's name uses the normal app font, only larger. */
 .dl-device-card .dl-band-name {
-  font-family: "Fraunces", Georgia, serif;
-  font-size: 2.86em;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font-size: 2em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 /* The percentage is the UI face, bold, 20 px. */
 .dl-device-card .battery-percent { font-size: 1.43em; font-weight: 700; }

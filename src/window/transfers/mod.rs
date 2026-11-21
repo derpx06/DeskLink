@@ -528,9 +528,12 @@ impl Page {
                 .map(|(entry, _)| entry.clone())
                 .collect(),
         );
+        // Columns by the width the page has (cards about 260 px, up to 6), so
+        // a wide window gets small tiles, not two huge ones. Its own name
+        // keeps `apply_layout`'s fixed counts off it.
         let cards = grid();
-        cards.set_min_children_per_line(2);
-        cards.set_max_children_per_line(4);
+        cards.set_widget_name("history-grid");
+        ui_kit::grid::follow_width(&cards, 260, 6);
         for (entry, file) in entries.iter().zip(files) {
             let card: gtk::Widget = if file.exists {
                 file_row(&win, entry, file.key.as_deref(), &device, &viewable).upcast()
