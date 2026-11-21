@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.onboarding
 
+import org.desklink.mobile.ui.shots.scrollIntoLazyList
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -201,6 +202,7 @@ class GuideAndGlanceTest {
         var opened = 0
         val actions = HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onGuide = { opened++ })
         compose.setContent { DeskLinkFixedTheme(compose.activity, false) { PaletteScreen(ready, actions, onClose = {}, onSendLink = {}) } }
+        compose.scrollIntoLazyList(androidx.compose.ui.test.hasText("Get started guide"))
         compose.onNodeWithText("Get started guide").performScrollTo().performClick()
         assertEquals(1, opened)
     }

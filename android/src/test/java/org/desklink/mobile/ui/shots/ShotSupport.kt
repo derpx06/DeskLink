@@ -182,3 +182,11 @@ abstract class ShotTest {
         check(unexpected.isEmpty()) { "$form $name breaks a word in the middle:\n" + unexpected.joinToString("\n") }
     }
 }
+
+/**
+ * Brings [matcher] into a lazy list (Palette and All actions compose only the rows on screen). A screen with no lazy list, or
+ * with the row already composed, is left as it is: the caller then finds the node as before.
+ */
+fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.scrollIntoLazyList(matcher: androidx.compose.ui.test.SemanticsMatcher) {
+    runCatching { onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(matcher) }
+}

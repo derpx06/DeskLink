@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui
 
+import org.desklink.mobile.ui.shots.scrollIntoLazyList
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -134,9 +135,14 @@ class AllActionsTest {
     }
 
     /** A feature row is one TalkBack stop named "<name>. <state>. <line>": found by its name. */
-    private fun row(name: String) = compose.onNode(SemanticsMatcher("row $name") {
-        it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.firstOrNull()?.startsWith("$name. ") == true
-    })
+    private fun row(name: String): androidx.compose.ui.test.SemanticsNodeInteraction {
+        val matcher = SemanticsMatcher("row $name") {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.firstOrNull()?.startsWith("$name. ") == true
+        }
+        // The list is lazy: rows below the fold are composed only once scrolled to.
+        compose.scrollIntoLazyList(matcher)
+        return compose.onNode(matcher)
+    }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertExistsAndTap() { performScrollTo().performClick() }
 }

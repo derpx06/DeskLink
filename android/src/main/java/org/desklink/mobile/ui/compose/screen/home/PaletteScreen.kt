@@ -229,7 +229,9 @@ fun PaletteScreen(
 }
 
 /** What a lazy row is: a group's title, a found item, or an entry of the unfiltered "All actions" list. */
-private sealed class PRow(val key: String) {
+private sealed class PRow(private val base: String) {
+    var suffix: String = ""
+    val key: String get() = base + suffix
     class Header(val group: ActionGroup?, val palette: PaletteGroup?) : PRow("h:" + (group?.name ?: palette!!.name)) {
         @Composable fun title(groupTitleOf: @Composable (PaletteGroup) -> String): String = if (group != null) stringResource(group.title) else groupTitleOf(palette!!)
     }
@@ -237,10 +239,18 @@ private sealed class PRow(val key: String) {
     class Entry(val entry: ActionEntry, val last: Boolean) : PRow("e:" + entry.id)
 }
 
-private fun paletteRows(unfiltered: Boolean, sections: List<PaletteSection>): List<PRow> =
+private fun paletteRows(unfiltered: Boolean, sections: List<PaletteSection>): List<PRow> = uniqueKeys(
     if (unfiltered) AllActions.grouped.flatMap { (group, entries) ->
         listOf<PRow>(PRow.Header(group, null)) + entries.mapIndexed { i, e -> PRow.Entry(e, i == entries.lastIndex) }
-    } else sections.flatMap { s -> listOf<PRow>(PRow.Header(null, s.group)) + s.items.map { PRow.Found(it) } }
+    } else sections.flatMap { s -> listOf<PRow>(PRow.Header(null, s.group)) + s.items.map { PRow.Found(it) } },
+)
+
+/** One id can be listed twice (a Settings page and a setting that opens it): a lazy list needs every key once, so a repeat is numbered. */
+private fun uniqueKeys(rows: List<PRow>): List<PRow> {
+    val seen = HashMap<String, Int>()
+    rows.forEach { r -> val n = seen.merge(r.key, 1, Int::plus)!!; r.suffix = if (n > 1) "#$n" else "" }
+    return rows
+}
 
 /** The empty search: a quiet glyph, one sentence, and where to look instead. */
 @Composable

@@ -247,7 +247,7 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.home_setup_title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.semantics { heading() })
                 Text(
-                    if (left == 1) stringResource(R.string.home_setup_names_one, missing.first().title) else stringResource(R.string.home_setup_names_more, missing.first().title, left - 1),
+                    pluralStringResource(R.plurals.home_setup_names, left, left, missing.first().title, left - 1),
                     fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim,
                 )
                 if (!expanded && missing.isNotEmpty() && crowded) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
