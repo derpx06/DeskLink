@@ -114,13 +114,27 @@ fun FilesTab(
     retrying: List<String> = emptyList(),
     onRetryUnsaved: (String) -> Unit = {},
     onDiscardUnsaved: (String) -> Unit = {},
+    /** A failed send's "Share again" (null for a failed receive, which only the computer can send again) and its dismissal. */
+    onRetryLive: (() -> Unit)? = null,
+    onDismissLive: () -> Unit = {},
 ) {
     val t = tokens
+    val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
+    // On a wide window a tap on a file picks it for the detail pane; the pane's Open is the system viewer, as on a phone.
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val paneActions = remember(actions, wide) {
+        if (!wide) actions else TransferActions(
+            actions.onBack, actions.onSendFiles, actions.onCancelLive,
+            onOpen = { selectedId = it.id }, onShare = actions.onShare, onOpenWith = actions.onOpenWith,
+            onRemove = { if (it.id == selectedId) selectedId = null; actions.onRemove(it) },
+        )
+    }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
+    val listPane: @Composable () -> Unit = {
     Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
-    // One column on a wide screen (a tablet), left-aligned inside it: lines stay short.
+    // One column on a phone and in the list pane; a single column of 720 dp when the window is wide but not split.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection)) {
         LargeTitle(
             stringResource(R.string.files_title),
@@ -159,7 +173,7 @@ fun FilesTab(
         }
         if (!folds || open) {
         // Sticky: the running transfer stays in view however far the list is scrolled.
-        live?.let { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(it, actions.onCancelLive) }
+        live?.let { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(it, actions.onCancelLive, onRetry = onRetryLive, onDismiss = onDismissLive) }
         if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) {
             // Notices scroll inside a share of the screen: several of them, or a large font, must not push the files off it.
             // At a large font one card is taller than 45 %: its button was cut off at the edge of the scrolling box, unseen.
@@ -179,7 +193,7 @@ fun FilesTab(
             val view = androidx.compose.runtime.remember(records, filter, limit) { FilesView.of(records, FileFilter.entries[filter], limit) }
             bucket.Screen(deviceId, onBack = {}, embedded = true, onSendFiles = actions.onSendFiles, below = {
                 recentTransfers(
-                    deskName, live, records, revision, actions,
+                    deskName, live, records, revision, paneActions, selectedId = if (wide) selectedId else null,
                     filter = FileFilter.entries[filter], onFilter = { filter = it.ordinal; showAll = false },
                     view = view, limit = limit, onShowAll = { showAll = true },
                 )
@@ -187,6 +201,13 @@ fun FilesTab(
         }
     }
     }
+    }
+    if (!wide) { listPane(); return }
+    org.desklink.mobile.ui.compose.components.TwoPane(
+        list = listPane,
+        detail = { org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(records.firstOrNull { it.id == selectedId }, deskName, revision, actions) },
+        listWidth = 440.dp,
+    )
 }
 
 /** A send that cannot go on: plain words, and the two things that can be done. */
@@ -268,37 +289,40 @@ fun NotesTab(
     var shared by remember(clipboardOn) { mutableStateOf(clipboardOn) }
     val setShared: (Boolean) -> Unit = { shared = it; onClipboard(it) }
     val editing = notes.editing.value
-    if (editing != null) {
-        // The editor has its own header. A different note (or a new one) starts a fresh editor; the tab bar floats over it,
-        // so the keyboard leaves room only for what the bar does not already cover.
-        androidx.compose.runtime.key(editing) {
-            notes.Editor(editing, barInset = if (org.desklink.mobile.ui.compose.shell.isWide()) 0.dp else org.desklink.mobile.ui.compose.shell.TabBarHeight) { notes.editing.value = null }
-        }
-        return
+    val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
+    val editor: @Composable (String) -> Unit = { id ->
+        // A different note (or a new one) starts a fresh editor; the shell takes the tab bar off the keyboard's inset.
+        androidx.compose.runtime.key(id) { notes.Editor(id) { notes.editing.value = null } }
     }
+    // A phone: the editor replaces the tab. A tablet or a wide window: the list stays, the editor is its detail.
+    if (editing != null && !wide) { editor(editing); return }
     val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
+    val listPane: @Composable () -> Unit = {
     Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a wide screen (a tablet): lines stay short.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection).dismissKeyboardOnScroll()) {
         // New note lives in the header, on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
         // The subtitle gives way at a large font (TextScale.LARGE), as on the other tabs.
         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
-        LargeTitle(stringResource(R.string.notes_title), Modifier.padding(top = 12.dp), subtitle = stringResource(R.string.notes_subtitle).takeUnless { big }, collapse = collapse.fraction) {
+        LargeTitle(stringResource(R.string.notes_title), Modifier.padding(top = 12.dp), subtitle = stringResource(R.string.notes_subtitle).takeUnless { big || wide }, collapse = collapse.fraction) {
             // The same height with or without the button, so the segments below do not jump when the view changes.
             if (segment == 0) NewNoteButton { notes.editing.value = NotesActivity.NEW } else Spacer(Modifier.height(48.dp))
         }
         val segments = listOf(stringResource(R.string.notes_tab_notes), stringResource(R.string.notes_tab_snippets), stringResource(R.string.notes_tab_clipboard))
         val search: @Composable (Modifier) -> Unit = { m -> DeskSearchField(query, { query = it }, stringResource(if (big) R.string.notes_search else R.string.notes_search_all), stringResource(R.string.palette_clear), m) }
-        if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 560) {
-            // Wide or sideways: the search and the three views share one row (a landscape phone has no height to spend on two).
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (segment < 2) search(Modifier.weight(1f)) else Box(Modifier.weight(1f))
-                SegmentedControl(segments, segment, { segment = it }, Modifier.width(360.dp))
-            }
-        } else {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SegmentedControl(segments, segment, { segment = it })
-                if (segment < 2) search(Modifier)
+        // Decided by the room this pane has, not the window's width (the list is a 360 dp pane beside the editor on a tablet).
+        androidx.compose.foundation.layout.BoxWithConstraints {
+            if (maxWidth >= 640.dp) {
+                // Wide or sideways: the search and the three views share one row (a landscape phone has no height to spend on two).
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (segment < 2) search(Modifier.weight(1f)) else Box(Modifier.weight(1f))
+                    SegmentedControl(segments, segment, { segment = it }, Modifier.width(360.dp))
+                }
+            } else {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SegmentedControl(segments, segment, { segment = it })
+                    if (segment < 2) search(Modifier)
+                }
             }
         }
         Box(Modifier.weight(1f).padding(top = 4.dp)) {
@@ -310,6 +334,20 @@ fun NotesTab(
         }
     }
     }
+    }
+    if (!wide) { listPane(); return }
+    org.desklink.mobile.ui.compose.components.TwoPane(
+        list = listPane,
+        detail = {
+            if (editing != null) editor(editing)
+            else Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.Center) {
+                EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
+                    PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
+                }
+            }
+        },
+        listWidth = 400.dp,
+    )
 }
 
 /** "New" with a plus: a tonal pill in the header (TalkBack says "New note"). */

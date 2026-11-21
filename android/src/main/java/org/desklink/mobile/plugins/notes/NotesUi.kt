@@ -46,7 +46,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -124,6 +131,9 @@ internal val CappedText: androidx.compose.runtime.saveable.Saver<String, Any> = 
  * The notes and snippets screens as a reusable piece: [NotesActivity] hosts them full screen, and the Notes
  * tab hosts them under its own header. [editing] is the note being edited ([NEW], an id) or null.
  */
+/** The notes list as the screen shows it, computed off the main thread. */
+private class DerivedNotes(val total: Int, val found: Int, val blocks: List<NotesModel.Block>)
+
 class NotesUi(
     private val host: ComponentActivity,
     val editing: androidx.compose.runtime.MutableState<String?>,
@@ -143,11 +153,19 @@ class NotesUi(
         val revision by NotesStore.revision.collectAsState()
         var ownQuery by rememberSaveable { mutableStateOf("") }
         val query = externalQuery ?: ownQuery
-        val all = remember(revision) { NotesStore.notes(host) }
-        val notes = remember(all, query) { all.filter { NotesModel.matches(it, query) } }
-        val atCap = all.size >= Shelf.MAX_NOTES
-        // One column of flat rows: a checklist keeps its tickable lines, the rest is a title and one line.
-        val blocks = remember(notes) { NotesModel.blocks(notes, 1) }
+        // Sorted, filtered and grouped off the main thread (a shelf can hold 2000 notes), the search 150 ms after the last key.
+        // The previous list stays on screen until the new one is ready, so a sync tick never flashes an empty state.
+        val derived by androidx.compose.runtime.produceState<DerivedNotes?>(null, revision, query) {
+            if (query.isNotBlank()) delay(150)
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val all = NotesStore.notes(host)
+                // One column of flat rows: a checklist keeps its tickable lines, the rest is a title and one line.
+                val found = all.filter { NotesModel.matches(it, query) }
+                DerivedNotes(all.size, found.size, NotesModel.blocks(found, 1))
+            }
+        }
+        val blocks = derived?.blocks.orEmpty()
+        val atCap = (derived?.total ?: 0) >= Shelf.MAX_NOTES
         Column(Modifier.fillMaxSize()) {
             if (externalQuery == null) {
                 DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
@@ -193,11 +211,13 @@ class NotesUi(
                 )
             }
             Box(Modifier.weight(1f)) {
-                if (notes.isEmpty()) {
+                if (derived == null) {
+                    Spacer(Modifier.fillMaxSize())
+                } else if (derived?.found == 0) {
                     EmptyState(
                         R.drawable.sym_edit_note,
                         stringResource(if (query.isBlank()) R.string.notes_empty_title else R.string.notes_no_match),
-                        stringResource(R.string.notes_empty_body),
+                        stringResource(if (query.isBlank()) R.string.notes_empty_body else R.string.notes_no_match_body),
                         // Its own area ends above the New note button, which floats over the bottom: the words scroll, never under it.
                         Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()),
                     )
@@ -249,7 +269,8 @@ class NotesUi(
         val line = NotesModel.preview(note)
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen).semantics(mergeDescendants = true) {}
+                Modifier.fillMaxWidth().background(if (editing.value == note.id) t.surface2 else Color.Transparent)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen).semantics(mergeDescendants = true) {}
                     .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -261,7 +282,7 @@ class NotesUi(
                                 if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
                                 Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             }
-                            if (line.isNotEmpty()) Text(line, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
+                            if (line.isNotEmpty()) Text(line, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified)), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
@@ -373,7 +394,7 @@ class NotesUi(
     // ---- editor ---------------------------------------------------------------------------------------------
 
     @Composable
-    fun Editor(start: String, barInset: Dp = 0.dp, onDone: () -> Unit) {
+    fun Editor(start: String, onDone: () -> Unit) {
         val t = tokens
         val context = LocalContext.current
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -440,8 +461,21 @@ class NotesUi(
             }
         }
 
-        Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = barInset)))) {
-            val tooLong = !Shelf.syncable(body)
+        // The keyboard's inset as the parent left it (the tab shell takes the bar off it), and a reading column of 720 dp, centred.
+        Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+        val tooLong = !Shelf.syncable(body)
+        Column(
+            Modifier.fillMaxSize().widthIn(max = 720.dp).statusBarsPadding().imePadding().onPreviewKeyEvent { e ->
+                // Hardware keyboard: Ctrl+S saves now, Ctrl+P pins, Esc closes (as the back arrow does).
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when {
+                    e.isCtrlPressed && e.key == Key.S -> { save(); true }
+                    e.isCtrlPressed && e.key == Key.P -> { pinned = !pinned; dirty = true; true }
+                    e.key == Key.Escape -> { if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() }; true }
+                    else -> false
+                }
+            },
+        ) {
             BackHandler(tooLong) { DeskToast.show(context, R.string.notes_too_long) }
             ScreenHeader({ if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() } }) {
                 IconButton(onClick = { pinned = !pinned; dirty = true }, modifier = Modifier.size(48.dp)) {
@@ -550,6 +584,7 @@ class NotesUi(
                 }
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 24.dp))
             }
+        }
         }
     }
 

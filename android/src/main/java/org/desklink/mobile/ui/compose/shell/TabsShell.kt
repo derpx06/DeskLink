@@ -20,6 +20,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -94,6 +95,9 @@ const val WIDE_DP = 600
 /** The widest a screen's content gets on a tablet. */
 val MaxContentWidth = 840.dp
 
+/** The three list-and-detail tabs (Files, Notes, Terminals) use this much: two panes need more than one column. */
+val MaxTwoPaneWidth = 1280.dp
+
 /** The bar itself (M3 navigation bar), full width, of this height; the system navigation inset comes on top. */
 val TabBarPillHeight = 80.dp
 
@@ -112,6 +116,8 @@ object TabMotion {
  * A tab that asks something of the person (a fingerprint prompt) waits for true.
  */
 val LocalPageSettled = androidx.compose.runtime.compositionLocalOf { true }
+
+private val TwoPaneTabs = setOf(AppTab.FILES, AppTab.NOTES, AppTab.TERMINALS)
 
 /** What the bar takes from the bottom of the screen (the system navigation bar is extra). */
 val TabBarHeight = TabBarPillHeight
@@ -173,7 +179,7 @@ fun TabsShell(
             key = { tabs[it].key },
         ) { index ->
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = MaxContentWidth).fillMaxSize()) {
+                Box(Modifier.widthIn(max = if (tabs[index] in TwoPaneTabs) MaxTwoPaneWidth else MaxContentWidth).fillMaxSize()) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalPageSettled provides (nav.selected == tabs[index])) { content(tabs[index]) }
                 }
             }
@@ -195,7 +201,8 @@ fun TabsShell(
             // Content that scrolls under the bar fades out into the window instead of being cut by a hard edge.
             val bg = tokens.bg
             pages(
-                Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars).drawWithContent {
+                // The bar below the pages is taken off the keyboard's inset too, so a screen above it pads for the keyboard alone (imePadding).
+                Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(PaddingValues(bottom = TabBarPillHeight)).drawWithContent {
                     drawContent()
                     val h = ScrollFadeHeight.toPx()
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, bg), startY = size.height - h, endY = size.height), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))

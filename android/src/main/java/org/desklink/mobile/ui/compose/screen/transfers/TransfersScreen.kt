@@ -114,7 +114,10 @@ import java.util.Date
 
 /** The transfer running now, as the top card shows it. */
 @Immutable
-data class LiveTransfer(val name: String, val upload: Boolean, val progress: Float?, val label: String)
+data class LiveTransfer(val name: String, val upload: Boolean, val progress: Float?, val label: String, val state: LiveState = LiveState.RUNNING)
+
+/** Moving; held by a lost link (it continues by itself); or stopped for good (a failed send can be shared again). */
+enum class LiveState { RUNNING, PAUSED, FAILED }
 
 @androidx.compose.runtime.Stable
 class TransferActions(
@@ -148,6 +151,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     view: FilesView = FilesView.of(records, filter, RECENT_LIMIT),
     limit: Int = RECENT_LIMIT,
     onShowAll: (() -> Unit)? = null,
+    /** The row shown in the detail pane of a wide window. */
+    selectedId: String? = null,
 ) {
     if (records.isEmpty()) {
         if (live == null) item(key = "recent-empty") { Empty(actions.onSendFiles) }
@@ -166,7 +171,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
             SectionHeader(dayLabel(context, day), Modifier.padding(top = 12.dp))
         }
         itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
-            Box(Modifier.animateItem()) { FileRow(record, deskName, revision, actions, divider = i < items.lastIndex) }
+            Box(Modifier.animateItem()) { FileRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId) }
         }
     }
     if (view.matching > limit && onShowAll != null) {
@@ -197,28 +202,35 @@ private fun FilterChips(selected: FileFilter, onSelect: (FileFilter) -> Unit) {
  * rather than clips.
  */
 @Composable
-fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, onDismiss: () -> Unit = {}) {
     val t = tokens
     val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+    val failed = live.state == LiveState.FAILED
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(t.surface2)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(if (failed) t.coralContainer else t.surface2)
             .semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(live.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis)
+                Text(live.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis, color = if (failed) t.coralText else t.text)
                 // The words are the transfer's own: percent, speed and the lane ("fast, over Wi-Fi", "over the secure link", ...), never cut.
-                Text(live.label, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
+                Text(live.label, fontSize = 12.sp, lineHeight = 16.sp, color = if (failed) t.text else t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
             }
-            DeskTextButton(stringResource(R.string.cancel), onCancel)
-        }
-        Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-            if (live.progress == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = t.accent, trackColor = t.fill, gapSize = 0.dp)
+            if (failed) {
+                if (onRetry != null) DeskTextButton(stringResource(R.string.files_live_retry), onRetry)
+                DeskTextButton(stringResource(R.string.files_live_dismiss), onDismiss)
             } else {
-                DeskProgressBar(live.progress, Modifier.height(4.dp), track = t.fill)
+                DeskTextButton(stringResource(R.string.cancel), onCancel)
             }
         }
+        if (!failed) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+            when {
+                // Held by a lost link: a still bar at where it stopped, not a moving one.
+                live.state == LiveState.PAUSED -> DeskProgressBar(live.progress ?: 0f, Modifier.height(4.dp), track = t.fill)
+                live.progress == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = t.accent, trackColor = t.fill, gapSize = 0.dp)
+                else -> DeskProgressBar(live.progress, Modifier.height(4.dp), track = t.fill)
+            }
+        } else Spacer(Modifier.height(6.dp))
     }
 }
 
@@ -235,7 +247,7 @@ private fun Empty(onSendFiles: () -> Unit) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(record: TransferRecord, deskName: String, revision: Int, actions: TransferActions, divider: Boolean) {
+private fun FileRow(record: TransferRecord, deskName: String, revision: Int, actions: TransferActions, divider: Boolean, selected: Boolean = false) {
     val t = tokens
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { 80.dp.roundToPx() }
@@ -254,11 +266,12 @@ private fun FileRow(record: TransferRecord, deskName: String, revision: Int, act
     val kind = previewKind(record.mime, record.name)
     // At a large font the words need the width: the lead and the gaps shrink so a long name wraps less.
     val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
-    val lead = if (large) 24.dp else 40.dp
+    val lead = 40.dp
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .background(if (selected) t.surface2 else Color.Transparent)
                 .combinedClickable(role = Role.Button, onLongClick = { menu = true }, onLongClickLabel = moreLabel) { if (preview.missing || preview.notAllowed) menu = true else actions.onOpen(record) }
                 .semantics(mergeDescendants = true) { contentDescription = description }
                 .heightIn(min = 56.dp)
@@ -299,7 +312,7 @@ private fun FileRow(record: TransferRecord, deskName: String, revision: Int, act
                 }
             }
         }
-        if (divider) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = if (large) 52.dp else 72.dp, end = 16.dp), thickness = 1.dp, color = t.hairline)
+        if (divider) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp + lead + (if (large) 12.dp else 16.dp), end = 16.dp), thickness = 1.dp, color = t.hairline)
     }
 }
 

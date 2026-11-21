@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -315,6 +316,7 @@ fun TerminalsTab(
         previews = previews,
         labels = labels,
         busy = launching,
+        detailLines = { id -> SessionPreviews.of(context, deviceId, lineCount = 60).firstOrNull { it.id == id }?.lines.orEmpty() },
         actions = TerminalsActions(
             onOpen = onOpenSession,
             onNew = start,
@@ -365,6 +367,8 @@ fun TerminalsContent(
     actions: TerminalsActions,
     /** A terminal is being started: the rows wait for it, so a second tap is not a second session. */
     busy: Boolean = false,
+    /** The tail of a session's screen for the detail pane of a wide window (what this phone already holds of it). */
+    detailLines: (String) -> List<String> = { emptyList() },
 ) {
     val t = tokens
     val context = LocalContext.current
@@ -376,7 +380,11 @@ fun TerminalsContent(
     var renaming by remember { mutableStateOf<TerminalSessionState?>(null) }
     var ending by remember { mutableStateOf<TerminalSessionState?>(null) }
     val listed = panel == TerminalsPanel.LIST
-
+    val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
+    // Wide window: a tap picks the session for the detail pane; the pane's button opens the terminal screen.
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val twoPane = wide && listed
+    val listPane: @Composable () -> Unit = {
     Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a wide screen (a tablet): lines stay short.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
@@ -499,7 +507,8 @@ fun TerminalsContent(
                                     pill = sessionPill(session, preview?.waiting == true),
                                     exitCode = (sessionStatus(session) as? SessionStatus.Exited)?.code,
                                     menu = { SessionMenu(name, connected, onRename = { renaming = session }, onEnd = { ending = session }) },
-                                    onOpen = { actions.onOpen(session.id) },
+                                    onOpen = { if (twoPane) selectedId = session.id else actions.onOpen(session.id) },
+                                    selected = twoPane && session.id == selectedId,
                                 )
                                 if (finished && connected) {
                                     Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -517,6 +526,24 @@ fun TerminalsContent(
         }
     }
     }
+    }
+    if (twoPane) {
+        org.desklink.mobile.ui.compose.components.TwoPane(
+            list = listPane,
+            detail = {
+                val pick = state.sessions.firstOrNull { it.id == selectedId && !it.gone } ?: live.firstOrNull()
+                SessionDetailPane(
+                    session = pick,
+                    name = pick?.let { p -> labels[p.id] ?: previews[p.id]?.name ?: SessionPreviews.agentName(context, p.title) ?: p.cwd?.takeIf { it.isNotBlank() } ?: p.title.ifBlank { p.id.take(8) } },
+                    lines = pick?.let { detailLines(it.id) }.orEmpty(),
+                    deskName = deskName,
+                    pill = pick?.let { sessionPill(it, previews[it.id]?.waiting == true) },
+                    onOpen = { pick?.let { actions.onOpen(it.id) } },
+                )
+            },
+            listWidth = 400.dp,
+        )
+    } else listPane()
 
     if (newSheet) {
         NewTerminalSheet(deskName, state.folders, onDismiss = { newSheet = false }) { launcher, cwd ->
@@ -565,13 +592,14 @@ private fun SessionRow(
     exitCode: Long?,
     menu: @Composable () -> Unit,
     onOpen: () -> Unit,
+    selected: Boolean = false,
 ) {
     val t = tokens
     val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).heightIn(min = 76.dp).clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
+                Modifier.weight(1f).heightIn(min = 76.dp).background(if (selected) t.surface2 else Color.Transparent).clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
                 // At a large font the row is tall: the glyph sits beside the name, not in the middle of it.
                 verticalAlignment = if (big) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -591,7 +619,7 @@ private fun SessionRow(
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(originText, style = summary, fontSize = 12.5.sp, color = t.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                    Text("·", fontSize = 12.5.sp, color = t.textFaint)
+                                    Text("·", fontSize = 12.5.sp, color = t.textFaint, modifier = Modifier.clearAndSetSemantics {})
                                     Text(sizeText, style = summary.tabular(), fontSize = 12.5.sp, color = t.textFaint, maxLines = 1, softWrap = false)
                                 }
                             }
@@ -628,7 +656,7 @@ private fun PillLabel(pill: SessionPill, exitCode: Long?) {
     val warm = pill == SessionPill.WAITING
     Box(
         // At most 170 dp (more as the font grows): "Open on another phone" goes to two lines instead of past the edge.
-        Modifier.widthIn(max = 170.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (warm) t.coralContainer else t.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.widthIn(max = 170.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).fillMaxWidth(0.6f).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (warm) t.coralContainer else t.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = if (warm) t.coralText else t.textDim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -674,7 +702,7 @@ private fun Loading() {
     val label = stringResource(R.string.terminal_loading)
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         repeat(3) {
-            Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).shimmer())
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.fillMaxWidth(0.4f).height(14.dp).clip(RoundedCornerShape(4.dp)).shimmer())
@@ -687,3 +715,40 @@ private fun Loading() {
 
 private const val REFRESH_MS = 5_000L
 private const val PREVIEW_MS = 2_000L
+
+
+/** The picked session on a wide window: what it last printed in a dark mono panel (what this phone holds; it refreshes with the list), and the button that opens it. */
+@Composable
+private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lines: List<String>, deskName: String, pill: SessionPill?, onOpen: () -> Unit) {
+    val t = tokens
+    if (session == null || name == null || pill == null) {
+        Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.Center) {
+            EmptyState(R.drawable.sym_terminal, stringResource(R.string.terminals_select_title), stringResource(R.string.terminals_select_body, deskName))
+        }
+        return
+    }
+    val term = tokens
+    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(org.desklink.mobile.ui.compose.isolatedRun(name), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillLabel(pill, session.exitStatus)
+                Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.terminal_session_size, session.cols, session.rows)), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.tabular(), color = t.textFaint)
+            }
+        }
+        val shown = stringResource(R.string.terminals_recent_output)
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(term.terminalBg).padding(16.dp)
+                .semantics { contentDescription = shown; liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        ) {
+            if (lines.isEmpty()) {
+                Text(stringResource(R.string.terminal_preview_open), style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = term.terminalFg.copy(alpha = 0.6f))
+            } else {
+                Column(Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+                    lines.forEach { Text(org.desklink.mobile.ui.compose.ltrRun(it), style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = term.terminalFg, softWrap = false, maxLines = 1) }
+                }
+            }
+        }
+        org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.terminals_open_terminal), onOpen, height = 48.dp, icon = R.drawable.sym_terminal)
+    }
+}

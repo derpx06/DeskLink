@@ -18,13 +18,14 @@ import android.util.Size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.desklink.mobile.plugins.share.PreviewKind
 import org.desklink.mobile.plugins.share.TransferRecord
+import org.desklink.mobile.plugins.share.hasPicture
 import org.desklink.mobile.plugins.share.previewKind
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 
 /** What a history card shows; [loading] until the first read finishes. */
@@ -47,25 +48,36 @@ object Thumbnails {
         override fun sizeOf(key: String, value: FilePreview) = (value.bitmap?.byteCount ?: 0) / 1024 + 1
     }
 
-    suspend fun load(context: Context, record: TransferRecord, sizePx: Int): FilePreview = withContext(Dispatchers.IO) {
-        val uri = Uri.parse(record.uri)
-        when (access(context, uri)) {
-            Access.GONE -> return@withContext FilePreview(loading = false, missing = true)
-            Access.NOT_ALLOWED -> return@withContext FilePreview(loading = false, notAllowed = true)
-            Access.OPEN -> {}
-        }
-        val key = "${record.uri}|${record.size}|${modified(context, uri, record.time)}|$sizePx"
-        cache.get(key)?.let { return@withContext it }
-        val preview = runCatching {
-            when (previewKind(record.mime, record.name)) {
-                PreviewKind.IMAGE -> FilePreview(loading = false, bitmap = thumbnail(context, uri, sizePx) ?: decodeSampled(context, uri, sizePx))
-                PreviewKind.VIDEO -> video(context, uri, sizePx)
-                PreviewKind.PDF -> FilePreview(loading = false, bitmap = thumbnail(context, uri, sizePx) ?: pdfPage(context, uri, sizePx))
-                else -> FilePreview(loading = false)
+    /** At most three decodes at once: a long history must not start one IO job per row. */
+    private val decodes = kotlinx.coroutines.sync.Semaphore(3)
+
+    suspend fun load(context: Context, record: TransferRecord, sizePx: Int): FilePreview {
+        // A hit costs no file descriptor: the key needs only what the record already holds (a replaced file has a new size or time).
+        val key = "${record.uri}|${record.size}|${record.time}|$sizePx"
+        cache.get(key)?.let { return it }
+        return decodes.withPermit {
+            withContext(Dispatchers.IO) {
+                cache.get(key)?.let { return@withContext it }
+                val uri = Uri.parse(record.uri)
+                when (access(context, uri)) {
+                    Access.GONE -> return@withContext FilePreview(loading = false, missing = true)
+                    Access.NOT_ALLOWED -> return@withContext FilePreview(loading = false, notAllowed = true)
+                    Access.OPEN -> {}
+                }
+                val kind = previewKind(record.mime, record.name)
+                val preview = runCatching {
+                    when (kind) {
+                        PreviewKind.IMAGE -> FilePreview(loading = false, bitmap = thumbnail(context, uri, sizePx) ?: decodeSampled(context, uri, sizePx))
+                        PreviewKind.VIDEO -> video(context, uri, sizePx)
+                        PreviewKind.PDF -> FilePreview(loading = false, bitmap = thumbnail(context, uri, sizePx) ?: pdfPage(context, uri, sizePx))
+                        else -> FilePreview(loading = false)
+                    }
+                }.getOrDefault(FilePreview(loading = false))
+                // A failed decode (a provider not ready) is not remembered: the next bind tries again.
+                if (preview.bitmap != null || !kind.hasPicture) cache.put(key, preview)
+                preview
             }
-        }.getOrDefault(FilePreview(loading = false))
-        cache.put(key, preview)
-        preview
+        }
     }
 
     enum class Access { OPEN, GONE, NOT_ALLOWED }
@@ -157,15 +169,24 @@ fun extensionBadge(name: String): String {
     return if (ext.isEmpty() || ext.length > 4 || ext.any { !it.isLetterOrDigit() }) "" else ext.uppercase()
 }
 
-/** A tint per kind of file, so a column of cards without pictures is not a column of the same grey page. */
+/** One neutral tile for every kind of file; the kind shows in the glyph (see [kindGlyphTint]) and the caption, not in a tint per type. */
 @Composable
 fun kindColors(kind: PreviewKind): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
     val t = org.desklink.mobile.ui.compose.tokens
+    return t.fill to kindGlyphTint(kind)
+}
+
+/** The glyph's hue for a kind: the feature hues (3:1 on the card, tested), nothing louder. */
+@Composable
+fun kindGlyphTint(kind: PreviewKind): androidx.compose.ui.graphics.Color {
+    val t = org.desklink.mobile.ui.compose.tokens
     return when (kind) {
-        PreviewKind.IMAGE, PreviewKind.VIDEO, PreviewKind.TEXT -> t.accentContainer to t.onAccentContainer
-        PreviewKind.PDF -> t.coralContainer to t.coralText
-        PreviewKind.AUDIO -> t.mint.copy(alpha = 0.18f).compositeOver(t.surface) to t.mintText
-        PreviewKind.ARCHIVE -> t.amber.copy(alpha = 0.20f).compositeOver(t.surface) to t.text
-        PreviewKind.OTHER -> t.fill to t.textDim
+        PreviewKind.IMAGE -> t.hue.sky
+        PreviewKind.VIDEO -> t.hue.violet
+        PreviewKind.AUDIO -> t.hue.teal
+        PreviewKind.PDF -> t.hue.rose
+        PreviewKind.ARCHIVE -> t.hue.sand
+        PreviewKind.TEXT -> t.hue.leaf
+        PreviewKind.OTHER -> t.textDim
     }
 }

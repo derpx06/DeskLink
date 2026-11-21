@@ -126,11 +126,12 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
 @Composable
 fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
-    val shape = RoundedCornerShape(8.dp)
+    // Every chip is a filled pill (a quiet tone when off, the accent when on): filled next to outlined read as two different controls.
+    val shape = RoundedCornerShape(16.dp)
     val haptics = rememberDeskHaptics()
     val ms = if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE
-    val fill by animateColorAsState(if (selected) t.accentContainer else Color.Transparent, tween(ms), label = "chip-fill")
-    val edge by animateColorAsState(if (selected) Color.Transparent else t.hairlineStrong, tween(ms), label = "chip-edge")
+    val fill by animateColorAsState(if (selected) t.accentContainer else t.surface2, tween(ms), label = "chip-fill")
+    val edge = Color.Transparent
     Box(
         // The touch target is the node's own size, so the minimum goes inside the selectable, not around it.
         modifier.selectable(selected = selected, role = Role.RadioButton, onClick = { if (!selected) haptics.perform(Haptic.TICK); onClick() }).minimumInteractiveComponentSize(),
