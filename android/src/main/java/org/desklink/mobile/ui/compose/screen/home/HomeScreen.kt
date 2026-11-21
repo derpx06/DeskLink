@@ -302,11 +302,12 @@ private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> U
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(32.dp))
+            // At a large font the words need the width: the glyph steps aside, and the name stops growing at 1.3x so it never splits.
+            if (!big) Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(32.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The computer's name is what this header says: two lines before anything is cut; no mono, it is a name.
-                    Text(
+                    org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) { Text(
                         state.name,
                         fontSize = if (big) 18.sp else 20.sp,
                         lineHeight = if (big) 24.sp else 26.sp,
@@ -314,7 +315,7 @@ private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> U
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
-                    )
+                    ) }
                     Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
                 }
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

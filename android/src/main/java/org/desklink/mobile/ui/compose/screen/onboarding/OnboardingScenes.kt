@@ -118,7 +118,7 @@ private fun Chip(@DrawableRes icon: Int, label: String, phase: () -> Float, offs
 /** The one soft wash behind a scene: static, from the accent, faint (the theme's own tones). */
 @Composable
 private fun Wash(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.3f), radius = size.width * 0.9f)) })
+    Box(modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.5f), radius = size.minDimension * 0.5f)) })
 }
 
 @Composable
