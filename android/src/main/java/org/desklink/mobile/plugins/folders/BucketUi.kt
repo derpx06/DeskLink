@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -760,7 +761,8 @@ class BucketUi(
         val rowCd = stringResource(R.string.files_bucket_row_cd, title, said)
         Column {
             Banners(view, desk, deviceId, onFix, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
+            // A calm card on its own layer, not a bare row: the Bucket is the one place in this tab that is a thing, not a list.
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).background(t.surface).clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
                 .semantics(mergeDescendants = true) { contentDescription = rowCd }) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -781,7 +783,7 @@ class BucketUi(
                     }
                     Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
                 }
-                BucketPreviewStrip(deviceId, desk, newest, 4, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
+                BucketPreviewStrip(deviceId, desk, newest, 4, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 16.dp))
             }
         }
     }
@@ -850,7 +852,7 @@ class BucketUi(
                 },
         ) {
             Box(
-                Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(12.dp)).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 0.dp, outline, RoundedCornerShape(12.dp)),
+                Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(12.dp)).background(t.fill).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 0.dp, outline, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 val kind = previewKind(null, item.name)

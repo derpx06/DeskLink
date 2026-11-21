@@ -503,7 +503,7 @@ fun TerminalsContent(
                                     origin = session.cwd?.takeIf { it.isNotBlank() && it != name } ?: stringResource(R.string.terminal_origin_desk, deskName),
                                     size = stringResource(R.string.terminal_session_size, session.cols, session.rows),
                                     // The last line of what the session printed; nothing printed here yet: an invitation, not an empty row.
-                                    preview = preview?.lines?.lastOrNull { it.isNotBlank() },
+                                    preview = preview?.lines?.filter { it.isNotBlank() }?.takeLast(2).orEmpty(),
                                     pill = sessionPill(session, preview?.waiting == true),
                                     exitCode = (sessionStatus(session) as? SessionStatus.Exited)?.code,
                                     menu = { SessionMenu(name, connected, onRename = { renaming = session }, onEnd = { ending = session }) },
@@ -518,7 +518,7 @@ fun TerminalsContent(
                             }
                         }
                         item(key = "footnote", span = full) {
-                            Text(stringResource(R.string.terminals_keep_running, deskName), fontSize = 12.sp, lineHeight = 17.sp, color = t.textFaint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp))
+                            Text(stringResource(R.string.terminals_keep_running, deskName), fontSize = 11.sp, lineHeight = 16.sp, color = t.textFaint.copy(alpha = 0.8f), modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                         }
                     }
                 }
@@ -587,7 +587,7 @@ private fun SessionRow(
     name: String,
     origin: String,
     size: String,
-    preview: String?,
+    preview: List<String>,
     pill: SessionPill,
     exitCode: Long?,
     menu: @Composable () -> Unit,
@@ -601,9 +601,9 @@ private fun SessionRow(
             Row(
                 Modifier.weight(1f).heightIn(min = 76.dp).background(if (selected) t.surface2 else Color.Transparent).clickable(role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp),
                 // At a large font the row is tall: the glyph sits beside the name, not in the middle of it.
-                verticalAlignment = if (big) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Icon(painterResource(R.drawable.sym_terminal), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = if (big) 2.dp else 0.dp).size(24.dp))
+                Icon(painterResource(R.drawable.sym_terminal), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = 2.dp).size(24.dp))
                 org.desklink.mobile.ui.compose.components.TextAndTrailing(
                     Modifier.weight(1f),
                     text = {
@@ -623,10 +623,15 @@ private fun SessionRow(
                                     Text(sizeText, style = summary.tabular(), fontSize = 12.5.sp, color = t.textFaint, maxLines = 1, softWrap = false)
                                 }
                             }
-                            if (preview != null) {
-                                Text(org.desklink.mobile.ui.compose.ltrRun(preview), style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = t.textDim, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                            } else {
-                                Text(stringResource(R.string.terminal_preview_open), fontSize = 12.sp, lineHeight = 16.sp, color = t.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // What it last printed, in a small dark panel like the terminal itself; nothing printed here yet: an invitation.
+                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(t.terminalBg).border(1.dp, t.hairline, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                if (preview.isNotEmpty()) {
+                                    Column {
+                                        preview.forEach { Text(org.desklink.mobile.ui.compose.ltrRun(it), style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = t.terminalFg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    }
+                                } else {
+                                    Text(stringResource(R.string.terminal_preview_open), fontSize = 12.sp, lineHeight = 16.sp, color = t.terminalFg.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                             // The pill is always the last line, in the same place on every row.
                             Box(Modifier.padding(top = 6.dp)) { PillLabel(pill, exitCode) }
@@ -656,7 +661,7 @@ private fun PillLabel(pill: SessionPill, exitCode: Long?) {
     val warm = pill == SessionPill.WAITING
     Box(
         // At most 170 dp (more as the font grows): "Open on another phone" goes to two lines instead of past the edge.
-        Modifier.widthIn(max = 170.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).fillMaxWidth(0.6f).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (warm) t.coralContainer else t.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
+        Modifier.widthIn(max = 170.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (warm) t.coralContainer else t.surface2).padding(horizontal = 12.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = if (warm) t.coralText else t.textDim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -738,7 +743,7 @@ private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lin
         }
         val shown = stringResource(R.string.terminals_recent_output)
         Box(
-            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(term.terminalBg).padding(16.dp)
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(term.terminalBg).border(1.dp, t.hairline, RoundedCornerShape(20.dp)).padding(16.dp)
                 .semantics { contentDescription = shown; liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
         ) {
             if (lines.isEmpty()) {

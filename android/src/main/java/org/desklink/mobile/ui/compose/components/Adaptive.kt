@@ -39,10 +39,14 @@ fun TwoPane(
     if (rememberWidthClass() == WidthClass.Compact) {
         Box(modifier.fillMaxSize()) { if (showDetail) detail() else list() }
     } else {
-        Row(modifier.fillMaxSize()) {
-            Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
+        // The list never takes more than 42 % of the window: a 600 dp window keeps a detail pane wide enough to use.
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+        val paneWidth = minOf(listWidth, maxWidth * 0.42f)
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(paneWidth).fillMaxHeight()) { list() }
             Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
             Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+        }
         }
     }
 }

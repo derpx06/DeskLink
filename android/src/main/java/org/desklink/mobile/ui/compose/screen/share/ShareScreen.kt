@@ -7,6 +7,13 @@
 package org.desklink.mobile.ui.compose.screen.share
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -58,7 +65,9 @@ fun ShareScreen(
     intentHasUrl: Boolean,
     isRefreshing: Boolean,
     onDeviceClick: (String) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    /** The share is being read: the list is covered and cannot be tapped again. */
+    isSending: Boolean = false,
 ) {
     val state = rememberLazyListState()
     val sectionTitle = if (intentHasUrl) {
@@ -73,7 +82,8 @@ fun ShareScreen(
         sectionTitle = sectionTitle,
         devices = devices,
         onDeviceClick = onDeviceClick,
-        onRefresh = onRefresh
+        onRefresh = onRefresh,
+        isSending = isSending,
     )
 }
 
@@ -84,9 +94,12 @@ private fun ShareScreenContent(
     sectionTitle: String,
     devices: List<DeviceUiModel>,
     onDeviceClick: (String) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    isSending: Boolean = false,
 ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     PullToRefreshBox(
+        modifier = Modifier.widthIn(max = 560.dp),
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
     ) {
@@ -104,13 +117,29 @@ private fun ShareScreenContent(
             item {
                 SectionHeader(title = sectionTitle)
             }
+            if (devices.isEmpty()) item(key = "none") {
+                // A dead end from another app's share sheet: say why, and the two things that help.
+                org.desklink.mobile.ui.compose.components.EmptyState(R.drawable.sym_desktop_windows, stringResource(R.string.share_none_title), stringResource(R.string.share_none_body)) {
+                    org.desklink.mobile.ui.compose.SecondaryButton(stringResource(R.string.refresh), onRefresh, tonal = true, height = 48.dp, icon = R.drawable.sym_refresh)
+                }
+            }
             items(
                 items = devices,
                 key = { device -> device.id }
             ) { device ->
-                ShareScreenRow(device, onClick = { onDeviceClick(device.id) })
+                ShareScreenRow(device, onClick = { if (!isSending) onDeviceClick(device.id) })
             }
         }
+    }
+    if (isSending) {
+        val label = stringResource(R.string.share_preparing)
+        Box(Modifier.fillMaxSize().background(tokens.bg.copy(alpha = 0.86f)).clickable(enabled = false) {}.semantics { liveRegion = LiveRegionMode.Polite; contentDescription = label }, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                androidx.compose.material3.CircularProgressIndicator(color = tokens.accent, strokeWidth = 3.dp)
+                Text(label, style = DeskLinkType.rowTitle, color = tokens.text)
+            }
+        }
+    }
     }
 }
 

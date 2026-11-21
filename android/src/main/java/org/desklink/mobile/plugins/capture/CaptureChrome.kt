@@ -85,7 +85,10 @@ private val ChipShape = RoundedCornerShape(12.dp)
 fun CaptureFrame(onBack: () -> Unit, title: String, subtitle: String, actions: @Composable () -> Unit, content: @Composable BoxScope.() -> Unit) {
     // A short screen (a phone on its side, split screen): the picture takes the left, tall as the screen; the title, what happens
     // to the result and the buttons stack in a column on the right. Stacked above it the picture was squeezed to a strip.
-    val short = LocalConfiguration.current.screenHeightDp < SHORT_BELOW_DP
+    // A tablet (or any wide window) gets the same split: the picture centred, a 360 dp panel beside it, not a phone column stretched.
+    val config = LocalConfiguration.current
+    val short = config.screenHeightDp < SHORT_BELOW_DP || config.screenWidthDp >= 720
+    val panel = if (config.screenWidthDp >= 720) 360.dp else 300.dp
     val big = LocalDensity.current.fontScale >= 1.5f
     val titleBlock: @Composable () -> Unit = {
         // Never cut: the computer's name and what it wants read whole, at any text size.
@@ -99,8 +102,8 @@ fun CaptureFrame(onBack: () -> Unit, title: String, subtitle: String, actions: @
     }
     if (short) {
         Row(Modifier.fillMaxSize().background(tokens.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Box(Modifier.weight(1f).fillMaxSize().padding(start = 16.dp, top = 8.dp, bottom = 8.dp), content = content)
-            Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+            Box(Modifier.weight(1f).fillMaxSize().padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = if (config.screenWidthDp >= 720) 16.dp else 0.dp), content = content)
+            Column(Modifier.width(panel).fillMaxHeight().verticalScroll(rememberScrollState())) {
                 ScreenHeader(onBack = onBack)
                 titleBlock()
                 Spacer(Modifier.weight(1f))

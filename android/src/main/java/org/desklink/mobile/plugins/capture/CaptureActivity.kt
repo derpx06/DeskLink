@@ -96,11 +96,11 @@ class CaptureActivity : AppCompatActivity() {
     private var shot: File? = null
     private var sent = false
 
-    enum class Stage { STARTING, PHOTO, CORNERS, PAGE, TEXT, QR, QR_RESULT }
+    enum class Stage { DENIED, STARTING, PHOTO, CORNERS, PAGE, TEXT, QR, QR_RESULT }
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) begin()
-        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = { cancel("permission") })) cancel("permission")
+        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = ::denied)) denied()
     }
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -128,7 +128,7 @@ class CaptureActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) begin()
             // The primer (why, will / will not) comes first; Open settings when Android will no longer ask; Not now ends the request.
-            else org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.CAMERA), onDeclined = { cancel("permission") }) { cameraPermission.launch(Manifest.permission.CAMERA) }
+            else org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.CAMERA), onDeclined = ::denied) { cameraPermission.launch(Manifest.permission.CAMERA) }
         }
     }
 
@@ -179,6 +179,12 @@ class CaptureActivity : AppCompatActivity() {
         busy = true
         stage = Stage.TEXT
         DeviceTextRecogniser.recognise(bitmap, onResult = { text = it; busy = false }, onError = { text = ""; busy = false })
+    }
+
+    /** Camera refused: a page that says so and offers the settings, instead of a toast and a window that vanishes. The computer is told now. */
+    private fun denied() {
+        stage = Stage.DENIED
+        PhoneCapture.finish(this, "permission")
     }
 
     private fun cancel(reason: String) {
@@ -273,6 +279,7 @@ class CaptureActivity : AppCompatActivity() {
         ) {
             when (stage) {
                 Stage.STARTING -> Busy()
+                Stage.DENIED -> org.desklink.mobile.ui.compose.components.EmptyState(R.drawable.sym_lock, stringResource(R.string.capture_denied_title), stringResource(R.string.capture_denied_body))
                 Stage.PHOTO -> PhotoPreview()
                 Stage.CORNERS -> Corners()
                 Stage.PAGE -> PagePreview()
@@ -368,6 +375,10 @@ class CaptureActivity : AppCompatActivity() {
             Stage.QR_RESULT -> {
                 primary = stringResource(R.string.capture_send) to ::sendText
                 secondary = stringResource(R.string.capture_scan_again) to { text = ""; stage = Stage.QR }
+            }
+            Stage.DENIED -> {
+                primary = stringResource(R.string.capture_open_settings) to { org.desklink.mobile.helpers.PermissionRecovery.openSettings(this@CaptureActivity) }
+                secondary = stringResource(android.R.string.cancel) to { finish() }
             }
             else -> {
                 primary = null

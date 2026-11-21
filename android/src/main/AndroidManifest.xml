@@ -320,7 +320,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:label="@string/terminal_title"
             android:exported="false"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|fontScale|density|layoutDirection"
             android:windowSoftInputMode="adjustResize"
             android:parentActivityName="org.desklink.mobile.ui.MainActivity">
             <meta-data

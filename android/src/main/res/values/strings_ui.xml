@@ -590,6 +590,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminals_select_body">Choose a session on %1$s to see its latest output here.</string>
     <string name="terminals_recent_output">Latest output</string>
     <string name="terminals_open_terminal">Open terminal</string>
+    <string name="share_none_title">No computer to send to</string>
+    <string name="share_none_body">None of your paired computers is reachable. Check that it is on and on the same Wi-Fi, then refresh. To pair one, open DeskLink.</string>
+    <string name="share_preparing">Preparing to send…</string>
+    <string name="capture_denied_title">DeskLink can\'t use the camera</string>
+    <string name="capture_denied_body">Camera access is off for DeskLink. Turn it on in the app\'s settings to scan, photograph or read a code for your computer.</string>
+    <string name="capture_open_settings">Open settings</string>
     <string name="notes_empty_body">Notes sync with your computer while it is connected. Use # for headings, **bold**, *italic*, - lists and - [ ] checkboxes.</string>
     <string name="notes_pinned">pinned</string>
     <string name="notes_pin">Pin note</string>

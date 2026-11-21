@@ -13,6 +13,8 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,7 +52,7 @@ class ShareActivity : AppCompatActivity() {
 
         BackgroundService.ForceRefreshConnections(context = this)
 
-        Handler(Looper.getMainLooper()).postDelayed({ isRefreshing = false }, 1500)
+        lifecycleScope.launch { kotlinx.coroutines.delay(1500); isRefreshing = false }
     }
 
     private fun updateDeviceList() {
@@ -68,6 +70,7 @@ class ShareActivity : AppCompatActivity() {
     }
 
     private var sharing = false
+    private var busy by mutableStateOf(false)
 
     private fun deviceClicked(
         device: Device,
@@ -77,6 +80,7 @@ class ShareActivity : AppCompatActivity() {
         // A second tap while the first share is still being read must not send it twice.
         if (sharing) return
         sharing = true
+        busy = true
         val plugin: SharePlugin? =
             DeskLinkApplication.getInstance().getDevicePlugin(
                 deviceId = device.deviceId,
@@ -153,6 +157,7 @@ class ShareActivity : AppCompatActivity() {
         if (savedInstanceState?.getBoolean(KEY_SHARING) == true) {
             if (!sendingNow) return finish()
             sharing = true
+            busy = true
             live = java.lang.ref.WeakReference(this)
         }
 
@@ -173,6 +178,7 @@ class ShareActivity : AppCompatActivity() {
                     devices = uiDevices,
                     intentHasUrl = intentHasUrl,
                     isRefreshing = isRefreshing,
+                    isSending = busy,
                     onDeviceClick = { deviceId ->
                         val device = DeskLinkApplication.getInstance().getDevice(id = deviceId)
                             ?: return@ShareScreen

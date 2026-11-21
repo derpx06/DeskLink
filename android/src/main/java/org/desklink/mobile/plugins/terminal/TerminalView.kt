@@ -660,9 +660,50 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         return true
     }
 
+    /** A mouse wheel scrolls history (or goes to the program that asked for the mouse); with Ctrl it changes the font size. */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_SCROLL && event.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER)) {
+            val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (v == 0f) return false
+            if (event.metaState and KeyEvent.META_CTRL_ON != 0) setTextSizePx(textSizePx + if (v > 0) 1 else -1)
+            else scrollRows(if (v > 0) -3 else 3, event.x, event.y)
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    /** Ctrl+Shift+C / V copy and paste, Ctrl +, - and 0 the font size: what a desktop terminal does, for a tablet with a keyboard. */
+    private fun shortcut(keyCode: Int, event: KeyEvent): Boolean {
+        if (!event.isCtrlPressed) return false
+        if (event.isShiftPressed) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_C -> { if (selecting) copySelection(); return true }
+                KeyEvent.KEYCODE_V -> {
+                    val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+                    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                    if (text.isNotEmpty()) sendText(text)
+                    return true
+                }
+            }
+        }
+        when (keyCode) {
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> { setTextSizePx(textSizePx + 1); return true }
+            KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> { setTextSizePx(textSizePx - 1); return true }
+        }
+        return false
+    }
+
+    /** TalkBack reads what is on the screen, not just "Terminal": the last lines, capped. */
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val lines = screen?.tailLines(A11Y_LINES).orEmpty()
+        if (lines.isNotEmpty()) info.text = lines.joinToString("\n").takeLast(A11Y_CHARS)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Back, volume, home and friends belong to the system and the activity.
         if (event.isSystem || keyCode == KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
+        if (shortcut(keyCode, event)) return true
         return sendKey(keyCode, event) || super.onKeyDown(keyCode, event)
     }
 
@@ -689,6 +730,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         private const val GRID_DEBOUNCE_MS = 150L
         private const val FLING_SCALE = 0.25f
         private const val MENU_COPY = 1
+        private const val A11Y_LINES = 24
+        private const val A11Y_CHARS = 2000
         private const val MENU_SELECT_ALL = 2
 
         /** Strips the dead-key flag from `getUnicodeChar`; combining accents are not composed here. */

@@ -112,6 +112,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -559,6 +560,9 @@ class TerminalActivity : AppCompatActivity() {
         var ctrl by remember { mutableStateOf(Sticky.OFF) }
         var alt by remember { mutableStateOf(Sticky.OFF) }
         var viewRef by remember { mutableStateOf<TerminalView?>(null) }
+        // The key bar's measured height: the snackbar sits above it, whatever the font size, the bar's rows or the window.
+        var keyBarPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val hardKeys = hasHardKeyboard(androidx.compose.ui.platform.LocalConfiguration.current)
         var fitWidth by remember { mutableStateOf(context.getSharedPreferences("desklink_terminal_view", Context.MODE_PRIVATE).getBoolean("fit_width", false)) }
         var menu by remember { mutableStateOf(false) }
         var newSheet by rememberSaveable { mutableStateOf(false) }
@@ -705,45 +709,48 @@ class TerminalActivity : AppCompatActivity() {
                         draft = ""
                     }
                 }
-                KeyBar(
-                    ctrl = ctrl,
-                    alt = alt,
-                    imeVisible = imeVisible,
-                    composing = composing,
-                    onCompose = { composing = !composing; if (!composing) viewRef?.showKeyboard() },
-                    onCtrl = { ctrl = ctrl.tap() },
-                    onCtrlLong = { ctrl = ctrl.longPress() },
-                    onAlt = { alt = alt.tap() },
-                    onAltLong = { alt = alt.longPress() },
-                    onKey = { keyCode ->
-                        val cursorApp = screen.withEmulator { it.isCursorKeysApplicationMode }
-                        val m = host.takeModifiers()
-                        TerminalKeys.key(keyCode, ctrl = m.ctrl, alt = m.alt, cursorApp = cursorApp)?.let(host::send)
-                    },
-                    onArrow = { keyCode ->
-                        // Modifiers are taken once per press: a held Ctrl+← repeats as Ctrl+←.
-                        val m = host.takeModifiers()
-                        val send = {
+                // A hardware keyboard has the keys: the soft key bar goes, and the terminal gets its height.
+                if (!hardKeys) Box(Modifier.onSizeChanged { keyBarPx = it.height }) {
+                    KeyBar(
+                        ctrl = ctrl,
+                        alt = alt,
+                        imeVisible = imeVisible,
+                        composing = composing,
+                        onCompose = { composing = !composing; if (!composing) viewRef?.showKeyboard() },
+                        onCtrl = { ctrl = ctrl.tap() },
+                        onCtrlLong = { ctrl = ctrl.longPress() },
+                        onAlt = { alt = alt.tap() },
+                        onAltLong = { alt = alt.longPress() },
+                        onKey = { keyCode ->
                             val cursorApp = screen.withEmulator { it.isCursorKeysApplicationMode }
+                            val m = host.takeModifiers()
                             TerminalKeys.key(keyCode, ctrl = m.ctrl, alt = m.alt, cursorApp = cursorApp)?.let(host::send)
-                            Unit
-                        }
-                        send
-                    },
-                    onText = type,
-                    onRaw = host::send,
-                    onMic = if (canDictate) ::dictate else null,
-                    onPaste = { paste(context, screen, snackbar) },
-                    onKeyboard = {
-                        viewRef?.let { view ->
-                            // Asked of the window at click time: the composed value lags on older Android.
-                            val shown = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) ?: imeVisible
-                            if (shown) view.hideKeyboard() else view.showKeyboard()
-                        }
-                    },
-                )
+                        },
+                        onArrow = { keyCode ->
+                            // Modifiers are taken once per press: a held Ctrl+← repeats as Ctrl+←.
+                            val m = host.takeModifiers()
+                            val send = {
+                                val cursorApp = screen.withEmulator { it.isCursorKeysApplicationMode }
+                                TerminalKeys.key(keyCode, ctrl = m.ctrl, alt = m.alt, cursorApp = cursorApp)?.let(host::send)
+                                Unit
+                            }
+                            send
+                        },
+                        onText = type,
+                        onRaw = host::send,
+                        onMic = if (canDictate) ::dictate else null,
+                        onPaste = { paste(context, screen, snackbar) },
+                        onKeyboard = {
+                            viewRef?.let { view ->
+                                // Asked of the window at click time: the composed value lags on older Android.
+                                val shown = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) ?: imeVisible
+                                if (shown) view.hideKeyboard() else view.showKeyboard()
+                            }
+                        },
+                    )
+                }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) { (if (hardKeys) 0 else keyBarPx).toDp() } + 16.dp))
         }
         if (newSheet) NewTerminalSheet(deskName(), state.folders, onDismiss = { newSheet = false }) { launcher, cwd -> newSheet = false; createSession(client, launcher, cwd) }
         renamingOpen?.let { renameId ->

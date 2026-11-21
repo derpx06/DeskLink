@@ -205,7 +205,7 @@ fun FilesTab(
     if (!wide) { listPane(); return }
     org.desklink.mobile.ui.compose.components.TwoPane(
         list = listPane,
-        detail = { org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(records.firstOrNull { it.id == selectedId }, deskName, revision, actions) },
+        detail = { org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(records.firstOrNull { it.id == selectedId } ?: records.firstOrNull(), deskName, revision, actions) },
         listWidth = 440.dp,
     )
 }
