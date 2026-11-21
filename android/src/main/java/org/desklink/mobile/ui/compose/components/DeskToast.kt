@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -43,6 +44,9 @@ object DeskToast {
     private var showing: android.app.Dialog? = null
     private var hide: Runnable? = null
 
+    /** True while a full-screen player is open: the bar then sits at the top, off its controls. */
+    @Volatile var atTop = false
+
     /** The activity's window when [context] is one that is on screen, else null (the message then goes to [system]). */
     internal fun hostOf(context: Context): ComponentActivity? {
         var c: Context? = context
@@ -59,6 +63,7 @@ object DeskToast {
         val activity = hostOf(context)
         if (activity == null || Looper.myLooper() != Looper.getMainLooper()) return system(context, text, long)
         clear()
+        val top = atTop
         val bar = ComposeView(activity).apply {
             val decor = activity.window.decorView
             setViewTreeLifecycleOwner(decor.findViewTreeLifecycleOwner())
@@ -66,14 +71,14 @@ object DeskToast {
             setViewTreeViewModelStoreOwner(decor.findViewTreeViewModelStoreOwner())
             setContent {
                 DeskLinkTheme(activity) {
-                    DeskSnackbar(text.toString(), Modifier.padding(horizontal = 12.dp, vertical = 12.dp).navigationBarsPadding().imePadding())
+                    DeskSnackbar(text.toString(), Modifier.padding(horizontal = 12.dp, vertical = 12.dp).let { if (top) it.statusBarsPadding() else it.navigationBarsPadding().imePadding() })
                 }
             }
         }
         val dialog = android.app.Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar).apply {
             setContentView(bar)
             window?.apply {
-                setGravity(Gravity.BOTTOM)
+                setGravity(if (top) Gravity.TOP else Gravity.BOTTOM)
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)

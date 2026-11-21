@@ -139,7 +139,17 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.mpris.MediaColors
 import org.desklink.mobile.plugins.mpris.MediaControl
 import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.DeskLinkMotion
+import org.desklink.mobile.ui.compose.components.WidthClass
+import org.desklink.mobile.ui.compose.components.pageWidth
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
+import org.desklink.mobile.ui.compose.components.rememberWidthClass
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.DisposableEffect
 import org.desklink.mobile.ui.compose.tokens
 import kotlin.math.abs
 
@@ -351,16 +361,20 @@ private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean) {
     ) { (_, art, title) ->
         val shape = RoundedCornerShape(corner)
         if (art != null) {
-            Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))
+            val squareish = art.width.toFloat() / art.height.coerceAtLeast(1) in 0.85f..1.18f
+            Image(
+                art, contentDescription = null, contentScale = if (squareish) ContentScale.Crop else ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().clip(shape).background(tokens.surface),
+            )
         } else {
             // No cover: a quiet tile in the theme's own tones, the note in the card's accent.
             val t = tokens
-            val accent = media.vibrant?.let(::Color) ?: t.text
+            val accent = t.text
             Box(
                 Modifier
                     .fillMaxSize()
                     .clip(shape)
-                    .background(accent.copy(alpha = 0.16f).compositeOver(t.surface))
+                    .background(accent.copy(alpha = 0.06f).compositeOver(t.surface))
                     .border(1.dp, t.hairline, shape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -693,20 +707,27 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open, reduced) {
         val target = if (open) 1f else 0f
-        if (reduced) progress.snapTo(target) else progress.animateTo(target, spring(dampingRatio = 0.86f, stiffness = 360f))
+        if (reduced) progress.snapTo(target) else progress.animateTo(target, tween(DeskLinkMotion.SLOW, easing = FastOutSlowInEasing))
     }
     val visible by remember { derivedStateOf { open || progress.value > 0f } }
     val shown = last
     if (!visible || shown == null) return
     BackHandler(open, onClose)
-    val palette = rememberPalette(shown.vibrant)
+    // Calm: the app's own accent, never the cover's colours.
+    val palette = remember(t) { MediaPalette(t.surface, t.accent, t.onAccent) }
+    // A message while this screen is open goes to the top, off the controls.
+    DisposableEffect(Unit) {
+        DeskToast.atTop = true
+        onDispose { DeskToast.atTop = false }
+    }
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val closeAt = with(LocalDensity.current) { 140.dp.toPx() }
     var artTarget by remember { mutableStateOf<Rect?>(null) }
+    val wide = rememberWidthClass() != WidthClass.Compact
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }.background(t.bg)) { Backdrop(shown, palette) }
-        Column(
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }.background(t.bg)) { Backdrop(shown) }
+        Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationY = drag.value }
@@ -720,88 +741,115 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+                .safeContentHorizontal()
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Everything but the artwork fades in after it has started to move.
-            val fade = Modifier.graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }
-            Row(fade.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.sym_expand_more), contentDescription = stringResource(R.string.home_media_close), tint = t.text)
+            Column(Modifier.pageWidth(1040.dp).fillMaxSize()) {
+                // Everything but the artwork fades in after it has started to move.
+                val fade = Modifier.graphicsLayer { alpha = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f) }
+                Row(fade.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.sym_expand_more), contentDescription = stringResource(R.string.home_media_close), tint = t.text)
+                    }
+                    Text(
+                        stringResource(R.string.home_media_now_playing, shown.desk),
+                        fontSize = 14.sp,
+                        color = t.textDim,
+                        modifier = Modifier.weight(1f).padding(end = 48.dp).semantics { heading() },
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                 }
-                Text(
-                    stringResource(R.string.home_media_now_playing, shown.desk),
-                    fontSize = 14.sp,
-                    color = t.textDim,
-                    modifier = Modifier.weight(1f).padding(end = 48.dp).semantics { heading() },
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-            if (shown.players.size > 1) {
-                val pickerLabel = stringResource(R.string.home_media_player)
-                FlowRow(
-                    fade.semantics { contentDescription = pickerLabel },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                    shown.players.forEach { name ->
-                        FilterChip(selected = name == shown.player, onClick = { actions.onSelectPlayer(name) }, label = { Text(name) })
+                if (shown.players.size > 1) {
+                    val pickerLabel = stringResource(R.string.home_media_player)
+                    FlowRow(
+                        fade.fillMaxWidth().padding(horizontal = 24.dp).semantics { contentDescription = pickerLabel },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) {
+                        shown.players.forEach { name ->
+                            FilterChip(selected = name == shown.player, onClick = { actions.onSelectPlayer(name) }, label = { Text(name) })
+                        }
                     }
                 }
-            }
-            // Full size while it plays, gently smaller when paused.
-            val artScale by animateFloatAsState(if (shown.playing) 1f else 0.86f, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "artScale")
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 340.dp)
-                    .aspectRatio(1f)
-                    .onGloballyPositioned { artTarget = it.boundsInRoot() }
-                    .graphicsLayer {
-                        val scale = lerp(1f, artScale, progress.value)
-                        scaleX = scale
-                        scaleY = scale
-                    },
-            ) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .graphicsLayer {
-                            val p = progress.value
-                            val from = cardArt.value
-                            val to = artTarget
-                            if (from != null && to != null && to.width > 0f && p < 1f) {
-                                transformOrigin = TransformOrigin(0f, 0f)
-                                translationX = (from.left - to.left) * (1 - p)
-                                translationY = (from.top - to.top) * (1 - p)
-                                scaleX = lerp(from.width / to.width, 1f, p)
-                                scaleY = lerp(from.height / to.height, 1f, p)
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val sideBySide = wide || maxWidth > maxHeight
+                    val artSize = if (sideBySide) minOf(360.dp, maxHeight - 32.dp, (maxWidth - 48.dp) * 0.45f)
+                    else minOf(360.dp, maxWidth * 0.6f, maxHeight * 0.4f)
+                    // Full size while it plays, gently smaller when paused.
+                    val artScale by animateFloatAsState(if (shown.playing) 1f else 0.92f, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "artScale")
+                    val art: @Composable () -> Unit = {
+                        Box(
+                            Modifier
+                                .size(artSize.coerceAtLeast(96.dp))
+                                .onGloballyPositioned { artTarget = it.boundsInRoot() }
+                                .graphicsLayer {
+                                    val scale = lerp(1f, artScale, progress.value)
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                        ) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        val p = progress.value
+                                        val from = cardArt.value
+                                        val to = artTarget
+                                        if (from != null && to != null && to.width > 0f && p < 1f) {
+                                            transformOrigin = TransformOrigin(0f, 0f)
+                                            translationX = (from.left - to.left) * (1 - p)
+                                            translationY = (from.top - to.top) * (1 - p)
+                                            scaleX = lerp(from.width / to.width, 1f, p)
+                                            scaleY = lerp(from.height / to.height, 1f, p)
+                                        }
+                                    }
+                                    .shadow(12.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black, spotColor = Color.Black),
+                            ) { Artwork(shown, 20.dp, reduced) }
+                        }
+                    }
+                    if (sideBySide) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                            art()
+                            Column(
+                                fade.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                            ) {
+                                Titles(shown, reduced, titleSize = 28, subtitleSize = 16, alignCenter = false)
+                                Text(shown.subtitleFallback, fontSize = 13.sp, color = t.textDim)
+                                SeekBar(shown, palette, actions.onSeek, compact = false)
+                                Controls(shown, actions, palette, playSize = 72.dp, reduced)
+                                shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
                             }
                         }
-                        .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = palette.accent, spotColor = palette.accent),
-                ) { Artwork(shown, 24.dp, reduced) }
-            }
-            Column(fade, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Titles(shown, reduced, titleSize = 22, subtitleSize = 15, alignCenter = true)
-                SeekBar(shown, palette, actions.onSeek, compact = false)
-                Controls(shown, actions, palette, playSize = 72.dp, reduced)
-                shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
+                    } else {
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                        ) {
+                            art()
+                            Column(fade, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Titles(shown, reduced, titleSize = 22, subtitleSize = 15, alignCenter = true)
+                                SeekBar(shown, palette, actions.onSeek, compact = true)
+                                Controls(shown, actions, palette, playSize = 64.dp, reduced)
+                                shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/** The cover blurred behind everything (API 31+), or the cover's colour fading into the page. */
+/** At most a whisper of the cover blurred behind everything (API 31+); otherwise the plain page. Never the cover's colours at full strength. */
 @Composable
-private fun Backdrop(media: HomeMedia, palette: MediaPalette) {
+private fun Backdrop(media: HomeMedia) {
     val t = tokens
     val art = media.art
     if (art != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(72.dp).graphicsLayer { alpha = 0.7f })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(t.bg.copy(alpha = 0.45f), t.bg.copy(alpha = 0.92f)))))
-    } else {
-        Box(Modifier.fillMaxSize().background(palette.cardTop.copy(alpha = 0.6f).compositeOver(t.bg)))
+        Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(96.dp).graphicsLayer { alpha = 0.14f })
+        Box(Modifier.fillMaxSize().background(t.bg.copy(alpha = 0.6f)))
     }
 }
 
