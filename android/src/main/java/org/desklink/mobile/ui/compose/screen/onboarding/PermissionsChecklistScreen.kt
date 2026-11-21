@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.ChecklistRow
@@ -60,7 +61,7 @@ internal fun checklistRows(rows: List<PermissionRow>): List<PermissionRow> = row
  * Rows that count towards done: a row whose state Android cannot tell (the OEM background setting) is shown with "Open" but is never
  * "not done", so it neither brings the screen up after every pairing nor keeps its button on "Skip for now".
  */
-internal fun checklistCounted(rows: List<PermissionRow>): List<PermissionRow> = checklistRows(rows).filter { !it.unknown }
+internal fun checklistCounted(rows: List<PermissionRow>): List<PermissionRow> = checklistRows(rows).filter { !it.unknown || it.granted }
 
 /** Whether the screen has anything to offer after pairing: a listed permission whose state is known and that is not granted yet. */
 internal fun hasChecklistWork(rows: List<PermissionRow>): Boolean = checklistCounted(rows).any { !it.granted }
@@ -85,15 +86,15 @@ fun PermissionsChecklistRoute(deskName: String, onSeeWhatYouCanDo: () -> Unit = 
     // The rows missing when it opened, kept as they turn "On", so a row does not vanish under the person's finger.
     val missing = rememberSaveable { ArrayList(stillMissing(rows)) }
     val shown = rows.filter { it.id in missing }
-    PermissionsChecklistScreen(deskName, shown, rememberAllowAll(shown, asker), onSeeWhatYouCanDo, onDone)
+    PermissionsChecklistScreen(deskName, shown, rememberAllowAll(shown, asker), onSeeWhatYouCanDo, onDone = onDone)
 }
 
 @Composable
-internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionRow>, onAllowAll: () -> Unit = {}, onSeeWhatYouCanDo: () -> Unit = {}, onDone: () -> Unit) {
+internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionRow>, onAllowAll: () -> Unit = {}, onSeeWhatYouCanDo: () -> Unit = {}, manufacturer: String = android.os.Build.MANUFACTURER, onDone: () -> Unit) {
     val t = tokens
     val shown = checklistRows(rows)
     val allDone = checklistCounted(rows).all { it.granted }
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
@@ -129,10 +130,24 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
                         onClick = if (row.granted) null else row.allow,
                         last = i == shown.lastIndex,
                     )
+                    // HyperOS and MIUI keep their own switches: the three that matter, in the order they are found.
+                    if (row.id == "oem" && !row.granted && org.desklink.mobile.helpers.OemBackground.isXiaomi(manufacturer)) XiaomiSteps()
                 }
             }
         }
         SetupButtons(allDone, onAllowAll, onDone)
     }
+    }
+}
+
+/** Xiaomi / HyperOS: the three switches that keep the link alive with the screen off. Steps of a list, no row chrome. */
+@Composable
+private fun XiaomiSteps() {
+    val t = tokens
+    Column(Modifier.padding(start = 56.dp, end = 24.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.perm_xiaomi_title), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = t.text, modifier = Modifier.semantics { heading() })
+        listOf(R.string.perm_xiaomi_step_autostart, R.string.perm_xiaomi_step_battery, R.string.perm_xiaomi_step_popups).forEachIndexed { i, step ->
+            org.desklink.mobile.ui.compose.components.StepRow(i + 1, stringResource(step))
+        }
     }
 }

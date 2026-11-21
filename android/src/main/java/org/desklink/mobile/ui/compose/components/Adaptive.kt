@@ -3,6 +3,14 @@ package org.desklink.mobile.ui.compose.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,3 +58,15 @@ fun TwoPane(
         }
     }
 }
+
+/**
+ * The sides a notch or a rounded corner covers in landscape or on a fold, plus the system bars' sides: a full-screen route keeps its
+ * content out of them (the top and bottom stay with each screen's own status and navigation bar padding).
+ */
+@Composable
+fun Modifier.safeContentHorizontal(): Modifier = windowInsetsPadding(
+    WindowInsets.displayCutout.union(WindowInsets.systemBars).only(WindowInsetsSides.Horizontal),
+)
+
+/** A pushed route's width: [max] wide at most, centred, so nothing stretches across a tablet. */
+fun Modifier.pageWidth(max: Dp = 720.dp): Modifier = widthIn(max = max)

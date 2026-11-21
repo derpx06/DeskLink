@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import org.desklink.mobile.ui.compose.components.HeroCard
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,7 +111,10 @@ import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.webrtc.WebRtcConnectionPath
 
 /** From this width the screen has two columns: what you can do on the left, what is going on on the right. */
-private val TWO_COLUMNS = 560.dp
+private val TWO_COLUMNS = 720.dp
+
+/** Home never stretches past this: the two columns are 540 dp each at most. */
+private val HOME_MAX = 1120.dp
 
 /** The page's side inset: rows and section headers carry it themselves, cards and buttons take it from here. */
 private val Inset = Modifier.padding(horizontal = 16.dp)
@@ -140,35 +146,42 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val quiet = linkGlyphState(state.connection, state.path) == LinkGlyphState.OFFLINE
     Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal().statusBarsPadding()) {
             val two = maxWidth >= TWO_COLUMNS
-            // "Finish setting up" comes after what you open the app for (the computer, what is going on, the quick actions),
-            // still near the top. It lists notifications with the rest, so the one-line nudge is for when it is not there.
+            // Banners come before the columns, one quiet row each: "Background keeps stopping", then "Finish setting up", which
+            // names the first permission missing. The one-line notifications nudge is for when that card is not there.
             val setup: @Composable () -> Unit = {
+                if (state.serviceKeepsStopping) Box(Inset) { ServiceStoppingBanner(actions.onFixBackground, actions.onDismissBackground) }
                 if (finishSetup != null) Box(Inset) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
             }
-            val header: @Composable () -> Unit = { HomeHeader(state, onSwitch = { sheet = true }, onSearch = actions.onSearch) }
+            // The focal card: the computer (name, how it is reached) and the three things you came to do, in one raised card.
+            val hero: @Composable () -> Unit = {
+                Box(Inset) { HeroCard(padding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 12.dp)) { HomeHeader(state, onSwitch = { sheet = true }, onSearch = actions.onSearch); if (!quiet) ActionTiles(state, gate, actions) } }
+            }
             val doing: @Composable () -> Unit = {
-                header()
+                hero()
                 if (quiet) {
                     OfflineBody(state, actions)
                     ThingsToCheck(state)
-                    if (!two) setup()
                     StillWorksOffline(state, actions)
                 } else {
-                    ActionTiles(state, gate, actions)
                     QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true })
+                    // Two columns: the phone's own notes and Bucket fill the left, so both columns end about together.
+                    if (two) {
+                        org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
+                        org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
+                    }
                 }
             }
             val going: @Composable () -> Unit = {
-                // Two columns: first on the right. One column places it itself (after the offline checks, or the quick actions).
-                if (two) setup()
                 HappeningNow(state, actions, cardArt) { playerOpen = true }
                 Recently(state, actions)
-                org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
+                if (!two || quiet) {
+                    org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
+                }
                 MirroredLine(state)
                 // Local-first: the Bucket shows whether or not the computer is there.
-                org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
+                if (!two || quiet) org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
             }
             // Pull down looks for the computer again: the same action as "Try again" (a discovery refresh, nothing destructive).
             var refreshing by remember { mutableStateOf(false) }
@@ -188,32 +201,27 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                 },
                 modifier = Modifier.fillMaxSize(),
             ) {
+            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
+                Modifier.widthIn(max = HOME_MAX).fillMaxWidth().padding(top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                setup()
                 if (two) {
+                    // Do on the left, what is going on on the right; each as tall as it is, tops aligned.
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { doing() }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { going() }
                     }
                 } else {
                     // What is going on comes right after the hero when something is: it is what you opened the app to check or stop.
-                    if (quiet) {
-                        doing()
-                        going()
-                    } else {
-                        header()
-                        ActionTiles(state, gate, actions)
-                        HappeningNow(state, actions, cardArt) { playerOpen = true }
-                        QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true })
-                        setup()
-                        Recently(state, actions)
+                    if (quiet) { doing(); going() } else { hero(); HappeningNow(state, actions, cardArt) { playerOpen = true }; QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true }); Recently(state, actions)
                         org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
                         MirroredLine(state)
                         org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
                     }
                 }
+            }
             }
             }
         }
@@ -283,7 +291,7 @@ private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> U
     val spoken = (listOf(stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))) + units.drop(1) + listOfNotNull(detail)).joinToString(". ")
     val big = LocalDensity.current.fontScale > TextScale.LARGE
     val searchLabel = stringResource(R.string.home_search)
-    Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f)
@@ -292,9 +300,9 @@ private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> U
                 .clickable(role = Role.Button, onClick = onSwitch)
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(40.dp))
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(32.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The computer's name is what this header says: two lines before anything is cut; no mono, it is a name.
@@ -354,13 +362,13 @@ private fun ActionTiles(state: HomeState, gate: (() -> Unit) -> Unit, actions: H
     val labels = listOf(stringResource(R.string.home_desk_screen), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
     val tiles: List<@Composable (Modifier, Boolean) -> Unit> = listOf(
         { m, c -> tile(PaletteModel.Action.DESK_SCREEN, R.drawable.sym_desktop_windows, labels[0], actions.onDeskScreen, false, m, c) },
-        { m, c -> tile(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], actions.onSendFiles, true, m, c) },
+        { m, c -> tile(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], actions.onSendFiles, false, m, c) },
         { m, c -> ActionTile(R.drawable.sym_terminal, labels[2], actions.onTerminals, m, hint = terminalsHint, compact = c) },
     )
     // From the width the tiles really get (a two-pane fold gives them less than the screen): three across while each
     // keeps its longest word whole (the label is capped at 1.3, as ActionTile draws it), else one under another,
     // in the compact icon-at-start form (UI-REDESIGN 2.8.7).
-    androidx.compose.foundation.layout.BoxWithConstraints(Inset) {
+    androidx.compose.foundation.layout.BoxWithConstraints {
         // The names, and the one-word hints under them ("Connecting…").
         val word = longestWordDp(labels + listOfNotNull(off, terminalsHint), TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium), maxFontScale = 1.3f)
         if (tilesAcross(maxWidth.value, 3, gap = 8f, fixed = ACTION_TILE_PADDING, word = word) < 3) {
@@ -417,7 +425,7 @@ private fun reasonText(why: NotReady): String = stringResource(
 private fun OfflineBody(state: HomeState, actions: HomeActions) {
     val t = tokens
     val body = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) R.string.home_unavailable_unreachable else R.string.home_offline_body, state.name)
-    Column(Inset.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Inset.fillMaxWidth().then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
         PrimaryButton(stringResource(R.string.device_try_again), actions.onRetry, Modifier.fillMaxWidth(), icon = R.drawable.sym_refresh, height = 48.dp)
     }
@@ -495,38 +503,43 @@ private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: 
     // Every action is listed, whatever the computer has: one it cannot take is dimmed, and a tap says why and how to turn it on.
     val usable = HomeDerive.usable(state)
     val sharing = state.live.phoneScreen
-    class Q(val id: String, val icon: Int, val label: String, val run: () -> Unit) { val blocked = HomeDerive.blocker(state, id) }
+    class Q(val id: String, val icon: Int, val label: String, val hue: androidx.compose.ui.graphics.Color?, val run: () -> Unit) { val blocked = HomeDerive.blocker(state, id) }
     val items = listOf(
-        Q(PaletteModel.Action.SEND_CLIPBOARD, R.drawable.sym_content_paste, stringResource(R.string.home_tile_clipboard)) { gate(actions.onSendClipboard) },
-        Q(PaletteModel.Action.SEND_LINK, R.drawable.sym_link, stringResource(R.string.home_send_link)) { gate(onSendLink) },
+        Q(PaletteModel.Action.SEND_CLIPBOARD, R.drawable.sym_content_paste, stringResource(R.string.home_tile_clipboard), t.hue.sky) { gate(actions.onSendClipboard) },
+        Q(PaletteModel.Action.SEND_LINK, R.drawable.sym_link, stringResource(R.string.home_send_link), t.hue.sky) { gate(onSendLink) },
         // Notes and the Bucket live on this phone: never blocked by the link.
-        Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes)) { actions.onNotes() },
-        Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title)) { actions.onBucket() },
-        Q(PaletteModel.Action.SHARE_SCREEN, R.drawable.sym_mobile_screen_share, stringResource(if (sharing) R.string.home_stop_sharing else R.string.home_share_screen)) { if (sharing) actions.onShareScreen() else gate(actions.onShareScreen) },
-        Q(PaletteModel.Action.RING, R.drawable.sym_vibration, stringResource(R.string.home_ring_desk)) { gate(actions.onRing) },
-        Q(PaletteModel.Action.LOCK, R.drawable.sym_lock, stringResource(R.string.home_lock_desk)) { gate(actions.onLock) },
-        Q("action:all", R.drawable.sym_more_horiz, stringResource(R.string.home_all_actions)) { onAll() },
+        Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes), t.hue.sand) { actions.onNotes() },
+        Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title), t.hue.leaf) { actions.onBucket() },
+        Q(PaletteModel.Action.SHARE_SCREEN, R.drawable.sym_mobile_screen_share, stringResource(if (sharing) R.string.home_stop_sharing else R.string.home_share_screen), t.hue.violet) { if (sharing) actions.onShareScreen() else gate(actions.onShareScreen) },
+        Q(PaletteModel.Action.RING, R.drawable.sym_vibration, stringResource(R.string.home_ring_desk), t.hue.rose) { gate(actions.onRing) },
+        Q(PaletteModel.Action.LOCK, R.drawable.sym_lock, stringResource(R.string.home_lock_desk), t.hue.teal) { gate(actions.onLock) },
+        Q("action:all", R.drawable.sym_more_horiz, stringResource(R.string.home_all_actions), null) { onAll() },
     )
     // Only what the grid cannot show itself: clipboard sharing being off (the copied text is in "Recently").
     val clipboardLine = if (usable && o.clipboard && !state.clipboardOn) stringResource(R.string.home_tile_clipboard_off) else null
-    // Two across from 1.15x text: at 1.3x four across put "Ring computer" and "Lock computer" edge to edge.
-    val columns = if (LocalDensity.current.fontScale > TextScale.CROWDED) 2 else 4
     Column {
         SectionHeader(stringResource(R.string.home_quick_actions)) { DeskTextButton(stringResource(R.string.home_see_all), onAll) }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { q ->
-                        QuickActionTile(q.icon, q.label, q.run, Modifier.weight(1f), enabled = q.blocked == null, onDisabledClick = { q.blocked?.let { actions.onBlocked(q.id, q.label, it) } })
+        // Columns from the width the grid really gets: four while each tile keeps 76 dp (and the text is not crowded), else two.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            val columns = quickColumns(maxWidth.value, LocalDensity.current.fontScale)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { q ->
+                            QuickActionTile(q.icon, q.label, q.run, Modifier.weight(1f), enabled = q.blocked == null, onDisabledClick = { q.blocked?.let { actions.onBlocked(q.id, q.label, it) } }, hue = q.hue)
+                        }
                     }
                 }
-            }
-            clipboardLine?.let {
-                Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
+                clipboardLine?.let {
+                    Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
+                }
             }
         }
     }
 }
+
+/** How many quick-action tiles go side by side in [widthDp]: four when each keeps 76 dp and the text is not crowded, else two. */
+internal fun quickColumns(widthDp: Float, fontScale: Float): Int = if (fontScale <= TextScale.CROWDED && widthDp / 4 >= 76f) 4 else 2
 
 /** "Notifications are off. Turn on": amber, one line, shown until Android has them. */
 @Composable
@@ -553,7 +566,7 @@ private fun NotificationsNudge(onTurnOn: () -> Unit) {
 @Composable
 private fun HappeningNow(state: HomeState, actions: HomeActions, cardArt: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>, onOpenPlayer: () -> Unit) {
     // animateContentSize: a session starting or a transfer ending moves what is below it smoothly.
-    Column(Inset.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Inset.fillMaxWidth().then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.live.any) LiveStrip(state.live, actions.onEndLive)
         if (state.terminalAttention) {
             LiveBanner(
@@ -613,7 +626,7 @@ private fun Recently(state: HomeState, actions: HomeActions) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        Column(Modifier.animateContentSize()) {
+        Column(Modifier.then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize())) {
             val tail = listOfNotNull(terminal, clipboard).size
             state.recent.forEachIndexed { i, record -> RecentFileRow(record, now, divider = i < state.recent.lastIndex || tail > 0) { actions.onOpenRecent(record) } }
             terminal?.let { name ->

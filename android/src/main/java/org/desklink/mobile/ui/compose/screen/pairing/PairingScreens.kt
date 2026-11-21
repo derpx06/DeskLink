@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +76,7 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeView
 import com.journeyapps.barcodescanner.DefaultDecoderFactory
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.DarkTokens
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.components.DarkSystemBars
@@ -107,7 +109,7 @@ const val DESKTOP_APP_URL = "https://github.com/derpx06/DeskLink/releases"
 fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Unit = {}) {
     val t = tokens
     var installSheet by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -219,6 +221,8 @@ fun ScanScreen(
     nearby: List<NearbyComputer>,
     camera: Boolean,
     onAllowCamera: () -> Unit,
+    /** Android will not ask for the camera again: the button says "Open settings" (it already opens the page). */
+    cameraBlocked: Boolean = false,
     /** False while pairing or after a failure or cancel: the camera is off until [onRescan]. */
     scanning: Boolean = true,
     /** Why the camera is off, if it is ([QrScanFlow.State.Stopped.message] null: the person cancelled). */
@@ -237,38 +241,62 @@ fun ScanScreen(
     DarkSystemBars()
     Box(Modifier.fillMaxSize().background(DarkTokens.bg)) {
         if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, onCode = onCode) }
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        // Scrims over the live picture: under the title row and behind the hint, so neither is lost on a white wall.
+        val scrim = androidx.compose.ui.graphics.Color.Black
+        Box(Modifier.fillMaxWidth().height(120.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrim.copy(alpha = 0.6f), androidx.compose.ui.graphics.Color.Transparent))))
+        // The page keeps out of a notch and the system bars on every side (landscape, folds).
+        Column(Modifier.fillMaxSize().safeContentHorizontal().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.sym_close), contentDescription = stringResource(R.string.qr_close), tint = ScanText)
                 }
                 Text(stringResource(R.string.scan_title), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = ScanText, modifier = Modifier.semantics { heading() })
             }
-            // Scrolls when large text or a short screen leaves no room; otherwise the nearby computers sit at the bottom.
-            BoxWithConstraints(Modifier.weight(1f)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
-            // At a large font the message and its button need more than a 232 dp square: the brackets then take the page's width.
-            val big = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.CROWDED + 0.15f
-            Brackets(Modifier.align(Alignment.CenterHorizontally).padding(top = 48.dp).then(if (big) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.width(232.dp)).heightIn(min = 232.dp), camera, onAllowCamera, stopped, onRescan)
-            // After a failure the reason replaces the hint, as a live region so a screen reader says it.
-            val reason = stopped?.message?.takeIf { it.isNotBlank() }
-            Text(
-                reason ?: stringResource(R.string.scan_hint),
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-                color = ScanText.copy(alpha = 0.85f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 24.dp).semantics {
-                    if (reason != null) liveRegion = LiveRegionMode.Assertive
-                },
-            )
-            Spacer(Modifier.weight(1f))
-            // One raised panel at the foot: the computers on this network, then the way in by address. Flat rows inside it.
-            Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(DarkTokens.surface, DeskLinkShape.sheet).padding(top = 8.dp, bottom = 12.dp)) {
-                nearby.forEach { computer -> NearbyRow(computer) { onPairNearby(computer.id) } }
-                TypeAddressRow(onTypeAddress)
-            }
-            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                // A short, wide window (landscape, a small floating window): the camera frame on the left, the panel on the right.
+                val sideBySide = maxWidth > maxHeight * 1.25f && maxWidth >= 480.dp
+                val big = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.CROWDED + 0.15f
+                // The frame follows the window, not a fixed 232 dp: 60 % of the shorter side, between 168 and 300 dp.
+                val frame = (minOf(if (sideBySide) maxWidth / 2 else maxWidth, maxHeight) * 0.6f).coerceIn(168.dp, 300.dp)
+                val hintText = stopped?.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.scan_hint)
+                val cameraPane: @Composable (Modifier) -> Unit = { m ->
+                    Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Brackets(Modifier.then(if (big) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.width(frame)).heightIn(min = frame), camera, cameraBlocked, onAllowCamera, stopped, onRescan)
+                        // After a failure the reason replaces the hint, as a live region so a screen reader says it. A dark pill keeps it readable on any picture.
+                        Text(
+                            hintText,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            color = ScanText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .padding(top = 20.dp, start = 24.dp, end = 24.dp)
+                                .background(scrim.copy(alpha = 0.6f), DeskLinkShape.card)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .semantics { if (stopped?.message != null) liveRegion = LiveRegionMode.Assertive },
+                        )
+                    }
+                }
+                val panel: @Composable (Modifier) -> Unit = { m ->
+                    // One raised panel: the computers on this network, then the way in by address. Flat rows inside it.
+                    Column(m.background(DarkTokens.surface, DeskLinkShape.sheet).padding(top = 8.dp, bottom = 12.dp)) {
+                        nearby.forEach { computer -> NearbyRow(computer) { onPairNearby(computer.id) } }
+                        TypeAddressRow(onTypeAddress)
+                    }
+                }
+                if (sideBySide) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) { cameraPane(Modifier.padding(vertical = 8.dp)) }
+                        panel(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()))
+                    }
+                } else {
+                    // Scrolls when large text or a short screen leaves no room; otherwise the nearby computers sit at the bottom.
+                    Column(Modifier.widthIn(max = 720.dp).verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+                        cameraPane(Modifier.fillMaxWidth().padding(top = 24.dp))
+                        Spacer(Modifier.weight(1f))
+                        panel(Modifier.fillMaxWidth().padding(top = 16.dp))
+                    }
+                }
             }
         }
     }
@@ -278,6 +306,7 @@ fun ScanScreen(
 private fun Brackets(
     modifier: Modifier,
     camera: Boolean,
+    cameraBlocked: Boolean,
     onAllowCamera: () -> Unit,
     stopped: org.desklink.mobile.ui.QrScanFlow.State.Stopped? = null,
     onRescan: () -> Unit = {},
@@ -305,7 +334,7 @@ private fun Brackets(
         } else if (!camera) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
                 Text(stringResource(R.string.scan_camera_needed), fontSize = 13.sp, color = ScanText.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-                SecondaryButton(stringResource(R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 40.dp)
+                SecondaryButton(stringResource(if (cameraBlocked) R.string.perm_open_settings else R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 40.dp)
             }
         }
     }
@@ -333,9 +362,12 @@ private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(ScanDim) }
+        // A name has no space to break at: its size stops growing at 1.3x so it is never split in the middle.
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(computer.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = ScanText, maxLines = 2)
-            Text(onThisNetwork, fontSize = 13.sp, lineHeight = 18.sp, color = ScanDim)
+            org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
+                Text(computer.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = ScanText, maxLines = 2)
+                Text(onThisNetwork, fontSize = 13.sp, lineHeight = 18.sp, color = ScanDim)
+            }
         }
         val pair = stringResource(R.string.scan_pair_named, computer.name)
         Box(
@@ -433,7 +465,8 @@ data class PairCodeState(val name: String, val code: String?, val stage: PairSta
 fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Unit, onRequest: () -> Unit) {
     org.desklink.mobile.ui.compose.SecureWindow()
     val t = tokens
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    var matched by rememberSaveable(state.stage, state.code) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(
             Modifier
@@ -475,10 +508,23 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                     contentAlignment = Alignment.Center,
                 ) {
                     // Left to right in every language: right to left showed "482 913" as "913 482", which the computer does not show.
-                    Text(
-                        code.chunked(3).joinToString(" "), fontFamily = MonoFamily, fontWeight = FontWeight.SemiBold, fontSize = 42.sp, letterSpacing = 4.sp,
-                        style = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                    )
+                    // The text stops growing at 1.3x and the groups of three are whole units: at a narrow width or a large font the
+                    // second group goes under the first, never a digit pair across two lines.
+                    org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
+                        androidx.compose.foundation.layout.FlowRow(
+                            Modifier.padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            code.chunked(3).forEach { group ->
+                                Text(
+                                    group, fontFamily = MonoFamily, fontWeight = FontWeight.SemiBold, fontSize = 42.sp, letterSpacing = 4.sp, softWrap = false,
+                                    style = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                                )
+                            }
+                        }
+                    }
                 }
             }
             when (state.stage) {
@@ -489,13 +535,20 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 }
                 PairStage.IDLE -> Text(stringResource(R.string.pair_request_hint), fontSize = 13.sp, color = t.textDim, textAlign = TextAlign.Center)
             }
-            state.message?.let { Text(it, fontSize = 14.sp, color = t.red, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+            // An error says so with a glyph and words, not by colour alone.
+            state.message?.let {
+                Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Icon(painterResource(R.drawable.sym_info), contentDescription = null, tint = t.red, modifier = Modifier.size(20.dp))
+                    Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = t.red)
+                }
+            }
             Spacer(Modifier.height(24.dp))
         }
         // Side by side; stacked full width (the primary on top) past a font scale of 1.3, where two
         // buttons on one row broke "Cancel" and "Request pairing" in the middle (UI-REDESIGN 2.8.13).
         val primary: (@Composable (Modifier) -> Unit)? = when (state.stage) {
-            PairStage.ASKED -> { m -> PrimaryButton(stringResource(R.string.pair_codes_match), onMatch, m) }
+            // One tap: the button then says it is working, so a second tap is not the way to see something happen.
+            PairStage.ASKED -> { m -> PrimaryButton(stringResource(if (matched) R.string.pair_code_pairing else R.string.pair_codes_match), { matched = true; onMatch() }, m, enabled = !matched) }
             PairStage.IDLE -> { m -> PrimaryButton(stringResource(R.string.request_pairing), onRequest, m) }
             PairStage.WAITING -> null
         }

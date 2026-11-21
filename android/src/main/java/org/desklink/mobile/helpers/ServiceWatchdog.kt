@@ -28,6 +28,28 @@ object ServiceWatchdog {
     /** Notify only once per stop: wanted, not alive, not already told. */
     fun shouldNotify(wanted: Boolean, alive: Boolean, told: Boolean) = wanted && !alive && !told
 
+    /** "Keeps stopping": the system stopped the service at least [KEEPS] times in [WINDOW_MS]. Pure. */
+    fun keepsStopping(stops: List<Long>, now: Long, dismissedCount: Int = 0): Boolean {
+        val recent = stops.count { now - it in 0..WINDOW_MS }
+        return recent >= KEEPS && stops.size > dismissedCount
+    }
+
+    const val KEEPS = 2
+    const val WINDOW_MS = 7 * 24 * 3600_000L
+
+    fun stops(c: Context): List<Long> = prefs(c).getString("stops", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+
+    /** What Home's banner asks: stopped twice this week and not dismissed since. */
+    fun bannerDue(c: Context, now: Long = System.currentTimeMillis()) = keepsStopping(stops(c), now, prefs(c).getInt("dismissed", 0))
+
+    /** "Not now": the banner stays away until the next stop. */
+    fun dismissBanner(c: Context) = prefs(c).edit().putInt("dismissed", stops(c).size).apply()
+
+    private fun recordStop(c: Context, now: Long = System.currentTimeMillis()) {
+        val kept = (stops(c).filter { now - it in 0..WINDOW_MS } + now).takeLast(20)
+        prefs(c).edit().putString("stops", kept.joinToString(",")).putInt("dismissed", minOf(prefs(c).getInt("dismissed", 0), kept.size - 1)).apply()
+    }
+
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** The service is up: wanted again, the next stop will be told, and the check is (re)armed. */
@@ -47,6 +69,7 @@ object ServiceWatchdog {
             return
         }
         p.edit().putBoolean("told", true).apply()
+        recordStop(c)
         notifyStopped(c)
         schedule(c) // keep looking: a later start clears "told", a still-dead service stays told (no repeat)
     }

@@ -75,6 +75,9 @@ object ListenerRebind {
 
 /** Per-OEM places to keep the service alive, tried in order; the first an app resolves is opened. */
 object OemBackground {
+    /** Xiaomi, Redmi and POCO (MIUI, HyperOS): their own autostart and battery saver pages. */
+    fun isXiaomi(manufacturer: String) = manufacturer.lowercase() in setOf("xiaomi", "redmi", "poco")
+
     fun candidates(manufacturer: String, pkg: String): List<Intent> {
         val m = manufacturer.lowercase()
         val xiaomi = m in setOf("xiaomi", "redmi", "poco")

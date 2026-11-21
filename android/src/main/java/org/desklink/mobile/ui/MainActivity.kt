@@ -802,7 +802,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val missing = androidx.compose.runtime.remember(setupRows) { setupRows.filter { !it.granted && !it.unknown }.map { it.id }.toSet() }
         val state = HomeModel.build(this, device, paired, records).let { s ->
             (if (s.ready && stats != null) s.copy(path = stats.path.shown(), rttMs = stats.roundTripTimeMs?.toInt()) else s).copy(deskNotifications = mirrored)
-        }.let { s -> s.copy(phone = s.phone.copy(missing = missing)) }
+        }.let { s -> s.copy(phone = s.phone.copy(missing = missing), serviceKeepsStopping = androidx.compose.runtime.remember(tick, resumed) { org.desklink.mobile.helpers.ServiceWatchdog.bannerDue(this) }) }
         return HomeInputs(state, setupRows, asker)
     }
 
@@ -835,7 +835,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val setupRows = inputs.setupRows
         val asker = inputs.asker
         val allowAll = rememberAllowAll(finishSetupRows(setupRows), asker)
-        var setupExpanded by androidx.compose.runtime.remember { mutableStateOf(!defaultPrefs.getBoolean(FirstRun.KEY_HOME_SETUP_COLLAPSED, false)) }
+        var setupExpanded by androidx.compose.runtime.remember { mutableStateOf(!defaultPrefs.getBoolean(FirstRun.KEY_HOME_SETUP_COLLAPSED, true)) }
         val finishSetup: (@Composable () -> Unit)? = if (!hasChecklistWork(setupRows)) null else {
             {
                 FinishSetupCard(setupRows, setupExpanded, { open ->
@@ -1062,6 +1062,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onGuide = { push(GUIDE) },
             onAllActions = { push(ACTIONS) },
             onSearch = { push(ACTIONS_SEARCH) },
+            onFixBackground = { org.desklink.mobile.helpers.OemBackground.open(this, android.os.Build.MANUFACTURER); }, 
+            onDismissBackground = { org.desklink.mobile.helpers.ServiceWatchdog.dismissBanner(this) },
             onFeatureStep = { featureId, step -> featureStep(device, featureId, step) },
             onAddTiles = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) offerTiles() else showMessage(getString(R.string.guide_tiles_how)) },
         )
@@ -1197,6 +1199,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         ScanScreen(
             nearby = nearby,
             camera = camera || granted,
+            cameraBlocked = !(camera || granted) && org.desklink.mobile.helpers.PermissionRecovery.blocked(this, listOf(Manifest.permission.CAMERA)).isNotEmpty(),
             scanning = flowState is QrScanFlow.State.Scanning,
             stopped = flowState as? QrScanFlow.State.Stopped,
             attempt = qrFlow.round,

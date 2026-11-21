@@ -72,7 +72,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.PrimaryButton
@@ -117,17 +119,16 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
     val reduced = rememberReducedMotion()
     val last = page == TourPages.lastIndex
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            // Not on the last page: nothing is left to skip.
-            TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
-            val cardHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).coerceIn(220f, SceneHeight.toFloat()).dp
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        // Wide (a tablet, landscape, a big floating window): the stage beside the words; else the stage above them.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        val availableHeight = maxHeight
+        val stage: @Composable (Modifier) -> Unit = { m ->
             val shape = DeskLinkShape.hero
             Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(cardHeight)
+                m
                     .clip(shape)
                     .background(t.surface)
                     .pointerInput(page, rtl) {
@@ -137,7 +138,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                             onDragEnd = {
                                 val forward = if (rtl) dragged > 80f else dragged < -80f
                                 val back = if (rtl) dragged < -80f else dragged > 80f
-                                if (forward) onPage(page + 1) else if (back && page > 0) onPage(page - 1)
+                                if (forward) onPage(page + 1) else if (back) onPage(page - 1)
                             },
                         ) { _, delta -> dragged += delta }
                     }
@@ -146,30 +147,57 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 // A fresh scene per page; the 328 x 350 canvas is scaled to the card.
                 AnimatedContent(
                     page,
-                    transitionSpec = { if (reduced) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(260)) togetherWith fadeOut(tween(160)) },
+                    transitionSpec = { if (reduced) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(DeskLinkMotion.SLOW)) togetherWith fadeOut(tween(DeskLinkMotion.BASE)) },
                     label = "scene",
                 ) { p ->
                     // An illustration, not text to read: it keeps its size when the system font is large (the page's words do not).
                     val density = LocalDensity.current
                     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            val s = min(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.5f, 1.15f)
+                            val s = min(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.5f, 1.4f)
                             OnboardingScene(TourPages[p].scene, reduced, Modifier.graphicsLayer { scaleX = s; scaleY = s })
                         }
                     }
                 }
             }
+        }
+        val words: @Composable (Modifier) -> Unit = { m ->
             val copy = TourPages[page]
-            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                Text(stringResource(copy.kicker), style = DeskLinkType.section, color = t.accentText)
-                Text(
-                    stringResource(copy.title),
-                    style = DeskLinkType.screenTitle,
-                    color = t.text,
-                    modifier = Modifier.padding(top = 6.dp).semantics { heading() },
-                )
-                Text(stringResource(copy.body), fontSize = 16.sp, lineHeight = 24.sp, color = t.textDim, modifier = Modifier.padding(top = 10.dp))
+            // The words slide in with the page (a short rise and fade); still under "Remove animations".
+            AnimatedContent(
+                page,
+                modifier = m,
+                transitionSpec = {
+                    if (reduced) EnterTransition.None togetherWith ExitTransition.None
+                    else (fadeIn(tween(DeskLinkMotion.SLOW)) + androidx.compose.animation.slideInVertically(tween(DeskLinkMotion.SLOW)) { it / 12 }) togetherWith fadeOut(tween(DeskLinkMotion.FAST))
+                },
+                label = "words",
+            ) { p ->
+                val c = TourPages[p]
+                Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(stringResource(c.kicker), style = DeskLinkType.section, color = t.accentText)
+                    Text(stringResource(c.title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
+                    Text(stringResource(c.body), fontSize = 16.sp, lineHeight = 24.sp, color = t.textDim, modifier = Modifier.padding(top = 10.dp))
+                }
             }
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1.1f)) { stage(Modifier.fillMaxWidth().heightIn(min = 220.dp).height((availableHeight - 96.dp).coerceIn(220.dp, SceneHeight.dp * 1.2f))) }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
+                    words(Modifier)
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                // Not on the last page: nothing is left to skip.
+                TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
+                // 40 % of the height on a phone, but at least 160 dp so a short landscape phone still shows the words under it.
+                stage(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.40f).coerceIn(160f, SceneHeight.toFloat()).dp))
+                words(Modifier)
+            }
+        }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
         // Side by side; at a large font one under the other (the primary first), where two buttons broke "computer" in the middle.
@@ -203,7 +231,7 @@ internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, o
     val stacked = LocalDensity.current.fontScale > 1.3f
     val bars: @Composable (Modifier) -> Unit = { m ->
         Row(m.semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f)) { onPage(i) } }
+            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f).widthIn(min = 48.dp)) { onPage(i) } }
         }
     }
     if (stacked) {

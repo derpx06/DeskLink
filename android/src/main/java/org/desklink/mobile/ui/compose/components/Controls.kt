@@ -203,6 +203,8 @@ fun QuickActionTile(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onDisabledClick: (() -> Unit)? = null,
+    /** The feature's hue ([FeatureHues]) for the glyph alone; the tile stays neutral. */
+    hue: Color? = null,
 ) {
     val t = tokens
     val source = remember { MutableInteractionSource() }
@@ -219,8 +221,8 @@ fun QuickActionTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = if (enabled) t.textDim else t.text.copy(alpha = 0.38f), modifier = Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).background(t.surface, CircleShape).border(1.dp, t.hairline, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = if (enabled) (hue ?: t.textDim) else t.textFaint, modifier = Modifier.size(24.dp))
         }
         CappedFontScale(1.3f) {
             Text(label, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, color = if (enabled) t.text else t.textDim)
@@ -258,7 +260,7 @@ fun ActionTile(
     }
     val box = modifier
             .pressScale(source)
-            .heightIn(min = if (compact) 56.dp else 76.dp)
+            .heightIn(min = if (compact) 56.dp else 64.dp)
             .clip(shape)
             .background(if (strong) t.primaryContainer else t.surface2)
             .clickable(interactionSource = source, indication = ripple(), enabled = enabled || onDisabledClick != null, role = Role.Button) {
@@ -268,7 +270,7 @@ fun ActionTile(
     val glyph = @Composable {
         Icon(
             painterResource(icon), contentDescription = null,
-            tint = if (enabled) fg else t.text.copy(alpha = 0.38f),
+            tint = if (enabled) fg else t.textFaint,
             modifier = Modifier.size(24.dp),
         )
     }
