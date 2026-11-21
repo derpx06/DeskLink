@@ -231,7 +231,7 @@ internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, o
     val stacked = LocalDensity.current.fontScale > 1.3f
     val bars: @Composable (Modifier) -> Unit = { m ->
         Row(m.semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f)) { onPage(i) } }
+            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f).widthIn(min = 48.dp)) { onPage(i) } }
         }
     }
     if (stacked) {

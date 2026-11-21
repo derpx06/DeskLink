@@ -63,7 +63,7 @@ import org.desklink.mobile.ui.compose.tokens
  * glow in the top right corner (the only gradient left), and a hairline. Nothing is written over the glow: it is 20 % at its strongest.
  */
 @Composable
-fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun HeroCard(modifier: Modifier = Modifier, padding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 16.dp), content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
     val shape = DeskLinkShape.hero
     Column(
@@ -81,7 +81,7 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
                 }
             }
             .border(1.dp, t.hairline, shape)
-            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 16.dp),
+            .padding(padding),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         content = content,
     )

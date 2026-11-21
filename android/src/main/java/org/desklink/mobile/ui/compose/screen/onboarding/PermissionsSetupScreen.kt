@@ -228,6 +228,8 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     // The number is the rows listed, so it never reads "5 left" over 6 rows.
     val left = missing.size
     val shape = org.desklink.mobile.ui.compose.DeskLinkShape.group
+    // At a large font the title and its sentence need the whole width: the Open button goes under them.
+    val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
     // A quiet card: a hairline, amber only on the glyph. It names the first permission missing, as the desktop's Settings dot does.
     Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)) {
@@ -248,9 +250,10 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
                     if (left == 1) stringResource(R.string.home_setup_names_one, missing.first().title) else stringResource(R.string.home_setup_names_more, missing.first().title, left - 1),
                     fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim,
                 )
+                if (!expanded && missing.isNotEmpty() && crowded) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
             }
             // Collapsed, the first missing one opens its own screen from here; open, the rows have their own buttons.
-            if (!expanded && missing.isNotEmpty()) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
+            if (!expanded && missing.isNotEmpty() && !crowded) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
             Icon(painterResource(if (expanded) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
         }
         if (expanded) {

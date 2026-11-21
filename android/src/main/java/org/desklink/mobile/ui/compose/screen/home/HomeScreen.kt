@@ -156,7 +156,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
             }
             // The focal card: the computer (name, how it is reached) and the three things you came to do, in one raised card.
             val hero: @Composable () -> Unit = {
-                Box(Inset) { HeroCard { HomeHeader(state, onSwitch = { sheet = true }, onSearch = actions.onSearch); if (!quiet) ActionTiles(state, gate, actions) } }
+                Box(Inset) { HeroCard(padding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 12.dp)) { HomeHeader(state, onSwitch = { sheet = true }, onSearch = actions.onSearch); if (!quiet) ActionTiles(state, gate, actions) } }
             }
             val doing: @Composable () -> Unit = {
                 hero()
@@ -291,7 +291,7 @@ private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> U
     val spoken = (listOf(stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))) + units.drop(1) + listOfNotNull(detail)).joinToString(". ")
     val big = LocalDensity.current.fontScale > TextScale.LARGE
     val searchLabel = stringResource(R.string.home_search)
-    Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f)
@@ -300,9 +300,9 @@ private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> U
                 .clickable(role = Role.Button, onClick = onSwitch)
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(40.dp))
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(32.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The computer's name is what this header says: two lines before anything is cut; no mono, it is a name.

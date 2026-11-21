@@ -86,8 +86,8 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
                     }
                 }
             }
-            val copy: @Composable (Modifier) -> Unit = { m ->
-                Column(m.verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 8.dp else 24.dp)) {
+            val copy: @Composable (Modifier, Boolean) -> Unit = { m, scroll ->
+                Column((if (scroll) m.verticalScroll(rememberScrollState()) else m).padding(horizontal = if (wide) 8.dp else 24.dp)) {
             Text(stringResource(R.string.ob_glance_kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.padding(top = 16.dp))
                 Text(
                     stringResource(R.string.ob_glance_title),
@@ -117,12 +117,12 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                     stage(Modifier.weight(1.1f).fillMaxWidth().height((availableHeight - 32.dp).coerceIn(220.dp, 460.dp)))
-                    copy(Modifier.weight(1f))
+                    copy(Modifier.weight(1f), true)
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     stage(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(196.dp))
-                    copy(Modifier)
+                    copy(Modifier, false)
                 }
             }
         }

@@ -261,7 +261,7 @@ fun ScanScreen(
                 val hintText = stopped?.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.scan_hint)
                 val cameraPane: @Composable (Modifier) -> Unit = { m ->
                     Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Brackets(Modifier.then(if (big) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.size(frame)).heightIn(min = frame), camera, cameraBlocked, onAllowCamera, stopped, onRescan)
+                        Brackets(Modifier.then(if (big) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.width(frame)).heightIn(min = frame), camera, cameraBlocked, onAllowCamera, stopped, onRescan)
                         // After a failure the reason replaces the hint, as a live region so a screen reader says it. A dark pill keeps it readable on any picture.
                         Text(
                             hintText,
@@ -362,9 +362,12 @@ private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(ScanDim) }
+        // A name has no space to break at: its size stops growing at 1.3x so it is never split in the middle.
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(computer.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = ScanText, maxLines = 2)
-            Text(onThisNetwork, fontSize = 13.sp, lineHeight = 18.sp, color = ScanDim)
+            org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
+                Text(computer.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = ScanText, maxLines = 2)
+                Text(onThisNetwork, fontSize = 13.sp, lineHeight = 18.sp, color = ScanDim)
+            }
         }
         val pair = stringResource(R.string.scan_pair_named, computer.name)
         Box(
