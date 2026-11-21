@@ -44,6 +44,7 @@ object PerPeerState {
         "desklink_privacy_defaults" to "one-time marker of the privacy defaults run",
         "desklink_removed_features" to "one-time marker of the removed-feature cleanup",
         "findmyphone_ring" to "the ring volume to put back: the phone's",
+        "service_watchdog" to "whether the background service is wanted and the stop was told: the phone's",
         "accessibility_disclosure" to "when the person accepted the accessibility disclosure: the phone's",
         "app_database" to "the notification app filter: the phone's choice of apps, not per computer",
         "desklink_terminal_view" to "the terminal font size: a display choice",

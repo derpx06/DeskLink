@@ -20,6 +20,7 @@ object BlockedActions {
         "mouse_receiver_service_description" to "none needed: Android's own description of the service, not a blocked state",
         "home_clipboard_on_q" to "the Send clipboard button and tile",
         "settings_clipboard_auto_grant_oem" to "the row copies the adb command (Copy command)",
+        "notif_access_setup_title" to "the dialog's buttons open App info and Notification access",
         "accessibility_setup_title" to "the dialog's button opens Accessibility settings",
         "accessibility_setup_step" to "the dialog's button opens Accessibility settings",
         "accessibility_stopped_text" to "the notification opens the accessibility setup",

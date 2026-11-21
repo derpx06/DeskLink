@@ -1379,4 +1379,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ring_phone_is_ringing">Your phone is ringing so you can find it.</string>
     <string name="ring_stop">Stop ringing</string>
     <string name="ring_notification_text">Your phone is ringing so you can find it.</string>
+    <string name="notif_access_setup_title">Turn on notification access</string>
+    <string name="notif_access_setup_steps">1. Tap App info.\n2. Tap the three dots (top right), then Allow restricted settings, and confirm.\n3. Come back and tap Notification access, then switch DeskLink on.\n\nOn some phones the switch stays grey until step 2.</string>
+    <string name="notif_access_setup_open">Notification access</string>
+    <string name="notif_access_setup_done">Notification access is on</string>
+    <string name="watchdog_stopped_title">DeskLink was stopped</string>
+    <string name="watchdog_stopped_text">Tap to reopen so your computer stays connected.</string>
+    <string name="settings_lan_down_title">Computer connections unavailable</string>
+    <string name="settings_lan_down_summary">DeskLink could not open a network port, so a computer cannot reach this phone. Tap to try again.</string>
 </resources>

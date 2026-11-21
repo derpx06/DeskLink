@@ -93,6 +93,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.preference.PreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.apache.commons.io.IOUtils
 import org.desklink.mobile.BackgroundService
@@ -446,6 +447,10 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val deskName = desk?.name ?: stringResource(R.string.settings_your_computer)
     val tapToGrant = stringResource(R.string.device_tap_permission)
     val ask = asker.ask
+    // Access granted but the listener not bound: ask Android to bind it (rate limited, off the main thread, no visible change).
+    androidx.compose.runtime.LaunchedEffect(tick) {
+        withContext(Dispatchers.IO) { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context.applicationContext) }
+    }
     val rows = remember(tick, asked, desk) { permissionRows(context, deskName, ask) } +
         desk?.pluginPermissions.orEmpty().map { (name, open) -> PermissionRow(R.drawable.sym_info, name, tapToGrant, false, allow = open) }
     val waiting = rows.count { !it.granted && !it.unknown }
@@ -518,7 +523,7 @@ internal fun permissionRows(
             NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             // Not counted as waiting while nothing the person turned on needs it.
             unknown = !needs.notificationAccess && !NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
-            allow = open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
+            allow = { org.desklink.mobile.helpers.NotificationAccessRoute.open(context) },
             relevant = needs.notificationAccess || NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             id = "notification_access",
         ))
@@ -547,13 +552,14 @@ internal fun permissionRows(
         add(PermissionRow(
             R.drawable.sym_battery_full, context.getString(R.string.settings_perm_battery), context.getString(R.string.settings_perm_battery_summary),
             power?.isIgnoringBatteryOptimizations(context.packageName) == true,
-            allow = open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())),
+            allow = { org.desklink.mobile.helpers.BatteryExemption.request(context) },
             id = "battery",
         ))
         if (needsOemBackgroundSetting(Build.MANUFACTURER)) {
             add(PermissionRow(
                 R.drawable.sym_restart_alt, context.getString(R.string.settings_perm_oem), context.getString(R.string.settings_perm_oem_summary, desk),
-                granted = false,
+                // Only battery optimisation has a signal; autostart does not, so "done" needs both that and a visit.
+                granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), prefs.getBoolean(KEY_OEM_VISITED, false)) == true,
                 unknown = true,
                 id = "oem",
                 allow = {
@@ -561,10 +567,15 @@ internal fun permissionRows(
                     // App info (Battery usage → Allow background activity) underneath, and on
                     // ColorOS its auto-launch list on top; back from that lands on app info.
                     runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
-                    runCatching {
-                        context.startActivity(Intent().setClassName("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity"))
-                    }
+                    org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER)
                 },
+            ))
+        }
+        if (org.desklink.mobile.helpers.LanListener.failed()) {
+            add(PermissionRow(
+                R.drawable.sym_info, context.getString(R.string.settings_lan_down_title), context.getString(R.string.settings_lan_down_summary),
+                granted = false, id = "lan_listener",
+                allow = { Thread { org.desklink.mobile.helpers.LanListener.retry() }.start() },
             ))
         }
         add(PermissionRow(

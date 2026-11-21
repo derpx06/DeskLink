@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.helpers
+
+import android.content.Intent
+import org.desklink.mobile.helpers.NotificationAccessRoute.Route
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class PermissionLogicTest {
+    @Test fun accessRouteDecisions() {
+        assertEquals(Route.ALREADY_ON, NotificationAccessRoute.decide(true, true, 34))
+        assertEquals(Route.SYSTEM_PAGE, NotificationAccessRoute.decide(false, true, 32))
+        assertEquals(Route.SYSTEM_PAGE, NotificationAccessRoute.decide(false, false, 34))
+        assertEquals(Route.GUIDED_STEPS, NotificationAccessRoute.decide(false, true, 34))
+        assertEquals(Route.GUIDED_STEPS, NotificationAccessRoute.decide(false, null, 33))
+    }
+
+    @Test fun rebindIsRateLimitedAndNeedsAccessWithoutConnection() {
+        val gap = ListenerRebind.MIN_INTERVAL_MS
+        assertTrue(ListenerRebind.shouldRebind(5, 0, accessGranted = true, connected = false))
+        assertFalse(ListenerRebind.shouldRebind(5, 0, accessGranted = false, connected = false))
+        assertFalse(ListenerRebind.shouldRebind(5, 0, accessGranted = true, connected = true))
+        assertFalse(ListenerRebind.shouldRebind(gap, 1, accessGranted = true, connected = false))
+        assertTrue(ListenerRebind.shouldRebind(gap + 1, 1, accessGranted = true, connected = false))
+    }
+
+    @Test fun oemCandidatesPerManufacturerEndWithTheGenericList() {
+        val xiaomi = OemBackground.candidates("Xiaomi", "p")
+        assertEquals("com.miui.securitycenter", xiaomi.first().component?.packageName)
+        assertEquals("com.oplus.battery", OemBackground.candidates("realme", "p").first().component?.packageName)
+        assertEquals(1, OemBackground.candidates("samsung", "p").size)
+        for (m in listOf("xiaomi", "oppo", "samsung")) assertEquals(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, OemBackground.candidates(m, "p").last().action)
+    }
+
+    @Test fun oemPicksFirstResolvableElseNull() {
+        val list = OemBackground.candidates("xiaomi", "p")
+        assertEquals(list[1], OemBackground.pick(list) { it === list[1] || it === list[2] })
+        assertEquals(list.last(), OemBackground.pick(list) { it === list.last() })
+        assertNull(OemBackground.pick(list) { false })
+    }
+
+    @Test fun oemDoneNeedsExemptionAndAVisit() {
+        assertEquals(true, OemBackground.done(true, true))
+        assertNull(OemBackground.done(true, false))
+        assertNull(OemBackground.done(false, true))
+        assertNull(OemBackground.done(null, true))
+    }
+
+    @Test fun batteryFallsBackToTheListWhenTheDialogCannotResolve() {
+        assertEquals(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, BatteryExemption.intent(true, "p").action)
+        assertEquals(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, BatteryExemption.intent(false, "p").action)
+    }
+
+    @Test fun watchdogNotifiesOnceWhenWantedAndGone() {
+        assertTrue(ServiceWatchdog.shouldNotify(wanted = true, alive = false, told = false))
+        assertFalse(ServiceWatchdog.shouldNotify(true, false, told = true))
+        assertFalse(ServiceWatchdog.shouldNotify(true, alive = true, told = false))
+        assertFalse(ServiceWatchdog.shouldNotify(wanted = false, alive = false, told = false))
+    }
+
+    @Test fun lanListenerFailureNeedsAProviderThatCouldNotBind() {
+        assertTrue(LanListener.failed(providerExists = true, tcpUp = false))
+        assertFalse(LanListener.failed(true, true))
+        assertFalse(LanListener.failed(false, false))
+    }
+}

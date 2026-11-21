@@ -751,6 +751,11 @@ public class LanLinkProvider extends BaseLinkProvider {
     /** False while no port of the range could be bound (see [#setupTcpListener]); LAN links cannot be accepted then. */
     private volatile boolean tcpListenerUp = false;
 
+    /** True once the provider started listening but no port could be opened (ROB-1). */
+    public boolean isTcpListenerFailed() {
+        return listening && !tcpListenerUp;
+    }
+
     public boolean isTcpListenerUp() {
         return tcpListenerUp;
     }
@@ -949,6 +954,14 @@ public class LanLinkProvider extends BaseLinkProvider {
             startAnnouncingIfListening();
 
             broadcastUdpIdentityPacket(null);
+        }
+    }
+
+    /** Tries the TCP listener again without touching links (the Settings "Try again" row). */
+    public void retryTcpListener() {
+        if (listening && !tcpListenerUp) {
+            setupTcpListener();
+            startAnnouncingIfListening();
         }
     }
 

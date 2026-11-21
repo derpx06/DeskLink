@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import org.desklink.mobile.R
 
 /**
@@ -20,7 +19,7 @@ object SystemSettingsOpener {
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         if (context !is android.app.Activity) details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(details) }
-        Toast.makeText(context, R.string.settings_open_fallback_hint, Toast.LENGTH_LONG).show()
+        org.desklink.mobile.ui.compose.components.DeskToast.system(context, R.string.settings_open_fallback_hint, long = true)
         return false
     }
 }

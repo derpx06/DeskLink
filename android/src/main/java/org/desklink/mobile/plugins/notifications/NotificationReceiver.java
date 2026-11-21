@@ -113,6 +113,13 @@ public class NotificationReceiver extends NotificationListenerService {
         if (connectedInstance == this) connectedInstance = null;
         super.onListenerDisconnected();
         connected = false;
+        // Android may leave the listener unbound after this; ask for it back (rate limited, only while access is on).
+        org.desklink.mobile.helpers.ListenerRebind.INSTANCE.requestIfNeeded(getApplicationContext(), false);
+    }
+
+    public static boolean isListenerConnected() {
+        NotificationReceiver service = connectedInstance;
+        return service != null && service.connected;
     }
 
     public boolean isConnected() {

@@ -131,6 +131,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:excludeFromRecents="true"
             android:taskAffinity="" />
         <activity
+            android:name="org.desklink.mobile.plugins.notifications.NotificationAccessSetupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent" />
+        <receiver android:name="org.desklink.mobile.helpers.ServiceWatchdogReceiver" android:exported="false" />
+        <activity
             android:name="org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity"
             android:exported="false"
             android:excludeFromRecents="true"

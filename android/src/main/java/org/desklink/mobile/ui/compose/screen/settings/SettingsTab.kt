@@ -617,7 +617,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
             )
             if (!org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(context)) {
                 AllowRow(stringResource(R.string.settings_perm_notification_access), stringResource(R.string.settings_perm_notification_access_summary, desk.name)) {
-                    org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    org.desklink.mobile.helpers.NotificationAccessRoute.open(context)
                 }
             }
         }

@@ -84,7 +84,8 @@ class AskConsentActivity : ComponentActivity() {
                 org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), launch = request::launch)
             feature.specialAction() != null && !specialGranted(feature) -> {
                 // The system page, or this app's own page with a hint when the phone has none.
-                org.desklink.mobile.helpers.SystemSettingsOpener.open(this, Intent(feature.specialAction()))
+                if (feature.specialAction() == android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) org.desklink.mobile.helpers.NotificationAccessRoute.open(this)
+                else org.desklink.mobile.helpers.SystemSettingsOpener.open(this, Intent(feature.specialAction()))
                 awaySpecial = true
             }
             feature == Asks.Feature.PHOTOS && org.desklink.mobile.plugins.gallery.GalleryWatcher.folders(this, desk).isEmpty() -> {

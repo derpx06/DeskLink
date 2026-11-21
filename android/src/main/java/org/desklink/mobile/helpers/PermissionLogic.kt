@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.helpers
+
+import android.app.AppOpsManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import androidx.core.app.NotificationManagerCompat
+
+/** Notification access: whether Allow goes to the guided steps or straight to Android's page. */
+object NotificationAccessRoute {
+    enum class Route { ALREADY_ON, SYSTEM_PAGE, GUIDED_STEPS }
+
+    /**
+     * [restricted] is what AppOps says (null = unreadable). Android 13+ greys the switch of a sideloaded app until
+     * "Allow restricted settings", so unknown counts as restricted there; an explicit false goes straight to the page.
+     */
+    fun decide(enabled: Boolean, restricted: Boolean?, sdk: Int): Route = when {
+        enabled -> Route.ALREADY_ON
+        sdk < Build.VERSION_CODES.TIRAMISU -> Route.SYSTEM_PAGE
+        restricted == false -> Route.SYSTEM_PAGE
+        else -> Route.GUIDED_STEPS
+    }
+
+    /** OP_ACCESS_RESTRICTED_SETTINGS (hidden API, 33+): true = restricted, null = cannot be read. Never throws. */
+    fun restricted(context: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return runCatching {
+            val ops = context.getSystemService(AppOpsManager::class.java)
+            val op = AppOpsManager::class.java.getField("OPSTR_ACCESS_RESTRICTED_SETTINGS").get(null) as String
+            val mode = ops.unsafeCheckOpNoThrow(op, android.os.Process.myUid(), context.packageName)
+            mode != AppOpsManager.MODE_ALLOWED
+        }.getOrNull()
+    }
+
+    fun enabled(context: Context) = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+    /** What an Allow button calls: the steps when the switch will be greyed out, else Android's own page. */
+    fun open(context: Context) {
+        when (decide(enabled(context), restricted(context), Build.VERSION.SDK_INT)) {
+            Route.ALREADY_ON -> Unit
+            Route.SYSTEM_PAGE -> SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            Route.GUIDED_STEPS -> context.startActivity(
+                Intent(context, org.desklink.mobile.plugins.notifications.NotificationAccessSetupActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
+/** Asks Android to bind the notification listener again (it can stay unbound after a crash or OEM kill). Rate limited. */
+object ListenerRebind {
+    const val MIN_INTERVAL_MS = 30_000L
+    private var last = 0L
+
+    /** At most once per [MIN_INTERVAL_MS]; only when access is on but the listener is not connected. */
+    fun shouldRebind(now: Long, lastAt: Long, accessGranted: Boolean, connected: Boolean) =
+        accessGranted && !connected && (lastAt == 0L || now - lastAt >= MIN_INTERVAL_MS)
+
+    @Synchronized
+    fun requestIfNeeded(context: Context, connected: Boolean = org.desklink.mobile.plugins.notifications.NotificationReceiver.isListenerConnected()): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!shouldRebind(now, last, NotificationAccessRoute.enabled(context), connected)) return false
+        last = now
+        return runCatching {
+            NotificationListenerService.requestRebind(ComponentName(context, org.desklink.mobile.plugins.notifications.NotificationReceiver::class.java))
+        }.isSuccess
+    }
+}
+
+/** Per-OEM places to keep the service alive, tried in order; the first an app resolves is opened. */
+object OemBackground {
+    fun candidates(manufacturer: String, pkg: String): List<Intent> {
+        val m = manufacturer.lowercase()
+        val xiaomi = m in setOf("xiaomi", "redmi", "poco")
+        return buildList {
+            if (xiaomi) {
+                add(Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"))
+                add(Intent("miui.intent.action.POWER_HIDE_MODE_APP_LIST").addCategory(Intent.CATEGORY_DEFAULT))
+                add(Intent().setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity").putExtra("package_name", pkg).putExtra("package_label", pkg))
+            }
+            if (m in setOf("oppo", "realme", "oneplus")) {
+                add(Intent().setClassName("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity"))
+            }
+            add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    /** The first candidate that [resolves]; null when none do. */
+    fun pick(candidates: List<Intent>, resolves: (Intent) -> Boolean): Intent? = candidates.firstOrNull(resolves)
+
+    /** True where Android can say it: battery optimisation exempt. Null on others (no signal exists for autostart). */
+    fun done(exempt: Boolean?, visited: Boolean): Boolean? = if (exempt == true && visited) true else null
+
+    fun open(context: Context, manufacturer: String): Boolean {
+        val pm = context.packageManager
+        val intent = pick(candidates(manufacturer, context.packageName)) {
+            it.resolveActivity(pm) != null
+        } ?: return false
+        return SystemSettingsOpener.open(context, intent)
+    }
+}
+
+/** Battery optimisation exemption: the request dialog, else the list screen. */
+object BatteryExemption {
+    fun isExempt(context: Context) = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+
+    /** The intent to launch: the dialog when something resolves it, else the optimisation list. */
+    fun intent(requestResolves: Boolean, pkg: String): Intent =
+        if (requestResolves) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$pkg"))
+        else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+
+    fun request(context: Context) {
+        val dialog = intent(true, context.packageName)
+        val launch = if (context is android.app.Activity) dialog else Intent(dialog).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(launch) }.isSuccess) return
+        SystemSettingsOpener.open(context, intent(false, context.packageName))
+    }
+}
+
+/** The LAN listener (ROB-1): which state the UI shows. */
+object LanListener {
+    /** Down only when a provider exists and could not open a port; no provider yet is not a failure. */
+    fun failed(providerExists: Boolean, tcpUp: Boolean) = providerExists && !tcpUp
+
+    fun failed(): Boolean {
+        val p = org.desklink.mobile.backends.lan.LanLinkProvider.instance
+        return failed(p != null, p == null || !p.isTcpListenerFailed)
+    }
+
+    /** Retries the bind (the same path a network change takes). */
+    fun retry() { runCatching { org.desklink.mobile.backends.lan.LanLinkProvider.instance?.retryTcpListener() } }
+}

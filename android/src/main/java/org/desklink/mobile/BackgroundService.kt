@@ -239,6 +239,9 @@ class BackgroundService : Service() {
         if (org.desklink.mobile.helpers.CrashLoop.safeMode(this)) { safeStart = true; return }
         this.applicationInstance = DeskLinkApplication.getInstance()
         instance = this
+        org.desklink.mobile.helpers.ServiceWatchdog.onServiceStarted(this)
+        // Access is on but the listener is not bound (killed, crashed): ask Android to bind it again, off the main thread.
+        kotlin.concurrent.thread(name = "listener-rebind") { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(applicationContext) }
         // The update check refreshes its cache about daily, UI-free, and fails silently (docs/UPDATES.md 4.1).
         org.desklink.mobile.update.UpdateRuntime.startBackground(this)
         // Android binds the accessibility service within a second or two of the process starting; still unbound after
@@ -587,6 +590,7 @@ class BackgroundService : Service() {
         leaseRecheck.removeCallbacks(networkLostReport)
         // Only a service that was connected: a refused foreground start ends in stopSelf() -> onDestroy
         // with nothing to report and providers half set up.
+        if (reportsOnDestroy(wasInitialized)) org.desklink.mobile.helpers.ServiceWatchdog.onServiceStopped(applicationContext)
         if (reportsOnDestroy(wasInitialized)) LeavingReport.shared.report("service-stopped", LeavingReport.DESTROY_WAIT_MS)
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
         screenReceiver = null
