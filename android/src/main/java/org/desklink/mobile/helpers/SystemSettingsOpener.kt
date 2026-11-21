@@ -1,0 +1,26 @@
+package org.desklink.mobile.helpers
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import org.desklink.mobile.R
+
+/**
+ * Opens a system settings page for an Allow button. Some phones (Xiaomi, HyperOS, ColorOS) have no
+ * page for an action, or block it for an app that was not installed from a store: the button used to
+ * do nothing at all. Now it falls back to DeskLink's own App info page and says what to do there.
+ */
+object SystemSettingsOpener {
+    /** True when [intent] opened; false when the App info fallback did. */
+    fun open(context: Context, intent: Intent): Boolean {
+        val launch = if (context is android.app.Activity) intent else Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(launch) }.isSuccess) return true
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        if (context !is android.app.Activity) details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(details) }
+        Toast.makeText(context, R.string.settings_open_fallback_hint, Toast.LENGTH_LONG).show()
+        return false
+    }
+}

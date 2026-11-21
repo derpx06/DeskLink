@@ -83,8 +83,9 @@ class AskConsentActivity : ComponentActivity() {
             feature.kind == Asks.Kind.PERMISSION && feature.permissions().any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED } ->
                 org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), launch = request::launch)
             feature.specialAction() != null && !specialGranted(feature) -> {
-                awaySpecial = runCatching { startActivity(Intent(feature.specialAction())) }.isSuccess
-                if (!awaySpecial) done()
+                // The system page, or this app's own page with a hint when the phone has none.
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(this, Intent(feature.specialAction()))
+                awaySpecial = true
             }
             feature == Asks.Feature.PHOTOS && org.desklink.mobile.plugins.gallery.GalleryWatcher.folders(this, desk).isEmpty() -> {
                 // The folders it watches are picked by hand: the computer's Files settings, where the picker is.

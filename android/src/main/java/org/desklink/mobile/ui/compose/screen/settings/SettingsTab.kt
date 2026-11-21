@@ -617,7 +617,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
             )
             if (!org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(context)) {
                 AllowRow(stringResource(R.string.settings_perm_notification_access), stringResource(R.string.settings_perm_notification_access_summary, desk.name)) {
-                    runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                    org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                 }
             }
         }
@@ -633,7 +633,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
         )
         if (desk.deskNotificationsOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !granted(context, Manifest.permission.POST_NOTIFICATIONS)) {
             AllowRow(stringResource(R.string.settings_perm_notifications), stringResource(R.string.settings_perm_notifications_summary)) {
-                runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             }
         }
         DeskSwitch(desk, actions, keys.COMMAND_ALERTS, stringResource(R.string.settings_command_alerts), R.drawable.sym_notifications_active, stringResource(R.string.settings_command_alerts_summary), desk.remote?.commandAlerts == true)

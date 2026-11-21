@@ -1499,7 +1499,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     device?.let { setPluginEnabled(it, Plugin.getPluginKey(org.desklink.mobile.plugins.activity.ActivityPlugin::class.java), on) }
                     // Notification access is asked for only now, when the person turns this on.
                     if (on && !org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(this)) {
-                        runCatching { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                        org.desklink.mobile.helpers.SystemSettingsOpener.open(this, Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     }
                 },
                 onDeskSetting = { key, on -> deskSet(key, on) },
@@ -1507,7 +1507,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     device?.let { setPluginEnabled(it, Plugin.getPluginKey(MprisReceiverPlugin::class.java), on) }
                     // Notification access is asked for only now, when the person turns this on.
                     if (on && !org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(this)) {
-                        runCatching { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                        org.desklink.mobile.helpers.SystemSettingsOpener.open(this, Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     }
                 },
                 onCalls = { on ->
