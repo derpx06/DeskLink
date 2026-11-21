@@ -45,7 +45,7 @@ class LegacyPolicyTest {
 
     @Test fun noScreenStillUsesTheXmlToolbar() {
         val users = sources.filter { "toolbar_layout" in it.readText() || "setSupportActionBar" in it.readText() }
-        // Find My Phone is rebuilt by its own branch (the call-style ring screen).
-        assertEquals(listOf("FindMyPhoneActivity.java"), users.map { it.name })
+        // Find My Phone was the last one; its call-style ring screen is Compose now.
+        assertEquals(emptyList<String>(), users.map { it.name })
     }
 }
