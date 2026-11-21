@@ -238,6 +238,26 @@ public class MouseReceiverService extends AccessibilityService {
         return s.dispatchGesture(createClick(x, y, 1 /*ms*/), null, null);
     }
 
+    /** Two taps 60 ms apart in one gesture: what a desk double-click means on a touch screen. */
+    @RequiresApi(api = Build.VERSION_CODES.N)
+    public static boolean doubleClick(int x, int y) {
+        final MouseReceiverService s = instance;
+        if (s == null) return false;
+        Path p = new Path();
+        p.moveTo(x, y);
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(p, 0, 1));
+        b.addStroke(new GestureDescription.StrokeDescription(p, 61, 1));
+        return s.dispatchGesture(b.build(), null, null);
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.N)
+    public static boolean doubleClick() {
+        final MouseReceiverService s = instance;
+        if (s == null) return false;
+        return doubleClick(s.getX(), s.getY());
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.N)
     public static boolean longClick() {
         final MouseReceiverService s = instance;

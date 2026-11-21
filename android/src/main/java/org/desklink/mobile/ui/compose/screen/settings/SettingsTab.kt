@@ -174,10 +174,11 @@ fun SettingsTab(
     /** Counts links into Settings (a Home step, a notice): one to a part already open scrolls to it again. */
     linkCount: Int = 0,
 ) {
-    // From 720 dp wide and 560 dp high (a tablet, an unfolded phone; not a phone on its side) the list of pages sits
+    // From 600 dp wide and 300 dp high (a tablet, an unfolded phone, a floating window; not a phone on its side) the list of pages sits
     // beside the open page, as on the computer; otherwise the list and each page are screens of their own. Every row
     // is on its page either way. Crossing the width (a rotation) drops the scroll offsets and the search text.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val listWidth = if (maxWidth < 840.dp) 280.dp else 340.dp
         val split = maxWidth >= SPLIT_AT && maxHeight >= SPLIT_MIN_HEIGHT
         androidx.compose.runtime.SideEffect { onSplit(split) }
         if (split) {
@@ -186,7 +187,7 @@ fun SettingsTab(
             val shown = route?.takeIf { SettingsPage.groupOf(it) in pages } ?: pages.first().route
             val selected = SettingsPage.groupOf(shown)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(340.dp).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
+                Box(Modifier.width(listWidth).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
@@ -202,8 +203,9 @@ fun SettingsTab(
 }
 
 /** Where the tab is narrower than this, the list and a page are separate screens. */
-private val SPLIT_AT = 720.dp
-private val SPLIT_MIN_HEIGHT = 560.dp
+private val SPLIT_AT = 600.dp
+// A short window (a small floating one, a tablet with a taskbar) still splits: both panes scroll.
+private val SPLIT_MIN_HEIGHT = 300.dp
 
 @Composable
 private fun SettingsRoute(
@@ -835,17 +837,18 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
                 !desk.accessibilityOn -> stringResource(R.string.settings_glide_accessibility, desk.name)
                 else -> stringResource(R.string.settings_glide_on, desk.name)
             },
-            checked = desk.glideOn,
+            // One coherent state: on only when Glide is allowed AND the service can act; otherwise a tap fixes it.
+            checked = desk.glideOn && desk.accessibilityOn,
             onClick = {
-                actions.onGlide(!desk.glideOn)
-                // The accessibility service is asked for only now, with the steps past "Restricted setting".
-                if (!desk.glideOn && !desk.accessibilityOn) AccessibilitySetupActivity.open(context)
+                if (desk.glideOn && !desk.accessibilityOn) AccessibilitySetupActivity.open(context)
+                else {
+                    actions.onGlide(!desk.glideOn)
+                    // The accessibility service is asked for only now, with the steps past "Restricted setting".
+                    if (!desk.glideOn && !desk.accessibilityOn) AccessibilitySetupActivity.open(context)
+                }
             },
         )
         if (desk.glideOn) org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "glide")
-        if (desk.glideOn && !desk.accessibilityOn) {
-            AllowRow(stringResource(R.string.settings_perm_accessibility), stringResource(R.string.settings_perm_accessibility_summary, desk.name)) { AccessibilitySetupActivity.open(context) }
-        }
     }
     AccessibilityFootprint(desk.accessibilityOn, prefs, changed)
     SectionLabel(stringResource(R.string.sg_control_desk_screen, desk.name))
@@ -1076,9 +1079,9 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
         GroupRow(stringResource(R.string.privacy_policy), icon = R.drawable.sym_open_in_new, subtitle = stringResource(R.string.privacy_policy_summary), onClick = {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, privacyUrl.toUri())) }
         })
-        // Unpair is the last row of Privacy & security, as on the computer.
-        UnpairRow(desk, actions)
     }
+    // Unpair is the last row of Privacy & security, as on the computer, set apart in a group of its own.
+    if (desk != null) RowGroup { UnpairRow(desk, actions) }
 }
 
 @Composable

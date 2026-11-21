@@ -100,17 +100,18 @@ class MouseReceiverPlugin : Plugin() {
                     return if (hasAbsolutePosition) MouseReceiverService.click(x, y)
                     else MouseReceiverService.click()
                 }
-                isDoubleClick -> { // left & right
-                    // Log.i("MouseReceiverPlugin", "doubleClick")
-                    return MouseReceiverService.recentButton()
+                isDoubleClick -> { // two taps; Recents belongs to forwardclick only
+                    return if (hasAbsolutePosition) MouseReceiverService.doubleClick(x, y)
+                    else MouseReceiverService.doubleClick()
                 }
                 isMiddleClick -> {
                     // Log.i("MouseReceiverPlugin", "middleClick")
                     return MouseReceiverService.homeButton()
                 }
                 isRightClick -> {
-                    // TODO right-click menu emulation
-                    return MouseReceiverService.backButton()
+                    // A touch screen's context menu is a long press at the pointer; Back is backclick only.
+                    return if (hasAbsolutePosition) MouseReceiverService.longClick(x, y)
+                    else MouseReceiverService.longClick()
                 }
                 isForwardClick -> {
                     return MouseReceiverService.recentButton()

@@ -425,7 +425,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_saving">Saving…</string>
     <string name="settings_session_password">Ask before terminal and screen access</string>
     <string name="settings_session_password_set">Password set at %1$s. Asked once per connection.</string>
-    <string name="settings_session_password_unset">No password set at %1$s</string>
+    <string name="settings_session_password_unset">Off. Set a password on %1$s to be asked first</string>
     <plurals name="queued_actions_expired">
         <item quantity="one">%2$s was offline: %1$d action was not sent</item>
         <item quantity="other">%2$s was offline: %1$d actions were not sent</item>
@@ -617,7 +617,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_glide_explain">Move %1$s\'s mouse past its screen edge and it carries on here: its pointer and keyboard control this phone, as if the two screens were side by side.</string>
     <string name="settings_glide_on">On here. Move %1$s\'s pointer past its screen edge onto this phone</string>
     <string name="settings_glide_off">Off. Move %1$s\'s pointer past its screen edge onto this phone</string>
-    <string name="settings_glide_accessibility">Turn on DeskLink\'s accessibility service so %1$s can point and type here</string>
+    <string name="settings_glide_accessibility">Tap to turn on DeskLink\'s accessibility service so %1$s can point and type here</string>
     <!-- F8b: Bucket progress -->
     <string name="bucket_of_total" formatted="false">%1$s of %2$s</string>
     <string name="bucket_joined" formatted="false">%1$s · %2$s</string>
