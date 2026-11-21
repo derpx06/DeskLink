@@ -65,6 +65,7 @@ import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.TextScale
 import androidx.compose.ui.graphics.compositeOver
 import org.desklink.mobile.ui.compose.LightTokens
+import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.tokens
 
@@ -86,7 +87,7 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
     val haptics = rememberDeskHaptics()
-    val ms = if (rememberReducedMotion()) 0 else 160
+    val ms = if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE
     CappedFontScale(1.3f) {
         Row(
             modifier.fillMaxWidth().selectableGroup().background(t.fill, RoundedCornerShape(30.dp)).padding(4.dp),
@@ -127,7 +128,7 @@ fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifi
     val t = tokens
     val shape = RoundedCornerShape(8.dp)
     val haptics = rememberDeskHaptics()
-    val ms = if (rememberReducedMotion()) 0 else 160
+    val ms = if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE
     val fill by animateColorAsState(if (selected) t.accentContainer else Color.Transparent, tween(ms), label = "chip-fill")
     val edge by animateColorAsState(if (selected) Color.Transparent else t.hairlineStrong, tween(ms), label = "chip-edge")
     Box(
@@ -292,7 +293,7 @@ fun ActionTile(
 fun DeskProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color = tokens.accent, track: Color = tokens.surface2) {
     val target = progress.coerceIn(0f, 1f)
     // Glides to each new value; still with "Remove animations".
-    val p by androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(if (rememberReducedMotion()) 0 else 300), label = "progress")
+    val p by androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(if (rememberReducedMotion()) 0 else org.desklink.mobile.ui.compose.DeskLinkMotion.SLOW), label = "progress")
     Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(track).progressSemantics(target)) {
         Box(Modifier.fillMaxWidth(p).height(6.dp).background(color, RoundedCornerShape(3.dp)))
     }

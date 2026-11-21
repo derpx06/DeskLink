@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.onboarding
 
+import org.desklink.mobile.ui.compose.DeskLinkFixed
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +27,7 @@ import org.desklink.mobile.ui.compose.tokens
 @Composable
 fun LogoTile(size: Dp, modifier: Modifier = Modifier, corner: Dp = size * 0.29f, mark: Dp = size * 0.6f) {
     val shape = RoundedCornerShape(corner)
-    Box(modifier.size(size).background(Color(0xFF14213D), shape).border(1.dp, tokens.hairline, shape), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).background(DeskLinkFixed.logoBg, shape).border(1.dp, tokens.hairline, shape), contentAlignment = Alignment.Center) {
         Image(painterResource(R.drawable.desklink_mark), contentDescription = null, modifier = Modifier.size(mark))
     }
 }

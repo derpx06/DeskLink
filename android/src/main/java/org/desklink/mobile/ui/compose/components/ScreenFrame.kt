@@ -19,7 +19,7 @@ import org.desklink.mobile.ui.compose.tokens
 
 /**
  * The frame of a pushed screen that has its own activity (address list, networks, notification apps, share target): the page colour,
- * the system bars' room, Back and a [title] on top, and the content kept to 720 dp on a tablet. [overlay] sits over the content
+ * the system bars' room, Back and a [title] on top, and the content kept to 720 dp (840 on an expanded window, so a tablet or an unfolded foldable is not a phone column) and centred. [overlay] sits over the content
  * (a floating button, a snackbar host).
  */
 @Composable
@@ -32,7 +32,7 @@ fun DeskScreenFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Box(Modifier.widthIn(max = if (rememberWidthClass() == WidthClass.Expanded) 840.dp else 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
                 ScreenHeader(onBack, title = title, actions = actions)
                 content()

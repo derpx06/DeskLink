@@ -42,6 +42,13 @@ class TokenContrastTest {
             Triple("textDim on surface", t.textDim, t.surface),
             Triple("textDim on surface2", t.textDim, t.surface2),
             Triple("text on accentContainer", t.text, t.accentContainer),
+            // The layered steps: card, raised (menus), sheet.
+            Triple("text on raised", t.text, t.raised),
+            Triple("textDim on raised", t.textDim, t.raised),
+            Triple("accentText on raised", t.accentText, t.raised),
+            Triple("text on sheet", t.text, t.sheet),
+            Triple("textDim on sheet", t.textDim, t.sheet),
+            Triple("accentText on sheet", t.accentText, t.sheet),
             Triple("text on navBar", t.text, t.navBar),
             Triple("textDim on navBar", t.textDim, t.navBar),
             Triple("onAccentContainer on primaryContainer pair", t.onPrimaryContainer, t.primaryContainer),
@@ -95,6 +102,10 @@ class TokenContrastTest {
             Triple("amber dot on surface", t.amber, t.surface),
             Triple("red dot on surface", t.red, t.surface),
             Triple("coral dot on surface", t.coral, t.surface),
+            // Feature hues are glyphs only: 3:1 on the card, the page and a raised layer.
+            *listOf("sky" to t.hue.sky, "teal" to t.hue.teal, "violet" to t.hue.violet, "rose" to t.hue.rose, "sand" to t.hue.sand, "leaf" to t.hue.leaf).flatMap { (n, c) ->
+                listOf(Triple("$n hue on surface", c, t.surface), Triple("$n hue on bg", c, t.bg), Triple("$n hue on raised", c, t.raised))
+            }.toTypedArray(),
             // An offline glyph and a disabled icon: faint, but never under 3.
             Triple("textFaint on surface", t.textFaint, t.surface),
             Triple("textFaint on the page", t.textFaint, t.bg),
@@ -106,6 +117,14 @@ class TokenContrastTest {
             Triple("off-switch outline on surface", t.switchOutline, t.surface),
             Triple("off-switch outline on bg", t.switchOutline, t.bg),
         )
+    }
+
+    /** The layers step in tone: bg, card, raised, sheet are four different colours in every palette but the strict ones may tie raised and sheet. */
+    @Test
+    fun layersAreDistinctInTheSoftPalettes() {
+        for (t in listOf(LightTokens, DarkTokens)) {
+            assertTrue(t.bg != t.surface && t.surface != t.raised && t.raised != t.sheet || (!t.isDark && t.raised == t.sheet && t.surface != t.raised))
+        }
     }
 
     /** In dark the card colour is 1.1:1 against the track; the selected segment is the accent container with an accent edge. */
