@@ -617,7 +617,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- F4: glide -->
     <string name="received_file_public">File received</string>
     <string name="filter_no_apps">No apps that send notifications were found.</string>
-    <string name="filter_no_match">No app matches "%1$s".</string>
+    <string name="filter_no_match">No app matches \u201c%1$s\u201d.</string>
     <string name="filter_private_chip">Private</string>
     <string name="privacy_options_for">Privacy options for %1$s</string>
     <string name="glide_stop">Stop Glide</string>

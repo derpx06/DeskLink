@@ -174,7 +174,7 @@ fun SettingsTab(
     /** Counts links into Settings (a Home step, a notice): one to a part already open scrolls to it again. */
     linkCount: Int = 0,
 ) {
-    // From 600 dp wide and 300 dp high (a tablet, an unfolded phone, a floating window; not a phone on its side) the list of pages sits
+    // From 600 dp wide and 400 dp high (a tablet, an unfolded phone, a floating window; not a phone on its side) the list of pages sits
     // beside the open page, as on the computer; otherwise the list and each page are screens of their own. Every row
     // is on its page either way. Crossing the width (a rotation) drops the scroll offsets and the search text.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -204,8 +204,8 @@ fun SettingsTab(
 
 /** Where the tab is narrower than this, the list and a page are separate screens. */
 private val SPLIT_AT = 600.dp
-// A short window (a small floating one, a tablet with a taskbar) still splits: both panes scroll.
-private val SPLIT_MIN_HEIGHT = 300.dp
+// A small floating window (640x420) still splits, both panes scroll; a phone on its side (about 360 high) does not.
+private val SPLIT_MIN_HEIGHT = 400.dp
 
 @Composable
 private fun SettingsRoute(
