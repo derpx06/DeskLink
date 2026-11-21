@@ -93,7 +93,7 @@ impl EmptyKind {
 
     /// Search results go in lists; the rest are whole pages.
     pub(crate) fn default_compact(self) -> bool {
-        matches!(self, Self::NoResults)
+        matches!(self, Self::NoResults | Self::NotificationsQuiet)
     }
 }
 

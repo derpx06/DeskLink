@@ -522,7 +522,8 @@ impl Page {
         ));
         self.note.set_visible(!all.is_empty());
         // No box to search over nothing the page cannot show anyway.
-        self.search.set_visible(!(access_off && all.is_empty()));
+        self.search
+            .set_visible(!all.is_empty() || !self.search.text().is_empty());
         self.access.root.set_visible(access_off && !all.is_empty());
         self.off.root.set_visible(access_off && all.is_empty());
         self.empty.root.set_visible(!access_off && all.is_empty());

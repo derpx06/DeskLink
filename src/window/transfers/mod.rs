@@ -599,7 +599,7 @@ fn open_downloads_button() -> gtk::Button {
     button.set_tooltip_text(Some(
         "Open the folder your received files are saved in (Downloads/DeskLink)",
     ));
-    mark_narrow(&button);
+    mark_compact(&button);
     button
 }
 

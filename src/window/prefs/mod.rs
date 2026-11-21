@@ -1031,6 +1031,24 @@ fn build_view(
         nav.push_by_tag(&tag(index));
         nav.set_animate_transitions(true);
     }
+    // A section opened while a search is typed (the side list's rows, a
+    // push) would show its group still in the results box, or hidden for
+    // matching nothing: only the title and "For this computer". Opening a
+    // section ends the search, whichever way it was opened.
+    nav.connect_visible_page_notify(|nav| {
+        let on_section = nav
+            .visible_page()
+            .and_then(|page| page.tag())
+            .is_some_and(|tag| tag.starts_with("page-"));
+        if on_section {
+            if let Some(search) = SEARCH.with(|slot| slot.borrow().upgrade()) {
+                if !search.text().is_empty() {
+                    search.set_text("");
+                    search.emit_by_name::<()>("search-changed", &[]);
+                }
+            }
+        }
+    });
     nav.connect_visible_page_notify(move |nav| {
         let now: Option<usize> = nav.visible_page().and_then(|page| {
             page.tag()

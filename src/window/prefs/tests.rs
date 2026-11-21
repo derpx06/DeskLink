@@ -506,6 +506,41 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
     });
 }
 
+/// The owner's blank pages: a section opened (the side list's route) while a
+/// search was typed showed only its title, its group hidden or in the results.
+/// (Needs a display.)
+#[test]
+fn a_section_opened_during_a_search_shows_its_rows() {
+    crate::test_display::run(|| {
+        let (view, _daemon) = view_for_tests();
+        let search = SEARCH.with(|slot| slot.borrow().upgrade()).unwrap();
+        search.set_text("glide");
+        search.emit_by_name::<()>("search-changed", &[]);
+        for index in [3, 4] {
+            view.root.replace_with_tags(&["list", tag(index).as_str()]);
+            let page = view.pages[index].child().unwrap();
+            let group = page
+                .first_child()
+                .and_then(|_| {
+                    let mut c = page.first_child();
+                    while let Some(w) = c {
+                        if let Some(home) = w.last_child().filter(|_| w.is::<gtk::Box>()) {
+                            if home.is::<adw::PreferencesGroup>() {
+                                return Some(home);
+                            }
+                        }
+                        c = w.next_sibling();
+                    }
+                    None
+                })
+                .expect("the section's group is on its page");
+            assert!(group.is_visible(), "section {index} shows its rows");
+            assert_eq!(search.text(), "", "the search ended");
+            view.root.pop();
+        }
+    });
+}
+
 /// The search reads what the rows say, not their markup: an apostrophe or
 /// an ampersand typed is found, and "amp" is not in "Privacy & security".
 /// (Needs a display.)
