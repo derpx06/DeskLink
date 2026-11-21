@@ -557,7 +557,7 @@ internal fun permissionRows(
         ))
         if (needsOemBackgroundSetting(Build.MANUFACTURER)) {
             add(PermissionRow(
-                R.drawable.sym_restart_alt, context.getString(R.string.settings_perm_oem), context.getString(R.string.settings_perm_oem_summary, desk),
+                R.drawable.sym_restart_alt, context.getString(R.string.settings_perm_oem), context.getString(if (org.desklink.mobile.helpers.OemBackground.isXiaomi(Build.MANUFACTURER)) R.string.settings_perm_oem_summary_xiaomi else R.string.settings_perm_oem_summary, desk),
                 // Only battery optimisation has a signal; autostart does not, so "done" needs both that and a visit.
                 granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), prefs.getBoolean(KEY_OEM_VISITED, false)) == true,
                 unknown = true,

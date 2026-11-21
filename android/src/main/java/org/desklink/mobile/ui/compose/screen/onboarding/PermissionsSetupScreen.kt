@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.PrimaryButton
@@ -165,7 +166,7 @@ internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () ->
     val counted = checklistCounted(rows)
     val allDone = counted.all { it.granted }
     val granted = counted.count { it.granted }
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
@@ -228,7 +229,8 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     val left = missing.size
     val shape = org.desklink.mobile.ui.compose.DeskLinkShape.group
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
-    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.amber.copy(alpha = 0.5f), shape)) {
+    // A quiet card: a hairline, amber only on the glyph. It names the first permission missing, as the desktop's Settings dot does.
+    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -242,8 +244,13 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
             Icon(painterResource(R.drawable.sym_tune), contentDescription = null, tint = t.amber, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.home_setup_title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.semantics { heading() })
-                Text(pluralStringResource(R.plurals.home_setup_left, left, left), fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim)
+                Text(
+                    if (left == 1) stringResource(R.string.home_setup_names_one, missing.first().title) else stringResource(R.string.home_setup_names_more, missing.first().title, left - 1),
+                    fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim,
+                )
             }
+            // Collapsed, the first missing one opens its own screen from here; open, the rows have their own buttons.
+            if (!expanded && missing.isNotEmpty()) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
             Icon(painterResource(if (expanded) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
         }
         if (expanded) {
@@ -261,7 +268,7 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
                     )
                 }
             }
-            PrimaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth().padding(16.dp), height = 48.dp)
+            org.desklink.mobile.ui.compose.SecondaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth().padding(16.dp), height = 48.dp, tonal = true)
         }
     }
 }

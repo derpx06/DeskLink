@@ -34,6 +34,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.withContext
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +97,12 @@ internal fun openAction(id: String, actions: HomeActions, onSendLink: () -> Unit
     }
 }
 
+/** Where the palette reads notes and builds its rows. Off the main thread; a test runs it in place (Robolectric reports its own fingerprint). */
+internal object PaletteWork {
+    @Volatile var dispatcher: kotlinx.coroutines.CoroutineDispatcher =
+        if (android.os.Build.FINGERPRINT == "robolectric") kotlinx.coroutines.Dispatchers.Unconfined else kotlinx.coroutines.Dispatchers.Default
+}
+
 /**
  * "Find anything": one search over what the app really has. Actions the connected computer offers, recent files, notes,
  * snippets, settings pages and computers, grouped. Ranking is [PaletteModel]; this file only turns the app's data into
@@ -123,13 +134,19 @@ fun PaletteScreen(
     val close = { focusManager.clearFocus(); keyboard?.hide(); onClose() }
     BackHandler(onBack = close)
 
+    // Notes and snippets are read from disk, and the ~100 rows are built, off the main thread: a big note store must not
+    // hold the first frame or a keystroke. Until they arrive the list shows the cheap part (nothing), then fills.
     val revision by NotesStore.revision.collectAsState()
-    val notes = remember(revision) { runCatching { NotesStore.notes(context) }.getOrDefault(emptyList()) }
-    val snippets = remember(revision) { runCatching { NotesStore.snippets(context) }.getOrDefault(emptyList()) }
-
-    // Rebuilt only when what it is made of changes (Home's state is rebuilt every second, equal most of the time).
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val built = remember(state, notes, snippets, configuration) { buildItems(context, state, notes, snippets) }
+    val stored by produceState<Pair<List<org.desklink.mobile.plugins.notes.Note>, List<org.desklink.mobile.plugins.notes.Snippet>>>(emptyList<org.desklink.mobile.plugins.notes.Note>() to emptyList<org.desklink.mobile.plugins.notes.Snippet>(), revision) {
+        value = withContext(PaletteWork.dispatcher) {
+            runCatching { NotesStore.notes(context) }.getOrDefault(emptyList()) to runCatching { NotesStore.snippets(context) }.getOrDefault(emptyList())
+        }
+    }
+    // Rebuilt only when what it is made of changes (Home's state is rebuilt every second, equal most of the time).
+    val built by produceState(Built(emptyList(), emptyMap(), emptyMap()), state, stored, configuration) {
+        value = withContext(PaletteWork.dispatcher) { buildItems(context, state, stored.first, stored.second) }
+    }
     val sections = remember(built, query) { PaletteModel.search(built.items, query) }
 
     val copied = stringResource(R.string.snippets_copied)
@@ -150,10 +167,12 @@ fun PaletteScreen(
 
     // The keyboard only needs room for what the tab bar does not already take (a phone has the bar; a tablet's rail is on the side).
     val bar = if (all || isWide()) 0.dp else TabBarHeight
+    // A pushed route is one centred column (720 dp at most), never stretched across a tablet; the page colour fills the window.
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
     Column(
         Modifier
+            .widthIn(max = 720.dp)
             .fillMaxSize()
-            .background(t.bg)
             // Covers Home: taps and sideways drags (which would swipe the tabs) stop here.
             .pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { }, Orientation.Horizontal)
@@ -164,8 +183,11 @@ fun PaletteScreen(
         val search: @Composable (Modifier) -> Unit = { m ->
             DeskSearchField(
                 query, { query = it }, stringResource(if (all) R.string.all_search_hint else R.string.palette_hint), stringResource(R.string.palette_clear), m, focus,
-                // The Search key: the list is already filtered as you type, so it only puts the keyboard away.
-                onSearch = { focusManager.clearFocus(); keyboard?.hide() },
+                // The Search / Enter key runs the best match (the list is already filtered as you type); with none it puts the keyboard away.
+                onSearch = {
+                    val top = sections.firstOrNull()?.items?.firstOrNull()
+                    if (query.isNotBlank() && top != null) run(top.id) else { focusManager.clearFocus(); keyboard?.hide() }
+                },
             )
         }
         if (all) {
@@ -181,31 +203,57 @@ fun PaletteScreen(
                 search(Modifier.weight(1f))
             }
         }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 24.dp),
+        // Only what is on screen is composed: groups and rows are flattened into one lazy list, each with a stable key.
+        val rows = remember(sections, query, all, built) { paletteRows(all && query.isBlank(), sections) }
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (all && query.isBlank()) {
-                AllActions.grouped.forEach { (group, entries) ->
-                    SectionHeader(stringResource(group.title))
-                    entries.forEachIndexed { i, entry ->
-                        val last = i == entries.lastIndex
-                        entry.feature?.let { f -> FeatureActionRow(f, state, divider = !last) { _, _ -> onFeature(f) } }
-                        entry.extra?.let { e -> ExtraActionRow(e, state, divider = !last) { run(e.action) } }
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is PRow.Header -> SectionHeader(row.title(groupTitleOf = { groupTitle(it) }))
+                    is PRow.Found -> PaletteRow(row.item) { run(row.item.id) }
+                    is PRow.Entry -> {
+                        row.entry.feature?.let { f -> FeatureActionRow(f, state, divider = !row.last) { _, _ -> onFeature(f) } }
+                        row.entry.extra?.let { e -> ExtraActionRow(e, state, divider = !row.last) { run(e.action) } }
                     }
                 }
-            } else sections.forEach { section ->
-                SectionHeader(groupTitle(section.group))
-                section.items.forEach { item -> PaletteRow(item) { run(item.id) } }
             }
-            if (sections.isEmpty()) {
-                Text(
-                    stringResource(R.string.palette_nothing, query.trim()),
-                    fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
+            if (sections.isEmpty() && !(all && query.isBlank()) && built.items.isNotEmpty()) {
+                item(key = "empty") { NothingFound(query.trim()) }
             }
         }
+    }
+    }
+}
+
+/** What a lazy row is: a group's title, a found item, or an entry of the unfiltered "All actions" list. */
+private sealed class PRow(val key: String) {
+    class Header(val group: ActionGroup?, val palette: PaletteGroup?) : PRow("h:" + (group?.name ?: palette!!.name)) {
+        @Composable fun title(groupTitleOf: @Composable (PaletteGroup) -> String): String = if (group != null) stringResource(group.title) else groupTitleOf(palette!!)
+    }
+    class Found(val item: PaletteItem) : PRow("i:" + item.id)
+    class Entry(val entry: ActionEntry, val last: Boolean) : PRow("e:" + entry.id)
+}
+
+private fun paletteRows(unfiltered: Boolean, sections: List<PaletteSection>): List<PRow> =
+    if (unfiltered) AllActions.grouped.flatMap { (group, entries) ->
+        listOf<PRow>(PRow.Header(group, null)) + entries.mapIndexed { i, e -> PRow.Entry(e, i == entries.lastIndex) }
+    } else sections.flatMap { s -> listOf<PRow>(PRow.Header(null, s.group)) + s.items.map { PRow.Found(it) } }
+
+/** The empty search: a quiet glyph, one sentence, and where to look instead. */
+@Composable
+private fun NothingFound(query: String) {
+    val t = tokens
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(painterResource(R.drawable.sym_search), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(40.dp))
+        Text(stringResource(R.string.palette_nothing, query), fontSize = 15.sp, lineHeight = 22.sp, color = t.text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(stringResource(R.string.palette_nothing_try), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -231,7 +279,7 @@ private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClickLabel = item.title, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_code_pairing">Pairing…</string>
+    <string name="palette_nothing_try">Try a feature, a file name, a note or a setting.</string>
+    <string name="home_setup_names_one">%1$s still needs allowing.</string>
+    <string name="home_setup_names_more">%1$s (and %2$d more) still need allowing.</string>
+    <string name="home_stops_title">Background keeps stopping</string>
+    <string name="home_stops_body">Android stopped DeskLink in the background more than once this week, so the connection drops when the screen is off.</string>
+    <string name="home_stops_fix">Fix</string>
+    <string name="home_stops_dismiss">Not now</string>
+    <string name="licenses_loading">Loading licences</string>
+    <string name="licenses_unreadable">The licence text could not be read.</string>
+    <string name="settings_perm_oem_summary_xiaomi">HyperOS stops apps with the screen off. Turn on Autostart and set Battery saver to No restrictions so %1$s stays connected.</string>
+    <string name="perm_xiaomi_title">On Xiaomi, Redmi and POCO</string>
+    <string name="perm_xiaomi_step_autostart">Security → Permissions → Autostart: turn DeskLink on.</string>
+    <string name="perm_xiaomi_step_battery">App info → Battery saver: choose No restrictions.</string>
+    <string name="perm_xiaomi_step_popups">App info → Other permissions: allow Display pop-up windows while running in the background.</string>
+    <string name="ob_chip_code" translatable="false">git push</string>
+</resources>

@@ -97,6 +97,8 @@ data class HomeState(
     val notificationsOff: Boolean = false,
     /** This phone's side of each feature: missing permissions and Glide ("Everything DeskLink does"). */
     val phone: PhoneFacts = PhoneFacts(),
+    /** Android stopped DeskLink's background service twice this week ([org.desklink.mobile.helpers.ServiceWatchdog.bannerDue]): Home says so. */
+    val serviceKeepsStopping: Boolean = false,
 ) {
     val ready get() = connection == DeviceConnection.LOCAL || connection == DeviceConnection.AWAY || connection == DeviceConnection.CONNECTED
 }
@@ -158,4 +160,8 @@ class HomeActions(
     val onAllActions: () -> Unit = {},
     /** Home's search button: "All actions" with the keyboard already up. */
     val onSearch: () -> Unit = {},
+    /** "Background keeps stopping": opens the OEM background setting. */
+    val onFixBackground: () -> Unit = {},
+    /** The banner's Not now. */
+    val onDismissBackground: () -> Unit = {},
 )
