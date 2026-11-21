@@ -185,7 +185,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
             Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1.1f)) { stage(Modifier.fillMaxWidth().heightIn(min = 220.dp).height((availableHeight - 96.dp).coerceIn(220.dp, SceneHeight.dp * 1.2f))) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
+                    TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip, stackSkip = true)
                     words(Modifier)
                 }
             }
@@ -224,11 +224,11 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
 
 /** The top row of the tour and of the glance: the segment bars, and Skip beside them while there is something to skip. */
 @Composable
-internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, onSkip: (() -> Unit)?) {
+internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, onSkip: (() -> Unit)?, stackSkip: Boolean = false) {
     val count = TourPages.size + 1
     val pageLabel = stringResource(R.string.ob_page_of, current + 1, count)
     // Skip beside the bars; at a large font it goes under them, so each bar keeps its 48 dp to touch.
-    val stacked = LocalDensity.current.fontScale > 1.3f
+    val stacked = stackSkip || LocalDensity.current.fontScale > 1.3f
     val bars: @Composable (Modifier) -> Unit = { m ->
         Row(m.semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f).widthIn(min = 48.dp)) { onPage(i) } }

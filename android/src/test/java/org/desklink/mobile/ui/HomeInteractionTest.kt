@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui
 
+import org.desklink.mobile.ui.shots.scrollIntoLazyList
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -72,6 +73,7 @@ class HomeInteractionTest {
     }
 
     private fun tap(text: String, scroll: Boolean = true) {
+        compose.scrollIntoLazyList(androidx.compose.ui.test.hasText(text))
         val node = compose.onNodeWithText(text)
         (if (scroll) node.performScrollTo() else node).performClick()
     }

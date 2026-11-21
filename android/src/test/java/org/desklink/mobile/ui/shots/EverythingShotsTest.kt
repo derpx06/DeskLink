@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.shots
 
+
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -91,8 +92,9 @@ class EverythingBehaviourTest {
     )
 
     private fun tapRow(name: String) {
-        compose.onNode(SemanticsMatcher("row $name") { it.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.any { d -> d.startsWith("$name.") } })
-            .performScrollTo().performClick()
+        val matcher = SemanticsMatcher("row $name") { it.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.any { d -> d.startsWith("$name.") } }
+        compose.scrollIntoLazyList(matcher)
+        compose.onNode(matcher).performScrollTo().performClick()
         compose.waitForIdle()
     }
 
