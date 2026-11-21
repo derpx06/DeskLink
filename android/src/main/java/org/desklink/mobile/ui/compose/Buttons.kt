@@ -56,7 +56,7 @@ fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
     // With "Remove animations" the press is the ripple alone: nothing shrinks.
     val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
-    val s = animateFloatAsState(if (pressed && !reduced) 0.97f else 1f, tween(if (reduced) 0 else 120), label = "press")
+    val s = animateFloatAsState(if (pressed && !reduced) 0.96f else 1f, if (reduced) tween(0) else DeskLinkMotion.press<Float>(), label = "press")
     // Read inside the layer: a press redraws the layer, it does not recompose the button.
     return graphicsLayer { scaleX = s.value; scaleY = s.value }
 }

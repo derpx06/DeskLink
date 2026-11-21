@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.DeskLinkFixed
 import android.provider.Settings
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -148,7 +149,7 @@ fun LaptopIllustration(frame: Color, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .size(76.dp, 50.dp)
-                .background(Brush.linearGradient(listOf(Color(0xFF4A5B86), Color(0xFF151A28))), RoundedCornerShape(7.dp))
+                .background(DeskLinkFixed.screenLit, RoundedCornerShape(7.dp))
                 .border(3.dp, frame, RoundedCornerShape(7.dp)),
         )
         Box(Modifier.offset(y = (-1).dp).size(96.dp, 6.dp).background(frame, RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)))

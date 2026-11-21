@@ -6,6 +6,8 @@
 
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.DeskLinkMotion
+import org.desklink.mobile.ui.compose.DarkTokens
 import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
@@ -81,7 +83,7 @@ fun DeskCard(
     val t = tokens
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val edge by animateColorAsState(border ?: if (pressed) t.accent else t.hairline, tween(120), label = "cardEdge")
+    val edge by animateColorAsState(border ?: if (pressed) t.accent else t.hairline, tween(DeskLinkMotion.ms(DeskLinkMotion.FAST, rememberReducedMotion())), label = "cardEdge")
     val lifted = if (t.isDark) modifier else modifier.shadow(6.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.08f))
     if (onClick != null) {
         Surface(onClick = onClick, shape = shape, color = color, border = BorderStroke(1.dp, edge), interactionSource = interaction, modifier = lifted) {
@@ -163,7 +165,7 @@ fun statusOf(connection: DeviceConnection, wantsToPair: Boolean = false): Pair<S
 @Composable
 fun StatusPill(connection: DeviceConnection, modifier: Modifier = Modifier, wantsToPair: Boolean = false) {
     val (label, color) = statusOf(connection, wantsToPair)
-    val tint by animateColorAsState(color, tween(150), label = "pill")
+    val tint by animateColorAsState(color, tween(DeskLinkMotion.BASE), label = "pill")
     Row(
         modifier
             .background(tint.copy(alpha = 0.12f), CircleShape)
@@ -233,7 +235,7 @@ fun LabelChip(text: String, modifier: Modifier = Modifier, onDark: Boolean = tru
     Text(
         text,
         style = DeskLinkType.monoSmall,
-        color = if (onDark) Color(0xFFB8BBC4) else t.textDim,
+        color = if (onDark) DarkTokens.textDim else t.textDim,
         modifier = modifier
             .background(if (onDark) Color.White.copy(alpha = 0.08f) else t.surface2, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),

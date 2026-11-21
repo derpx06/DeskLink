@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import org.desklink.mobile.ui.compose.DeskLinkFixed
 import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -324,7 +325,7 @@ private fun dayLabel(context: android.content.Context, day: Long): String {
 
 // ---- viewers ----------------------------------------------------------------------------------------------
 
-private val ViewerBg = Color(0xFF0B0B0C)
+private val ViewerBg = DeskLinkFixed.viewerBg
 
 @Composable
 private fun ViewerHeader(title: String, onBack: () -> Unit) {

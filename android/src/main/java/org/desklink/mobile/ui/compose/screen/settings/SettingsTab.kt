@@ -78,6 +78,7 @@ import org.desklink.mobile.ui.CustomDevicesActivity
 import org.desklink.mobile.ui.ThemeUtil
 import org.desklink.mobile.ui.TrustedNetworksActivity
 import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.components.AllowRow
 import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.DeskSearchField
@@ -479,18 +480,6 @@ private fun DeskSwitch(desk: DeskSettings, actions: SettingsActions, key: String
         // Not while saving: that answers itself in a moment.
         onDisabledClick = if (pending) null else ({ actions.onMessage("$title: $subtitle") }),
     )
-}
-
-/**
- * A feature is on but Android has not granted what it needs: say so where the feature is, with one button. Once Android will not ask
- * for [permissions] again the button says "Open settings" (the request then opens the app's permission page).
- */
-@Composable
-private fun AllowRow(title: String, summary: String, permissions: List<String> = emptyList(), onAllow: () -> Unit) {
-    val blocked = permissions.isNotEmpty() && org.desklink.mobile.helpers.PermissionRecovery.blocked(LocalContext.current, permissions).isNotEmpty()
-    GroupRow(title, icon = R.drawable.sym_info, subtitle = summary) {
-        SecondaryButton(stringResource(if (blocked) R.string.perm_open_settings else R.string.settings_allow), onAllow, tonal = true, height = 48.dp, modifier = Modifier.padding(start = 4.dp))
-    }
 }
 
 @Composable

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.DeskLinkFixed
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,8 +59,8 @@ import org.desklink.mobile.ui.compose.tokens
 // Wave 2's parts: the hero card, the coral live strip, the bottom sheet and the search field.
 
 /**
- * The hero card of Home: radius 28, the accent container fading to the card colour from the top left, with a soft accent
- * glow in the top right corner, and a hairline. Nothing is written over the glow: it is 20 % at its strongest.
+ * The hero card of Home: radius 28, the raised tone with one soft accent
+ * glow in the top right corner (the only gradient left), and a hairline. Nothing is written over the glow: it is 20 % at its strongest.
  */
 @Composable
 fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -70,16 +71,12 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
             .fillMaxWidth()
             .clip(shape)
             .drawWithCache {
-                val base = Brush.linearGradient(
-                    0f to t.accentContainer, 0.8f to t.surface, 1f to t.surface,
-                    start = Offset.Zero, end = Offset(size.width * 0.35f, size.height),
-                )
                 val glow = Brush.radialGradient(
                     0f to t.accent.copy(alpha = if (t.isDark) 0.14f else 0.20f), 0.55f to Color.Transparent,
                     center = Offset(size.width, 0f), radius = size.width * 1.1f,
                 )
                 onDrawBehind {
-                    drawRect(base)
+                    drawRect(t.raised)
                     drawRect(glow)
                 }
             }
@@ -214,7 +211,7 @@ fun LaptopIllustration(modifier: Modifier = Modifier, dimmed: Boolean = false) {
     val t = tokens
     val ink = if (dimmed) t.textFaint else t.text
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(width = 76.dp, height = 50.dp).background(if (t.isDark) t.surface2 else Color(0xFF2A2A2E), RoundedCornerShape(7.dp)).border(3.dp, ink, RoundedCornerShape(7.dp)))
+        Box(Modifier.size(width = 76.dp, height = 50.dp).background(if (t.isDark) t.surface2 else DeskLinkFixed.bezel, RoundedCornerShape(7.dp)).border(3.dp, ink, RoundedCornerShape(7.dp)))
         Box(Modifier.size(width = 96.dp, height = 6.dp).background(ink, RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)))
     }
 }

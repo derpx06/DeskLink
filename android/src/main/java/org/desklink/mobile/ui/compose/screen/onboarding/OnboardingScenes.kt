@@ -139,7 +139,7 @@ private fun SceneLaptop(w: Dp, modifier: Modifier = Modifier) {
             Modifier
                 .size(w, w * 0.64f)
                 .clip(RoundedCornerShape(w * 0.07f))
-                .background(Brush.linearGradient(listOf(DarkTokens.accentContainer, DarkTokens.bg)))
+                .background(DarkTokens.accentContainer)
                 .border(frame, t.text, RoundedCornerShape(w * 0.07f)),
         ) {
             fun box(x: Float, y: Float, bw: Float, bh: Float, c: Color) =
@@ -230,7 +230,7 @@ private fun BoxScope.SceneControl(phase: () -> Float) {
     Blob(t.accent, 0.35f, phase, 0f, Modifier.align(Alignment.TopStart).offset((-50).dp, 40.dp))
     Blob(DarkTokens.accent, 0.4f, phase, 0.3f, Modifier.align(Alignment.TopEnd).offset(80.dp, (-40).dp))
     ScenePhone(168.dp, Modifier.align(Alignment.TopCenter).offset(y = 16.dp)) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(DarkTokens.accentContainer, DarkTokens.bg)))) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(DarkTokens.accentContainer)) {
             val w = maxWidth
             val h = maxHeight
             // A window and a terminal on the computer's screen.
@@ -337,9 +337,9 @@ private fun BoxScope.SceneShare(phase: () -> Float) {
     ScenePhone(66.dp, Modifier.align(Alignment.BottomStart).offset(30.dp, (-18).dp)) { Tiles(4) }
     // Three files leave the phone one after another and shrink into the computer.
     val cards = listOf(
-        Triple(R.drawable.sym_image, Brush.linearGradient(listOf(DarkTokens.accentContainer, DarkTokens.bg)), DarkTokens.onAccentContainer),
-        Triple(R.drawable.sym_description, Brush.linearGradient(listOf(t.accentContainer, t.accentContainer)), t.onAccentContainer),
-        Triple(R.drawable.sym_folder_zip, Brush.linearGradient(listOf(t.accentContainer, t.accentContainer)), t.onAccentContainer),
+        Triple(R.drawable.sym_image, androidx.compose.ui.graphics.SolidColor(DarkTokens.accentContainer), DarkTokens.onAccentContainer),
+        Triple(R.drawable.sym_description, androidx.compose.ui.graphics.SolidColor(t.accentContainer), t.onAccentContainer),
+        Triple(R.drawable.sym_folder_zip, androidx.compose.ui.graphics.SolidColor(t.accentContainer), t.onAccentContainer),
     )
     val density = androidx.compose.ui.platform.LocalDensity.current
     cards.forEachIndexed { i, (icon, brush, fg) ->

@@ -102,8 +102,8 @@ val ScrollFadeHeight = 20.dp
 
 /** The tab changes, as motion: a neighbour slides, a far jump crossfades. Pure, so a test can pin the rule. */
 object TabMotion {
-    const val CROSSFADE_MS = 180
-    const val INDICATOR_MS = 180
+    const val CROSSFADE_MS = org.desklink.mobile.ui.compose.DeskLinkMotion.BASE
+    const val INDICATOR_MS = org.desklink.mobile.ui.compose.DeskLinkMotion.BASE
     fun slides(from: Int, to: Int) = kotlin.math.abs(from - to) <= 1
 }
 

@@ -360,7 +360,7 @@ private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean) {
                 Modifier
                     .fillMaxSize()
                     .clip(shape)
-                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.22f).compositeOver(t.surface), t.surface)))
+                    .background(accent.copy(alpha = 0.16f).compositeOver(t.surface))
                     .border(1.dp, t.hairline, shape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -801,7 +801,7 @@ private fun Backdrop(media: HomeMedia, palette: MediaPalette) {
         Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(72.dp).graphicsLayer { alpha = 0.7f })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(t.bg.copy(alpha = 0.45f), t.bg.copy(alpha = 0.92f)))))
     } else {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.cardTop, t.bg))))
+        Box(Modifier.fillMaxSize().background(palette.cardTop.copy(alpha = 0.6f).compositeOver(t.bg)))
     }
 }
 

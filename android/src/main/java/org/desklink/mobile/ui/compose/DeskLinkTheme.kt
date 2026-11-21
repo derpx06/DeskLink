@@ -42,6 +42,17 @@ import org.desklink.mobile.ui.ThemeUtil
  * has one meaning each: accent = actions, mint = connected, coral = the desk (or another device)
  * is using this one, amber = waiting on you, red = stop or error. The terminal stays dark in both.
  */
+/** One hue per feature family. Each is 3:1 or better on [DeskLinkColors.surface] (glyph contrast), never used for text. */
+@Immutable
+data class FeatureHues(
+    val sky: Color,
+    val teal: Color,
+    val violet: Color,
+    val rose: Color,
+    val sand: Color,
+    val leaf: Color,
+)
+
 @Immutable
 data class DeskLinkColors(
     val isDark: Boolean,
@@ -49,8 +60,14 @@ data class DeskLinkColors(
     val bg: Color,
     /** `c`: cards. */
     val surface: Color,
-    /** `s`: sheets, key caps and other raised secondary surfaces. */
+    /** `s`: key caps, tracks and other recessed secondary surfaces. */
     val surface2: Color,
+    /** Layer above [surface]: menus, popups, a card lifted over a card. Tone, not shadow. */
+    val raised: Color,
+    /** Layer above [raised]: bottom sheets and dialogs. */
+    val sheet: Color,
+    /** The feature hues: a 24 dp glyph and one soft header wash per screen, never a tile fill. */
+    val hue: FeatureHues,
     /** The navigation bar's own surface (M3 "surface container"). */
     val navBar: Color,
     /** `l`: card edges and dividers. */
@@ -102,15 +119,21 @@ data class DeskLinkColors(
 
 val LightTokens = DeskLinkColors(
     isDark = false,
-    bg = Color(0xFFF9F9FF),
-    surface = Color(0xFFF3F3FA),
-    surface2 = Color(0xFFE7E8EE),
-    navBar = Color(0xFFECEEF4),
+    bg = Color(0xFFF4F1EC),
+    surface = Color(0xFFFBFAF7),
+    surface2 = Color(0xFFEAE6DF),
+    raised = Color(0xFFFFFFFF),
+    sheet = Color(0xFFFFFFFF),
+    hue = FeatureHues(
+        sky = Color(0xFF2F6FB0), teal = Color(0xFF11766F), violet = Color(0xFF6C55B4),
+        rose = Color(0xFFB0446A), sand = Color(0xFF9A6200), leaf = Color(0xFF3F7A2A),
+    ),
+    navBar = Color(0xFFEFEBE4),
     hairline = Color(0x1A000000),
-    hairlineStrong = Color(0xFF74777F),
-    text = Color(0xFF191C20),
-    textDim = Color(0xFF44474E),
-    textFaint = Color(0xFF5A5D65),
+    hairlineStrong = Color(0xFF7A766E),
+    text = Color(0xFF1C1B19),
+    textDim = Color(0xFF4B4943),
+    textFaint = Color(0xFF5F5C55),
     accent = Color(0xFF415F91),
     accentText = Color(0xFF415F91),
     onAccent = Color(0xFFFFFFFF),
@@ -124,8 +147,8 @@ val LightTokens = DeskLinkColors(
     coralText = Color(0xFFA84300),
     coralContainer = Color(0xFFFBE9DC),
     fill = Color(0x0D000000),
-    switchOff = Color(0xFF74777F),
-    switchOutline = Color(0xFF74777F),
+    switchOff = Color(0xFF7A766E),
+    switchOutline = Color(0xFF7A766E),
     inverse = Color(0xFF2E3036),
     onInverse = Color(0xFFF0F0F7),
     red = Color(0xFFBA1A1A),
@@ -138,10 +161,16 @@ val LightTokens = DeskLinkColors(
 
 val DarkTokens = DeskLinkColors(
     isDark = true,
-    bg = Color(0xFF111318),
-    surface = Color(0xFF1A1C21),
-    surface2 = Color(0xFF282A2F),
-    navBar = Color(0xFF1D2024),
+    bg = Color(0xFF0F1013),
+    surface = Color(0xFF17181C),
+    surface2 = Color(0xFF2A2C32),
+    raised = Color(0xFF1F2126),
+    sheet = Color(0xFF26282E),
+    hue = FeatureHues(
+        sky = Color(0xFF8FBFF0), teal = Color(0xFF6FD1C6), violet = Color(0xFFB9A6F2),
+        rose = Color(0xFFF0A0BD), sand = Color(0xFFE8B866), leaf = Color(0xFFA6D689),
+    ),
+    navBar = Color(0xFF1B1C21),
     hairline = Color(0x17FFFFFF),
     hairlineStrong = Color(0xFF74777F),
     text = Color(0xFFE2E2E9),
@@ -174,7 +203,7 @@ val DarkTokens = DeskLinkColors(
 
 /** The high-contrast looks: pure black / white page, near-full-strength text, strong edges (the computer's HC table, phone shapes). */
 val HighContrastDarkTokens = DarkTokens.copy(
-    bg = Color(0xFF000000), surface = Color(0xFF0A0A0A), surface2 = Color(0xFF161616), navBar = Color(0xFF000000),
+    bg = Color(0xFF000000), surface = Color(0xFF0A0A0A), surface2 = Color(0xFF161616), raised = Color(0xFF111111), sheet = Color(0xFF1A1A1A), navBar = Color(0xFF000000),
     hairline = Color(0x8CFFFFFF), hairlineStrong = Color(0xFFBDBDBD),
     text = Color(0xFFFFFFFF), textDim = Color(0xFFECECEC), textFaint = Color(0xFFD6D6D6),
     accent = Color(0xFFA9D0FF), accentText = Color(0xFFA9D0FF), onAccent = Color(0xFF00203F),
@@ -186,7 +215,7 @@ val HighContrastDarkTokens = DarkTokens.copy(
 )
 
 val HighContrastLightTokens = LightTokens.copy(
-    bg = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF0F0F0), navBar = Color(0xFFFFFFFF),
+    bg = Color(0xFFFFFFFF), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF0F0F0), raised = Color(0xFFFFFFFF), sheet = Color(0xFFFFFFFF), navBar = Color(0xFFFFFFFF),
     hairline = Color(0x8C000000), hairlineStrong = Color(0xFF4A4A4A),
     text = Color(0xFF000000), textDim = Color(0xFF1A1A1A), textFaint = Color(0xFF333333),
     accent = Color(0xFF0B3C85), accentText = Color(0xFF0B3C85), onAccent = Color(0xFFFFFFFF),
@@ -196,6 +225,37 @@ val HighContrastLightTokens = LightTokens.copy(
     switchOff = Color(0xFF4A4A4A), switchOutline = Color(0xFF4A4A4A),
     red = Color(0xFF8C0009), redFill = Color(0xFF8C0009), amber = Color(0xFF4D3300),
 )
+
+/** Colours that stay the same in every theme because they depict a thing (a lit laptop screen, the logo, the image viewer), not a surface. */
+object DeskLinkFixed {
+    val screenLit = Color(0xFF2B3550)
+    val bezel = Color(0xFF2A2A2E)
+    val logoBg = Color(0xFF14213D)
+    val viewerBg = Color(0xFF0B0B0C)
+}
+
+/** Motion: three durations and two springs, every one skipped (0 ms, no scale) when "Remove animations" is on. */
+object DeskLinkMotion {
+    /** Press feedback, colour edges. */
+    const val FAST = 120
+
+    /** Tab and chip changes, cross-fades. */
+    const val BASE = 180
+
+    /** Sheets, progress, anything that travels. */
+    const val SLOW = 280
+
+    /** Duration for [ms], or 0 when [reduced]. */
+    fun ms(ms: Int, reduced: Boolean) = if (reduced) 0 else ms
+
+    /** A press: quick, barely any overshoot. */
+    fun <T> press(): androidx.compose.animation.core.SpringSpec<T> =
+        androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow * 2)
+
+    /** A list item or a card settling into its new place. */
+    fun <T> place(): androidx.compose.animation.core.SpringSpec<T> =
+        androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+}
 
 /** Every palette, so the contrast tests walk them all. */
 val AllTokens = listOf(LightTokens, DarkTokens, HighContrastLightTokens, HighContrastDarkTokens)
@@ -364,6 +424,11 @@ fun DeskLinkTheme(context: Context, content: @Composable () -> Unit) {
 @Composable
 fun DeskLinkFixedTheme(context: Context, dark: Boolean, content: @Composable () -> Unit) =
     DeskLinkMaterialTheme(deskLinkColorScheme(context, dark), if (dark) DarkTokens else LightTokens, content)
+
+/** The theme on an explicit palette (the accent boards, previews of a variant). */
+@Composable
+fun DeskLinkPaletteTheme(colors: DeskLinkColors, content: @Composable () -> Unit) =
+    DeskLinkMaterialTheme(schemeOf(colors), colors, content)
 
 /** The always-dark scheme of the remote screen, whatever the phone's theme. */
 @Composable
