@@ -5,8 +5,8 @@
     android:initialLayout="@layout/widget_terminals"
     android:maxResizeHeight="40dp"
     android:maxResizeWidth="250dp"
-    android:minHeight="40dp"
-    android:minResizeHeight="40dp"
+    android:minHeight="56dp"
+    android:minResizeHeight="56dp"
     android:minResizeWidth="110dp"
     android:minWidth="110dp"
     android:previewImage="@drawable/widget_terminals_preview"
@@ -14,5 +14,5 @@
     android:resizeMode="horizontal"
     android:targetCellHeight="1"
     android:targetCellWidth="2"
-    android:updatePeriodMillis="1800000"
+    android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

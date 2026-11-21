@@ -109,7 +109,7 @@ class PhoneAudioService : Service() {
             .setContentTitle(getString(R.string.transfer_note_title))
             .setSubText(desk)
             .setContentText(getString(if (sound) R.string.audio_live_sound else R.string.audio_live_mic, desk) + " · " + getString(if (sound) R.string.audio_live_sound_text else R.string.audio_live_mic_text))
-            .setColor(SessionLiveNotification.CORAL)
+            .setColor(SessionLiveNotification.color(this))
             .setColorized(true)
             .setOngoing(true)
             .addAction(R.drawable.sym_stop_circle, getString(R.string.audio_stop), stop)

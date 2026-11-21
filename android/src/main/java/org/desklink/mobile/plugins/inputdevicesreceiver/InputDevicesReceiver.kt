@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.inputdevicesreceiver
 
+import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.SystemClock
@@ -133,6 +134,7 @@ class InputDevicesReceiverPlugin : Plugin() {
         // A drag the desk started with a held button must not outlive the glide: it would swallow the next tap.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching { MouseReceiverService.instance?.stopSwipe() }
         Glide.end()
+        MouseReceiverService.instance?.hideEdgeCue()
         MouseReceiverService.instance?.hide(0)
         AccessibilityGate.sessionEnded(context)
         SessionLiveNotification.refresh(context, device.deviceId)
@@ -166,6 +168,7 @@ class InputDevicesReceiverPlugin : Plugin() {
         if (!serviceUp) {
             Log.i(TAG, "Glide refused (allowed=${Glide.allowed(context, device.deviceId)}, service=${MouseReceiverService.instance != null}, locked=${locked()})")
             if (locked()) Glide.markRefusedLocked(device.deviceId)
+            tellRefused()
             sendRelease(0, deltay.coerceIn(-Glide.MAX_DESK_PX, Glide.MAX_DESK_PX).toInt())
             // And the reason as state, so the desk stops arming the edge for nothing.
             reportAllowed()
@@ -174,15 +177,58 @@ class InputDevicesReceiverPlugin : Plugin() {
         // Another desk was gliding: it gets its pointer back first.
         Glide.activeDesk?.takeIf { it != device.deviceId }?.let { other ->
             org.desklink.mobile.DeskLinkApplication.getInstance().getDevice(other)?.getPlugin(InputDevicesReceiverPlugin::class.java)?.stop(release = true)
+            tell(context.getString(R.string.glide_took_over, org.desklink.mobile.helpers.DeskNames.of(device.deviceId), org.desklink.mobile.helpers.DeskNames.of(other)))
         }
         resolveDisplaySize()
         Glide.begin(device.deviceId, edge, length)
         val (x, y) = Glide.entry(edge, deltax, deltay, length, metrics.widthPixels, metrics.heightPixels)
         MouseReceiverService.setPos(x, y)
+        MouseReceiverService.instance?.showEdgeCue(edge)
         SessionLiveNotification.refresh(context, device.deviceId)
         // The accept (W6): the desk streams nothing until it hears this, and takes silence for a refusal after 1 s. Sent
         // only for an enter acted on, and before any hand-back this glide can produce.
         sendAccept()
+    }
+
+    private var toldAt = 0L
+
+    /** A short word to the person (at most one every 8 s): a glide that took over or was refused was silent before. */
+    private fun tell(text: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - toldAt < 8_000L && toldAt != 0L) return
+        toldAt = now
+        android.os.Handler(android.os.Looper.getMainLooper()).post { org.desklink.mobile.ui.compose.components.DeskToast.show(context, text, true) }
+    }
+
+    /** Says why the desk's pointer was handed back; a missing accessibility service gets a one-tap "Fix Glide" notice. */
+    private fun tellRefused() {
+        val desk = org.desklink.mobile.helpers.DeskNames.of(device.deviceId)
+        when {
+            !Glide.allowed(context, device.deviceId) -> tell(context.getString(R.string.glide_refused_off, desk))
+            !screenIsOn() || locked() -> tell(context.getString(R.string.glide_refused_locked, desk))
+            MouseReceiverService.instance == null -> fixGlideNotice(desk)
+        }
+    }
+
+    private fun fixGlideNotice(desk: String) {
+        val manager = androidx.core.app.NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return tell(context.getString(R.string.glide_fix_text, desk))
+        SessionLiveNotification.ensureChannel(context)
+        val open = android.app.PendingIntent.getActivity(
+            context, 1741, Intent(context, org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(context, SessionLiveNotification.CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.glide_fix_title))
+            .setContentText(context.getString(R.string.glide_fix_text, desk))
+            .setColor(SessionLiveNotification.color(context))
+            .setAutoCancel(true)
+            .setTimeoutAfter(120_000L)
+            .setContentIntent(open)
+            .addAction(R.drawable.sym_mouse, context.getString(R.string.glide_fix_action), open)
+            .build()
+        runCatching { manager.notify(1741, n) }
     }
 
     /** `desklink.shareinputdevices {allowed: true, entered: true}`: a state report that also answers the enter. */

@@ -224,9 +224,7 @@ abstract class FamilyWidget : AppWidgetProvider() {
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     RemoteViews(sizes.associateWith { render(app, facts, it) })
                 } else {
-                    val options = manager.getAppWidgetOptions(id)
-                    val w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    val h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                    val (w, h) = widgetBoundsDp(manager.getAppWidgetOptions(id), app.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                     render(app, facts, sizes.lastOrNull { it.width <= w && it.height <= h } ?: sizes.first())
                 }
                 runCatching { manager.updateAppWidget(id, views) }
@@ -239,3 +237,12 @@ abstract class FamilyWidget : AppWidgetProvider() {
 
     protected fun RemoteViews.show(@IdRes id: Int, visible: Boolean) = setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
 }
+
+/**
+ * The space (dp) a widget has before Android 12's SizeF lists: the options give the narrowest and widest, shortest and tallest it
+ * can be, and which pair applies depends on the way the phone is held (portrait: narrow and tall; landscape: wide and short).
+ * One rule for every widget, so the same widget never picks two layouts.
+ */
+internal fun widgetBoundsDp(options: Bundle, landscape: Boolean): Pair<Int, Int> =
+    if (landscape) options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) to options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+    else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) to options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)

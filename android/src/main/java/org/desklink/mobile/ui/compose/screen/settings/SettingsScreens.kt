@@ -28,11 +28,18 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -209,10 +216,12 @@ internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageS
 @Composable
 internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, flat: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
+    // Centred and capped so a 600-840 dp window is not a stretched phone column; side cutouts and the keyboard are kept clear.
+    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().statusBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
         // A tab's first page has no back arrow: the bar below is how you leave it.
         // A pushed page: back arrow and title on one row (the design's sub-page bar).
-        if (onBack != null) ScreenHeader(onBack, title = title) else Spacer(Modifier.height(8.dp))
+        if (onBack != null) ScreenHeader(onBack, title = title) else Spacer(Modifier.height(20.dp))
         val scroll = rememberScrollState()
         val page = remember(scroll) { PageScroll(scroll) }
         Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll)) {
@@ -223,6 +232,7 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
             }
         }
+    }
     }
 }
 
@@ -472,6 +482,10 @@ internal fun PermissionsSection(desk: DeskSettings?) {
         }
     }
 }
+
+/** The titles of the missing permissions, in list order: Settings names the first instead of "1 needs your OK". */
+fun missingPermissionTitles(context: Context, deskName: String): List<String> =
+    permissionRows(context, deskName, request = { }).filter { !it.granted && !it.unknown }.map { it.title }
 
 /** How many permissions a feature needs that are still missing (the amber dot on the Settings tab). */
 fun waitingPermissions(context: Context, deskName: String, extra: Int = 0): Int =

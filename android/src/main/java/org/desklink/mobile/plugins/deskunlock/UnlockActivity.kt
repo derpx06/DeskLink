@@ -12,6 +12,9 @@ import org.desklink.mobile.helpers.DeskNames
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
@@ -42,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,32 +63,50 @@ import org.desklink.mobile.ui.compose.tokens
  * locked (the nonce expires there).
  */
 class UnlockActivity : AppCompatActivity() {
-    private val deviceId by lazy { intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty() }
+    // A second desk asking while the sheet is up arrives in onNewIntent: the sheet follows the newest ask.
+    private var deviceIdState by androidx.compose.runtime.mutableStateOf("")
+    private val deviceId get() = deviceIdState
     private val plugin get() = DeskLinkApplication.getInstance().getDevicePlugin(deviceId, DeskUnlockPlugin::class.java)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        deviceIdState = intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty()
         // Over the lock screen too: the desk's button is pressed with this phone in a pocket.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
-        val offer = plugin?.offer
-        if (offer == null) {
+        if (plugin?.offer == null) {
             finish()
             return
         }
-        val desk = DeskNames.of(deviceId)
         // Back is "Not me": the desk stays locked.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = decline()
         })
         setContent {
             DeskLinkTheme(this) {
-                UnlockSheet(desk, offer.reason, onUnlock = ::authenticate, onDecline = ::decline)
+                val offer = plugin?.offer
+                // The offer is gone (spent, declined, replaced by nothing) or past its fresh time: the sheet leaves by itself.
+                androidx.compose.runtime.LaunchedEffect(offer) {
+                    if (offer == null) { finish(); return@LaunchedEffect }
+                    val left = UnlockOffer.FRESH_MS - (android.os.SystemClock.elapsedRealtime() - offer.receivedAt)
+                    kotlinx.coroutines.delay(left.coerceAtLeast(0))
+                    plugin?.decline()
+                    finish()
+                }
+                if (offer != null) UnlockSheet(DeskNames.of(deviceId), offer.reason, onUnlock = ::authenticate, onDecline = ::decline)
             }
         }
         if (savedInstanceState == null) authenticate()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deviceIdState = intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty()
+        authenticate()
     }
 
     private fun authenticate() {
@@ -135,7 +157,7 @@ internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onD
                 .background(t.surface2, org.desklink.mobile.ui.compose.DeskLinkShape.sheet)
                 // A tap on the sheet itself is not a tap on the dim page.
                 .pointerInput(Unit) { detectTapGestures { } }
-                                .navigationBarsPadding()
+                .navigationBarsPadding()
                 // Scrolls: at a large font or sideways the fingerprint button and Not me stay reachable.
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
@@ -168,7 +190,7 @@ internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onD
             ) {
                 Icon(painterResource(R.drawable.sym_fingerprint), contentDescription = stringResource(R.string.unlock_touch), tint = t.onAccentContainer, modifier = Modifier.size(36.dp))
             }
-            Text(stringResource(R.string.unlock_touch), fontSize = 13.sp, color = t.textDim)
+            Text(stringResource(R.string.unlock_touch), fontSize = 13.sp, color = t.textDim, modifier = Modifier.clearAndSetSemantics { })
             Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onDecline), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.unlock_decline), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = t.red, modifier = Modifier.padding(horizontal = 12.dp))
             }

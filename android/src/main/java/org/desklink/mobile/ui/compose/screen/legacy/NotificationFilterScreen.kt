@@ -39,6 +39,8 @@ import org.desklink.mobile.ui.compose.components.DeskSearchField
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.tokens
+import org.desklink.mobile.ui.compose.components.dismissKeyboardOnScroll
+import androidx.compose.ui.semantics.liveRegion
 
 /** An app whose notifications can be shared: its [pkg], the [name] shown, an [icon] (null until drawn) and whether it is chosen. */
 class FilterApp(val pkg: String, val name: String, val icon: ImageBitmap?, val enabled: Boolean)
@@ -73,21 +75,39 @@ fun NotificationFilterScreen(
             Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) { CircularProgressIndicator(color = tokens.accent) }
         } else {
             val shown = remember(apps, query) { if (query.isBlank()) apps else apps.filter { it.name.contains(query.trim(), ignoreCase = true) } }
-            LazyColumn(Modifier.fillMaxSize()) {
+            if (apps.isEmpty() || (shown.isEmpty() && query.isNotBlank())) {
+                Text(
+                    if (apps.isEmpty()) stringResource(R.string.filter_no_apps) else stringResource(R.string.filter_no_match, query.trim()),
+                    color = tokens.textDim, fontSize = 14.sp, lineHeight = 20.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                )
+            }
+            LazyColumn(Modifier.fillMaxSize().dismissKeyboardOnScroll()) {
                 item { GroupRow(stringResource(R.string.all), plain = true, checked = allEnabled, onClick = { onAll(!allEnabled) }) }
                 items(shown, key = { it.pkg }) { app ->
                     val label = stringResource(R.string.privacy_options)
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                            .combinedClickable(role = Role.Checkbox, onLongClickLabel = label, onLongClick = { privacyFor = app.pkg }) { onApp(app.pkg, !app.enabled) }
-                            .semantics(mergeDescendants = true) { toggleableState = androidx.compose.ui.state.ToggleableState(app.enabled) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        app.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) } ?: Box(Modifier.size(40.dp))
-                        Text(app.name, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 22.sp, color = tokens.text)
-                        androidx.compose.material3.Switch(checked = app.enabled, onCheckedChange = null, colors = org.desklink.mobile.ui.compose.components.deskSwitchColors())
+                    val tuneLabel = stringResource(R.string.privacy_options_for, app.name)
+                    val priv = remember(app.pkg, privacyFor) { privacyOf(app.pkg) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 56.dp)
+                                .combinedClickable(role = Role.Checkbox, onLongClickLabel = label, onLongClick = { privacyFor = app.pkg }) { onApp(app.pkg, !app.enabled) }
+                                .semantics(mergeDescendants = true) { toggleableState = androidx.compose.ui.state.ToggleableState(app.enabled) }
+                                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            app.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) } ?: Box(Modifier.size(40.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(app.name, fontSize = 16.sp, lineHeight = 22.sp, color = tokens.text)
+                                if (priv.blockContents || priv.blockImages) Text(stringResource(R.string.filter_private_chip), fontSize = 12.sp, color = tokens.accentText)
+                            }
+                            androidx.compose.material3.Switch(checked = app.enabled, onCheckedChange = null, colors = org.desklink.mobile.ui.compose.components.deskSwitchColors())
+                        }
+                        // The privacy options were a long press only: a visible 48 dp button as well.
+                        androidx.compose.material3.IconButton(onClick = { privacyFor = app.pkg }, modifier = Modifier.size(48.dp)) {
+                            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sym_tune), contentDescription = tuneLabel, tint = tokens.textDim)
+                        }
                     }
                 }
             }

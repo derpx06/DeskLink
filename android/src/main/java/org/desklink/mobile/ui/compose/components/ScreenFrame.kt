@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -32,7 +37,7 @@ fun DeskScreenFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = if (rememberWidthClass() == WidthClass.Expanded) 840.dp else 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Box(Modifier.widthIn(max = if (rememberWidthClass() == WidthClass.Expanded) 840.dp else 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
             Column(Modifier.fillMaxSize()) {
                 ScreenHeader(onBack, title = title, actions = actions)
                 content()

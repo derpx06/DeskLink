@@ -101,7 +101,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
             text?.let {
                 // Scrolls here, so the buttons below always stay on screen. A fade and a chevron at an edge say there is more.
                 val scroll = rememberScrollState()
-                Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(scroll)) {
                         androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 21.sp)) { it() }
                     }

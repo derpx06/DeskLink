@@ -8,10 +8,16 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
@@ -32,7 +38,9 @@ object DeskToast {
     private const val SHORT_MS = 3_000L
     private const val LONG_MS = 5_000L
     private val main = Handler(Looper.getMainLooper())
-    private var showing: Pair<ViewGroup, ComposeView>? = null
+    // A window of its own (not a view in the content): a Dialog or sheet window sits over the activity's content, so a bar in
+    // the content was hidden under it. A later window is drawn over the earlier ones; it takes neither touches nor focus.
+    private var showing: android.app.Dialog? = null
     private var hide: Runnable? = null
 
     /** The activity's window when [context] is one that is on screen, else null (the message then goes to [system]). */
@@ -50,18 +58,41 @@ object DeskToast {
     fun show(context: Context, text: CharSequence, long: Boolean = false) {
         val activity = hostOf(context)
         if (activity == null || Looper.myLooper() != Looper.getMainLooper()) return system(context, text, long)
-        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return system(context, text, long)
         clear()
         val bar = ComposeView(activity).apply {
+            val decor = activity.window.decorView
+            setViewTreeLifecycleOwner(decor.findViewTreeLifecycleOwner())
+            setViewTreeSavedStateRegistryOwner(decor.findViewTreeSavedStateRegistryOwner())
+            setViewTreeViewModelStoreOwner(decor.findViewTreeViewModelStoreOwner())
             setContent {
                 DeskLinkTheme(activity) {
-                    DeskSnackbar(text.toString(), Modifier.padding(horizontal = 12.dp, vertical = 12.dp).navigationBarsPadding())
+                    DeskSnackbar(text.toString(), Modifier.padding(horizontal = 12.dp, vertical = 12.dp).navigationBarsPadding().imePadding())
                 }
             }
         }
-        root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        showing = root to bar
-        hide = Runnable { clear() }.also { main.postDelayed(it, if (long) LONG_MS else SHORT_MS) }
+        val dialog = android.app.Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar).apply {
+            setContentView(bar)
+            window?.apply {
+                setGravity(Gravity.BOTTOM)
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+                setBackgroundDrawableResource(android.R.color.transparent)
+            }
+            setCancelable(false)
+        }
+        runCatching { dialog.show() }.onFailure { return system(context, text, long) }
+        showing = dialog
+        hide = Runnable { clear() }.also { main.postDelayed(it, durationOf(activity, text, long)) }
+    }
+
+    /** 3 s (5 s long), more for a long text (about 60 ms a letter past 40), and what TalkBack or the "time to read" setting asks for. */
+    internal fun durationOf(context: Context, text: CharSequence, long: Boolean): Long {
+        val base = (if (long) LONG_MS else SHORT_MS) + (text.length - 40).coerceAtLeast(0) * 60L
+        val ms = base.coerceAtMost(9_000L)
+        if (android.os.Build.VERSION.SDK_INT < 29) return ms
+        val am = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) ?: return ms
+        return am.getRecommendedTimeoutMillis(ms.toInt(), android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT).toLong()
     }
 
     @JvmStatic
@@ -84,7 +115,7 @@ object DeskToast {
     fun clear() {
         hide?.let { main.removeCallbacks(it) }
         hide = null
-        showing?.let { (root, bar) -> root.removeView(bar) }
+        showing?.let { runCatching { it.dismiss() } }
         showing = null
     }
 

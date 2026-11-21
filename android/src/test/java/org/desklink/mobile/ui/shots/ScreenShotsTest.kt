@@ -303,9 +303,9 @@ abstract class ScreenShots : ShotTest() {
     private fun texts(res: Int) = compose.onAllNodesWithText(compose.activity.getString(res), useUnmergedTree = true).fetchSemanticsNodes().size
 
     private val splits: Boolean
-        get() = compose.activity.resources.configuration.let { it.screenWidthDp >= 720 && it.screenHeightDp >= 560 }
+        get() = compose.activity.resources.configuration.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 400 }
 
-    /** From 720 x 560 dp Settings shows the list of pages beside the first page; below it the list alone (every row stays on its page). */
+    /** From 600 x 400 dp Settings shows the list of pages beside the first page; below it the list alone (every row stays on its page). */
     @Test fun settingsSplitsOnWideScreens() {
         splitSettings(null)
         check(texts(org.desklink.mobile.R.string.sg_sharing) > 0) { "$form: the list of sections is missing" }

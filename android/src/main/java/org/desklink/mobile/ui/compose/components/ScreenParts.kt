@@ -172,7 +172,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
     // Measured like a row: a trailing item ("2 need your OK") that would squeeze the label to "Permis|sions" goes under it, at the end.
     TextAndTrailing(
         modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp),
-        text = { Text(text, style = DeskLinkType.section, color = tokens.accentText, modifier = Modifier.semantics { heading() }) },
+        text = { Text(text, style = DeskLinkType.section, color = if (LocalFlatRows.current) tokens.textDim else tokens.accentText, modifier = Modifier.semantics { heading() }) },
         trailing = trailing,
     )
 }
@@ -214,7 +214,6 @@ fun GroupRow(
 ) {
     val t = tokens
     val flat = LocalFlatRows.current
-    val plain = plain || flat
     val haptics = rememberDeskHaptics()
     val action = when {
         !enabled && onDisabledClick != null -> Modifier.clickable(onClick = onDisabledClick)

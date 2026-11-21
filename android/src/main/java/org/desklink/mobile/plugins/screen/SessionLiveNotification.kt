@@ -28,8 +28,16 @@ import java.util.concurrent.ConcurrentHashMap
 object SessionLiveNotification {
     /** Shared with the MediaProjection notification: both say a session is live right now. */
     const val CHANNEL = "desklink-screen-capture"
-    const val CORAL = 0xFFE5533D.toInt()
+    /** The accent of every "in use" notification: a colour resource (lighter at night), not a literal. */
+    fun color(context: Context): Int = androidx.core.content.ContextCompat.getColor(context, R.color.session_live)
+
+    /** Tapping a live notice opens DeskLink (it had no tap action). */
+    fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0, Intent(context, org.desklink.mobile.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
     private const val ACTION_END = "org.desklink.mobile.plugins.screen.END_SESSION"
+    private const val ACTION_STOP_GLIDE = "org.desklink.mobile.plugins.screen.STOP_GLIDE"
     private const val EXTRA_DEVICE_ID = "deviceId"
     private const val BASE_ID = 1710
 
@@ -74,7 +82,8 @@ object SessionLiveNotification {
         }
         if (!manager.areNotificationsEnabled()) return
         ensureChannel(context)
-        val desk = DeskNames.of(deviceId)
+        // The desk's name stays left-to-right inside a right-to-left sentence.
+        val desk = android.text.BidiFormatter.getInstance().unicodeWrap(DeskNames.of(deviceId))
         val parts = buildList {
             if (now.screen) add(context.getString(R.string.session_live_screen))
             if (now.glide) add(context.getString(R.string.session_live_glide, desk))
@@ -91,11 +100,18 @@ object SessionLiveNotification {
             .setContentTitle(context.getString(R.string.transfer_note_title))
             .setSubText(desk)
             .setContentText((listOf(context.getString(R.string.session_live_title, desk)) + parts).joinToString(" · "))
-            .setColor(CORAL)
+            .setColor(color(context))
+            .setContentIntent(openApp(context))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .addAction(R.drawable.sym_stop_circle, context.getString(R.string.active_session_end), end)
+            .apply {
+                // Stops only Glide: End (above) stops the screen, the terminals, the sound and Glide together.
+                if (now.glide) addAction(R.drawable.sym_mouse, context.getString(R.string.glide_stop), PendingIntent.getBroadcast(
+                    context, id + 1, Intent(context, EndReceiver::class.java).setAction(ACTION_STOP_GLIDE).putExtra(EXTRA_DEVICE_ID, deviceId),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
             .build()
         try {
             manager.notify(id, notification)
@@ -107,9 +123,11 @@ object SessionLiveNotification {
     /** End from the notification: the same as Home's End. */
     class EndReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != ACTION_END) return
             val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID) ?: return
-            endAll(context, deviceId)
+            when (intent.action) {
+                ACTION_END -> endAll(context, deviceId)
+                ACTION_STOP_GLIDE -> stopGlide(context, deviceId)
+            }
         }
     }
 
@@ -128,6 +146,13 @@ object SessionLiveNotification {
         app.getDevice(deviceId)?.getPlugin(org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin::class.java)
             ?.takeIf { org.desklink.mobile.plugins.inputdevicesreceiver.Glide.activeDesk == deviceId }?.stop(release = true)
         update(context, deviceId, screen = false, terminals = 0)
+    }
+
+    /** Ends only Glide: the desk gets its pointer back, whatever else is live stays. */
+    fun stopGlide(context: Context, deviceId: String) {
+        DeskLinkApplication.getInstance().getDevice(deviceId)?.getPlugin(org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin::class.java)
+            ?.takeIf { org.desklink.mobile.plugins.inputdevicesreceiver.Glide.activeDesk == deviceId }?.stop(release = true)
+        refresh(context, deviceId)
     }
 
     /** Whether a notification is up for [deviceId] (for tests and the Home row). */

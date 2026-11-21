@@ -55,6 +55,15 @@ class ScreenAskActivity : AppCompatActivity() {
         timeout.postDelayed({ answered = true; finish() }, ScreenControlPlugin.PROMPT_TIMEOUT_MS)
     }
 
+    /** A second desk asking while this pop-up is up: the first is told "not now" and the pop-up is for the newer ask. */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        val next = intent.getStringExtra(EXTRA_DEVICE_ID) ?: return
+        if (next == deviceId) return
+        notNow()
+        startActivity(android.content.Intent(this, ScreenAskActivity::class.java).putExtra(EXTRA_DEVICE_ID, next))
+    }
+
     private fun allow() {
         answered = true
         deviceId?.let { startActivity(ScreenControlPlugin.projectionIntent(this, it)) }
