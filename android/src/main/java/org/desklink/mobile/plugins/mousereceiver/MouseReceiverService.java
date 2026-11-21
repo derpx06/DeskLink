@@ -113,6 +113,44 @@ public class MouseReceiverService extends AccessibilityService {
         cursorView.setVisibility(View.GONE);
     }
 
+    private View edgeCue;
+
+    /**
+     * A thin accent line on the edge the desk's pointer came in by, while a desk glides here: a cue that something
+     * outside the phone is in control. [edge] is Glide's edge constant. Not touchable, so it never steals a tap.
+     */
+    public void showEdgeCue(int edge) {
+        hideEdgeCue();
+        if (windowManager == null) return;
+        final float dp = getResources().getDisplayMetrics().density;
+        final int line = Math.max(2, Math.round(3 * dp));
+        final boolean horizontal = edge == 0x8 || edge == 0x1; // top, bottom
+        LayoutParams lp = new LayoutParams(
+                horizontal ? LayoutParams.MATCH_PARENT : line,
+                horizontal ? line : LayoutParams.MATCH_PARENT,
+                LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                LayoutParams.FLAG_NOT_FOCUSABLE | LayoutParams.FLAG_NOT_TOUCHABLE | LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = edge == 0x8 ? Gravity.TOP : edge == 0x1 ? Gravity.BOTTOM : edge == 0x4 ? Gravity.START : Gravity.END;
+        View v = new View(this);
+        v.setBackgroundColor(ContextCompat.getColor(this, R.color.session_live));
+        v.setAlpha(0f);
+        try {
+            windowManager.addView(v, lp);
+            v.animate().alpha(0.9f).setDuration(220).start();
+            edgeCue = v;
+        } catch (RuntimeException e) {
+            Log.w("MouseReceiverService", "edge cue not shown", e);
+        }
+    }
+
+    public void hideEdgeCue() {
+        final View v = edgeCue;
+        edgeCue = null;
+        if (v == null || windowManager == null) return;
+        try { windowManager.removeView(v); } catch (RuntimeException ignored) { }
+    }
+
     /** Hides the pointer after [delayMillis]; 0 hides it for good, so a frame already asked for does not show it again. */
     public void hide(int delayMillis) {
         if (delayMillis == 0) shown = false;
@@ -476,6 +514,7 @@ public class MouseReceiverService extends AccessibilityService {
         org.desklink.mobile.plugins.desksettings.Asks.INSTANCE.reportAll();
         if (windowManager != null && cursorView != null) {
             try {
+                hideEdgeCue();
                 windowManager.removeView(cursorView);
             } catch (IllegalArgumentException ignored) {
                 // already gone with its window

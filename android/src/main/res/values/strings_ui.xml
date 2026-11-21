@@ -610,6 +610,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_too_long">Too long for a snippet (16 KB at most)</string>
     <string name="terminal_insert_snippet">Insert snippet %1$s</string>
     <!-- F4: glide -->
+    <string name="received_file_public">File received</string>
+    <string name="glide_stop">Stop Glide</string>
+    <string name="glide_took_over">%1$s took over Glide from %2$s</string>
+    <string name="glide_refused_off">%1$s tried to glide here, but Glide is off for it</string>
+    <string name="glide_refused_locked">%1$s tried to glide here, but the phone is locked or its screen is off</string>
+    <string name="glide_fix_title">Glide needs one more step</string>
+    <string name="glide_fix_text">%1$s tried to glide here, but DeskLink\'s accessibility service is off</string>
+    <string name="glide_fix_action">Fix Glide</string>
     <string name="session_live_glide">Controlled by %1$s</string>
     <string name="home_live_glide">its pointer is on this phone</string>
     <string name="settings_glide">Let %1$s control this phone</string>

@@ -154,6 +154,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
         <activity
             android:name="org.desklink.mobile.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop"
             android:theme="@style/Theme.DeskLink.Starting"
             android:exported="true">
@@ -444,6 +445,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
         <activity
             android:name="org.desklink.mobile.plugins.notifications.NotificationFilterActivity"
+            android:windowSoftInputMode="adjustResize"
             android:label="@string/title_activity_notification_filter"
             android:parentActivityName="org.desklink.mobile.ui.MainActivity">
             <meta-data

@@ -48,7 +48,8 @@ public class ReceiveNotification {
         notificationId = (int) System.currentTimeMillis();
         notificationManager = ContextCompat.getSystemService(device.getContext(), NotificationManager.class);
         builder = new NotificationCompat.Builder(device.getContext(), NotificationHelper.Channels.FILETRANSFER_DOWNLOAD)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .setOngoing(true)
                 .setProgress(100, 0, true);
@@ -98,7 +99,13 @@ public class ReceiveNotification {
         builder = new NotificationCompat.Builder(device.getContext(), NotificationHelper.Channels.FILETRANSFER_COMPLETE);
         builder.setContentTitle(message)
                 .setTicker(message)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_notification)
+                // The file's name and a preview of an image stay off the lock screen: it shows only "File received".
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(new NotificationCompat.Builder(device.getContext(), NotificationHelper.Channels.FILETRANSFER_COMPLETE)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(device.getContext().getString(R.string.received_file_public))
+                        .build())
                 .setAutoCancel(true)
                 .setOngoing(false);
     }
@@ -136,7 +143,7 @@ public class ReceiveNotification {
 
                 Bitmap image = BitmapFactory.decodeStream(decodeInputStream, null, options);
                 if (image != null) {
-                    builder.setLargeIcon(image);
+                    builder.setLargeIcon(Bitmap.createScaledBitmap(image, 128, Math.max(1, image.getHeight() * 128 / Math.max(1, image.getWidth())), true));
                     builder.setStyle(new NotificationCompat.BigPictureStyle()
                             .bigPicture(image));
                 }

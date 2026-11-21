@@ -72,6 +72,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -533,8 +535,40 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                         viewMeasured = ExtendLayout.Measured(it.width to it.height, SystemClock.uptimeMillis())
                     }
                 }
+                // A drag that starts at the screen's edge is the picture's, not the system's Back gesture (the system caps
+                // this at 200 dp per edge, which is all that is asked for).
+                .then(if (controlEnabled) Modifier.systemGestureExclusion() else Modifier)
                 .pointerInput(controlEnabled, desktopWidth, desktopHeight, size) {
                     detectDesktopGestures(sink)
+                }
+                // A hardware mouse (a tablet, a Chromebook): the secondary button is a right click, the wheel scrolls the
+                // desk under the pointer, and the hidden key view takes focus so a physical keyboard types into the desk.
+                .pointerInput(controlEnabled, desktopWidth, desktopHeight, size) {
+                    if (!controlEnabled) return@pointerInput
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.type != androidx.compose.ui.input.pointer.PointerType.Mouse) continue
+                            when (event.type) {
+                                androidx.compose.ui.input.pointer.PointerEventType.Press -> {
+                                    keyboardView?.requestFocus()
+                                    if (event.buttons.isSecondaryPressed) {
+                                        sink.rightClick(change.position)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                                androidx.compose.ui.input.pointer.PointerEventType.Scroll -> {
+                                    val d = change.scrollDelta
+                                    sink.scrollStart(change.position)
+                                    // A wheel notch is about three lines of the desk.
+                                    mousePadPlugin()?.sendScroll(d.x * 3.0 * 40.0, d.y * 3.0 * 40.0)
+                                    event.changes.forEach { it.consume() }
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
                 },
         ) {
             // The picture, letterboxed to the desktop's aspect ratio (16:9

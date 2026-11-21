@@ -52,8 +52,10 @@ class PhoneScreenCaptureService : Service() {
             .setContentTitle(getString(R.string.transfer_note_title))
             .setSubText(desk)
             .setContentText(getString(R.string.screen_share_live_title, desk) + " · " + noticeText(this, desk, controlling = false, hearing = false))
-            .setColor(SessionLiveNotification.CORAL)
+            .setColor(SessionLiveNotification.color(this))
             .setOngoing(true)
+            .setContentIntent(SessionLiveNotification.openApp(this))
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(R.drawable.sym_stop_circle, getString(R.string.screen_share_stop), stop)
             .build()
         // Android 14/15 refuse this when the start came from the background or the projection grant has lapsed.
@@ -124,8 +126,10 @@ class PhoneScreenCaptureService : Service() {
                 .setContentTitle(context.getString(R.string.transfer_note_title))
                 .setSubText(desk)
                 .setContentText(context.getString(R.string.screen_share_live_title, desk) + " · " + noticeText(context, desk, controlling, hearing))
-                .setColor(SessionLiveNotification.CORAL)
+                .setColor(SessionLiveNotification.color(context))
                 .setOngoing(true)
+                .setContentIntent(SessionLiveNotification.openApp(context))
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .addAction(R.drawable.sym_stop_circle, context.getString(R.string.screen_share_stop), stop)
                 .build()
             runCatching { @Suppress("MissingPermission") manager.notify(NOTIFICATION_ID, notification) }
