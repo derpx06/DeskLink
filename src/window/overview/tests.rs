@@ -1014,7 +1014,7 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
                     .collect();
             let columns: Vec<(i32, i32)> = cells.iter().map(|c| (c.0, c.1)).collect();
             assert_eq!(columns, vec![(0, 7), (7, 5)], "{width}: files 7, notes 5");
-            assert_eq!(cells[0].2, cells[1].2, "{width}: one height");
+            // Each card is as tall as its rows: no forced equal height.
             let top = shown(&window, "home-top")
                 .and_downcast::<gtk::Box>()
                 .expect("the first row");

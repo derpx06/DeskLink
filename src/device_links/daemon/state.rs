@@ -471,14 +471,14 @@ pub(super) fn update_media_from_packet(
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     device_id: &str,
     packet: &NetworkPacket,
-) {
+) -> Option<(String, String)> {
     // Decoded here, before the lock the UI also takes.
     let art = packet
         .get_str("albumArtData")
         .map(crate::device_links::media_art::phone_art);
     if let Ok(mut devices) = devices.lock() {
         let Some(device) = devices.get_mut(device_id) else {
-            return;
+            return None;
         };
 
         // A `playerList` is the phone's whole set of players: what was
@@ -512,7 +512,7 @@ pub(super) fn update_media_from_packet(
             // No players on the phone: nothing to show.
             if players.is_empty() {
                 device.media_status = None;
-                return;
+                return None;
             }
             media.player_list = players;
             if media.player.is_empty() {
@@ -567,8 +567,41 @@ pub(super) fn update_media_from_packet(
             media.album_art = art;
         }
 
+        // The phone sends a cover only when asked (its `MprisReceiverPlugin`),
+        // and nothing else asks: a track's art URL with no picture yet is
+        // requested, once per URL for a while.
+        let wanted = media
+            .album_art
+            .is_none()
+            .then(|| media.album_art_url.clone())
+            .flatten()
+            .filter(|url| !url.is_empty())
+            .filter(|url| art_request_due(device_id, url, std::time::Instant::now()))
+            .map(|url| (media.player.clone(), url));
         device.media_status = Some(media);
+        return wanted;
     }
+    None
+}
+
+/// How long a cover asked for is not asked for again.
+const ART_REQUEST_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Whether `url` for `device_id` was not asked for within [`ART_REQUEST_EVERY`]
+/// (and notes that it is now).
+fn art_request_due(device_id: &str, url: &str, now: std::time::Instant) -> bool {
+    static ASKED: Mutex<Option<HashMap<String, (String, std::time::Instant)>>> = Mutex::new(None);
+    let Ok(mut asked) = ASKED.lock() else {
+        return false;
+    };
+    let asked = asked.get_or_insert_with(HashMap::new);
+    if asked.get(device_id).is_some_and(|(last, at)| {
+        last == url && now.saturating_duration_since(*at) < ART_REQUEST_EVERY
+    }) {
+        return false;
+    }
+    asked.insert(device_id.to_string(), (url.to_string(), now));
+    true
 }
 
 pub(super) fn update_battery_status(
@@ -1708,6 +1741,23 @@ mod tests {
         let notifications = &devices.get(&info.id).unwrap().notifications;
         assert_eq!(notifications.len(), 1);
         assert_eq!(notifications[0].title, "New");
+    }
+
+    #[test]
+    fn a_cover_url_without_a_picture_is_asked_for_once() {
+        let (devices, info) = test_devices();
+        let packet = |url: &str| {
+            let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_MPRIS);
+            packet.set("player", "Chrome");
+            packet.set("title", "Track");
+            packet.set("albumArtUrl", url);
+            packet
+        };
+        let ask = |url: &str| update_media_from_packet(&devices, &info.id, &packet(url));
+        assert_eq!(ask("kdeconnect:/a"), Some(("Chrome".into(), "kdeconnect:/a".into())));
+        assert_eq!(ask("kdeconnect:/a"), None, "not again at once");
+        assert_eq!(ask(""), None, "no art: nothing to ask for");
+        assert!(ask("kdeconnect:/b").is_some(), "another track's cover");
     }
 
     #[test]

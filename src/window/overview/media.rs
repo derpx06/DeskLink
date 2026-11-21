@@ -43,7 +43,7 @@ pub(super) fn now_playing_panel(
         .hexpand(true)
         .css_classes(["dl-np-head"])
         .build();
-    head.append(&art(56, media.album_art.as_ref()));
+    head.append(&art(64, media.album_art.as_ref()));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(1)
@@ -357,8 +357,7 @@ pub(super) fn media_controls(
     controls
 }
 
-/// Album art stand-in: a soft gradient tile (the phone sends no artwork).
-/// The cover, or the gradient square when there is none. The pixels were
+/// The cover, or a neutral tile with a note glyph when there is none. The pixels were
 /// decoded on the daemon thread; wrapping them is a copy-free texture.
 pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::PhoneArt>) -> gtk::Box {
     let art = gtk::Box::builder()
@@ -392,8 +391,7 @@ pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::Phon
             .build();
         art.append(&picture);
     } else {
-        // No cover: the tint, with the music glyph.
-        art.add_css_class("dl-tint-pink");
+        // No cover: the calm neutral tile (`.album-art`), with the music glyph.
         art.append(
             &gtk::Image::builder()
                 .icon_name("desklink-music-note-symbolic")

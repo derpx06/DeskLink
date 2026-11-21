@@ -23,60 +23,6 @@ const NOTIFS: usize = 5;
 const FILES: usize = 3;
 const NOTES: usize = 3;
 
-/// A file's preview: the picture itself when it is a small image, else a
-/// tinted tile with the type's glyph.
-fn thumb(file: &crate::window::bucket::RecentFile) -> gtk::Widget {
-    let frame = gtk::Box::builder()
-        .height_request(72)
-        .css_classes(["home-thumb"])
-        .overflow(gtk::Overflow::Hidden)
-        .build();
-    let is_image = file
-        .path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| {
-            matches!(
-                e.to_ascii_lowercase().as_str(),
-                "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp"
-            )
-        });
-    let small = std::fs::metadata(&file.path).is_ok_and(|m| m.len() < 12 << 20);
-    if is_image && small {
-        if let Ok(pixbuf) = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(&file.path, 160, 120, true)
-        {
-            let picture = gtk::Picture::for_paintable(&gtk::gdk::Texture::for_pixbuf(&pixbuf));
-            picture.set_content_fit(gtk::ContentFit::Cover);
-            picture.set_can_shrink(true);
-            picture.set_height_request(72);
-            picture.set_hexpand(true);
-            picture.set_accessible_role(gtk::AccessibleRole::Presentation);
-            frame.append(&picture);
-            return frame.upcast();
-        }
-    }
-    let icon = if file.dir {
-        "desklink-folder-symbolic".to_string()
-    } else {
-        let kind = gtk::gio::content_type_guess(Some(&file.name), &[]).0;
-        gtk::gio::content_type_get_symbolic_icon(&kind)
-            .downcast::<gtk::gio::ThemedIcon>()
-            .ok()
-            .and_then(|icon| icon.names().first().map(|n| n.to_string()))
-            .unwrap_or_else(|| "desklink-folder-symbolic".to_string())
-    };
-    frame.add_css_class("home-thumb-tile");
-    frame.append(
-        &gtk::Image::builder()
-            .icon_name(&icon)
-            .hexpand(true)
-            .halign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    frame.upcast()
-}
-
 fn card_body() -> gtk::Box {
     gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -280,42 +226,23 @@ fn files_section(device: &DeviceView) -> gtk::Box {
     let on = recent.is_some();
     match recent {
         Some(files) if !files.is_empty() => {
-            // Three to a line; under their width they wrap, never overflow.
-            let row = gtk::FlowBox::builder()
-                .selection_mode(gtk::SelectionMode::None)
-                .homogeneous(true)
-                .min_children_per_line(1)
-                .max_children_per_line(3)
-                .column_spacing(10)
-                .row_spacing(10)
+            // One quiet row per file: picture, name, "from · size · age".
+            let row = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .css_classes(["home-rows"])
                 .build();
             row.set_widget_name("home-file-tiles");
             for file in &files {
-                let tile = card_body();
-                tile.append(&thumb(file));
-                let name = ellipsized(&file.name, &["heading"]);
-                name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-                name.set_xalign(0.0);
-                name.set_tooltip_text(Some(&file.name));
-                tile.append(&name);
-                let sub = ellipsized(&file.subtitle, &["dl-secondary", "caption"]);
-                sub.set_xalign(0.0);
-                sub.set_tooltip_text(Some(&file.subtitle));
-                tile.append(&sub);
-                let open = gtk::Button::builder()
-                    .child(&tile)
-                    .css_classes(["home-file-card"])
-                    .build();
-                open.update_property(&[gtk::accessible::Property::Label(&format!(
-                    "{}, {}",
-                    file.name, file.subtitle
-                ))]);
+                let open = crate::window::ui_kit::file_row::file_row(
+                    &file.path,
+                    &file.name,
+                    file.dir,
+                    &file.subtitle,
+                    file.modified,
+                );
                 open.set_action_name(Some("win.show-page"));
                 open.set_action_target_value(Some(&"files".to_variant()));
                 row.append(&open);
-                if let Some(child) = open.parent() {
-                    child.set_focusable(false);
-                }
             }
             body.append(&row);
         }
@@ -354,7 +281,7 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let all = notes::notes();
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .css_classes(["home-rows"])
         .build();
     for note in all.iter().take(NOTES) {
         let words = card_body();
@@ -375,7 +302,7 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
         words.append(&detail);
         let card = gtk::Button::builder()
             .child(&words)
-            .css_classes(["home-note"])
+            .css_classes(["home-note", "home-row"])
             .build();
         card.update_property(&[gtk::accessible::Property::Label(&format!(
             "Open the note {}",
@@ -568,8 +495,9 @@ pub(super) fn body(
     let files = files_section(device);
     let notes = notes_section(win, device);
     for card in [&files, &notes] {
-        card.set_vexpand(true);
-        card.set_valign(gtk::Align::Fill);
+        // Each card is as tall as its rows: the taller one forces no gap.
+        card.set_vexpand(false);
+        card.set_valign(gtk::Align::Start);
         card.set_hexpand(true);
         row.attach(card, 0, 0, 1, 1);
     }
@@ -637,17 +565,6 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
             });
             card.set_halign(gtk::Align::Fill);
             card.set_hexpand(!side);
-        }
-    }
-    // How many file tiles fit a line: about 190 px each in the card's width.
-    for tiles in named_widgets(root.upcast_ref(), "home-file-tiles") {
-        if let Some(tiles) = tiles.downcast_ref::<gtk::FlowBox>() {
-            let card = if columns == 1 {
-                width - 24
-            } else {
-                width * 7 / 12
-            };
-            tiles.set_max_children_per_line(((card - 56) / 190).clamp(1, 3) as u32);
         }
     }
     if let Some(grid) = named_widgets(root.upcast_ref(), "home-row2")

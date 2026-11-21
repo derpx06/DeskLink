@@ -170,3 +170,28 @@ Ratios are the token on `dl_surface` (`dl_on_inverse` on `dl_inverse`); status t
 also measured on their containers and on the window grounds by the test. Tile tints
 (`dl_tint_*`, fill and glyph), avatars (`dl_av_*`), terminal and viewer chrome, and the
 rest of the set are in `tokens.rs`; Mango's warm-leaning tints are in the `MANGO` table.
+
+## Files (one row, one tile)
+
+Every file list shows the same row (`ui_kit/file_row.rs`); the Android Files
+screens match it.
+
+- **Picture**: 44 px square (row), radius 10, the file's real preview (image,
+  first page of a PDF, a video frame) cropped to cover; with none, a neutral
+  tile (text colour at 7 %) with one 20 px glyph in the dim text colour, the
+  same for every kind (no per-type hue); a folder gets the folder glyph.
+- **Name**: one line, heading weight, ellipsis in the middle (the extension stays).
+- **Meta**: caption size, secondary colour: `source · size · age`
+  ("From this computer · 2.5 KiB · 2 h ago"; folders: "Folder · source · age").
+- **Row**: 8 px padding, 12 px between picture and words, radius 10, no fill at
+  rest, 5 % text-colour fill on hover/pressed, a 7 % hairline between rows,
+  2 px accent focus ring inside the row. No dead space below the last row: a
+  card is as tall as its rows.
+- **Selection** (lists with selection): the hover fill at 12 % plus the check at the row's start.
+- **Missing file**: the same row at 60 % opacity, the broken-file glyph, meta says "Missing".
+- A larger tile (grid) is the same picture at 4:3, same radius and neutral rules.
+
+Adopted so far: Home Recent files and Notes rows. Still on their own layouts
+(to move to this component): the Files page list/grid and Bucket tiles,
+Find anything results, notification attachments, transfer progress cards, the
+viewer's file header.

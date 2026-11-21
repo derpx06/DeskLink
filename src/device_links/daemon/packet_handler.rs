@@ -954,7 +954,17 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             }
         }
         PACKET_TYPE_MPRIS => {
-            update_media_from_packet(devices, device_id, &packet);
+            if let Some((player, url)) = update_media_from_packet(devices, device_id, &packet) {
+                // The phone sends a cover only when asked for its URL.
+                if let Ok(transport) =
+                    crate::device_links::transport::FeatureTransport::for_binding(sessions, binding)
+                {
+                    let mut ask = NetworkPacket::new(PACKET_TYPE_MPRIS_REQUEST);
+                    ask.set("player", player.as_str());
+                    ask.set("albumArtUrl", url.as_str());
+                    let _ = transport.send(&ask);
+                }
+            }
             if packet.get_str("rev").is_some() {
                 crate::device_links::sync::note_received(
                     device_id,

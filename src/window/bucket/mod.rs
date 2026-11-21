@@ -592,6 +592,8 @@ pub(crate) struct RecentFile {
     pub subtitle: String,
     pub dir: bool,
     pub path: std::path::PathBuf,
+    /// Milliseconds since the epoch.
+    pub modified: i64,
 }
 
 /// The newest `count` top-level items of `device`'s Bucket (none when it is
@@ -619,6 +621,7 @@ pub(super) fn recent_files(device: &DeviceView, count: usize) -> Option<Vec<Rece
                     },
                     dir: item.dir,
                     path: view.pair.root.join(&item.path),
+                    modified: item.mtime,
                 }
             })
             .collect(),

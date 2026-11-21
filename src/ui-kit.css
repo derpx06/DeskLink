@@ -519,7 +519,8 @@ entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_te
 }
 .dl-now-playing .dl-np-title { font-size: 1em; font-weight: 600; }
 .dl-now-playing .album-art { border-radius: 12px; }
-.dl-now-playing .album-art image { -gtk-icon-size: 20px; }
+.dl-now-playing .album-art image { -gtk-icon-size: 24px; }
+.dl-now-playing .album-art { box-shadow: inset 0 0 0 1px @dl_edge; }
 .dl-now-playing button.circular { min-width: 32px; min-height: 32px; padding: 0; }
 .dl-now-playing button.play-button { min-width: 40px; min-height: 40px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
 .dl-now-playing scale.track > trough > highlight { background-color: @dl_accent; }
@@ -688,6 +689,24 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
 .home-notif-row:hover .home-notif-actions, .home-notif-row:focus-within .home-notif-actions { opacity: 1; }
 .home-clip-chip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); }
 .home-clip-chip image { color: @dl_text_dim; }
+.home-rows { }
+.home-rows button.home-row {
+  min-height: 0;
+  padding: 8px 8px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  background-color: transparent;
+  box-shadow: none;
+  font-weight: normal;
+  transition: background-color 140ms ease;
+}
+.home-rows button.home-row + button.home-row { border-top: 1px solid alpha(@dl_text, 0.07); border-top-left-radius: 0; border-top-right-radius: 0; }
+.home-rows button.home-row:hover { background-color: alpha(@dl_text, 0.05); }
+.home-rows button.home-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.home-row-thumb { border-radius: 10px; }
+.home-row-thumb .files-thumb { background-color: alpha(@dl_text, 0.07); }
+.home-row-thumb .files-glyph { color: @dl_text_dim; }
 button.home-file-card {
   padding: 0;
   border: none;
