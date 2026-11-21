@@ -142,3 +142,20 @@ class RtlSetShots : SettingsRedesignShots() {
     override val rtl = true
 }
 
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w600dp-h960dp-mdpi")
+class Sw600SetShots : SettingsRedesignShots() { override val form = "sw600" }
+
+/** The owner's Xiaomi tablet in landscape (3200x2136), full screen. */
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w1066dp-h712dp-mdpi")
+class TabletLandSetShots : SettingsRedesignShots() { override val form = "tab-land" }
+
+/** The same tablet in a small floating window. */
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w640dp-h420dp-mdpi")
+class TabletWindowSetShots : SettingsRedesignShots() { override val form = "tab-window" }
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w780dp-h360dp-xhdpi")
+class PhoneLandFont20SetShots : SettingsRedesignShots() {
+    override val form = "land-f20"
+    @Before fun fontScale() = RuntimeEnvironment.setFontScale(2.0f)
+}

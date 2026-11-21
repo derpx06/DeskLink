@@ -237,6 +237,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d needs your OK</item>
         <item quantity="other">%1$d need your OK</item>
     </plurals>
+    <string name="settings_permission_named">%1$s needs your OK</string>
+    <plurals name="settings_permission_named_more">
+        <item quantity="one">%1$s and %2$d more need your OK</item>
+        <item quantity="other">%1$s and %2$d more need your OK</item>
+    </plurals>
     <string name="settings_allowed">Allowed</string>
     <string name="settings_allow">Allow</string>
     <string name="settings_your_computer">your computer</string>
@@ -611,6 +616,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_insert_snippet">Insert snippet %1$s</string>
     <!-- F4: glide -->
     <string name="received_file_public">File received</string>
+    <string name="filter_no_apps">No apps that send notifications were found.</string>
+    <string name="filter_no_match">No app matches "%1$s".</string>
+    <string name="filter_private_chip">Private</string>
+    <string name="privacy_options_for">Privacy options for %1$s</string>
     <string name="glide_stop">Stop Glide</string>
     <string name="glide_took_over">%1$s took over Glide from %2$s</string>
     <string name="glide_refused_off">%1$s tried to glide here, but Glide is off for it</string>

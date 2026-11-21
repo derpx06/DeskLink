@@ -189,7 +189,7 @@ fun SettingsTab(
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(listWidth).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
                         // A section's page has no back arrow here (the list is beside it); a page below it goes up to its page.
                         SettingsRoute(desk, actions, shown, onOpen, if (shown.contains('/')) onBack else null, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
@@ -254,6 +254,7 @@ private fun SettingsList(
         onDispose { file.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val entries = remember(name, pages, desk != null) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null) }
+    val missing = remember(waitingPermissions, name) { if (waitingPermissions > 0) missingPermissionTitles(context, name) else emptyList() }
     val results = remember(entries, query) { SettingsSearch.search(entries, query) }
     SettingsColumn(stringResource(R.string.settings), null) {
         if (desk != null) ComputerCard(desk, { onOpen(SettingsPage.DEVICE.route) }, onSwitchComputer)
@@ -277,7 +278,11 @@ private fun SettingsList(
                 PageRow(
                     page, roomy,
                     when {
-                        waiting -> androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions)
+                        // At the largest text the short count: the named line would break inside a word in the narrow list.
+                        waiting -> missing.firstOrNull()?.takeIf { roomy }?.let { first ->
+                            if (missing.size == 1) stringResource(R.string.settings_permission_named, first)
+                            else androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permission_named_more, missing.size - 1, first, missing.size - 1)
+                        } ?: androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions)
                         page == SettingsPage.UPDATES -> stringResource(updatesSummary(updatesConfigured, autoChecks), BuildConfig.VERSION_NAME.substringBefore('-'))
                         else -> stringResource(page.summary, name)
                     },
@@ -1199,7 +1204,17 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
         GroupRow(
             stringResource(R.string.settings_permissions),
             icon = R.drawable.sym_accessibility_new,
-            subtitle = if (waiting > 0) org.desklink.mobile.ui.compose.isolatedRun(androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waiting, waiting)) else stringResource(R.string.sg_permissions_all_set),
+            // Named, as on the list: "Notification access needs your OK", not a bare count.
+            subtitle = if (waiting > 0) {
+                val names = remember(back, desk?.name) { missingPermissionTitles(context, desk?.name ?: yourComputer) }
+                org.desklink.mobile.ui.compose.isolatedRun(
+                    when {
+                        names.size == 1 -> stringResource(R.string.settings_permission_named, names[0])
+                        names.size > 1 -> androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permission_named_more, names.size - 1, names[0], names.size - 1)
+                        else -> androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waiting, waiting)
+                    },
+                )
+            } else stringResource(R.string.sg_permissions_all_set),
             onClick = { onOpen(SettingsPage.PERMISSIONS) },
         ) { Chevron() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -45,7 +45,8 @@ class NotificationFilterActivity : AppCompatActivity() {
         screenOffOnly = preferences.getBoolean(NotificationsPlugin.PREF_NOTIFICATION_SCREEN_OFF, false)
         allEnabled = database.allEnabled
         ThreadHelper.execute {
-            val loaded = loadApps()
+            // A failure reads as "no apps" (with its line), never a spinner that spins for ever.
+            val loaded = runCatching { loadApps() }.onFailure { Log.e(TAG, "Could not list apps", it) }.getOrDefault(emptyList())
             runOnUiThread { apps = loaded }
         }
         setContent {

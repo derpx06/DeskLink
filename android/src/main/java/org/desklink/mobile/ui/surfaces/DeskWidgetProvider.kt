@@ -55,9 +55,7 @@ class DeskWidgetProvider : AppWidgetProvider() {
                 val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     RemoteViews(layouts.associate { (size, layout) -> size to build(context, layout, desk) })
                 } else {
-                    val options = manager.getAppWidgetOptions(id)
-                    val w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    val h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                    val (w, h) = org.desklink.mobile.ui.surfaces.widgets.widgetBoundsDp(manager.getAppWidgetOptions(id), context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                     build(context, (layouts.lastOrNull { it.first.width <= w && it.first.height <= h } ?: layouts.first()).second, desk)
                 }
                 runCatching { manager.updateAppWidget(id, views) }

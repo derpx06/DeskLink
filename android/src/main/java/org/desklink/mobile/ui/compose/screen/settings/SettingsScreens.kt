@@ -483,6 +483,10 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     }
 }
 
+/** The titles of the missing permissions, in list order: Settings names the first instead of "1 needs your OK". */
+fun missingPermissionTitles(context: Context, deskName: String): List<String> =
+    permissionRows(context, deskName, request = { }).filter { !it.granted && !it.unknown }.map { it.title }
+
 /** How many permissions a feature needs that are still missing (the amber dot on the Settings tab). */
 fun waitingPermissions(context: Context, deskName: String, extra: Int = 0): Int =
     permissionRows(context, deskName, request = { }).count { !it.granted && !it.unknown } + extra
