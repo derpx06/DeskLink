@@ -134,6 +134,12 @@ import androidx.compose.foundation.layout.widthIn
 import org.desklink.mobile.ui.compose.components.LargeTitle
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.shimmer
+import androidx.compose.runtime.produceState
+import org.desklink.mobile.plugins.share.PreviewKind
+import org.desklink.mobile.ui.compose.screen.transfers.kindGlyphTint
+import org.desklink.mobile.ui.compose.screen.transfers.extensionBadge
+import org.desklink.mobile.ui.compose.screen.transfers.FilePreview
+import org.desklink.mobile.ui.compose.screen.transfers.Thumbnails
 import org.desklink.mobile.ui.compose.screen.transfers.iconFor
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
 import org.desklink.mobile.ui.compose.tokens
@@ -327,9 +333,7 @@ class BucketUi(
         val headerActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
             if (on) {
                 Box {
-                    IconButton(onClick = { overflow = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(painterResource(R.drawable.sym_more_vert), contentDescription = stringResource(R.string.bucket_more), tint = t.text)
-                    }
+                    org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_more_vert, stringResource(R.string.bucket_more), { overflow = true })
                     DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.bucket_sync_now)) }, onClick = { overflow = false; commands.syncNow(deviceId) })
                         DropdownMenuItem(
@@ -359,11 +363,19 @@ class BucketUi(
                 onSave = { pickDestination.launch(null) },
                 onMove = { moving = true },
                 onRemove = { confirmRemove = true },
-            ) else ScreenHeader(onBack, title = path.substringAfterLast('/').takeIf { on && it.isNotEmpty() }, actions = headerActions)
+            ) else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.navigate_up), onBack)
+                Spacer(Modifier.weight(1f))
+                headerActions()
+            }
             // Only inside a folder: at the top it would be an empty 48 dp band under the header.
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
             // Off, the invitation is the title.
-            if (!embedded && on && path.isEmpty()) LargeTitle(stringResource(R.string.bucket_title), subtitle = if (view!!.summary == null) status(view, desk) else null)
+            // The content tabs' title block: light title, the status as dim meta ("Up to date · Last synced 3 minutes ago · 1.3 MiB").
+            if (!embedded && on && !selecting) org.desklink.mobile.ui.compose.components.TabHeader(
+                path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }, status(view!!, desk), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            if (!embedded && !on && path.isEmpty()) LargeTitle(stringResource(R.string.bucket_title), subtitle = null)
             view?.summary?.takeIf { on }?.let { Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { SyncHeader(it, view.userPaused, desk) } }
             Box(Modifier.weight(1f)) {
                 when {
@@ -880,19 +892,20 @@ class BucketUi(
             ) {
                 val kind = previewKind(null, item.name)
                 val uri = item.uri
-                if (item.dir) {
-                    TypeIcon(R.drawable.sym_folder)
-                } else if (uri == null) {
-                    if (kind.hasPicture) Box(Modifier.fillMaxSize().shimmer()) else TypeIcon(iconFor(kind))
-                } else {
-                    val record = TransferRecord(uri.toString() + item.mtime, deviceId, desk, item.name, item.size, false, item.mtime, uri.toString(), null)
-                    val preview by rememberFilePreview(record, sizePx)
-                    val bitmap = preview.bitmap
-                    when {
-                        preview.loading && kind.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
-                        bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        else -> TypeIcon(iconFor(kind))
+                val context = LocalContext.current
+                // A load that never answers (a provider that hangs) ends as "no picture" after 8 s: never an endless shimmer.
+                val preview by produceState<FilePreview?>(null, uri, item.mtime, sizePx) {
+                    value = if (uri == null || item.dir || !kind.hasPicture) null else {
+                        val record = TransferRecord(uri.toString() + item.mtime, deviceId, desk, item.name, item.size, false, item.mtime, uri.toString(), null)
+                        kotlinx.coroutines.withTimeoutOrNull(PREVIEW_TIMEOUT_MS) { Thumbnails.load(context, record, sizePx) } ?: FilePreview(loading = false)
                     }
+                }
+                val wantsLoad = uri != null && !item.dir && kind.hasPicture
+                when (tileBody(item.dir, wantsLoad, preview)) {
+                    TileBody.FOLDER -> KindTile(R.drawable.sym_folder, null, "")
+                    TileBody.SHIMMER -> Box(Modifier.fillMaxSize().shimmer())
+                    TileBody.PICTURE -> Image(preview!!.bitmap!!.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    TileBody.KIND -> KindTile(if (preview?.missing == true) R.drawable.sym_broken_image else iconFor(kind), kind, extensionBadge(item.name))
                 }
                 Badge(tile.state, item.progress ?: tile.progress?.let { Progress(it.done, it.total, it.etaSeconds, it.bytesPerSecond, it.paused) }, Modifier.align(Alignment.TopEnd).padding(6.dp))
                 if (selected) {
@@ -922,12 +935,16 @@ class BucketUi(
         }
     }
 
+    /** The kind tile: the glyph in its hue on the neutral glass tile, with the extension badge; a folder takes the Bucket hue. */
     @Composable
-    private fun TypeIcon(@DrawableRes icon: Int) {
+    private fun KindTile(@DrawableRes icon: Int, kind: PreviewKind?, badge: String) {
         val t = tokens
-        val hue = IconHues.bucket
-        Box(Modifier.fillMaxSize().background(if (t.isHighContrast) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(t.surface2, t.surface2)) else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(hue.copy(alpha = 0.34f), hue.copy(alpha = 0.10f)))), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = t.hueTint(hue).glyph, modifier = Modifier.size(36.dp))
+        val tint = if (kind == null) t.hueTint(IconHues.bucket).glyph else kindGlyphTint(kind)
+        Box(Modifier.fillMaxSize().background(t.surface2), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+                if (badge.isNotEmpty()) Text(badge, style = DeskLinkType.metaSmall.copy(fontWeight = FontWeight.SemiBold), color = t.textDim)
+            }
         }
     }
 
@@ -1018,4 +1035,17 @@ class BucketUi(
     private fun toast(text: String) = DeskToast.show(host, text)
 
     private fun summaryLine(summary: ProgressSummary, userPaused: Boolean, desk: String) = summaryText(host, summary, userPaused, desk)
+}
+
+private const val PREVIEW_TIMEOUT_MS = 8_000L
+
+/** What a Bucket tile's picture area shows. */
+internal enum class TileBody { FOLDER, SHIMMER, PICTURE, KIND }
+
+/** Shimmer only while a load is genuinely running ([preview] null = not answered yet, and only if one was wanted); no uri, failed, refused or missing = the kind tile. */
+internal fun tileBody(dir: Boolean, wantsLoad: Boolean, preview: FilePreview?): TileBody = when {
+    dir -> TileBody.FOLDER
+    preview?.bitmap != null -> TileBody.PICTURE
+    wantsLoad && (preview == null || preview.loading) -> TileBody.SHIMMER
+    else -> TileBody.KIND
 }
