@@ -179,16 +179,11 @@ pub(super) fn inline(item: &Item, level: &Level, list: bool) -> Option<gtk::Over
             .css_classes(["files-li", "bucket-naming"])
             .build();
         row.append(&gtk::Box::builder().width_request(18).build());
-        row.append(&tint_icon(
-            &item.path,
-            item.dir,
-            28,
-            if item.dir {
-                "blue"
-            } else {
-                tint_for(&item.path, false)
-            },
-        ));
+        row.append(&crate::window::ui_kit::file_row::glyph_tile(if item.dir {
+            "desklink-folder-symbolic"
+        } else {
+            crate::window::transfers::glyph_for(&item.path)
+        }));
         row.append(&field);
         row
     } else {

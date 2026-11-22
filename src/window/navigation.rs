@@ -492,6 +492,16 @@ impl DesklinkWindow {
     /// window, leaving the icon (the tooltip and the accessible name stay).
     pub(super) fn hide_for_narrow(&self) {
         let narrow = self.imp().narrow.get();
+        // 360 px has no room for three window buttons and a title: only Close
+        // stays (Minimise and Maximise are the window manager's keys).
+        if let Some(controls) = self
+            .imp()
+            .content_header
+            .last_child()
+            .and_downcast::<gtk::WindowControls>()
+        {
+            controls.set_decoration_layout(narrow.then_some(":close"));
+        }
         for label in named_widgets(self.imp().content_header.upcast_ref(), "narrow-hide") {
             label.set_visible(!narrow);
         }

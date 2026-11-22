@@ -145,6 +145,8 @@ fn gather(window: &DesklinkWindow) -> Sources {
             name: file.name,
             incoming: file.incoming,
             device_name: file.device_name,
+            size: file.size,
+            age: super::notes::modified_words(file.ts as i64 * 1000),
         })
         .collect();
     let notes = crate::device_links::notes::notes()
@@ -278,16 +280,28 @@ fn highlighted(text: &str, query: &str) -> String {
 fn row_for(item: &Item, group: Group, keys: bool, idle: bool, query: &str) -> adw::ActionRow {
     let subtitle = (!(item.subtitle.is_empty() || idle && item.private_subtitle))
         .then_some(item.subtitle.as_str());
-    let row = ui_kit::list_row(
-        item.icon,
-        if group == Group::Actions {
-            Tone::Accent
-        } else {
-            Tone::Neutral
-        },
-        &item.title,
-        subtitle,
-    );
+    let row = match &item.target {
+        // A file is the one file row's picture, name and meta.
+        Target::File(path) => {
+            let row = ui_kit::list_row_with(
+                &ui_kit::file_row::file_thumb(path, &item.title, false),
+                &item.title,
+                subtitle,
+            );
+            row.set_title_lines(1);
+            row
+        }
+        _ => ui_kit::list_row(
+            item.icon,
+            if group == Group::Actions {
+                Tone::Accent
+            } else {
+                Tone::Neutral
+            },
+            &item.title,
+            subtitle,
+        ),
+    };
     row.add_css_class("dl-palette-row");
     if !query.trim().is_empty() {
         row.set_title(&highlighted(&item.title, query));

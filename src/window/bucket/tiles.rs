@@ -187,32 +187,6 @@ fn modified_words(item: &Item) -> String {
         .unwrap_or_default()
 }
 
-/// A rounded square in the kind's tint with its glyph (`size` px).
-pub(super) fn tint_icon(path: &str, dir: bool, size: i32, tint: &str) -> gtk::Box {
-    let square = gtk::Box::builder()
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::Center)
-        .hexpand(false)
-        .width_request(size)
-        .height_request(size)
-        .css_classes(["bucket-ico".to_string(), format!("dl-tint-{tint}")])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    square.append(
-        &gtk::Image::builder()
-            .icon_name(if dir {
-                "desklink-folder-symbolic"
-            } else {
-                crate::window::transfers::glyph_for(path)
-            })
-            .pixel_size(size * 5 / 9)
-            .hexpand(true)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    square
-}
-
 /// The item as shown: a folder's state rolls up from what is inside it.
 fn shown_item(item: &Item, view: &PairView) -> Item {
     let mut shown = item.clone();
@@ -337,19 +311,19 @@ fn row(win: &DesklinkWindow, item: &Item, level: &Level) -> gtk::Overlay {
     let content = gtk::Box::builder().spacing(12).build();
     let check = check_box();
     content.append(&check);
-    content.append(&tint_icon(
-        &item.path,
-        item.dir,
-        28,
-        tint_for(&item.path, item.dir),
-    ));
+    let thumb = if gone {
+        crate::window::ui_kit::file_row::missing_thumb(&item.path)
+    } else {
+        crate::window::ui_kit::file_row::file_thumb(&path, leaf(&item.path), item.dir)
+    };
+    content.append(&thumb);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(1)
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    let name = ellipsized(leaf(&item.path), &["files-name"]);
+    let name = ellipsized(leaf(&item.path), &["heading"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     words.append(&name);
     let place = folders::parent_of(&item.path);

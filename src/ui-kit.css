@@ -478,6 +478,9 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 /* A header's actions on a narrow window: no 88 px floor, so a filled button
  * with only its icon does not push the title out. */
 .narrow .dl-header .dl-btn { min-width: 0; padding: 0 8px; }
+/* The page header's own gutters shrink too, so the title keeps its words. */
+.narrow .dl-page-header .dl-header { padding: 0 4px 0 8px; }
+.narrow .dl-page-header { padding: 0 4px 0 0; }
 
 /* ── Premium polish: one corner language, soft depth, calm motion ──────── */
 /* Panels 14, tiles and rows 10-12, buttons and fields 8, chips round. Depth
@@ -704,6 +707,8 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
 .home-rows button.home-row + button.home-row { border-top: 1px solid alpha(@dl_text, 0.07); border-top-left-radius: 0; border-top-right-radius: 0; }
 .home-rows button.home-row:hover { background-color: alpha(@dl_text, 0.05); }
 .home-rows button.home-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.home-rows > .files-item + .files-item { border-top: 1px solid alpha(@dl_text, 0.07); }
+.home-rows .home-missing { padding: 8px; }
 .home-row-thumb { border-radius: 10px; }
 .home-row-thumb .files-thumb { background-color: alpha(@dl_text, 0.07); }
 .home-row-thumb .files-glyph { color: @dl_text_dim; }

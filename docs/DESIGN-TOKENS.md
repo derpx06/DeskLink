@@ -191,7 +191,13 @@ screens match it.
 - **Missing file**: the same row at 60 % opacity, the broken-file glyph, meta says "Missing".
 - A larger tile (grid) is the same picture at 4:3, same radius and neutral rules.
 
-Adopted so far: Home Recent files and Notes rows. Still on their own layouts
-(to move to this component): the Files page list/grid and Bucket tiles,
-Find anything results, notification attachments, transfer progress cards, the
-viewer's file header.
+Adopted everywhere a file is listed: Home Recent files, the Files page
+(Sent and received, with Show in folder / Send again on hover; a missing file
+is the 60 % row with Remove from list), the Bucket table (its columns are
+extra) and its naming row, Find anything results, the moving-transfer cards
+(the glyph picture) and the viewer's header (the same row, picture 32 px to
+fit the 47 px bar). The Bucket's grid tiles and the Files strip are the larger
+picture with the same neutral rules (no tint for a folder or a type).
+Notifications carry no file attachments. On a narrow window (360 px) the page
+header drops Minimise/Maximise (only Close stays) and tightens its gutters so
+the title keeps its words.

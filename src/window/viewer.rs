@@ -34,7 +34,8 @@ struct State {
 
 struct Viewer {
     dialog: adw::Dialog,
-    title: adw::WindowTitle,
+    /// The header's title: the shared file row (picture, name, meta).
+    title: gtk::Box,
     area: gtk::Box,
     zoom: gtk::Button,
     previous: gtk::Button,
@@ -61,7 +62,7 @@ pub(super) fn show(win: &DesklinkWindow, items: &[LoggedFile], index: usize, dev
         .content_width(width.max(360))
         .content_height(height.max(320))
         .build();
-    let title = adw::WindowTitle::new("", "");
+    let title = gtk::Box::builder().hexpand(true).build();
     let header = adw::HeaderBar::builder().title_widget(&title).build();
 
     // An icon: the header must fit a phone-width window.
@@ -309,9 +310,19 @@ impl Viewer {
         } else {
             format!("sent to {device}")
         };
-        self.title.set_title(&file.name);
-        self.title
-            .set_subtitle(&subtitle_words(&file, &way, index, count));
+        while let Some(child) = self.title.first_child() {
+            self.title.remove(&child);
+        }
+        let thumb = super::ui_kit::file_row::file_thumb(&file.path, &file.name, false);
+        // The header bar is 47 px: the picture is the row's, drawn smaller.
+        if let Some(base) = thumb.downcast_ref::<gtk::Overlay>().and_then(|o| o.child()) {
+            base.set_size_request(32, 32);
+        }
+        self.title.append(&super::ui_kit::file_row::file_line(
+            &thumb,
+            &file.name,
+            &subtitle_words(&file, &way, index, count),
+        ));
         self.dialog.set_title(&file.name);
         self.previous.set_visible(index > 0);
         self.next.set_visible(index + 1 < count);

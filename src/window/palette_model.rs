@@ -924,6 +924,21 @@ pub(crate) struct SettingsPage {
     pub(crate) icon: &'static str,
 }
 
+/// "From Pixel 9 · 2.5 MB · 2 h ago" (the file row's meta line).
+fn file_meta(file: &FileEntry) -> String {
+    let mut words = format!(
+        "{} {} · {}",
+        if file.incoming { "From" } else { "To" },
+        file.device_name,
+        crate::bucket_progress::size_words(file.size)
+    );
+    if !file.age.is_empty() {
+        words.push_str(" · ");
+        words.push_str(&file.age);
+    }
+    words
+}
+
 /// A file in the transfer log.
 #[derive(Clone, Debug)]
 pub(crate) struct FileEntry {
@@ -931,6 +946,9 @@ pub(crate) struct FileEntry {
     pub(crate) name: String,
     pub(crate) incoming: bool,
     pub(crate) device_name: String,
+    pub(crate) size: u64,
+    /// "2 h ago", "" when unknown.
+    pub(crate) age: String,
 }
 
 #[derive(Clone, Debug)]
@@ -1129,11 +1147,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
             Target::File(file.path.clone()),
             Group::Files,
             &file.name,
-            &if file.incoming {
-                format!("Received from {}", file.device_name)
-            } else {
-                format!("Sent to {}", file.device_name)
-            },
+            &file_meta(file),
             if file.incoming {
                 "desklink-download-symbolic"
             } else {
@@ -1773,6 +1787,8 @@ mod tests {
             name: "invoice.pdf".into(),
             incoming: true,
             device_name: "Pixel 9".into(),
+            size: 2048,
+            age: String::new(),
         }];
         sources.notes = vec![NoteEntry {
             id: "n1".into(),
@@ -1876,6 +1892,8 @@ mod tests {
                 name: format!("f{n}.txt"),
                 incoming: n % 2 == 0,
                 device_name: "Pixel 9".into(),
+                size: 1,
+                age: String::new(),
             })
             .collect();
         let items = build(&sources);

@@ -44,7 +44,6 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 
 /* What is moving: the same rows, a thin bar under the name. */
 .files-row.moving { padding: 8px 0; }
-.files-row.moving .files-glyph { min-width: 40px; }
 .files-list > flowboxchild { padding: 0; }
 .files-row .files-name { font-weight: 500; }
 
@@ -126,6 +125,11 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
 }
 .viewer-shell headerbar windowtitle .title { font-weight: 600; }
 .viewer-shell headerbar windowtitle .subtitle { color: @dl_on_stage_dim; }
+/* The header's file row (the shared one) on the dark stage. */
+.viewer-shell headerbar .heading { color: @dl_on_stage; }
+.viewer-shell headerbar .dl-secondary { color: @dl_on_stage_dim; }
+.viewer-shell headerbar .home-row-thumb .files-thumb { background-color: alpha(@dl_on_stage, 0.12); }
+.viewer-shell headerbar .home-row-thumb .files-glyph { color: @dl_on_stage_dim; }
 .viewer-shell headerbar button {
   min-width: 40px;
   min-height: 40px;
@@ -254,7 +258,8 @@ button.bucket-col:focus-visible { outline: 2px solid @dl_accent_text; outline-of
 .files-check.some { background-color: transparent; box-shadow: inset 0 0 0 2px @dl_accent; color: @dl_accent; }
 .files-check.on { box-shadow: none; }
 .files-item.missing .files-name,
-.files-item.missing .bucket-ico { opacity: 0.55; }
+.files-item.missing .bucket-ico,
+.files-item.missing .home-row-thumb { opacity: 0.6; }
 button.bucket-remove-gone { min-height: 32px; margin: 0 8px; padding: 0 12px; }
 /* Tiles: Recently used, and the grid. */
 button.bucket-tile { padding: 8px; border-radius: 14px; }
@@ -287,9 +292,11 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 .bucket-bulk-count { font-weight: 600; }
 /* One accent family: a file's tile is the quiet surface with an accent glyph
  * (the folder tile keeps the accent tint); the type is the label, not a hue. */
-.bucket-tile-preview.dl-tint-grey,
-.bucket-ico.dl-tint-grey,
-.home-file-tile.dl-tint-grey { background-color: @dl_surface_2; color: @dl_accent_text; }
+/* The file picture is neutral everywhere (docs/DESIGN-TOKENS.md, Files):
+ * text at 7 %, a dim glyph, no hue for a folder or a type. */
+.bucket-tile-preview, .bucket-tile-preview.dl-tint-blue, .bucket-tile-preview.dl-tint-grey,
+.bucket-ico, .home-file-tile.dl-tint-grey,
+.files-strip-item .files-thumb-clip.dl-tint-blue, .files-strip-item .files-thumb-clip.dl-tint-grey { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
 
 /* A card's menu shows with its select mark: on hover or focus, and on the
  * chosen cards (a quiet grid of previews, not a field of buttons). */

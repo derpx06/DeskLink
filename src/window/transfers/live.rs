@@ -252,11 +252,8 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
         .spacing(12)
         .css_classes(["files-row", "moving"])
         .build();
-    let glyph = ui_kit::icon(glyph_for(&row.name), 20);
-    glyph.add_css_class("files-glyph");
-    glyph.set_valign(gtk::Align::Start);
-    glyph.set_margin_top(2);
-    card.append(&glyph);
+    // The shared file picture (a transfer has no preview yet: its kind's glyph).
+    card.append(&ui_kit::file_row::glyph_tile(glyph_for(&row.name)));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
@@ -264,7 +261,7 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
         .valign(gtk::Align::Center)
         .build();
     let top = gtk::Box::builder().spacing(12).build();
-    let name = ellipsized(&row.name, &["files-name"]);
+    let name = ellipsized(&row.name, &["heading"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     name.set_hexpand(true);
     top.append(&name);

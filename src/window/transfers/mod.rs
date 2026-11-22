@@ -47,7 +47,7 @@ pub(super) use cards::{
     card_tile, fill_preview, folder_icon, forget_pictures, reveal_on_hover, size_and_time,
     size_cell, square_tile,
 };
-pub(super) use model::{fraction, glyph_for, when_words, Filter};
+pub(super) use model::{fraction, glyph_for, missing_glyph, when_words, Filter};
 
 /// Often enough that a progress bar looks alive, rarely enough to cost nothing.
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -528,21 +528,21 @@ impl Page {
                 .map(|(entry, _)| entry.clone())
                 .collect(),
         );
-        // Columns by the width the page has (cards about 260 px, up to 6), so
-        // a wide window gets small tiles, not two huge ones. Its own name
-        // keeps `apply_layout`'s fixed counts off it.
-        let cards = grid();
-        cards.set_widget_name("history-grid");
-        ui_kit::grid::follow_width(&cards, 260, 6);
+        // One shared file row each (`ui_kit::file_row`), hairlines between.
+        let rows = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["home-rows"])
+            .build();
+        rows.set_widget_name("history-rows");
         for (entry, file) in entries.iter().zip(files) {
-            let card: gtk::Widget = if file.exists {
+            let row: gtk::Widget = if file.exists {
                 file_row(&win, entry, file.key.as_deref(), &device, &viewable).upcast()
             } else {
                 missing_row(&win, entry, &device).upcast()
             };
-            add_card(&cards, &card);
+            rows.append(&row);
         }
-        self.history.append(&cards);
+        self.history.append(&rows);
     }
 }
 

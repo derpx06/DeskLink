@@ -424,6 +424,15 @@ pub(crate) fn list_row(
     title: &str,
     subtitle: Option<&str>,
 ) -> adw::ActionRow {
+    list_row_with(&icon_square(icon_name, tone), title, subtitle)
+}
+
+/// [`list_row`] with any widget as its picture (a file's).
+pub(crate) fn list_row_with(
+    prefix: &impl IsA<gtk::Widget>,
+    title: &str,
+    subtitle: Option<&str>,
+) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(title))
         .css_classes(["dl-row"])
@@ -432,7 +441,7 @@ pub(crate) fn list_row(
         row.set_subtitle(&glib::markup_escape_text(subtitle));
         row.set_subtitle_lines(3);
     }
-    row.add_prefix(&icon_square(icon_name, tone));
+    row.add_prefix(prefix);
     row
 }
 

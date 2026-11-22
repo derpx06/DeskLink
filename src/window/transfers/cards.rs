@@ -27,15 +27,6 @@ fn when(entry: &LoggedFile) -> String {
         .unwrap_or_default()
 }
 
-/// "From Pixel 9 · 12:40" or "To Pixel 9 · Yesterday 18:32".
-pub(super) fn row_line(entry: &LoggedFile, device: &str) -> String {
-    format!(
-        "{} {device} · {}",
-        if entry.incoming { "From" } else { "To" },
-        when(entry)
-    )
-}
-
 /// A card's picture: full width, 104 px high, rounded. Named apart from
 /// [`thumb_tile`] so a video's play badge and length show on it.
 pub(in crate::window) fn card_tile() -> gtk::Overlay {
@@ -371,8 +362,7 @@ pub(in crate::window) fn hover_action(
 ) -> gtk::Button {
     let action = ui_kit::button(ButtonKind::Text, label, None);
     action.set_halign(gtk::Align::End);
-    action.set_valign(gtk::Align::Start);
-    action.set_margin_top(14);
+    action.set_valign(gtk::Align::Center);
     action.set_margin_end(end_margin);
     // Over the row's own background, so text under it never shows through.
     action.add_css_class("files-hover-action");
@@ -402,33 +392,17 @@ pub(super) fn file_row(
     device: &str,
     viewable: &Rc<Vec<LoggedFile>>,
 ) -> gtk::Overlay {
-    let kind = crate::thumbnails::kind_of(&entry.path);
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .build();
-    let tile = card_tile();
-    fill_preview(&tile, key, &entry.path, &entry.name, kind);
-    content.append(&tile);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .build();
-    let name = ellipsized(&entry.name, &["files-name"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    words.append(&name);
-    words.append(&ellipsized(
-        &format!("{} {device}", if entry.incoming { "From" } else { "To" }),
-        &["dl-secondary"],
-    ));
-    words.append(&ellipsized(
-        &size_and_time(entry),
-        &["dl-secondary", "numeric"],
-    ));
-    content.append(&words);
+    let meta = format!(
+        "{} {device} · {}",
+        if entry.incoming { "From" } else { "To" },
+        crate::bucket_progress::size_words(entry.size)
+    );
+    let detail = ui_kit::file_row::detail_words(&meta, entry.ts as i64 * 1000);
+    let thumb = ui_kit::file_row::thumb_with_key(&entry.path, &entry.name, key);
+    let content = ui_kit::file_row::file_line(&thumb, &entry.name, &detail);
     let button = gtk::Button::builder()
         .child(&content)
-        .css_classes(["files-cardbtn"])
+        .css_classes(["home-row"])
         .tooltip_text(&entry.name)
         .build();
     let verb = if entry.incoming { "received" } else { "sent" };
@@ -468,7 +442,7 @@ pub(super) fn file_row(
             "Show in folder",
             "Show this file in its folder",
             &format!("Show {} in its folder", entry.name),
-            14,
+            8,
             move |button| {
                 gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).open_containing_folder(
                     button.root().and_downcast_ref::<gtk::Window>(),
@@ -484,7 +458,7 @@ pub(super) fn file_row(
             "Send again",
             "Send this file again",
             &format!("Send {} again", entry.name),
-            14,
+            8,
             move |button| {
                 let Some(daemon) = window.upgrade().and_then(|window| window.daemon()) else {
                     return;
@@ -499,25 +473,23 @@ pub(super) fn file_row(
 
 /// A file that has been moved or deleted since: said so, and Remove from
 /// List; nothing to open.
-pub(super) fn missing_row(win: &DesklinkWindow, entry: &LoggedFile, device: &str) -> gtk::Box {
+pub(super) fn missing_row(win: &DesklinkWindow, entry: &LoggedFile, device: &str) -> gtk::Overlay {
+    let meta = format!(
+        "Missing · {} {device}",
+        if entry.incoming { "From" } else { "To" }
+    );
+    let detail = ui_kit::file_row::detail_words(&meta, entry.ts as i64 * 1000);
+    let thumb = ui_kit::file_row::missing_thumb(&entry.name);
+    let line = ui_kit::file_row::file_line(&thumb, &entry.name, &detail);
+    line.set_opacity(0.6);
+    line.set_hexpand(true);
     let row = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .css_classes(["files-cardbtn", "files-item", "missing"])
+        .spacing(8)
+        .css_classes(["home-missing"])
         .build();
-    let tile = card_tile();
-    tile.add_overlay(&small_glyph(missing_glyph(&entry.name)));
-    row.append(&tile);
-    let name = ellipsized(&entry.name, &["files-name"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    row.append(&name);
-    row.append(&crate::window::wrapped(
-        "File moved or deleted",
-        &["dl-secondary"],
-    ));
-    row.append(&ellipsized(&row_line(entry, device), &["dl-secondary"]));
+    row.append(&line);
     let remove = ui_kit::button(ButtonKind::Tonal, "Remove from list", None);
-    remove.set_halign(gtk::Align::Start);
+    remove.set_valign(gtk::Align::Center);
     remove.update_property(&[gtk::accessible::Property::Label(&format!(
         "Remove {} from the list",
         entry.name
@@ -537,5 +509,8 @@ pub(super) fn missing_row(win: &DesklinkWindow, entry: &LoggedFile, device: &str
         "{}, moved or deleted",
         entry.name
     ))]);
-    row
+    gtk::Overlay::builder()
+        .child(&row)
+        .css_classes(["files-item", "missing"])
+        .build()
 }

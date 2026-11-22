@@ -477,9 +477,7 @@ pub(super) fn update_media_from_packet(
         .get_str("albumArtData")
         .map(crate::device_links::media_art::phone_art);
     if let Ok(mut devices) = devices.lock() {
-        let Some(device) = devices.get_mut(device_id) else {
-            return None;
-        };
+        let device = devices.get_mut(device_id)?;
 
         // A `playerList` is the phone's whole set of players: what was
         // cached for a player that is no longer in it is dropped, so nothing
@@ -1754,7 +1752,10 @@ mod tests {
             packet
         };
         let ask = |url: &str| update_media_from_packet(&devices, &info.id, &packet(url));
-        assert_eq!(ask("kdeconnect:/a"), Some(("Chrome".into(), "kdeconnect:/a".into())));
+        assert_eq!(
+            ask("kdeconnect:/a"),
+            Some(("Chrome".into(), "kdeconnect:/a".into()))
+        );
         assert_eq!(ask("kdeconnect:/a"), None, "not again at once");
         assert_eq!(ask(""), None, "no art: nothing to ask for");
         assert!(ask("kdeconnect:/b").is_some(), "another track's cover");
