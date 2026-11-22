@@ -132,9 +132,8 @@ data class NoteMeta(
     companion object {
         val EMPTY = NoteMeta()
         const val MAX_BYTES = 4096
-        const val MAX_ATTACHMENTS = 12
+        const val MAX_ATTACHMENTS = AttLimits.NOTE_MAX_ATTACHMENTS
         const val MAX_FIELDS = 32
-        const val MAX_ATT_BYTES = 10 * 1024 * 1024L
         private val FIELD_NAME = Regex("[A-Za-z0-9_]{1,32}")
         private val HASH = Regex("[0-9a-f]{64}")
         private val B64 = Regex("[A-Za-z0-9+/=]{0,64}")
@@ -167,8 +166,9 @@ data class NoteMeta(
             val s = e["s"]
             val d = e["d"]
             val w = e["w"]
-            val ok = n.codePointCount(0, n.length) in 1..80 && m.length in 1..100 && s is Long && s in 0..MAX_ATT_BYTES &&
-                (d == null || nonNeg(d)) && (w == null || (w is String && B64.matches(w)))
+            val kind = AttLimits.kind(m)
+            val ok = n.codePointCount(0, n.length) in 1..80 && m.length in 1..100 && s is Long && s in 0..AttLimits.maxBytes(kind) &&
+                (d == null || (nonNeg(d) && d <= AttLimits.maxMs(kind))) && (w == null || (w is String && B64.matches(w)))
             @Suppress("UNCHECKED_CAST")
             return if (ok) e as Map<String, Any?> else null
         }
@@ -196,7 +196,7 @@ data class NoteMeta(
             return meta.takeIf { Jv.bytes(it.canonical()) <= MAX_BYTES }
         }
 
-        /** The 12 smallest hashes. */
+        /** The [MAX_ATTACHMENTS] smallest hashes. */
         private fun trim(att: Map<String, Map<String, Any?>>): Map<String, Map<String, Any?>> =
             if (att.size <= MAX_ATTACHMENTS) att else Jv.map().also { m -> att.keys.sorted().take(MAX_ATTACHMENTS).forEach { m[it] = att.getValue(it) } }
                 .mapValues { @Suppress("UNCHECKED_CAST") (it.value as Map<String, Any?>) }
@@ -257,6 +257,59 @@ internal object NoteExtra {
     }
 }
 
+/** notes-meta-v1 section 9 "Limits": the named attachment limits, mirrored in `notes_att.json`. */
+object AttLimits {
+    private const val MIB = 1024L * 1024
+    const val PHOTO_PICK_MAX_BYTES = 30 * MIB
+    const val PHOTO_MAX_EDGE_PX = 2560
+    const val IMAGE_MAX_BYTES = 6 * MIB
+    const val VIDEO_MAX_BYTES = 150 * MIB
+    const val VIDEO_MAX_MS = 300_000L
+    const val AUDIO_MAX_BYTES = 25 * MIB
+    const val AUDIO_MAX_MS = 1_200_000L
+    const val FILE_MAX_BYTES = 50 * MIB
+    const val NOTE_MAX_ATTACHMENTS = 20
+    const val NOTE_MAX_BYTES = 300 * MIB
+    const val STORE_CAP_BYTES = 2048 * MIB
+
+    enum class Kind { IMAGE, VIDEO, AUDIO, FILE }
+
+    /** Transfer order: images and drawings, then voice, then files, then video; two at a time. */
+    val TRANSFER_ORDER = listOf(Kind.IMAGE, Kind.AUDIO, Kind.FILE, Kind.VIDEO)
+    const val CONCURRENT_TRANSFERS = 2
+
+    fun kind(mime: String) = when {
+        mime.startsWith("image/") -> Kind.IMAGE
+        mime.startsWith("video/") -> Kind.VIDEO
+        mime.startsWith("audio/") -> Kind.AUDIO
+        else -> Kind.FILE
+    }
+
+    fun maxBytes(kind: Kind) = when (kind) {
+        Kind.IMAGE -> IMAGE_MAX_BYTES
+        Kind.VIDEO -> VIDEO_MAX_BYTES
+        Kind.AUDIO -> AUDIO_MAX_BYTES
+        Kind.FILE -> FILE_MAX_BYTES
+    }
+
+    /** The longest duration of [kind] (video, audio); other kinds carry none. */
+    fun maxMs(kind: Kind) = when (kind) {
+        Kind.VIDEO -> VIDEO_MAX_MS
+        Kind.AUDIO -> AUDIO_MAX_MS
+        else -> Long.MAX_VALUE
+    }
+
+    /** Whether a note may hold attachments of these sizes. */
+    fun noteFits(sizes: List<Long>) = sizes.size <= NOTE_MAX_ATTACHMENTS && sizes.sum() <= NOTE_MAX_BYTES
+
+    /** "ok", "warn" (80 % of the store reached) or "refuse" (over 100 %) for adding [add] bytes to [used]. */
+    fun storeVerdict(used: Long, add: Long): String = when {
+        used + add > STORE_CAP_BYTES -> "refuse"
+        (used + add) * 5 >= STORE_CAP_BYTES * 4 -> "warn"
+        else -> "ok"
+    }
+}
+
 /** The attachment ops of notes-meta-v1 section 9 (Phase 3 handles them; the shapes are fixed now). */
 object NotesAtt {
     const val MAX_ITEMS = 100
@@ -271,7 +324,7 @@ object NotesAtt {
     /** The reason of an `attnone`, or null when malformed. */
     fun none(body: JSONObject): Pair<String, String>? {
         val h = (body.opt("h") as? String)?.takeIf(NoteMeta::validHash) ?: return null
-        val reason = (body.opt("reason") as? String)?.takeIf { it == "gone" || it == "full" } ?: return null
+        val reason = (body.opt("reason") as? String)?.takeIf { it == "gone" || it == "full" || it == "toolarge" } ?: return null
         return h to reason
     }
 }

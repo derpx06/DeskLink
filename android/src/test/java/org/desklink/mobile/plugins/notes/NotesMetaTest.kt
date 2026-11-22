@@ -133,6 +133,35 @@ class NotesMetaTest {
         }
     }
 
+    @Test
+    fun attachmentLimitsHoldAtTheirBoundaries() {
+        val att = fixture("notes_att")
+        val l = att.getJSONObject("limits")
+        assertEquals(l.getLong("PHOTO_PICK_MAX_BYTES"), AttLimits.PHOTO_PICK_MAX_BYTES)
+        assertEquals(l.getInt("PHOTO_MAX_EDGE_PX"), AttLimits.PHOTO_MAX_EDGE_PX)
+        assertEquals(l.getLong("IMAGE_MAX_BYTES"), AttLimits.IMAGE_MAX_BYTES)
+        assertEquals(l.getLong("VIDEO_MAX_BYTES"), AttLimits.VIDEO_MAX_BYTES)
+        assertEquals(l.getLong("VIDEO_MAX_MS"), AttLimits.VIDEO_MAX_MS)
+        assertEquals(l.getLong("AUDIO_MAX_BYTES"), AttLimits.AUDIO_MAX_BYTES)
+        assertEquals(l.getLong("AUDIO_MAX_MS"), AttLimits.AUDIO_MAX_MS)
+        assertEquals(l.getLong("FILE_MAX_BYTES"), AttLimits.FILE_MAX_BYTES)
+        assertEquals(l.getInt("NOTE_MAX_ATTACHMENTS"), AttLimits.NOTE_MAX_ATTACHMENTS)
+        assertEquals(l.getLong("NOTE_MAX_BYTES"), AttLimits.NOTE_MAX_BYTES)
+        assertEquals(l.getLong("STORE_CAP_BYTES"), AttLimits.STORE_CAP_BYTES)
+        assertEquals(l.getInt("concurrent"), AttLimits.CONCURRENT_TRANSFERS)
+        assertEquals(cases(l, "kind").map { it.getString("kind") }, cases(l, "kind").map { AttLimits.kind(it.getString("m")).name.lowercase() })
+        assertEquals(l.getJSONArray("transferOrder").let { a -> (0 until a.length()).map { a.getString(it) } }, AttLimits.TRANSFER_ORDER.map { it.name.lowercase() })
+        for (c in cases(att, "boundary")) {
+            val e = JSONObject().put("n", "a").put("m", c.getString("m")).put("s", c.getLong("s")).apply { if (c.has("d")) put("d", c.getLong("d")) }
+            assertEquals(c.getString("name"), c.getBoolean("valid"), NoteMeta.validAtt("0".repeat(64), Jv.normOrNull(e)) != null)
+        }
+        for (c in cases(att, "perNote")) {
+            val sizes = c.getJSONArray("sizes").let { a -> (0 until a.length()).map { a.getLong(it) } }
+            assertEquals(c.getString("name"), c.getBoolean("valid"), AttLimits.noteFits(sizes))
+        }
+        for (c in cases(att, "store")) assertEquals(c.getString("name"), c.getString("verdict"), AttLimits.storeVerdict(c.getLong("used"), c.getLong("add")))
+    }
+
     // ---- the old format is untouched ----------------------------------------------------------------------------
 
     private fun fullMeta() = meta(fx.getJSONObject("fullMeta").getJSONObject("meta"))
@@ -291,7 +320,7 @@ class NotesMetaTest {
         val body = unit.repeat(n)
         // Meta at its cap: 12 attachments and a filler key, then extra at its cap.
         var m = NoteMeta.EMPTY
-        for (i in 1..w.getInt("maxAttachments")) m = m.withAttachment("%064x".format(i), mapOf("n" to "attachment-$i.jpg", "s" to 123456L, "m" to "image/jpeg", "w" to "A".repeat(64)))!!
+        for (i in 1..w.getInt("maxAttachments")) m = m.withAttachment("%064x".format(i), mapOf("n" to "attachment-$i.jpg", "s" to 123456L, "m" to "image/jpeg", "w" to "A".repeat(8)))!!
         val fields = fullMeta().f
         m = m.copy(f = fields)
         var fill = 0

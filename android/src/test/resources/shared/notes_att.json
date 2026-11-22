@@ -1,5 +1,5 @@
 {
- "_note": "Notes attachments (docs/protocol/notes-meta-v1.md 'Attachments'). Manifest entries and the ops on desklink.notes. Capability desklink.notes.att.v1 is declared but NOT advertised in Phase 0.",
+ "_note": "Limits: docs/protocol/notes-meta-v1.md section 9 Limits. boundary: {m,s,d?} valid = within the kind limits (exactly at the cap accepted, one byte over refused). perNote: sizes valid when count <= 20 and sum <= 300 MiB. store: verdict = ok | warn ((used+add)*5 >= cap*4) | refuse (used+add > cap). Notes attachments (docs/protocol/notes-meta-v1.md 'Attachments'). Manifest entries and the ops on desklink.notes. Capability desklink.notes.att.v1 is declared but NOT advertised in Phase 0.",
  "manifest": [
   {
    "name": "image",
@@ -65,16 +65,6 @@
    "valid": false
   },
   {
-   "name": "size over 10 MiB",
-   "hash": "0000000000000000000000000000000000000000000000000000000000000007",
-   "entry": {
-    "n": "a",
-    "s": 10485761,
-    "m": "x/y"
-   },
-   "valid": false
-  },
-  {
    "name": "waveform over 64 chars",
    "hash": "0000000000000000000000000000000000000000000000000000000000000007",
    "entry": {
@@ -84,6 +74,246 @@
     "w": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
    },
    "valid": false
+  }
+ ],
+ "limits": {
+  "MiB": 1048576,
+  "PHOTO_PICK_MAX_BYTES": 31457280,
+  "PHOTO_MAX_EDGE_PX": 2560,
+  "IMAGE_MAX_BYTES": 6291456,
+  "VIDEO_MAX_BYTES": 157286400,
+  "VIDEO_MAX_MS": 300000,
+  "AUDIO_MAX_BYTES": 26214400,
+  "AUDIO_MAX_MS": 1200000,
+  "FILE_MAX_BYTES": 52428800,
+  "NOTE_MAX_ATTACHMENTS": 20,
+  "NOTE_MAX_BYTES": 314572800,
+  "STORE_CAP_BYTES": 2147483648,
+  "kind": [
+   {
+    "m": "image/jpeg",
+    "kind": "image"
+   },
+   {
+    "m": "image/png",
+    "kind": "image"
+   },
+   {
+    "m": "video/mp4",
+    "kind": "video"
+   },
+   {
+    "m": "audio/mp4",
+    "kind": "audio"
+   },
+   {
+    "m": "application/pdf",
+    "kind": "file"
+   },
+   {
+    "m": "text/plain",
+    "kind": "file"
+   }
+  ],
+  "transferOrder": [
+   "image",
+   "audio",
+   "file",
+   "video"
+  ],
+  "concurrent": 2
+ },
+ "boundary": [
+  {
+   "name": "photo exactly 6 MiB",
+   "m": "image/jpeg",
+   "s": 6291456,
+   "valid": true
+  },
+  {
+   "name": "photo 6 MiB + 1",
+   "m": "image/jpeg",
+   "s": 6291457,
+   "valid": false
+  },
+  {
+   "name": "drawing png exactly 6 MiB",
+   "m": "image/png",
+   "s": 6291456,
+   "valid": true
+  },
+  {
+   "name": "video exactly 150 MiB",
+   "m": "video/mp4",
+   "s": 157286400,
+   "d": 300000,
+   "valid": true
+  },
+  {
+   "name": "video 150 MiB + 1",
+   "m": "video/mp4",
+   "s": 157286401,
+   "d": 1000,
+   "valid": false
+  },
+  {
+   "name": "video exactly 5 min",
+   "m": "video/mp4",
+   "s": 1000,
+   "d": 300000,
+   "valid": true
+  },
+  {
+   "name": "video 5 min + 1 ms",
+   "m": "video/mp4",
+   "s": 1000,
+   "d": 300001,
+   "valid": false
+  },
+  {
+   "name": "voice exactly 25 MiB",
+   "m": "audio/mp4",
+   "s": 26214400,
+   "d": 1200000,
+   "valid": true
+  },
+  {
+   "name": "voice 25 MiB + 1",
+   "m": "audio/mp4",
+   "s": 26214401,
+   "d": 1000,
+   "valid": false
+  },
+  {
+   "name": "voice 20 min + 1 ms",
+   "m": "audio/mp4",
+   "s": 1000,
+   "d": 1200001,
+   "valid": false
+  },
+  {
+   "name": "file exactly 50 MiB",
+   "m": "application/pdf",
+   "s": 52428800,
+   "valid": true
+  },
+  {
+   "name": "file 50 MiB + 1",
+   "m": "application/pdf",
+   "s": 52428801,
+   "valid": false
+  }
+ ],
+ "perNote": [
+  {
+   "name": "20 attachments",
+   "sizes": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "valid": true
+  },
+  {
+   "name": "21 attachments",
+   "sizes": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "valid": false
+  },
+  {
+   "name": "exactly 300 MiB combined",
+   "sizes": [
+    52428800,
+    52428800,
+    52428800,
+    52428800,
+    52428800,
+    52428800
+   ],
+   "valid": true
+  },
+  {
+   "name": "300 MiB + 1 combined",
+   "sizes": [
+    52428800,
+    52428800,
+    52428800,
+    52428800,
+    52428800,
+    52428800,
+    1
+   ],
+   "valid": false
+  }
+ ],
+ "store": [
+  {
+   "name": "empty",
+   "used": 0,
+   "add": 1,
+   "verdict": "ok"
+  },
+  {
+   "name": "just under 80 %",
+   "used": 1717986916,
+   "add": 1,
+   "verdict": "ok"
+  },
+  {
+   "name": "exactly at 80 %",
+   "used": 1717986918,
+   "add": 1,
+   "verdict": "warn"
+  },
+  {
+   "name": "exactly full",
+   "used": 2147483647,
+   "add": 1,
+   "verdict": "warn"
+  },
+  {
+   "name": "1 byte over 100 %",
+   "used": 2147483648,
+   "add": 1,
+   "verdict": "refuse"
   }
  ],
  "ops": [
@@ -359,6 +589,16 @@
     "op": "attnone",
     "h": "0000000000000000000000000000000000000000000000000000000000000007",
     "reason": "full"
+   },
+   "valid": true
+  },
+  {
+   "name": "attnone toolarge",
+   "packet": {
+    "type": "desklink.notes",
+    "op": "attnone",
+    "h": "0000000000000000000000000000000000000000000000000000000000000007",
+    "reason": "toolarge"
    },
    "valid": true
   },
