@@ -337,7 +337,7 @@ button[disabled]{opacity:.4;cursor:not-allowed}
 .pad{gap:32px}
 .tcols>div{gap:32px}
 /* tablet: the sidebar and panes dissolve into the page */
-.rail{background:none!important;border:0!important;width:96px;padding:78px 0 24px;gap:8px}
+.rail{background:none!important;border:0!important;width:96px;padding:22px 0 24px;gap:8px}
 .rail .logo{margin-bottom:18px;width:40px;height:40px;border-radius:13px}
 .rail .dk{width:72px;border-radius:20px;padding:9px 0 8px;color:var(--faint)}
 .rail .dk::before{width:60px;height:32px;margin-left:-30px;top:6px;border-radius:16px}
@@ -383,7 +383,7 @@ function CLK(){var d=new Date(),m=d.getMinutes();return (d.getHours()%12||12)+':
 var state='on',tabName='home',np=false,sel={files:0,notes:0,terms:0,set:0};
 var NAV=[['home','home','Home'],['files','files','Files'],['notes','notes','Notes'],['terms','term','Terminals'],['set','set','Settings']];
 function dock(rail){return NAV.map(function(i){var on=i[0]===tabName&&!np;return '<button class="dk'+(on?' on':'')+'" data-tab="'+i[0]+'" aria-label="'+i[2]+'">'+svg(i[1])+'<span>'+i[2]+'</span>'+(i[0]==='set'&&!on?'<i class="bd"></i>':'')+'</button>'}).join('')}
-function header(){return '<div class="hd"><div class="gr"><div class="logo2">'+LOGO+'</div><div><b>'+GREET()+'</b><span>Welcome back</span></div></div><div class="r"><div class="ib">'+svg('search')+'</div><div class="ib">'+svg('user')+'</div></div></div>'}
+function header(wide){return '<div class="hd"><div class="gr">'+(wide?'':'<div class="logo2">'+LOGO+'</div>')+'<div><b>'+GREET()+'</b><span>Welcome back</span></div></div><div class="r"><div class="ib">'+svg('search')+'</div><div class="ib">'+svg('user')+'</div></div></div>'}
 function curve(v,w,h,lo,hi){var p=v.map(function(y,i){return [i*w/(v.length-1),h-(y-lo)/(hi-lo)*h]}),d='M'+p[0][0]+' '+p[0][1].toFixed(1);for(var i=1;i<p.length-1;i++){d+=' Q'+p[i][0].toFixed(1)+' '+p[i][1].toFixed(1)+' '+((p[i][0]+p[i+1][0])/2).toFixed(1)+' '+((p[i][1]+p[i+1][1])/2).toFixed(1)}return d+' T'+p[p.length-1][0]+' '+p[p.length-1][1].toFixed(1)}
 function facts(){var f=state==='on'?[['Latency','33<u>ms</u>','var(--fg)'],['Connection','Wi-Fi','var(--fg)'],['Terminals','2','var(--fg)']]:state==='wait'?[['Latency','—','var(--faint)'],['Connection','Searching','var(--warn)'],['Terminals','—','var(--faint)']]:[['Last seen','4 min','var(--fg)'],['Connection','Offline','var(--bad)'],['Terminals','—','var(--faint)']];
  return '<div class="facts">'+f.map(function(x){return '<div><small>'+x[0]+'</small><b style="color:'+x[2]+'">'+x[1]+'</b></div>'}).join('')+'</div>'}
@@ -409,7 +409,7 @@ function noteItem(){return '<div><div class="h"><h3>Notes</h3><a href="#" data-t
 function cont(){return '<div><div class="h"><h3>Terminals</h3></div><button class="tcard" data-tab="terms"><div class="tch"><b>popquest</b><span>2 terminals · 110×41</span></div><div class="tpv"><span class="d">10:42</span> <span class="g">✓</span> build installed<br><span class="b">$</span> npm run refill-test<br><span class="g">PASS</span> out-of-lives sheet<br><span class="b">$</span> <span class="c"></span></div></button></div>'}
 /* screens */
 function homeP(){return header()+hero()+shorts()+noteItem()+recent()+cont()}
-function homeT(){return '<div class="tcols"><div>'+header()+hero()+shorts()+'</div><div style="padding-top:6px">'+noteItem()+recent()+cont()+'</div></div>'}
+function homeT(){return '<div class="tcols"><div>'+header(1)+hero()+shorts()+'</div><div style="padding-top:6px">'+noteItem()+recent()+cont()+'</div></div>'}
 function filesList(sl){return '<div><h2 class="ttl">Files</h2><p class="tsub">Received files go to Downloads</p></div><div class="filters"><button class="fl on">All</button><button class="fl">Images</button><button class="fl">Documents</button><button class="fl">Archives</button></div><div class="bkt"><div class="bk">BUILD<br>DON’T<br>TALK</div><div style="flex:1;min-width:0"><b style="font:700 15px var(--font)">Bucket</b><div class="tsub" style="margin:2px 0 0">Up to date · 1 item · same on both</div></div>'+svg('chev','chev')+'</div><div><div class="group">Today</div>'+fileRow(FILES[0],0,sl===0,true)+'<div class="group">Yesterday</div>'+[1,2,3].map(function(i){return fileRow(FILES[i],i,sl===i,false)}).join('')+'</div>'}
 function pdfPane(f){var pgs='<div class="pg"><div class="cv">SciPy and<br>NumPy<small>Reference for scientific Python</small></div></div>';
  for(var k=0;k<2;k++){pgs+='<div class="pg"><h5>'+(k?'Arrays':'Introduction')+'</h5>';for(var j=0;j<16;j++)pgs+='<div class="ln" style="width:'+(60+((j*37)%40))+'%"></div>';pgs+='</div>'}
@@ -445,7 +445,7 @@ function render(){
  var cls=state==='on'?'st-on':state==='wait'?'st-wait':'st-off',t=document.getElementById('tab'),p=document.getElementById('phn');
  t.className='scr tab '+cls;p.className='scr phn '+cls;
  var key=tabName+np;var fresh=keep.k!==key;keep.k=key;var f=fresh?' fade':'';
- t.innerHTML='<div class="atm"></div><div class="rail">'+dock(true)+'</div>'+(np?'<div class="body'+f+'">'+npT()+'</div>':'<div class="body'+f+'" style="flex-direction:row">'+TB[tabName]()+'</div>');
+ t.innerHTML='<div class="atm"></div><div class="rail"><div class="logo">'+LOGO+'</div>'+dock(true)+'</div>'+(np?'<div class="body'+f+'">'+npT()+'</div>':'<div class="body'+f+'" style="flex-direction:row">'+TB[tabName]()+'</div>');
  p.innerHTML='<div class="atm"></div><div class="sb"><span>'+CLK()+'</span><span>54%</span></div><div class="body'+f+'"><div class="'+(np?'':'pad')+'">'+(np?npP():PH[tabName]())+'</div></div>'+(np?'':'<div class="dock">'+dock(false)+'</div>');
 }
 document.addEventListener('click',function(e){

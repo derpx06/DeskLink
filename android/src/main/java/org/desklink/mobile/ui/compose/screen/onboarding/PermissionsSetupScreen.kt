@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.onboarding
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -167,7 +167,7 @@ internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () ->
     val allDone = counted.all { it.granted }
     val granted = counted.count { it.granted }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
                 Text(stringResource(R.string.setup_kicker), style = DeskLinkType.section, color = t.accentText)

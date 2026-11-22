@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,7 +37,7 @@ fun DeskScreenFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.widthIn(max = if (rememberWidthClass() == WidthClass.Expanded) 840.dp else 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
+        Box(Modifier.widthIn(max = if (rememberWidthClass() == WidthClass.Expanded) 840.dp else 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
             Column(Modifier.fillMaxSize()) {
                 ScreenHeader(onBack, title = title, actions = actions)
                 content()

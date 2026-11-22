@@ -1426,4 +1426,19 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="watchdog_stopped_text">Tap to reopen so your computer stays connected.</string>
     <string name="settings_lan_down_title">Computer connections unavailable</string>
     <string name="settings_lan_down_summary">DeskLink could not open a network port, so a computer cannot reach this phone. Tap to try again.</string>
+    <string name="greeting_night">Good night</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_welcome_back">Welcome back</string>
+    <string name="greeting_search">Search</string>
+    <string name="greeting_profile">This phone</string>
+    <string name="app_mark_description">DeskLink</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_green">Green</string>
+    <string name="terminal_preview_cursor_hint">Terminal preview</string>
 </resources>

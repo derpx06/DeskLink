@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.onboarding
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -95,7 +95,7 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
     val shown = checklistRows(rows)
     val allDone = checklistCounted(rows).all { it.granted }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
                 // The paired computer's name, whole: the chip wraps onto a second line at a large font instead of cutting it.

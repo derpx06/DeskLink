@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import org.desklink.mobile.ui.compose.components.Hairline
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
@@ -388,7 +388,7 @@ fun TerminalsContent(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val twoPane = wide && listed
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a wide screen (a tablet): lines stay short.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
         // When the title and its control do not fit one line (the title broke mid-word): the control gets its own row.
@@ -731,13 +731,13 @@ private const val PREVIEW_MS = 2_000L
 private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lines: List<String>, liveClient: org.desklink.mobile.webrtc.terminal.TerminalClient?, deskName: String, pill: SessionPill?, onOpen: () -> Unit) {
     val t = tokens
     if (session == null || name == null || pill == null) {
-        Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.Center) {
             EmptyState(R.drawable.sym_terminal, stringResource(R.string.terminals_select_title), stringResource(R.string.terminals_select_body, deskName))
         }
         return
     }
     val term = tokens
-    Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().background(t.bg).screenTopPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(org.desklink.mobile.ui.compose.isolatedRun(name), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

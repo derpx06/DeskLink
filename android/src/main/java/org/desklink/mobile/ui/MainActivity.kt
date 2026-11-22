@@ -7,6 +7,7 @@
 
 package org.desklink.mobile.ui
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.surfaces.DeskSurfaces
 import org.desklink.mobile.ui.compose.components.DeskDialog
@@ -52,7 +53,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -574,7 +574,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 org.desklink.mobile.plugins.desksettings.Asks.waiting(),
                 onAllow = { startActivity(org.desklink.mobile.plugins.desksettings.Asks.allowIntent(this@MainActivity, it.deskId, it.feature.key)) },
                 onNotNow = { org.desklink.mobile.plugins.desksettings.Asks.notNow(this@MainActivity, it.deskId, it.feature.key) },
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                modifier = Modifier.align(Alignment.TopCenter).screenTopPadding(),
             )
             // Above the tab bar when it is showing.
             // The design's inverse snackbar: its action is the opposite theme's accent (the app's accent is 1.7:1 on it).
@@ -1680,7 +1680,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     @Composable
     private fun AboutRoute(onBack: () -> Unit) {
         val about = androidx.compose.runtime.remember { getApplicationAboutData(this) }
-        Column(Modifier.fillMaxSize().background(tokens.bg).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(tokens.bg).screenTopPadding()) {
             ScreenHeader(onBack)
             Box(Modifier.weight(1f)) {
                 AboutScreen(

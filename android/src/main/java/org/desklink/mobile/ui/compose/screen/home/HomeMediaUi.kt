@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -61,7 +62,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
@@ -739,7 +739,7 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                         scope.launch { drag.animateTo(0f, spring()) }
                     },
                 )
-                .statusBarsPadding()
+                .screenTopPadding()
                 .navigationBarsPadding()
                 .safeContentHorizontal()
                 .imePadding(),

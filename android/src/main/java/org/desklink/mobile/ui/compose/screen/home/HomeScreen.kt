@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import org.desklink.mobile.ui.compose.components.DeskTextField
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import org.desklink.mobile.ui.compose.components.HeroCard
@@ -146,7 +146,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val quiet = linkGlyphState(state.connection, state.path) == LinkGlyphState.OFFLINE
     Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal().statusBarsPadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal().screenTopPadding()) {
             val two = maxWidth >= TWO_COLUMNS
             // Banners come before the columns, one quiet row each: "Background keeps stopping", then "Finish setting up", which
             // names the first permission missing. The one-line notifications nudge is for when that card is not there.

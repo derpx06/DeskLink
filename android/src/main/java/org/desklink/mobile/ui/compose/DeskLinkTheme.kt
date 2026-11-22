@@ -544,50 +544,74 @@ private fun Typography.withInter(): Typography {
     )
 }
 
-/** DeskLink's own palette unless the person turned on wallpaper colors (Android 12+). */
-fun deskLinkColorScheme(context: Context, dark: Boolean): ColorScheme {
-    val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+/** Whether "Match wallpaper colours" is on and the phone can (Android 12+). */
+fun dynamicColorsActive(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(ThemeUtil.KEY_DYNAMIC_COLORS, false)
-    return when {
-        dynamic && dark -> dynamicDarkColorScheme(context)
-        dynamic -> dynamicLightColorScheme(context)
-        else -> schemeOf(if (dark) DarkTokens else LightTokens)
-    }
+
+/** The Material scheme for [dark]: the wallpaper's when it is on, else DeskLink's tokens with the chosen accent. */
+fun deskLinkColorScheme(context: Context, dark: Boolean, accent: AccentTheme = AccentTheme.get(context)): ColorScheme = when {
+    dynamicColorsActive(context) && dark -> dynamicDarkColorScheme(context)
+    dynamicColorsActive(context) -> dynamicLightColorScheme(context)
+    else -> schemeOf((if (dark) DarkTokens else LightTokens).withAccent(accent))
 }
 
 @Composable
-fun DeskLinkTheme(context: Context, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    DeskLinkMaterialTheme(deskLinkColorScheme(context, dark), if (dark) DarkTokens else LightTokens, content)
-}
+fun DeskLinkTheme(context: Context, content: @Composable () -> Unit) = DeskLinkAccentTheme(context, isSystemInDarkTheme(), null, content)
 
 /** The theme with the light or dark palette chosen by the caller (the screenshot harness, previews). */
 @Composable
-fun DeskLinkFixedTheme(context: Context, dark: Boolean, content: @Composable () -> Unit) =
-    DeskLinkMaterialTheme(deskLinkColorScheme(context, dark), if (dark) DarkTokens else LightTokens, content)
+fun DeskLinkFixedTheme(context: Context, dark: Boolean, content: @Composable () -> Unit) = DeskLinkAccentTheme(context, dark, null, content)
+
+/** Light or dark with an explicit [accent] (null = the stored choice, or the wallpaper's when that is on). */
+@Composable
+fun DeskLinkAccentTheme(context: Context, dark: Boolean, accent: AccentTheme?, content: @Composable () -> Unit) {
+    val stored = rememberAccentTheme(context)
+    val base = if (dark) DarkTokens else LightTokens
+    val dynamic = accent == null && dynamicColorsActive(context)
+    val scheme = if (dynamic) deskLinkColorScheme(context, dark) else null
+    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent ?: stored)
+    DeskLinkMaterialTheme(target, scheme, content)
+}
 
 /** The theme on an explicit palette (the accent boards, previews of a variant). */
 @Composable
 fun DeskLinkPaletteTheme(colors: DeskLinkColors, content: @Composable () -> Unit) =
-    DeskLinkMaterialTheme(schemeOf(colors), colors, content)
+    DeskLinkMaterialTheme(colors, null, content, animate = false)
 
 /** The always-dark scheme of the remote screen, whatever the phone's theme. */
 @Composable
-fun DeskLinkDarkTheme(context: Context, content: @Composable () -> Unit) =
-    DeskLinkMaterialTheme(deskLinkColorScheme(context, dark = true), DarkTokens, content)
+fun DeskLinkDarkTheme(context: Context, content: @Composable () -> Unit) = DeskLinkAccentTheme(context, true, null, content)
 
 /**
  * Also sets the content color: text placed straight on a screen, outside any Surface, would
- * otherwise default to black, unreadable on a dark background.
+ * otherwise default to black, unreadable on a dark background. A changed accent cross-fades (colours 600 ms, glow 800 ms),
+ * and does not animate under reduced motion.
  */
 @Composable
-private fun DeskLinkMaterialTheme(scheme: ColorScheme, colors: DeskLinkColors, content: @Composable () -> Unit) {
+private fun DeskLinkMaterialTheme(target: DeskLinkColors, dynamic: ColorScheme?, content: @Composable () -> Unit, animate: Boolean = true) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduced = androidx.compose.runtime.remember(context) { reducedMotionSetting(context) }
+    val colors = if (animate) animatedAccent(target, reduced) else target
+    val scheme = dynamic ?: schemeOf(colors)
     MaterialTheme(colorScheme = scheme, typography = DeskLinkTypography, shapes = DeskLinkShapes) {
         CompositionLocalProvider(
             LocalDeskLinkColors provides colors,
-            LocalReducedMotion provides reducedMotionSetting(androidx.compose.ui.platform.LocalContext.current),
+            LocalReducedMotion provides reduced,
             LocalContentColor provides scheme.onSurface,
             content = content,
         )
     }
+}
+
+@Composable
+private fun animatedAccent(t: DeskLinkColors, reduced: Boolean): DeskLinkColors {
+    fun spec(ms: Int) = androidx.compose.animation.core.tween<Color>(if (reduced) 0 else ms)
+    @Composable fun c(v: Color, ms: Int = 600) = androidx.compose.animation.animateColorAsState(v, spec(ms), label = "accent").value
+    return t.copy(
+        accent = c(t.accent), accentText = c(t.accentText), onAccent = c(t.onAccent),
+        accentContainer = c(t.accentContainer), onAccentContainer = c(t.onAccentContainer),
+        primaryContainer = c(t.primaryContainer), onPrimaryContainer = c(t.onPrimaryContainer),
+        glow = c(t.glow, 800),
+    )
 }

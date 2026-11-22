@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import android.widget.Toast
 import android.app.Activity
 import android.content.Context
@@ -11,7 +12,6 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -71,7 +71,7 @@ object DeskToast {
             setViewTreeViewModelStoreOwner(decor.findViewTreeViewModelStoreOwner())
             setContent {
                 DeskLinkTheme(activity) {
-                    DeskSnackbar(text.toString(), Modifier.padding(horizontal = 12.dp, vertical = 12.dp).let { if (top) it.statusBarsPadding() else it.navigationBarsPadding().imePadding() })
+                    DeskSnackbar(text.toString(), Modifier.padding(horizontal = 12.dp, vertical = 12.dp).let { if (top) it.screenTopPadding() else it.navigationBarsPadding().imePadding() })
                 }
             }
         }

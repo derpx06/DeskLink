@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.licenses
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -84,7 +84,7 @@ fun LicensesScreen(
     }
 
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding()) {
             ScreenHeader(onBack = onBack, title = stringResource(R.string.licenses)) {
                 DeskIconButton(R.drawable.ic_arrow_upward_black_24dp, stringResource(R.string.licenses_scroll_top), onScrollTop)
                 DeskIconButton(R.drawable.ic_arrow_downward_black_24dp, stringResource(R.string.licenses_scroll_bottom), onScrollBottom)

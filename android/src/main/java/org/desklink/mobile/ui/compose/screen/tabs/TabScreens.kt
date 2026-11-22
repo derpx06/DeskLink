@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -133,7 +133,7 @@ fun FilesTab(
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a phone and in the list pane; a single column of 720 dp when the window is wide but not split.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection)) {
         LargeTitle(
@@ -298,7 +298,7 @@ fun NotesTab(
     if (editing != null && !wide) { editor(editing); return }
     val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a wide screen (a tablet): lines stay short.
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection).dismissKeyboardOnScroll()) {
         // New note lives in the header, on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
@@ -340,7 +340,7 @@ fun NotesTab(
         list = listPane,
         detail = {
             if (editing != null) editor(editing)
-            else Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.Center) {
+            else Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.Center) {
                 EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
                     PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
                 }

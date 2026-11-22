@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +26,6 @@ import org.desklink.mobile.ui.compose.shell.isWide
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import org.desklink.mobile.ui.compose.components.ScreenHeader
@@ -176,7 +176,7 @@ fun PaletteScreen(
             // Covers Home: taps and sideways drags (which would swipe the tabs) stop here.
             .pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { }, Orientation.Horizontal)
-            .statusBarsPadding()
+            .screenTopPadding()
             .then(if (all) Modifier.navigationBarsPadding() else Modifier)
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = bar))),
     ) {

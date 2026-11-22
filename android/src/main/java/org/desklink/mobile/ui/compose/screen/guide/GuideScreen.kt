@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.guide
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
@@ -9,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -125,7 +125,7 @@ internal fun GuideScreen(
     val t = tokens
     val name = state?.name ?: stringResource(R.string.guide_your_computer)
     Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding()) {
         ScreenHeader(onBack, title = stringResource(R.string.guide_title))
         Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.guide_subtitle), fontSize = 15.sp, lineHeight = 21.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,7 +52,7 @@ import org.desklink.mobile.ui.compose.tokens
 fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, actions: TransferActions, modifier: Modifier = Modifier) {
     val t = tokens
     if (record == null) {
-        Box(modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.Center) {
             EmptyState(R.drawable.sym_folder, stringResource(R.string.files_select_title), stringResource(R.string.files_select_body))
         }
         return
@@ -63,7 +63,7 @@ fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, ac
     val desk = record.deviceName.ifBlank { deskName }
     val whenText = DateUtils.formatDateTime(LocalContext.current, record.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
     val unavailable = preview.missing || preview.notAllowed
-    Column(modifier.fillMaxSize().background(t.bg).statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxSize().background(t.bg).screenTopPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.surface2), contentAlignment = Alignment.Center) {
             val bitmap = preview.bitmap
             var pdfFailed by remember(record.id, revision) { mutableStateOf(false) }

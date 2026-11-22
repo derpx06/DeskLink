@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.onboarding
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -69,7 +69,7 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
     val t = tokens
     val reduced = rememberReducedMotion()
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         // Outside the scroll: Skip never scrolls away.
         Box(Modifier.padding(start = 16.dp, end = 16.dp)) { TourHeader(current = 0, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = onSkip) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

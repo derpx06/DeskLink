@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.notes
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
@@ -58,7 +59,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -465,7 +465,7 @@ class NotesUi(
         Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
         val tooLong = !Shelf.syncable(body)
         Column(
-            Modifier.fillMaxSize().widthIn(max = 720.dp).statusBarsPadding().imePadding().onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().widthIn(max = 720.dp).screenTopPadding().imePadding().onPreviewKeyEvent { e ->
                 // Hardware keyboard: Ctrl+S saves now, Ctrl+P pins, Esc closes (as the back arrow does).
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {

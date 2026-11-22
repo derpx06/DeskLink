@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.capture
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.semantics.heading
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,7 +101,7 @@ fun CaptureFrame(onBack: () -> Unit, title: String, subtitle: String, actions: @
         Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = tokens.textDim, modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 14.dp))
     }
     if (short) {
-        Row(Modifier.fillMaxSize().background(tokens.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxSize().background(tokens.bg).screenTopPadding().navigationBarsPadding().imePadding()) {
             Box(Modifier.weight(1f).fillMaxSize().padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = if (config.screenWidthDp >= 720) 16.dp else 0.dp), content = content)
             Column(Modifier.width(panel).fillMaxHeight().verticalScroll(rememberScrollState())) {
                 ScreenHeader(onBack = onBack)
@@ -111,7 +111,7 @@ fun CaptureFrame(onBack: () -> Unit, title: String, subtitle: String, actions: @
             }
         }
     } else {
-        Column(Modifier.fillMaxSize().background(tokens.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize().background(tokens.bg).screenTopPadding().navigationBarsPadding().imePadding()) {
             ScreenHeader(onBack = onBack)
             titleBlock()
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), content = content)

@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.folders
 
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
 import android.content.ClipData
 import org.desklink.mobile.helpers.DeskNames
@@ -51,7 +52,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -328,7 +328,7 @@ class BucketUi(
             }
         }
         // In the Files tab the tab supplies the window's bars and the title; here only the Bucket's own controls.
-        Column(Modifier.fillMaxSize().background(t.bg).then(if (embedded) Modifier else Modifier.statusBarsPadding())) {
+        Column(Modifier.fillMaxSize().background(t.bg).then(if (embedded) Modifier else Modifier.screenTopPadding())) {
             if (embedded) {
                 EmbeddedBody(
                     view, desk, deviceId, on, below,
