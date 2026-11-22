@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="ne_tool_underline">Underline</string>
+    <string name="ne_tip_underline">Underline (Ctrl+U)</string>
+    <string name="ne_tool_highlight">Highlight</string>
+    <string name="ne_tip_highlight">Highlight (Ctrl+Shift+H)</string>
+    <string name="ne_tool_add">Insert block</string>
+    <string name="ne_tip_add">Insert block (/)</string>
+
+    <string name="ne_slash_title">Insert block</string>
+    <string name="ne_slash_soon">Coming soon</string>
+    <string name="ne_slash_heading1">Heading 1</string>
+    <string name="ne_slash_heading1_hint">Big section heading</string>
+    <string name="ne_slash_heading2">Heading 2</string>
+    <string name="ne_slash_heading2_hint">Medium heading</string>
+    <string name="ne_slash_heading3">Heading 3</string>
+    <string name="ne_slash_heading3_hint">Small heading</string>
+    <string name="ne_slash_bullet">Bulleted list</string>
+    <string name="ne_slash_bullet_hint">A simple list</string>
+    <string name="ne_slash_numbered">Numbered list</string>
+    <string name="ne_slash_numbered_hint">A list in order</string>
+    <string name="ne_slash_todo">Checklist</string>
+    <string name="ne_slash_todo_hint">Items to tick off</string>
+    <string name="ne_slash_quote">Quote</string>
+    <string name="ne_slash_quote_hint">Set a passage apart</string>
+    <string name="ne_slash_code">Code</string>
+    <string name="ne_slash_code_hint">Monospace block with Copy</string>
+    <string name="ne_slash_divider">Divider</string>
+    <string name="ne_slash_divider_hint">A line between sections</string>
+    <string name="ne_slash_callout">Callout</string>
+    <string name="ne_slash_callout_hint">Highlight a note or tip</string>
+    <string name="ne_slash_table">Table</string>
+    <string name="ne_slash_table_hint">Rows and columns</string>
+    <string name="ne_slash_toggle">Toggle</string>
+    <string name="ne_slash_toggle_hint">Fold away details</string>
+    <string name="ne_slash_image">Image</string>
+    <string name="ne_slash_image_hint">A photo from your phone</string>
+    <string name="ne_slash_file">File</string>
+    <string name="ne_slash_file_hint">Attach a file</string>
+
+    <string name="ne_hint_slash">Write, or type / for blocks</string>
+    <string name="ne_block_options">Block options</string>
+    <string name="ne_move_up">Move up</string>
+    <string name="ne_move_down">Move down</string>
+    <string name="ne_handle">Drag to reorder</string>
+    <string name="ne_block_delete">Delete block</string>
+    <string name="ne_reorder_on">Reorder blocks</string>
+    <string name="ne_reorder_off">Done reordering</string>
+    <string name="ne_copy_code">Copy code</string>
+    <string name="ne_check_on">Mark as not done</string>
+    <string name="ne_check_off">Mark as done</string>
+    <string name="ne_block_empty">Empty block</string>
+
+    <string name="ne_more">More options</string>
+    <string name="ne_archive">Archive</string>
+    <string name="ne_unarchive">Unarchive</string>
+    <string name="ne_trash">Move to trash</string>
+    <string name="ne_duplicate">Duplicate</string>
+    <string name="ne_source_on">Source view</string>
+    <string name="ne_source_off">Formatted view</string>
+    <string name="ne_source_hint">Markdown source</string>
+    <string name="ne_archived">Note archived</string>
+    <string name="ne_trashed">Moved to trash</string>
+    <string name="ne_duplicated">Copy made</string>
+    <string name="ne_trash_banner">This note is in the trash</string>
+    <string name="ne_restore">Restore</string>
+    <string name="ne_restored">Note restored</string>
+    <string name="ne_delete_forever">Delete forever</string>
+
+    <string name="ne_meta_edited">Edited %1$s</string>
+    <plurals name="ne_meta_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <plurals name="ne_meta_chars">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <string name="ne_tags">Tags</string>
+    <string name="ne_tag_open">Tag %1$s</string>
+</resources>

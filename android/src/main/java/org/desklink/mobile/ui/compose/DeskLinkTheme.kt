@@ -560,6 +560,13 @@ object DeskLinkType {
     /** A note open in its pane: body 14/1.7, title 22/700 -0.02em. */
     val editorBody = inter(14, 24, FontWeight.Normal)
     val editorTitle = inter(22, 26, FontWeight.Bold, -0.44)
+    /** The block editor's headings: 28 / 22 / 18 semibold. */
+    val editorH1 = inter(28, 36, FontWeight.SemiBold, -0.4)
+    val editorH2 = inter(22, 30, FontWeight.SemiBold, -0.2)
+    val editorH3 = inter(18, 26, FontWeight.SemiBold)
+    /** A block's text in the editor: 16/24. */
+    val editorText = inter(16, 24, FontWeight.Normal)
+    val editorCode = TextStyle(fontFamily = MonoFamily, fontSize = 14.sp, lineHeight = 22.sp)
     /** A terminal card's name (14.5/700, -0.01em) and meta (11.5/500). */
     val cardName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.145).sp)
     val cardMeta = TextStyle(fontFamily = InterFamily, fontSize = 11.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)

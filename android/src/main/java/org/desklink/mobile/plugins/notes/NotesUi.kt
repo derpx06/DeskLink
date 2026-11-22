@@ -164,7 +164,7 @@ class NotesUi(
     @Composable
     fun SnippetsList(externalQuery: String = "") = SnippetsScreen(externalQuery)
 
-    /** The note editor. See NoteEditor.kt. */
+    /** The note editor ([onTagClick]: a #tag chip was tapped; the tag comes without the `#`). See NoteEditor.kt. */
     @Composable
-    fun Editor(start: String, embedded: Boolean = false, inPane: Boolean = false, onDone: () -> Unit) = EditorScreen(start, embedded, inPane, onDone)
+    fun Editor(start: String, embedded: Boolean = false, inPane: Boolean = false, onTagClick: (String) -> Unit = {}, onDone: () -> Unit) = EditorScreen(start, embedded, inPane, onTagClick, onDone)
 }
