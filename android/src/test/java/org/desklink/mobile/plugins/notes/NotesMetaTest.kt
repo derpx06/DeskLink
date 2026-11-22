@@ -177,7 +177,7 @@ class NotesMetaTest {
         assertEquals(NotesPlugin.indexRev(a.indexPackets(ShelfKind.NOTES)), NotesPlugin.indexRev(b.indexPackets(ShelfKind.NOTES)))
         val item = b.itemValues(ShelfKind.NOTES, listOf("a"), meta = true).single()
         assertTrue(item.has("meta") && item.has("future"))
-        assertTrue(b.indexPackets(ShelfKind.NOTES, meta = true).single().getJSONArray("items").getJSONObject(0).has("mh"))
+        assertTrue(b.indexPackets(ShelfKind.NOTES, meta = true).single().getJSONArray("items")!!.getJSONObject(0).has("mh"))
         // And a fetch from an old peer is answered in the old format whatever we hold.
         val reply = b.handle(ShelfKind.NOTES, NetworkPacket("desklink.notes").apply { this["op"] = "fetch"; this["ids"] = listOf("a") }, "old", meta = false).first.single()
         assertFalse(reply.getJSONArray("items")!!.getJSONObject(0).has("meta"))
@@ -272,7 +272,7 @@ class NotesMetaTest {
         connect(a, b)
         assertTrue(b.notes["n"]!!.deleted)
         assertTrue(b.notes["n"]!!.meta.isEmpty)
-        assertNull(a.indexPackets(ShelfKind.NOTES, true).single().getJSONArray("items").getJSONObject(0).optString("mh", null))
+        assertNull(a.indexPackets(ShelfKind.NOTES, true).single().getJSONArray("items")!!.getJSONObject(0).opt("mh"))
     }
 
     @Test
