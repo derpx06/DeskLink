@@ -341,7 +341,13 @@ fun NotesTab(
     val threeColumns = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
     val editor: @Composable (String) -> Unit = { id ->
         // A different note (or a new one) starts a fresh editor; the shell takes the tab bar off the keyboard's inset.
-        androidx.compose.runtime.key(id) { notes.Editor(id, embedded = true, inPane = wide) { notes.editing.value = null } }
+        androidx.compose.runtime.key(id) {
+            notes.Editor(
+                id, embedded = true, inPane = wide,
+                // A tag tapped in the editor filters the list by it and closes the editor on a phone.
+                onTagClick = { tag -> list.pick(org.desklink.mobile.plugins.notes.NoteView.Tag(tag)); if (!wide) notes.editing.value = null },
+            ) { notes.editing.value = null }
+        }
     }
     // A phone: the editor replaces the tab. A tablet or a wide window: the list stays, the editor is its detail.
     if (editing != null && !wide) { editor(editing); return }
