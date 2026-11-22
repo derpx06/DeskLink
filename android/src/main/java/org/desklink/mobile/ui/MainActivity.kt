@@ -638,7 +638,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 onSkip = ::pop,
             )
             route == PERMISSIONS -> PermissionsChecklistRoute(device?.name ?: getString(R.string.settings_your_computer), onSeeWhatYouCanDo = { resetTo(HOME); push(GUIDE) }) { resetTo(HOME) }
-            route == GUIDE -> GuideRoute(device, paired)
+            route == GUIDE -> GuideRoute(device, paired, ::pop)
             route == ACTIONS || route == ACTIONS_SEARCH -> if (device != null) AllActionsRoute(device, paired, searchFirst = route == ACTIONS_SEARCH) else LaunchedEffect(route) { pop() }
             route == SETUP -> PermissionsSetupRoute {
                 FirstRun.markSetupDone(defaultPrefs)
@@ -656,9 +656,20 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     // ---- get started guide ----------------------------------------------------------------------------------
 
+    /** The guide: the Settings detail pane on a wide window (selected in the list), a pushed page on a phone. */
+    private fun openGuide() {
+        if (resources.configuration.screenWidthDp >= org.desklink.mobile.ui.compose.shell.WIDE_DP) {
+            nav.setStack(AppTab.SETTINGS, listOf(org.desklink.mobile.ui.compose.screen.settings.GUIDE_ROUTE))
+            settingsLinks++
+            nav.select(AppTab.SETTINGS)
+        } else {
+            push(GUIDE)
+        }
+    }
+
     /** "Get started": the same state and actions as Home, so a card says and does what Home's button would. */
     @Composable
-    private fun GuideRoute(device: Device?, paired: List<Device>) {
+    private fun GuideRoute(device: Device?, paired: List<Device>, onBack: (() -> Unit)?) {
         @Suppress("UNUSED_VARIABLE") val refresh = tick
         val state = device?.let { HomeModel.build(this, it, paired, emptyList()) }
         val actions = androidx.compose.runtime.remember(device) {
@@ -670,7 +681,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         org.desklink.mobile.ui.compose.screen.guide.GuideScreen(
             state = state,
-            onBack = ::pop,
+            onBack = onBack,
             onAction = { guideAction(it, device, actions, paired.size) },
             onBlocked = { card, title, blocker -> if (device != null && card.blockedBy != null) explainBlocked(device, card.blockedBy, title, blocker) },
             trouble = trouble,
@@ -1062,7 +1073,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onBlocked = { action, title, blocker -> explainBlocked(device, action, title, blocker) },
             openComputersRequest = computersRequest,
             onComputersShown = { computersRequest = 0 },
-            onGuide = { push(GUIDE) },
+            onGuide = { openGuide() },
             onAllActions = { push(ACTIONS) },
             onSearch = { push(ACTIONS_SEARCH) },
             onFixBackground = { org.desklink.mobile.helpers.OemBackground.open(this, android.os.Build.MANUFACTURER); }, 
@@ -1498,7 +1509,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         fun deskSet(key: String, on: Boolean) = device?.getPlugin(DeskSettingsPlugin::class.java)?.set(key, on)
         SettingsTab(
             desk = desk,
-            onGuide = { push(GUIDE) },
+            onGuide = { openGuide() },
+            guide = { back -> GuideRoute(device, HomeModel.pairedDevices(), back) },
             route = nav.top(AppTab.SETTINGS),
             onOpen = { nav.push(AppTab.SETTINGS, it) },
             // Beside the list a page is chosen, not pushed: the stack is that page (a subpage under its group).

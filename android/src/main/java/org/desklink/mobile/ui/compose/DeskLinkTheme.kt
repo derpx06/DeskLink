@@ -626,7 +626,7 @@ object DeskLinkShape {
 }
 
 private val DeskLinkShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(14.dp), // menus: the same 14 dp as the glass field
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(16.dp),

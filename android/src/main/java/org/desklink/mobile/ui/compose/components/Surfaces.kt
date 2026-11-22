@@ -83,7 +83,7 @@ fun HeroCard(modifier: Modifier = Modifier, padding: androidx.compose.foundation
             .border(1.dp, t.hairline, shape)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(18.dp),
-        content = content,
+        content = { BlurBehindWindow(); Column(Modifier.background(t.glassStrong)) { content() } },
     )
 }
 
@@ -150,7 +150,8 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = t.surface2,
         shape = DeskLinkShape.sheet,
-        scrimColor = Color.Black.copy(alpha = 0.32f),
+        modifier = Modifier.border(1.dp, t.hairline, DeskLinkShape.sheet),
+        scrimColor = Color.Black.copy(alpha = 0.40f),
         dragHandle = { BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
         content = content,
     )

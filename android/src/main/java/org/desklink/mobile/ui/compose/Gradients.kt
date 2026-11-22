@@ -23,3 +23,6 @@ fun washBrush(color: Color, size: androidx.compose.ui.geometry.Size): Brush =
 /** A halo of [color] fading out from the centre of a box of [size]: the glow behind the app mark when it settles in. */
 fun haloBrush(color: Color, size: androidx.compose.ui.geometry.Size): Brush =
     Brush.radialGradient(listOf(color.copy(alpha = 0.55f), Color.Transparent), center = Offset(size.width / 2, size.height / 2), radius = size.minDimension / 2)
+
+/** The sheen at the top of a frosted bar: [sheen] fades to nothing downwards, so the glass has a lit edge instead of a hard line. */
+fun frostSheenBrush(sheen: Color): Brush = Brush.verticalGradient(listOf(sheen, sheen.copy(alpha = 0f)))

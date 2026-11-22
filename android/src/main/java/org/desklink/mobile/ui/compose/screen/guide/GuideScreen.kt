@@ -48,6 +48,25 @@ import org.desklink.mobile.ui.compose.screen.settings.PermissionRow
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.screen.settings.actionLabel
 import org.desklink.mobile.ui.compose.tokens
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import org.desklink.mobile.ui.compose.Atmosphere
+import org.desklink.mobile.ui.compose.PrimaryButton
+import org.desklink.mobile.ui.compose.components.AnimatedCheck
+import org.desklink.mobile.ui.compose.components.frosted
+import org.desklink.mobile.ui.compose.components.frostSource
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.components.rememberFrostSource
+import org.desklink.mobile.ui.compose.screen.onboarding.LogoSettle
+import org.desklink.mobile.ui.compose.screen.onboarding.reveal
 import org.desklink.mobile.ui.compose.screen.guide.Guide.TROUBLE
 
 /** What a guide card's button does. Every value has a destination in the activity (an exhaustive `when`). */
@@ -107,15 +126,18 @@ object Guide {
 }
 
 /**
- * "Get started": every task as a short card with one button that does it. A card that cannot run now says why and what fixes it
- * ([onAction] gets [GuideAction.PAIR] for "Pair a computer first"; [onBlocked] explains a Home blocker and offers its fix).
- * [state] is null before a computer is paired. [trouble] are the background-running rows (battery, the maker's own switch),
- * each with its own button. [tiles]: this Android can add a tile from here (13+).
+ * "Get started": every task as a numbered step on a glass card with one button that does it, under the app mark, with the primary
+ * action pinned on a frosted bar. A step that cannot run now says why and what fixes it ([onAction] gets [GuideAction.PAIR] for
+ * "Pair a computer first"; [onBlocked] explains a Home blocker and offers its fix). [state] is null before a computer is paired.
+ * [trouble] are the background-running rows (battery, the maker's own switch). [tiles]: this Android can add a tile from here (13+).
+ *
+ * [onBack] null: the guide is the detail pane of Settings (a wide window): glass beside the list, no back arrow, no page ground of
+ * its own. Otherwise it is a page: the page ground and glow, a back arrow.
  */
 @Composable
 internal fun GuideScreen(
     state: HomeState?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onAction: (GuideAction) -> Unit,
     onBlocked: (card: GuideCard, title: String, blocker: Blocker) -> Unit = { _, _, _ -> },
     trouble: List<PermissionRow> = emptyList(),
@@ -124,39 +146,67 @@ internal fun GuideScreen(
 ) {
     val t = tokens
     val name = state?.name ?: stringResource(R.string.guide_your_computer)
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding()) {
-        ScreenHeader(onBack, title = stringResource(R.string.guide_title))
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text(stringResource(R.string.guide_subtitle), fontSize = 15.sp, lineHeight = 21.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
-            Guide.cards.forEachIndexed { i, card ->
-                CardView(card, state, name, onAction, onBlocked, trouble, tiles)
-                if (i < Guide.cards.lastIndex) FlatDivider(start = 16.dp)
+    val inPane = onBack == null
+    val source = rememberFrostSource()
+    val sendCard = Guide.cards.first { it.id == "send" }
+    val sendTitle = stringResource(sendCard.title)
+    val sendBlocked = state?.let { Guide.status(sendCard, it) } as? GuideStatus.Blocked
+    Box(Modifier.fillMaxSize().then(if (inPane) Modifier else Modifier.background(t.bg))) {
+        if (!inPane) Atmosphere(scroll = { scroll.value.toFloat() })
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding())) {
+            if (onBack != null) ScreenHeader(onBack, title = stringResource(R.string.guide_title))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize().frostSource(source).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth().reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
+                        LogoSettle(56.dp)
+                        if (inPane) Text(stringResource(R.string.guide_title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
+                        Text(stringResource(R.string.guide_subtitle), style = DeskLinkType.rowSummary, color = t.textDim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp))
+                    }
+                    Guide.cards.forEachIndexed { i, card ->
+                        CardView(card, i + 1, state, name, onAction, onBlocked, trouble, tiles, Modifier.reveal(minOf(i + 1, 4)))
+                    }
+                    // Room for the bar: the last step scrolls clear above it.
+                    Spacer(Modifier.height(100.dp))
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
+                // The pinned primary action on the frosted bar: Pair a computer, or the first thing to do once paired.
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .frosted(source, RoundedCornerShape(26.dp)).padding(12.dp),
+                ) {
+                    if (state == null) PrimaryButton(stringResource(R.string.guide_pair_button), { onAction(GuideAction.PAIR) }, Modifier.fillMaxWidth(), height = 56.dp)
+                    else if (sendBlocked != null) PrimaryButton(stringResource(R.string.guide_send_button), { onBlocked(sendCard, sendTitle, sendBlocked.blocker) }, Modifier.fillMaxWidth(), height = 56.dp)
+                    else PrimaryButton(stringResource(R.string.guide_send_button), { onAction(GuideAction.SEND_FILE) }, Modifier.fillMaxWidth(), height = 56.dp)
+                }
             }
         }
     }
-    }
 }
 
-/** One task, flat on the page: icon and title, the one-line how, then what the person can press (or why it cannot run now and the fix). */
+/** One step on a glass card: its number (a check drawing itself once done), the title, the one-line how, then what the person can press (or why it cannot run now and the fix). */
 @Composable
 private fun CardView(
     card: GuideCard,
+    number: Int,
     state: HomeState?,
     name: String,
     onAction: (GuideAction) -> Unit,
     onBlocked: (card: GuideCard, title: String, blocker: Blocker) -> Unit,
     trouble: List<PermissionRow>,
     tiles: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val t = tokens
     val title = stringResource(card.title)
     val status = Guide.status(card, state)
-    // The icon beside the words; at the largest fonts it goes, so the words keep the width.
-    val icon = androidx.compose.ui.platform.LocalDensity.current.fontScale <= TextScale.LARGE
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (icon) Icon(painterResource(card.icon), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = 1.dp).size(24.dp).clearAndSetSemantics { })
+    val done = (card.action == GuideAction.PAIR && state != null) || (card.id == TROUBLE && trouble.isNotEmpty() && trouble.all { it.granted })
+    val doneLabel = stringResource(R.string.perm_on)
+    val shape = DeskLinkShape.group
+    // At the largest fonts the number goes, so the words keep the width.
+    val badge = androidx.compose.ui.platform.LocalDensity.current.fontScale <= TextScale.LARGE
+    Column(modifier.fillMaxWidth().glass(shape).clip(shape).semantics(mergeDescendants = false) { if (done) stateDescription = doneLabel }) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (badge) StepBadge(number, done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
                 val how = if (card.action == GuideAction.PAIR && state != null) stringResource(R.string.guide_pair_how_paired, name) else stringResource(card.how, name)
@@ -181,7 +231,7 @@ private fun CardView(
                 if (card.id == TROUBLE) SecondaryButton(stringResource(R.string.guide_trouble_wifi), { onAction(GuideAction.WIFI) }, height = 48.dp)
             }
         }
-        // The page's full width: each row has a title, a line and its own control. Never hidden once allowed: it says "On".
+        // The card's full width: each row has a title, a line and its own control. Never hidden once allowed: it says "On".
         if (card.id == TROUBLE) trouble.forEachIndexed { i, row ->
             ChecklistRow(
                 icon = row.icon,
@@ -194,6 +244,19 @@ private fun CardView(
                 last = i == trouble.lastIndex,
             )
         }
+    }
+}
+
+/** The step's number on a round chip; once [done] the chip is the check, drawn on. [warn]: the step cannot run yet (amber ring). */
+@Composable
+private fun StepBadge(number: Int, done: Boolean, warn: Boolean) {
+    val t = tokens
+    Box(
+        Modifier.size(32.dp).then(if (done) Modifier else Modifier.background(t.accentContainer, CircleShape).border(1.dp, if (warn) t.amber else t.hairline, CircleShape)).clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!done) Text(number.toString(), style = DeskLinkType.rowSummary.copy(fontWeight = FontWeight.SemiBold), color = t.onAccentContainer)
+        AnimatedCheck(done, size = 32.dp)
     }
 }
 
