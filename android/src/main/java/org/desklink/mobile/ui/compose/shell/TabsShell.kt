@@ -3,10 +3,10 @@
 
 package org.desklink.mobile.ui.compose.shell
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,54 +19,69 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -75,18 +90,26 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.Atmosphere
+import org.desklink.mobile.ui.compose.AtmosphereScroll
+import org.desklink.mobile.ui.compose.AtmosphereTone
+import org.desklink.mobile.ui.compose.DeskLinkMotion
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.LocalAtmosphereScroll
+import org.desklink.mobile.ui.compose.isHighContrast
+import org.desklink.mobile.ui.compose.components.AppMark
 import org.desklink.mobile.ui.compose.components.CappedFontScale
 import org.desklink.mobile.ui.compose.components.Haptic
 import org.desklink.mobile.ui.compose.components.rememberDeskHaptics
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.tokens
 
 /** Width from which the tabs become a rail on the side and the content a centred column. */
@@ -98,38 +121,59 @@ val MaxContentWidth = 840.dp
 /** The three list-and-detail tabs (Files, Notes, Terminals) use this much: two panes need more than one column. */
 val MaxTwoPaneWidth = 1280.dp
 
-/** The bar itself (M3 navigation bar), full width, of this height; the system navigation inset comes on top. */
-val TabBarPillHeight = 80.dp
+/** The floating bar itself: 68 dp tall, 26 dp corners, 12 dp from each side and from the bottom (plus the system navigation inset). */
+val FloatingBarHeight = 68.dp
+val FloatingBarRadius = 26.dp
+val FloatingBarMargin = 12.dp
 
-/** How far above the bar the scrolling content fades out. */
-val ScrollFadeHeight = 20.dp
+/** What the bar takes from the bottom of the screen (bar and its gap; the system navigation inset is extra). */
+val TabBarPillHeight = FloatingBarHeight + FloatingBarMargin
+val TabBarHeight = TabBarPillHeight
+
+/** Kept for source compatibility: there is no fade behind the floating bar any more. */
+val ScrollFadeHeight = 0.dp
+
+/**
+ * How much of the bottom of a tab's page the floating bar covers (the bar, its gap, the system navigation inset); 0 on a tablet.
+ * A tab listed in `contentBehindBar` lets its page run under the bar and pads its own scroll content by this.
+ */
+val LocalFloatingBarInset = compositionLocalOf { 0.dp }
 
 /** The tab changes, as motion: a neighbour slides, a far jump crossfades. Pure, so a test can pin the rule. */
 object TabMotion {
-    const val CROSSFADE_MS = org.desklink.mobile.ui.compose.DeskLinkMotion.BASE
-    const val INDICATOR_MS = org.desklink.mobile.ui.compose.DeskLinkMotion.BASE
+    const val CROSSFADE_MS = DeskLinkMotion.BASE
     fun slides(from: Int, to: Int) = kotlin.math.abs(from - to) <= 1
 }
+
+/** The glow's colour for a link state: calm blue, amber while connecting, red when it cannot be reached. */
+fun atmosphereTone(link: DeviceConnection) = when (link) {
+    DeviceConnection.CONNECTING -> AtmosphereTone.CONNECTING
+    DeviceConnection.UNAVAILABLE -> AtmosphereTone.UNREACHABLE
+    else -> AtmosphereTone.CALM
+}
+
+/** The slot (0-based, left to right on screen) of tab [index] in a row of [count] under [direction]. */
+fun visualSlot(index: Int, count: Int, direction: LayoutDirection) = if (direction == LayoutDirection.Rtl) count - 1 - index else index
 
 /**
  * False for a tab that is only peeking in while the pager is swiped (its page is composed, but is not the selected tab yet).
  * A tab that asks something of the person (a fingerprint prompt) waits for true.
  */
-val LocalPageSettled = androidx.compose.runtime.compositionLocalOf { true }
+val LocalPageSettled = compositionLocalOf { true }
 
 private val TwoPaneTabs = setOf(AppTab.FILES, AppTab.NOTES, AppTab.TERMINALS)
-
-/** What the bar takes from the bottom of the screen (the system navigation bar is extra). */
-val TabBarHeight = TabBarPillHeight
 
 @Suppress("ConfigurationScreenWidthHeight") // the one question asked: tab bar or rail
 @Composable
 fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= WIDE_DP
 
 /**
- * Home · Files · Notes · Terminals · Settings. A bottom bar on a phone (a rail on a tablet), swiping
- * between tabs, and a long-press on a tab for its quick action. Each tab's screen is built by [content];
- * its scroll position and back stack survive switching tabs.
+ * Home · Files · Notes · Terminals · Settings. A floating frosted bar on a phone (a borderless rail on a tablet), swiping between tabs,
+ * and a long-press on a tab for its quick action. The page glow ([Atmosphere]) sits behind it all: on a phone it belongs to each page
+ * and scrolls away with it; on a wide window it is fixed behind the rail and the page alike.
+ *
+ * [contentBehindBar]: the tabs whose page runs under the bar (they pad their scroll content by [LocalFloatingBarInset]); every other tab
+ * stops above it.
  */
 @Composable
 fun TabsShell(
@@ -138,12 +182,16 @@ fun TabsShell(
     onQuickAction: (QuickAction) -> Unit,
     modifier: Modifier = Modifier,
     wide: Boolean = isWide(),
+    contentBehindBar: Set<AppTab> = emptySet(),
+    blurBar: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
     content: @Composable (AppTab) -> Unit,
 ) {
     val tabs = AppTab.entries
     val pager = rememberPagerState(initialPage = nav.selected.ordinal) { tabs.size }
     val reduced = rememberReducedMotion()
     val haptics = rememberDeskHaptics()
+    val t = tokens
+    val tone = atmosphereTone(badges.link)
     // A jump of more than one tab crossfades instead of sliding through every tab in between (which would build them all).
     val fade = remember { Animatable(1f) }
     // Tapping a tab scrolls the pager; swiping the pager selects the tab.
@@ -164,13 +212,13 @@ fun TabsShell(
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { nav.select(tabs[it]) }
     }
-    val bar: @Composable (Modifier) -> Unit = { itemModifier ->
-        TabItems(
-            nav.selected, badges, vertical = wide, itemModifier,
-            onSelect = { tab -> if (tab != nav.selected) haptics.perform(Haptic.TICK); nav.select(tab) },
-            onQuickAction = { action -> haptics.perform(Haptic.LONG_PRESS); onQuickAction(action) },
-        )
-    }
+    val onSelect: (AppTab) -> Unit = { tab -> if (tab != nav.selected) haptics.perform(Haptic.TICK); nav.select(tab) }
+    val onQuick: (QuickAction) -> Unit = { action -> haptics.perform(Haptic.LONG_PRESS); onQuickAction(action) }
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barInset = if (wide) 0.dp else TabBarPillHeight + navInset
+    val contentLayer = rememberGraphicsLayer()
+    var pagesOrigin by remember { mutableStateOf(Offset.Zero) }
+
     val pages: @Composable (Modifier) -> Unit = { mod ->
         HorizontalPager(
             state = pager,
@@ -178,60 +226,164 @@ fun TabsShell(
             beyondViewportPageCount = 0,
             key = { tabs[it].key },
         ) { index ->
+            val tab = tabs[index]
+            val scroll = remember { AtmosphereScroll() }
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = if (tabs[index] in TwoPaneTabs) MaxTwoPaneWidth else MaxContentWidth).fillMaxSize()) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalPageSettled provides (nav.selected == tabs[index])) { content(tabs[index]) }
+                // On a phone the glow is part of the page (it scrolls away with it); on a wide window it is fixed behind everything.
+                if (!wide) Atmosphere(tone = tone, scroll = { scroll.px })
+                val behind = !wide && tab in contentBehindBar
+                Box(
+                    Modifier.widthIn(max = if (tab in TwoPaneTabs) MaxTwoPaneWidth else MaxContentWidth).fillMaxSize()
+                        // The bar is taken off the keyboard's inset too, so a screen above it pads for the keyboard alone (imePadding).
+                        .consumeWindowInsets(WindowInsets.navigationBars)
+                        .then(if (wide || behind) Modifier else Modifier.padding(bottom = barInset).consumeWindowInsets(PaddingValues(bottom = TabBarPillHeight))),
+                ) {
+                    CompositionLocalProvider(
+                        LocalPageSettled provides (nav.selected == tab),
+                        LocalAtmosphereScroll provides scroll,
+                        LocalFloatingBarInset provides (if (behind) barInset else 0.dp),
+                    ) { content(tab) }
                 }
             }
         }
     }
     if (wide) {
-        Row(modifier.fillMaxSize().background(tokens.bg)) {
-            Column(
-                // Scrolls: a phone turned sideways is wide enough for the rail but not tall enough for five tabs.
-                Modifier.width(88.dp).fillMaxHeight().background(tokens.navBar).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) { CappedFontScale(1.2f) { bar(Modifier) } }
-            pages(Modifier.weight(1f).fillMaxHeight())
+        Box(modifier.fillMaxSize().background(t.bg)) {
+            Atmosphere(tone = tone)
+            Row(Modifier.fillMaxSize()) {
+                CappedFontScale(1.2f) { Rail(nav.selected, badges, onSelect, onQuick) }
+                pages(Modifier.weight(1f).fillMaxHeight())
+            }
         }
     } else {
-        Column(modifier.fillMaxSize().background(tokens.bg)) {
-            // The bar owns the navigation-bar inset, so the screens above it must not pad for it twice.
-            // Content that scrolls under the bar fades out into the window instead of being cut by a hard edge.
-            val bg = tokens.bg
+        Box(modifier.fillMaxSize().background(t.bg)) {
             pages(
-                // The bar below the pages is taken off the keyboard's inset too, so a screen above it pads for the keyboard alone (imePadding).
-                Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(PaddingValues(bottom = TabBarPillHeight)).drawWithContent {
-                    drawContent()
-                    val h = ScrollFadeHeight.toPx()
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, bg), startY = size.height - h, endY = size.height), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
-                },
+                Modifier.fillMaxSize()
+                    .onGloballyPositioned { pagesOrigin = it.positionInRoot() }
+                    .drawWithContent {
+                        if (blurBar) {
+                            contentLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(contentLayer)
+                        } else {
+                            drawContent()
+                        }
+                    },
             )
-            // The M3 navigation bar: full width on the nav-bar colour, 80 dp, no per-tab colours. It owns the bottom inset.
-            // Five equal slots: a tab is never pushed off the edge by a long label or a large font size.
-            BoxWithConstraints(Modifier.fillMaxWidth().background(tokens.navBar).navigationBarsPadding().height(TabBarPillHeight)) {
-                val slot = maxWidth / tabs.size
-                Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                    CappedFontScale(if (slot < 72.dp) 1f else 1.2f) { bar(Modifier.width(slot)) }
+            FloatingBar(
+                nav.selected, badges, onSelect, onQuick, contentLayer.takeIf { blurBar }, pagesOrigin,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = FloatingBarMargin, end = FloatingBarMargin, bottom = FloatingBarMargin),
+            )
+        }
+    }
+}
+
+/** The pill behind the current icon: a soft accent gradient (solid container with an edge in high contrast). */
+@Composable
+private fun PillShape(modifier: Modifier) {
+    val t = tokens
+    val shape = RoundedCornerShape(16.dp)
+    if (t.isHighContrast) {
+        Box(modifier.background(t.accentContainer, shape).border(1.dp, t.hairlineStrong, shape))
+    } else {
+        Box(modifier.background(Brush.linearGradient(listOf(t.accent.copy(alpha = if (t.isDark) 0.36f else 0.26f), t.accent.copy(alpha = if (t.isDark) 0.2f else 0.14f))), shape))
+    }
+}
+
+private val PillWidth = 60.dp
+private val PillHeight = 32.dp
+private val BarTopPad = 8.dp
+
+/**
+ * The floating frosted bar: all five tabs labelled, the current one on a pill that slides with a spring. On Android 12+ what is
+ * behind it (the page, from [backdrop]) is blurred through a RenderEffect; below that it is a translucent surface.
+ */
+@Composable
+private fun FloatingBar(
+    selected: AppTab,
+    badges: TabBadges,
+    onSelect: (AppTab) -> Unit,
+    onQuick: (QuickAction) -> Unit,
+    backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer?,
+    pagesOrigin: Offset,
+    modifier: Modifier,
+) {
+    val t = tokens
+    val tabs = AppTab.entries
+    val shape = RoundedCornerShape(FloatingBarRadius)
+    val reduced = rememberReducedMotion()
+    val direction = LocalLayoutDirection.current
+    val blurLayer = rememberGraphicsLayer()
+    var barOrigin by remember { mutableStateOf(Offset.Zero) }
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier.fillMaxWidth().widthIn(max = 560.dp).height(FloatingBarHeight).clip(shape)
+            .onGloballyPositioned { barOrigin = it.positionInRoot() }
+            .drawBehind {
+                if (backdrop != null) {
+                    val sizePx = IntSize(size.width.toInt(), size.height.toInt())
+                    blurLayer.renderEffect = BlurEffect(36f, 36f, TileMode.Clamp)
+                    blurLayer.record(size = sizePx) { translate(pagesOrigin.x - barOrigin.x, pagesOrigin.y - barOrigin.y) { drawLayer(backdrop) } }
+                    drawLayer(blurLayer)
+                }
+                drawRect(if (t.isHighContrast) t.surface else t.navBar.copy(alpha = if (backdrop != null) 0.55f else 0.9f))
+            }
+            .border(1.dp, t.hairline, shape),
+    ) {
+        val slot = maxWidth / tabs.size
+        val slotPx = with(density) { slot.toPx() }
+        val pillPx = with(density) { PillWidth.toPx() }
+        val target = visualSlot(selected.ordinal, tabs.size, direction) * slotPx + (slotPx - pillPx) / 2
+        val x = remember { Animatable(target) }
+        LaunchedEffect(target, reduced) {
+            if (reduced) x.snapTo(target) else x.animateTo(target, DeskLinkMotion.pill())
+        }
+        PillShape(Modifier.padding(top = BarTopPad).size(PillWidth, PillHeight).graphicsLayer { translationX = x.value })
+        Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.Top) {
+            CappedFontScale(if (slot < 72.dp) 1f else 1.2f) {
+                tabs.forEach { tab ->
+                    TabItem(
+                        tab, tab == selected, badges, Modifier.width(slot).fillMaxHeight(), vertical = false,
+                        onClick = { onSelect(tab) }, onLongClick = tab.quickAction()?.let { a -> { onQuick(a) } },
+                    )
                 }
             }
         }
     }
 }
 
+/** The borderless rail of a wide window: the app mark on top, four tabs, Settings pinned at the bottom, the same sliding pill. */
 @Composable
-private fun TabItems(
-    selected: AppTab,
-    badges: TabBadges,
-    vertical: Boolean,
-    itemModifier: Modifier,
-    onSelect: (AppTab) -> Unit,
-    onQuickAction: (QuickAction) -> Unit,
-) {
-    AppTab.entries.forEach { tab ->
-        val modifier = if (vertical) Modifier.fillMaxWidth().heightIn(min = 72.dp) else itemModifier.fillMaxHeight()
-        TabItem(tab, tab == selected, badges, modifier, onClick = { onSelect(tab) }, onLongClick = tab.quickAction()?.let { action -> { onQuickAction(action) } })
+private fun Rail(selected: AppTab, badges: TabBadges, onSelect: (AppTab) -> Unit, onQuick: (QuickAction) -> Unit) {
+    val tabs = AppTab.entries
+    val reduced = rememberReducedMotion()
+    val tops = remember { mutableStateMapOf<AppTab, Float>() }
+    val y = remember { Animatable(0f) }
+    var placed by remember { mutableStateOf(false) }
+    val target = tops[selected]
+    val lift = with(LocalDensity.current) { 6.dp.toPx() }
+    LaunchedEffect(target, reduced) {
+        if (target != null) {
+            if (reduced || !placed) y.snapTo(target + lift) else y.animateTo(target + lift, DeskLinkMotion.pill())
+            placed = true
+        }
+    }
+    BoxWithConstraints(Modifier.width(88.dp).fillMaxHeight().screenTopPadding().navigationBarsPadding().padding(bottom = 12.dp)) {
+        // Room for the mark, four tabs and Settings pinned below; a phone turned sideways has less, and then the rail scrolls.
+        val roomy = maxHeight >= 440.dp
+        val body: @Composable () -> Unit = {
+            Box(if (roomy) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                PillShape(Modifier.align(Alignment.TopCenter).size(PillWidth, PillHeight).graphicsLayer { translationY = y.value; alpha = if (placed) 1f else 0f })
+                Column(if (roomy) Modifier.fillMaxSize().selectableGroup() else Modifier.fillMaxWidth().selectableGroup(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    AppMark(size = 44.dp, modifier = Modifier.padding(bottom = 16.dp))
+                    tabs.filter { it != AppTab.SETTINGS }.forEach { tab ->
+                        TabItem(tab, tab == selected, badges, Modifier.onGloballyPositioned { tops[tab] = it.positionInParent().y }, vertical = true, onClick = { onSelect(tab) }, onLongClick = tab.quickAction()?.let { a -> { onQuick(a) } })
+                    }
+                    if (roomy) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(16.dp))
+                    TabItem(AppTab.SETTINGS, selected == AppTab.SETTINGS, badges, Modifier.onGloballyPositioned { tops[AppTab.SETTINGS] = it.positionInParent().y }, vertical = true, onClick = { onSelect(AppTab.SETTINGS) }, onLongClick = null)
+                }
+            }
+        }
+        if (roomy) body() else Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { body() }
     }
 }
 
@@ -241,6 +393,7 @@ private fun TabItem(
     selected: Boolean,
     badges: TabBadges,
     modifier: Modifier,
+    vertical: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
 ) {
@@ -250,15 +403,12 @@ private fun TabItem(
     val quick = tab.quickAction()?.let { quickLabel(it) }
     val description = if (state != null) "$label, $state" else label
     val reduced = rememberReducedMotion()
-    // The selected pill grows out of the icon and the icon and word change colour, over 180 ms (nothing moves with "Remove animations").
-    val ms = if (reduced) 0 else TabMotion.INDICATOR_MS
-    val pillWidth by animateDpAsState(if (selected) 64.dp else 32.dp, tween(ms), label = "tab-pill")
-    val pillColor by animateColorAsState(if (selected) t.accentContainer else Color.Transparent, tween(ms), label = "tab-pill-color")
-    val iconColor by animateColorAsState(if (selected) t.onAccentContainer else t.textDim, tween(ms), label = "tab-icon")
+    val ms = if (reduced) 0 else DeskLinkMotion.BASE
+    val iconColor by animateColorAsState(if (selected) (if (t.isHighContrast) t.onAccentContainer else t.accentText) else t.textDim, tween(ms), label = "tab-icon")
     val textColor by animateColorAsState(if (selected) t.text else t.textDim, tween(ms), label = "tab-label")
     Box(
         modifier
-            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = quick)
             .semantics(mergeDescendants = true) {
@@ -267,27 +417,29 @@ private fun TabItem(
                 contentDescription = description
                 if (onLongClick != null && quick != null) onLongClick(label = quick) { onLongClick(); true }
             },
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (vertical) Alignment.Center else Alignment.TopCenter,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Box(Modifier.height(32.dp).width(64.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.height(32.dp).width(pillWidth).clip(RoundedCornerShape(16.dp)).background(pillColor))
+        Column(
+            Modifier.padding(top = if (vertical) 6.dp else BarTopPad, bottom = if (vertical) 6.dp else 0.dp).then(if (vertical) Modifier.width(88.dp) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(Modifier.height(PillHeight).width(PillWidth), contentAlignment = Alignment.Center) {
                 Icon(painterResource(tab.icon), contentDescription = null, tint = iconColor, modifier = Modifier.size(24.dp))
                 TabBadge(tab, badges)
             }
-            // One weight for both states: a bold selected word is wider than the slot it was measured in.
-            Text(label, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = textColor, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+            // One weight for both states: a bold selected word is wider than the slot it was measured in. Labels are always shown.
+            Text(label, style = DeskLinkType.micro, color = textColor, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun TabBadge(tab: AppTab, badges: TabBadges) {
+private fun BoxScope.TabBadge(tab: AppTab, badges: TabBadges) {
     val t = tokens
     when (tab) {
-        AppTab.HOME -> Dot(linkColor(badges.link), Modifier.padding(start = 26.dp, bottom = 14.dp))
-        AppTab.TERMINALS -> if (badges.terminalsAttention) Dot(t.coral, Modifier.padding(start = 26.dp, bottom = 14.dp))
-        AppTab.SETTINGS -> if (badges.settingsAttention) Dot(t.amber, Modifier.padding(start = 26.dp, bottom = 14.dp))
+        AppTab.HOME -> Dot(linkColor(badges.link), Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp))
+        AppTab.TERMINALS -> if (badges.terminalsAttention) Dot(t.coral, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp))
+        AppTab.SETTINGS -> if (badges.settingsAttention) Dot(t.amber, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp))
         AppTab.FILES -> if (badges.filesBusy || badges.filesProgress != null) ProgressRing(badges.filesProgress, t.accent, t.hairlineStrong)
         AppTab.NOTES -> Unit
     }

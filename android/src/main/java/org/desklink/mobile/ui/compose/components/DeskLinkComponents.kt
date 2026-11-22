@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.tokens
 
 // ---- surfaces -------------------------------------------------------------------------------------
@@ -206,7 +207,7 @@ fun batteryText(percent: Int?, charging: Boolean): String? =
 
 // ---- structure ------------------------------------------------------------------------------------
 
-/** A group's title ("Quick actions", "Things to check"): 14/500 in the accent colour, 16 dp inset, with an optional text action at the end. A heading for TalkBack. */
+/** A section's title ("Shortcuts", "Just arrived"): 15 semibold in the dim text colour, 16 dp inset, with an optional accent text action ("All") at the end. A heading for TalkBack. */
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit = {}) {
     Row(
@@ -219,7 +220,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composa
         Text(
             title,
             style = DeskLinkType.section,
-            color = tokens.accentText,
+            color = tokens.textDim,
             modifier = Modifier
                 .weight(1f)
                 .semantics { heading() },
@@ -259,7 +260,8 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        IconTile(icon, size = 72.dp, radius = 36.dp)
+        val tint = tokens.hueTint(org.desklink.mobile.ui.compose.IconHues.more)
+        IconTile(icon, size = 72.dp, radius = 36.dp, container = tint.tile, content = tint.glyph)
         Spacer(Modifier.height(20.dp))
         Text(title, style = DeskLinkType.stateTitle, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))

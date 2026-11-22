@@ -130,8 +130,8 @@ fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifi
     val shape = RoundedCornerShape(16.dp)
     val haptics = rememberDeskHaptics()
     val ms = if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE
-    val fill by animateColorAsState(if (selected) t.accentContainer else t.surface2, tween(ms), label = "chip-fill")
-    val edge = Color.Transparent
+    val fill by animateColorAsState(if (selected) t.accentContainer else t.glass, tween(ms), label = "chip-fill")
+    val edge = if (selected) Color.Transparent else t.hairline
     Box(
         // The touch target is the node's own size, so the minimum goes inside the selectable, not around it.
         modifier.selectable(selected = selected, role = Role.RadioButton, onClick = { if (!selected) haptics.perform(Haptic.TICK); onClick() }).minimumInteractiveComponentSize(),
@@ -150,7 +150,7 @@ fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifi
                 Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (selected) t.onAccentContainer else t.textDim, maxLines = 1)
+            Text(label, style = DeskLinkType.label, color = if (selected) t.onAccentContainer else t.textDim, maxLines = 1)
         }
     }
 }

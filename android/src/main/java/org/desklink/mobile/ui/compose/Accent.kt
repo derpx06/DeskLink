@@ -91,7 +91,7 @@ fun DeskLinkColors.withAccent(a: AccentTheme): DeskLinkColors {
         )
     } else {
         val accent = ensureContrast(a.light, Color.White, 4.5, Color.Black)
-        val text = ensureContrast(a.light, surface, 4.5, Color.Black)
+        val text = ensureContrast(a.light, bg, 4.5, Color.Black)
         copy(
             accent = accent, accentText = text, onAccent = Color.White,
             accentContainer = accent.copy(alpha = 0.14f).compositeOver(bg),
