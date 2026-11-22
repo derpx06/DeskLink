@@ -35,6 +35,10 @@ data class Note(
      * continues it: without them a second edit in a row looked like a rival of the first and left a "conflicted copy".
      */
     val ancestors: List<Long> = emptyList(),
+    /** notes-meta-v1: archive, trash, icon... and the attachment manifest; separate from the content chain, never on a tombstone. */
+    val meta: NoteMeta = NoteMeta.EMPTY,
+    /** Unknown top-level wire keys, kept and sent only to peers with the meta capability. */
+    val extra: Map<String, Any?> = emptyMap(),
 ) {
     /** Its title, or its first line without heading/list marks, or "New note"; the desk derives conflicted-copy titles alike. */
     val label: String
@@ -44,6 +48,7 @@ data class Note(
             (firstLabelLine(body) ?: "New note").takeCodePoints(80)
         }
 
+    /** The content only: meta and extra merge on their own. */
     fun sameContent(other: Note) = title == other.title && body == other.body && pinned == other.pinned && deleted == other.deleted
 }
 
@@ -140,8 +145,24 @@ class Shelf {
         return true
     }
 
-    /** N2: [incoming] came from [peer] (empty: unknown), which therefore holds it. */
+    /**
+     * N2: [incoming] came from [peer] (empty: unknown), which therefore holds it. The content merges by the version chain;
+     * meta and extra then merge into whatever survives under the id, whatever that outcome was (a tombstone holds neither).
+     */
     fun mergeNote(incoming: Note, peer: String = ""): Merged {
+        val local = notes[incoming.id]
+        val clean = if (incoming.deleted) incoming.copy(meta = NoteMeta.EMPTY, extra = emptyMap()) else incoming
+        val result = mergeContent(clean, peer)
+        val kept = notes[incoming.id] ?: return result
+        val merged = if (kept.deleted) kept.copy(meta = NoteMeta.EMPTY, extra = emptyMap()) else kept.copy(
+            meta = NoteMeta.merge(local?.meta ?: NoteMeta.EMPTY, clean.meta),
+            extra = NoteExtra.merge(local?.extra.orEmpty(), clean.extra),
+        )
+        if (merged != kept) notes[incoming.id] = merged
+        return result
+    }
+
+    private fun mergeContent(incoming: Note, peer: String): Merged {
         val local = notes[incoming.id] ?: run {
             take(incoming, peer)
             return Merged.TAKEN
@@ -209,7 +230,7 @@ class Shelf {
     }
 
     /** The ids in a peer's index to fetch: lacking, or (snippets) newer, or (notes) different. */
-    fun wanted(kind: ShelfKind, index: JSONArray): List<String> = (0 until minOf(index.length(), MAX_INDEX_ENTRIES)).mapNotNull { i ->
+    fun wanted(kind: ShelfKind, index: JSONArray, meta: Boolean = false): List<String> = (0 until minOf(index.length(), MAX_INDEX_ENTRIES)).mapNotNull { i ->
         val entry = index.optJSONObject(i) ?: return@mapNotNull null
         val id = entry.opt("id") as? String ?: return@mapNotNull null
         val modified = (entry.opt("modified") as? Number)?.toLong() ?: return@mapNotNull null
@@ -222,7 +243,7 @@ class Shelf {
             when {
                 ours == null -> true
                 kind == ShelfKind.SNIPPETS -> modified > ours
-                else -> modified != ours
+                else -> modified != ours || (meta && mhOf(entry) != notes[id]?.meta?.mh())
             }
         }
     }
@@ -231,12 +252,17 @@ class Shelf {
      * The index, split under [PACKET_BUDGET] (a full shelf's index is far larger than one packet).
      * Nothing is deleted by absence, so several index packets mean the same as one.
      */
-    fun indexPackets(kind: ShelfKind): List<NetworkPacket> {
-        val all: Collection<Triple<String, Long, Boolean>> = when (kind) {
-            ShelfKind.SNIPPETS -> snippets.values.map { Triple(it.id, it.modified, it.deleted) }
-            ShelfKind.NOTES -> notes.values.filter { !isBlankNew(it) }.map { Triple(it.id, it.modified, it.deleted) }
+    fun indexPackets(kind: ShelfKind, meta: Boolean = false): List<NetworkPacket> {
+        val all: Collection<Pair<Triple<String, Long, Boolean>, String?>> = when (kind) {
+            ShelfKind.SNIPPETS -> snippets.values.map { Triple(it.id, it.modified, it.deleted) to null }
+            ShelfKind.NOTES -> notes.values.filter { !isBlankNew(it) }.map { Triple(it.id, it.modified, it.deleted) to if (meta && !it.deleted) it.meta.mh() else null }
         }
-        val summaries = all.map { (id, modified, deleted) -> JSONObject().put("id", id).put("modified", modified).apply { if (deleted) put("deleted", true) } }
+        val summaries = all.map { (e, mh) ->
+            JSONObject().put("id", e.first).put("modified", e.second).apply {
+                if (e.third) put("deleted", true)
+                if (mh != null) put("mh", mh)
+            }
+        }
         return chunked(summaries).ifEmpty { listOf(JSONArray()) }.map { items ->
             NetworkPacket(kind.packetType).apply {
                 this["op"] = "index"
@@ -245,15 +271,15 @@ class Shelf {
         }
     }
 
-    fun itemValues(kind: ShelfKind, ids: Collection<String>): List<JSONObject> = ids.mapNotNull { id ->
+    fun itemValues(kind: ShelfKind, ids: Collection<String>, meta: Boolean = false): List<JSONObject> = ids.mapNotNull { id ->
         when (kind) {
             ShelfKind.SNIPPETS -> snippets[id]?.let(::toJson)
-            ShelfKind.NOTES -> notes[id]?.let(::toJson)
+            ShelfKind.NOTES -> notes[id]?.let { toJson(it, meta) }
         }
     }
 
     /** A packet from a peer: the packets to answer with, and whether the shelf changed (to save). */
-    fun handle(kind: ShelfKind, packet: NetworkPacket, peer: String = ""): Pair<List<NetworkPacket>, Boolean> = when (packet.getStringOrNull("op")) {
+    fun handle(kind: ShelfKind, packet: NetworkPacket, peer: String = "", meta: Boolean = false): Pair<List<NetworkPacket>, Boolean> = when (packet.getStringOrNull("op")) {
         "index" -> {
             val index = packet.getJSONArray("items") ?: JSONArray()
             // What the peer lists exactly as we hold it, it holds: the base of our next edit.
@@ -266,7 +292,7 @@ class Shelf {
                     if (acknowledge(id, modified, peer)) moved = true
                 }
             }
-            val ids = wanted(kind, index)
+            val ids = wanted(kind, index, meta)
             ids.chunked(FETCH_IDS).map { chunk ->
                 NetworkPacket(kind.packetType).apply {
                     this["op"] = "fetch"
@@ -292,7 +318,7 @@ class Shelf {
             val raw = packet.getJSONArray("ids") ?: JSONArray()
             val ids = (0 until raw.length()).mapNotNull { raw.opt(it) as? String }.take(FETCH_IDS)
             sentTo(kind, ids, peer)
-            itemsPackets(kind, itemValues(kind, ids)) to false
+            itemsPackets(kind, itemValues(kind, ids, meta)) to false
         }
         "items" -> {
             val raw = packet.getJSONArray("items") ?: JSONArray()
@@ -312,7 +338,13 @@ class Shelf {
                         val note = noteFrom(item)?.takeIf(::validNote) ?: continue
                         // A conflict may add a copy too, hence the 1 spare.
                         if (note.id !in notes && notes.size >= MAX_STORED_NOTES - 1) continue
-                        when (mergeNote(note, peer)) {
+                        val before = notes[note.id]?.let { it.meta to it.extra }
+                        val outcome = mergeNote(note, peer)
+                        val after = notes[note.id]?.let { it.meta to it.extra }
+                        // Meta alone moved (the content was the same or ours): saved, and a capable peer lacking it gets ours back.
+                        if (after != before && outcome != Merged.TAKEN && outcome != Merged.CONFLICT) changed = true
+                        if (meta && outcome != Merged.KEPT_OURS && notes[note.id]?.takeIf { !it.deleted }?.meta?.let { it != note.meta } == true) sendBack += note.id
+                        when (outcome) {
                             Merged.KEPT_OURS -> sendBack += note.id
                             Merged.SAME -> took += note.id to note.modified
                             Merged.TAKEN -> {
@@ -336,7 +368,7 @@ class Shelf {
                 }
             }
             sentTo(kind, sendBack, peer)
-            (itemsPackets(kind, itemValues(kind, sendBack)) + acks) to changed
+            (itemsPackets(kind, itemValues(kind, sendBack.distinct(), meta)) + acks) to changed
         }
         else -> emptyList<NetworkPacket>() to false
     }
@@ -357,7 +389,7 @@ class Shelf {
         // Text typed over a note that was deleted underneath the editor is kept, not wiped: it brings the note back.
         if (before.deleted && after.deleted && (after.title.isNotEmpty() || after.body.isNotEmpty())) after = after.copy(deleted = false)
         if (!syncable(after.body) || after.sameContent(before)) return none
-        if (after.deleted) after = after.copy(title = "", body = "")
+        if (after.deleted) after = after.copy(title = "", body = "", meta = NoteMeta.EMPTY, extra = emptyMap())
         // (A tombstone is not a version the person typed over: no copy of it.)
         if (loaded != null && loaded != before.modified && loaded > 0 && !before.deleted) {
             val mine = after.copy(parent = loaded, modified = maxOf(now, before.modified + 1), ancestors = listOf(loaded))
@@ -367,6 +399,17 @@ class Shelf {
         }
         notes[id] = edited(before, after, baseOf(id), now, mustKeep(id))
         return listOf(id) to notes[id]?.modified
+    }
+
+    /**
+     * One local meta edit (notes-meta-v1): [field] = [value] stamped [now]. Never touches `modified`, `parent` or `ancestors`,
+     * so it cannot conflict with a body edit. False when the note is gone or deleted, the value is invalid or unchanged.
+     */
+    fun applyMeta(id: String, field: String, value: Any, now: Long): Boolean {
+        val note = notes[id]?.takeIf { !it.deleted } ?: return false
+        val meta = note.meta.with(field, value, now) ?: return false
+        notes[id] = note.copy(meta = meta)
+        return true
     }
 
     // ---- duplicate conflicted copies -----------------------------------------------------------------------
@@ -419,7 +462,7 @@ class Shelf {
         }
         for (id in doomed.keys) {
             val before = notes[id] ?: continue
-            notes[id] = edited(before, before.copy(deleted = true, title = "", body = ""), baseOf(id), now, mustKeep(id))
+            notes[id] = edited(before, before.copy(deleted = true, title = "", body = "", meta = NoteMeta.EMPTY, extra = emptyMap()), baseOf(id), now, mustKeep(id))
             changed += id
         }
         return changed
@@ -441,7 +484,7 @@ class Shelf {
     fun toStored(): JSONObject = JSONObject()
         .put("version", STORED_VERSION)
         .put("snippets", JSONArray().apply { snippets.values.forEach { put(toJson(it)) } })
-        .put("notes", JSONArray().apply { notes.values.forEach { put(toJson(it)) } })
+        .put("notes", JSONArray().apply { notes.values.forEach { put(toJson(it, meta = true)) } })
         .put("synced", JSONObject().apply { synced.forEach { (id, at) -> put(id, at) } })
         .put("held", peersJson(held))
         .put("sent", peersJson(sent))
@@ -474,8 +517,8 @@ class Shelf {
         /** Stored snippets, tombstones included (16 KiB each at most: 32 MB worst case). */
         const val MAX_STORED_SNIPPETS = 1000
 
-        /** The stored file's schema; a newer one is kept aside rather than overwritten. */
-        const val STORED_VERSION = 1
+        /** The stored file's schema (2: notes carry `meta` and `extra`; 1 is read as is); a newer one is kept aside rather than overwritten. */
+        const val STORED_VERSION = 2
         const val TOMBSTONE_DAYS = 90L
 
         /** One packet's serialized size (`WebRtcEnvelope.FEATURE_PACKET_BUDGET`: under the data channel's 64 KiB once enveloped). */
@@ -536,11 +579,19 @@ class Shelf {
         fun toJson(s: Snippet): JSONObject = JSONObject().put("id", s.id).put("text", s.text).put("title", s.title).put("modified", s.modified)
             .apply { if (s.deleted) put("deleted", true) }
 
-        fun toJson(n: Note): JSONObject = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body).put("pinned", n.pinned)
+        /** An index entry's `mh`: 16 lowercase hex, else null. */
+        fun mhOf(entry: JSONObject): String? = (entry.opt("mh") as? String)?.takeIf { it.length == 16 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
+        /** A note as the wire (and the stored file) has it; [meta] adds `meta` and the unknown keys: only for peers that have the capability. */
+        fun toJson(n: Note, meta: Boolean = false): JSONObject = JSONObject().put("id", n.id).put("title", n.title).put("body", n.body).put("pinned", n.pinned)
             .put("created", n.created).put("modified", n.modified).put("parent", n.parent)
             .apply {
                 if (n.deleted) put("deleted", true)
                 if (n.ancestors.isNotEmpty()) put("ancestors", org.json.JSONArray(n.ancestors.take(MAX_ANCESTORS)))
+                if (meta && !n.deleted) {
+                    n.extra.forEach { (k, v) -> if (k !in NoteExtra.KNOWN) put(k, Jv.toJ(v) ?: JSONObject.NULL) }
+                    if (!n.meta.isEmpty) put("meta", n.meta.toJson())
+                }
             }
 
         /**
@@ -618,6 +669,8 @@ class Shelf {
                 parent = (o.opt("parent") as? Number)?.toLong() ?: 0,
                 deleted = o.opt("deleted") == true,
                 ancestors = o.optJSONArray("ancestors")?.let { a -> (0 until minOf(a.length(), MAX_ANCESTORS)).mapNotNull { i -> (a.opt(i) as? Number)?.toLong() } }.orEmpty(),
+                meta = if (o.opt("deleted") == true) NoteMeta.EMPTY else NoteMeta.parse(o.opt("meta")) ?: NoteMeta.EMPTY,
+                extra = if (o.opt("deleted") == true) emptyMap() else NoteExtra.parse(o),
             )
         }
 

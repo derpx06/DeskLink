@@ -13,6 +13,7 @@ import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.webrtc.SyncDigest
+import org.desklink.mobile.webrtc.WebRtcFeatureProfile
 
 /**
  * Snippets and notes with this desk (F6). Neither side owns them: both send an index on
@@ -34,7 +35,7 @@ class NotesPlugin : Plugin() {
     override fun onFeatureReady() {
         ThreadHelper.execute {
             // Per index: on a new link the desk may already hold exactly this one.
-            NotesStore.indexes(context).groupBy { it.type }.forEach { (type, packets) ->
+            NotesStore.indexes(context, peerHasMeta(device.deviceId)).groupBy { it.type }.forEach { (type, packets) ->
                 val feature = if (type == DeskLinkProtocol.PACKET_TYPE_NOTES) SyncDigest.NOTES else SyncDigest.SNIPPETS
                 device.sendSnapshot(feature, indexRev(packets), packets)
             }
@@ -47,7 +48,7 @@ class NotesPlugin : Plugin() {
     override fun onPacketReceived(np: NetworkPacket): Boolean {
         if (ShelfKind.of(np.type) == null) return false
         if (!limiter.allow(np.type)) return true
-        ThreadHelper.execute { NotesStore.onPacket(context, np, device.deviceId).forEach(device::sendPacket) }
+        ThreadHelper.execute { NotesStore.onPacket(context, np, device.deviceId, peerHasMeta(device.deviceId)).forEach(device::sendPacket) }
         return true
     }
 
@@ -56,11 +57,16 @@ class NotesPlugin : Plugin() {
          * The index's rev from its content only: every `id@modified@deleted`, sorted. A packet's own
          * serialization carries a timestamp id, so hashing it would change the rev on every call.
          */
+        /** Whether [deviceId] confirmed `desklink.notes.meta.v1` both ways in its handover (as the fast lane is checked). */
+        fun peerHasMeta(deviceId: String): Boolean = DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1.let { type ->
+            WebRtcFeatureProfile.peer(deviceId)?.let { type in it.incoming && type in it.outgoing } == true
+        }
+
         fun indexRev(packets: List<NetworkPacket>): String = SyncDigest.rev(
             packets.flatMap { packet ->
                 val items = packet.getJSONArray("items") ?: org.json.JSONArray()
                 (0 until items.length()).mapNotNull { items.optJSONObject(it) }
-                    .map { "${it.optString("id")}@${it.optLong("modified")}@${it.optBoolean("deleted", false)}" }
+                    .map { "${it.optString("id")}@${it.optLong("modified")}@${it.optBoolean("deleted", false)}" + Shelf.mhOf(it)?.let { mh -> "@$mh" }.orEmpty() }
             }.sorted(),
         )
 

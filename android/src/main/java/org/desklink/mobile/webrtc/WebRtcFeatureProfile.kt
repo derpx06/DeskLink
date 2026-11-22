@@ -53,6 +53,8 @@ object WebRtcFeatureProfile {
         DeskLinkProtocol.PACKET_TYPE_SYNC_HAVE,
         // Bulk lanes (W18): a marker; both sides must list it for the fast lane to be offered.
         DeskLinkProtocol.PACKET_TYPE_FILELANE_V1,
+        // Notes meta v1: a marker both sides must list for meta and `mh` to be sent.
+        DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1,
         DeskLinkProtocol.PACKET_TYPE_SHARE_REQUEST,
         // Glide (F4): the desk's pointer enters, and the phone hands it back.
         DeskLinkProtocol.PACKET_TYPE_SHARE_INPUT_DEVICES,

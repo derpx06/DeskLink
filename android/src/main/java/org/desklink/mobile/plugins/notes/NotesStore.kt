@@ -39,6 +39,7 @@ object NotesStore {
     private const val TAG = "DeskLink/Notes"
     private const val KEY_ALIAS = "desklink_notes"
     private const val FILE = "notes/shelf.sealed"
+    internal const val BACKUP_V1 = "shelf.v1.bak.sealed"
     private const val NOTE_PUSH_DELAY_MS = 2_000L
     private const val OPEN_ATTEMPTS = 3
     private const val OPEN_RETRY_MS = 300L
@@ -124,7 +125,13 @@ object NotesStore {
         var attempt = 0
         while (true) {
             try {
-                val opened = if (!file.baseFile.exists()) Shelf() else Shelf.fromStored(JSONObject(String(open(file.readFully()), Charsets.UTF_8)))
+                val opened = if (!file.baseFile.exists()) Shelf() else {
+                    val sealed = file.readFully()
+                    val json = JSONObject(String(open(sealed), Charsets.UTF_8))
+                    // A v1 file is about to become v2, which older APKs cannot read: keep the v1 bytes once.
+                    if (json.optInt("version", 1) < 2) runCatching { backupV1(file.baseFile, sealed) }
+                    Shelf.fromStored(json)
+                }
                 val now = System.currentTimeMillis()
                 val pruned = opened.prune(now)
                 val tidied = opened.removeDuplicates(false, now).isNotEmpty()
@@ -149,6 +156,15 @@ object NotesStore {
         }
     }
 
+    /** Copies the sealed v1 shelf to `shelf.v1.bak.sealed` beside it; never overwrites an existing backup. */
+    internal fun backupV1(base: File, sealed: ByteArray) {
+        val backup = File(base.parentFile, BACKUP_V1)
+        if (backup.exists()) return
+        val tmp = File(backup.path + ".tmp")
+        tmp.writeBytes(sealed)
+        if (!tmp.renameTo(backup)) tmp.delete()
+    }
+
     private fun write(plain: String) {
         runCatching {
             val sealed = seal(plain.toByteArray(Charsets.UTF_8))
@@ -166,9 +182,9 @@ object NotesStore {
     // ---- sync --------------------------------------------------------------------------------------------
 
     /** A peer's packet: the answers to send back. */
-    fun onPacket(context: Context, packet: NetworkPacket, peer: String = ""): List<NetworkPacket> {
+    fun onPacket(context: Context, packet: NetworkPacket, peer: String = "", meta: Boolean = false): List<NetworkPacket> {
         val kind = ShelfKind.of(packet.type) ?: return emptyList()
-        return with(context) { it.handle(kind, packet, peer) }
+        return with(context) { it.handle(kind, packet, peer, meta) }
     }
 
     /** A desk was unpaired: what the notes remembered of it goes (the notes stay). */
@@ -191,19 +207,19 @@ object NotesStore {
     }
 
     /** Both indexes, for a desk whose link just became ready. */
-    fun indexes(context: Context): List<NetworkPacket> =
-        with(context) { it.indexPackets(ShelfKind.SNIPPETS) + it.indexPackets(ShelfKind.NOTES) to false }
+    fun indexes(context: Context, meta: Boolean = false): List<NetworkPacket> =
+        with(context) { it.indexPackets(ShelfKind.SNIPPETS) + it.indexPackets(ShelfKind.NOTES, meta) to false }
 
     private fun push(context: Context, kind: ShelfKind, ids: Collection<String>) {
         val devices = DeskLinkApplication.getInstance().devices.values
             .filter { it.isPaired && it.hasActiveWebRtcFeatureTransport && it.getPlugin(NotesPlugin::class.java) != null }
-        val packets = with(context) { s ->
+        // Per peer: one with the meta capability gets meta and unknown keys, any other exactly the old format.
+        val (plain, rich) = with(context) { s ->
             // Each of them will hold what is being sent (or the version it held).
             devices.forEach { s.sentTo(kind, ids, it.deviceId) }
-            Shelf.itemsPackets(kind, s.itemValues(kind, ids)) to false
+            (Shelf.itemsPackets(kind, s.itemValues(kind, ids)) to Shelf.itemsPackets(kind, s.itemValues(kind, ids, meta = true))) to false
         }
-        if (packets.isEmpty()) return
-        devices.forEach { device -> packets.forEach(device::sendPacket) }
+        devices.forEach { device -> (if (NotesPlugin.peerHasMeta(device.deviceId)) rich else plain).forEach(device::sendPacket) }
     }
 
     private fun pushNoteSoon(context: Context, id: String) = synchronized(pendingNotes) {
@@ -311,6 +327,16 @@ object NotesStore {
     fun deleteNote(context: Context, id: String, loaded: Long?): Boolean {
         editNote(context, id, loaded) { it.copy(deleted = true) }
         return note(context, id) == null
+    }
+
+    /**
+     * The one entry point for a meta edit (archive, trash, icon, remind...): [field] = [value], stamped later than its
+     * last write, saved and pushed like a body edit; `modified` and the version chain do not move. False when nothing changed.
+     */
+    fun editMeta(context: Context, id: String, field: String, value: Any): Boolean {
+        val done = with(context) { s -> s.applyMeta(id, field, value, System.currentTimeMillis()).let { it to it } }
+        if (done) pushNoteSoon(context, id)
+        return done
     }
 
     /** Now, but strictly after [previous] even within one millisecond. */
