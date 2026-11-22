@@ -745,4 +745,52 @@ class NotesSyncScenariosTest {
         assertEquals(300, tidied.size)
         assertTrue("took $ms ms", ms < 900)
     }
+
+    // ---- notes meta rows: trash and restore against other edits -------------------------------------------------
+
+    private fun metaSync(x: Shelf, y: Shelf) {
+        fun go(from: Shelf, to: Shelf, fromId: String, toId: String) {
+            val queue = ArrayDeque(from.indexPackets(ShelfKind.NOTES, true).map { true to it })
+            while (queue.isNotEmpty()) {
+                val (toTo, p) = queue.removeFirst()
+                val (answers, _) = if (toTo) to.handle(ShelfKind.NOTES, wire(p), fromId, true) else from.handle(ShelfKind.NOTES, wire(p), toId, true)
+                queue.addAll(answers.map { !toTo to it })
+            }
+        }
+        go(x, y, "x", "y"); go(y, x, "y", "x")
+    }
+
+    @Test
+    fun editVsTrashKeepsBothAndMakesNoCopy() {
+        val base = Note("n", body = "one", created = 1, modified = 100)
+        val x = Shelf().apply { notes["n"] = base; synced["n"] = 100 }
+        val y = Shelf().apply { notes["n"] = base; synced["n"] = 100 }
+        assertTrue(x.moveToTrash("n", 5_000))
+        y.applyEdit("n", null, 6_000) { it.copy(body = "two") }
+        metaSync(x, y)
+        for (s in listOf(x, y)) {
+            assertEquals(1, s.notes.size)
+            assertEquals("two", s.notes["n"]!!.body)
+            assertEquals(5_000L, s.notes["n"]!!.trashedAt)
+        }
+        // Restored on one side: both agree after the next round.
+        assertTrue(y.restore("n", 7_000))
+        metaSync(x, y)
+        assertNull(x.notes["n"]!!.trashedAt)
+        assertEquals(x.notes["n"]!!.meta, y.notes["n"]!!.meta)
+    }
+
+    @Test
+    fun restoreAfterARemoteTombstoneDoesNotBringTheNoteBack() {
+        val base = Note("n", body = "one", created = 1, modified = 100)
+        val x = Shelf().apply { notes["n"] = base; synced["n"] = 100 }
+        val y = Shelf().apply { notes["n"] = base; synced["n"] = 100 }
+        x.moveToTrash("n", 5_000); y.notes["n"] = x.notes["n"]!!; y.synced["n"] = 100
+        x.purgeExpired(5_000 + TRASH_KEEP_MS + 1)
+        assertTrue(y.restore("n", 5_000 + TRASH_KEEP_MS + 2))
+        metaSync(x, y)
+        assertTrue(x.notes["n"]!!.deleted)
+        assertTrue(y.notes["n"]!!.deleted)
+        assertTrue(y.notes["n"]!!.meta.isEmpty)
+    }
 }

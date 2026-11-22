@@ -388,6 +388,8 @@ class Shelf {
         var after = change(before).let { it.copy(id = before.id, title = it.title.takeCodePoints(MAX_NOTE_TITLE_CHARS)) }
         // Text typed over a note that was deleted underneath the editor is kept, not wiped: it brings the note back.
         if (before.deleted && after.deleted && (after.title.isNotEmpty() || after.body.isNotEmpty())) after = after.copy(deleted = false)
+        // A trashed note is read-only until it is restored; only its final delete ("Delete forever", the 30-day purge) is allowed.
+        if (before.isTrashed && !after.deleted) return none
         if (!syncable(after.body) || after.sameContent(before)) return none
         if (after.deleted) after = after.copy(title = "", body = "", meta = NoteMeta.EMPTY, extra = emptyMap())
         // (A tombstone is not a version the person typed over: no copy of it.)

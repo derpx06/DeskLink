@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appended to a duplicated note's title: "Shopping (copy)". -->
+    <string name="notes_copy_suffix">(copy)</string>
+    <string name="notes_view_all">All notes</string>
+    <string name="notes_view_pinned">Pinned</string>
+    <string name="notes_view_tasks">To-dos</string>
+    <string name="notes_view_recent">Recent</string>
+    <string name="notes_view_archive">Archive</string>
+    <string name="notes_view_trash">Trash</string>
+    <string name="notes_view_attachments">With attachments</string>
+    <string name="notes_view_tag">#%1$s</string>
+</resources>

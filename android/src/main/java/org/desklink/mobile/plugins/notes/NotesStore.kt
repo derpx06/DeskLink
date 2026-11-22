@@ -134,8 +134,9 @@ object NotesStore {
                 }
                 val now = System.currentTimeMillis()
                 val pruned = opened.prune(now)
+                val purged = opened.purgeExpired(now).isNotEmpty()
                 val tidied = opened.removeDuplicates(false, now).isNotEmpty()
-                if (pruned || tidied) write(opened.toStored().toString())
+                if (pruned || tidied || purged) write(opened.toStored().toString())
                 return opened
             } catch (e: Exception) {
                 if (isTransient(e)) {
@@ -337,6 +338,36 @@ object NotesStore {
         val done = with(context) { s -> s.applyMeta(id, field, value, System.currentTimeMillis()).let { it to it } }
         if (done) pushNoteSoon(context, id)
         return done
+    }
+
+    // ---- archive, trash, duplicate (notes meta; see NotesMeta.kt) ---------------------------------------------------
+
+    fun setArchived(context: Context, id: String, archived: Boolean): Boolean = editMeta(context, id, "archived", archived)
+
+    fun moveToTrash(context: Context, id: String): Boolean = editMeta(context, id, "trashed", System.currentTimeMillis())
+
+    /** Takes a note out of the trash; false when it was not there. */
+    fun restore(context: Context, id: String): Boolean =
+        note(context, id)?.isTrashed == true && editMeta(context, id, "trashed", 0L)
+
+    /** "Delete forever": the tombstone at once, through the ordinary delete path. */
+    fun deleteForever(context: Context, id: String): Boolean {
+        editNote(context, id) { it.copy(deleted = true) }
+        return note(context, id) == null
+    }
+
+    /** Tombstones every note trashed longer than [TRASH_KEEP_MS] ago; how many went. Also runs on load. */
+    fun purgeExpired(context: Context, now: Long = System.currentTimeMillis()): Int {
+        val ids = with(context) { s -> s.purgeExpired(now).let { it to it.isNotEmpty() } }
+        ids.forEach { pushNoteSoon(context, it) }
+        return ids.size
+    }
+
+    /** A copy of [id] titled "<title> (copy)" ([copySuffix] is the localised "(copy)"); its id, or null at the note cap. */
+    fun duplicate(context: Context, id: String, copySuffix: String): String? {
+        val copy = with(context) { s -> s.duplicate(id, System.currentTimeMillis(), copySuffix).let { it to (it != null) } } ?: return null
+        pushNoteSoon(context, copy)
+        return copy
     }
 
     /** Now, but strictly after [previous] even within one millisecond. */
