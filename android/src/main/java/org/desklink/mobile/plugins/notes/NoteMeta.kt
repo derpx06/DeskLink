@@ -168,7 +168,7 @@ data class NoteMeta(
             val w = e["w"]
             val kind = AttLimits.kind(m)
             val ok = n.codePointCount(0, n.length) in 1..80 && m.length in 1..100 && s is Long && s in 0..AttLimits.maxBytes(kind) &&
-                (d == null || (nonNeg(d) && d <= AttLimits.maxMs(kind))) && (w == null || (w is String && B64.matches(w)))
+                (d == null || (d is Long && d >= 0 && d <= AttLimits.maxMs(kind))) && (w == null || (w is String && B64.matches(w)))
             @Suppress("UNCHECKED_CAST")
             return if (ok) e as Map<String, Any?> else null
         }
@@ -192,7 +192,7 @@ data class NoteMeta(
             val x = Jv.map()
             (o["x"] as? Map<*, *>)?.forEach { (k, v) -> if (v != null && Jv.normOrNull(v) != null) x[k as String] = v }
             @Suppress("UNCHECKED_CAST")
-            val meta = NoteMeta(f.mapValues { it.value as Pair<Any, Long> }, trim(att), x)
+            val meta = NoteMeta(f.mapValues { it.value as Pair<Any, Long> }, trim(att.mapValues { it.value as Map<String, Any?> }), x)
             return meta.takeIf { Jv.bytes(it.canonical()) <= MAX_BYTES }
         }
 
