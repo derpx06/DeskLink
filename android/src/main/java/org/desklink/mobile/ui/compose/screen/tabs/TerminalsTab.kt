@@ -505,7 +505,13 @@ fun TerminalsContent(
                 ) {
                     if (state.sessions.isEmpty()) {
                         item(key = "none", span = full) {
-                            Text(stringResource(R.string.terminal_empty_hint), style = DeskLinkType.tabSub, color = t.textDim)
+                            // One glyph, one sentence, one action: the list says what to do, not a void with two lines at its top.
+                            EmptyState(R.drawable.sym_terminal, stringResource(R.string.terminals_none_title), stringResource(R.string.terminals_none_body)) {
+                                org.desklink.mobile.ui.compose.PrimaryButton(
+                                    stringResource(R.string.terminal_empty_hint), { if (!connected) actions.onUnavailable() else if (!busy) actions.onNew(null, null) },
+                                    enabled = connected && !busy,
+                                )
+                            }
                         }
                     } else {
                         if (shown.isEmpty()) {
@@ -694,7 +700,7 @@ private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lin
             org.desklink.mobile.ui.compose.components.DetailPane(Modifier.fillMaxSize().enter()) {
                 if (session == null || name == null || pill == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        EmptyState(R.drawable.sym_terminal, stringResource(R.string.terminals_select_title), stringResource(R.string.terminals_select_body, deskName))
+                        EmptyState(R.drawable.sym_terminal, stringResource(R.string.terminals_none_detail_title), stringResource(R.string.terminals_none_detail_body, deskName))
                     }
                     return@DetailPane
                 }
