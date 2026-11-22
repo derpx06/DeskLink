@@ -130,18 +130,21 @@ private fun HuedRow(
                 onClick(label) { onClick(); true }
             }
             .heightIn(min = 64.dp)
-            .padding(15.dp),
+            .padding(if (large) 12.dp else 15.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (large) 10.dp else 14.dp),
     ) {
-        Box(Modifier.size(40.dp).background(tint.tile, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = if (dimmed) t.textFaint else tint.glyph, modifier = Modifier.size(20.dp))
+        // Large text gives the words the width: a 32 dp tile, no chevron, tighter padding.
+        Box(Modifier.size(if (large) 32.dp else 40.dp).background(tint.tile, RoundedCornerShape(if (large) 10.dp else 13.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = if (dimmed) t.textFaint else tint.glyph, modifier = Modifier.size(if (large) 16.dp else 20.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (dimmed) t.textDim else t.text)
             Text(line, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = t.textDim, maxLines = if (large) Int.MAX_VALUE else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            // Large text: the pill goes under the words instead of taking width from them.
+            if (large && pill != RowPill.NONE) Box(Modifier.padding(top = 4.dp)) { Pill(pill) }
         }
-        if (pill != RowPill.NONE) Pill(pill) else Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
+        if (large) Unit else if (pill != RowPill.NONE) Pill(pill) else if (!large) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
     }
 }
 
