@@ -108,6 +108,8 @@ import org.desklink.mobile.ui.compose.components.IconTile
 import org.desklink.mobile.ui.compose.components.SectionHeader
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.shimmer
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.tokens
 import java.util.Calendar
 import java.util.Date
@@ -153,48 +155,49 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     onShowAll: (() -> Unit)? = null,
     /** The row shown in the detail pane of a wide window. */
     selectedId: String? = null,
+    /** The chips are the caller's (the Files tab puts them above the Bucket row). */
+    chips: Boolean = false,
+    /** Rows of the first six items enter with a stagger (once per visit: the caller says it is the first composition). */
+    animateIn: Boolean = false,
+    /** The page's gap between blocks (32 on a phone). */
+    gap: androidx.compose.ui.unit.Dp = 32.dp,
 ) {
     if (records.isEmpty()) {
-        if (live == null) item(key = "recent-empty") { Empty(actions.onSendFiles) }
+        if (live == null) item(key = "recent-empty") { Box(Modifier.padding(top = gap)) { Empty(actions.onSendFiles) } }
         return
     }
-    item(key = "recent-chips") { FilterChips(filter, onFilter) }
+    if (chips) item(key = "recent-chips") { FileChipsRow(filter, onFilter, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
     if (view.matching == 0) {
         item(key = "recent-none") {
-            Text(stringResource(R.string.files_filter_none), fontSize = 14.sp, color = tokens.textDim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            Text(stringResource(R.string.files_filter_none), style = DeskLinkType.body, color = tokens.textDim, modifier = Modifier.padding(top = gap))
         }
         return
     }
+    var seen = 0
     view.groups.forEach { (day, items) ->
+        val base = seen
+        seen += items.size
         item(key = "day$day") {
             val context = LocalContext.current
-            SectionHeader(dayLabel(context, day), Modifier.padding(top = 12.dp))
+            org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), top = if (base == 0) gap + 14.dp else 14.dp)
         }
         itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
-            Box(Modifier.animateItem()) { FileRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId) }
+            Box(Modifier.animateItem()) {
+                // Decided once, when the row first composes: a row scrolled back into view does not enter again.
+                val enters = remember { animateIn }
+                FileListRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId, index = base + i, animateIn = enters)
+            }
         }
     }
     if (view.matching > limit && onShowAll != null) {
         item(key = "recent-more") {
-            DeskTextButton(stringResource(R.string.files_show_all, view.matching), onShowAll, Modifier.padding(horizontal = 8.dp))
+            DeskTextButton(stringResource(R.string.files_show_all, view.matching), onShowAll)
         }
     }
 }
 
 /** How many recent transfers the Files tab lists before "Show all". */
 const val RECENT_LIMIT = 12
-
-/** All / Images / Documents / Archives: one row that scrolls sideways at a large font, each chip 48 dp to touch. */
-@Composable
-private fun FilterChips(selected: FileFilter, onSelect: (FileFilter) -> Unit) {
-    val label = stringResource(R.string.files_filters)
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().semantics { contentDescription = label }.padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        FileFilter.entries.forEach { f -> DeskFilterChip(stringResource(f.label), f == selected, { onSelect(f) }) }
-    }
-}
 
 /**
  * The transfer running now: a slim card that stays above the list (a 64 dp row with a thin progress line under the words and
@@ -207,14 +210,14 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
     val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
     val failed = live.state == LiveState.FAILED
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(if (failed) t.coralContainer else t.surface2)
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.glass(RoundedCornerShape(16.dp)))
             .semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(live.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis, color = if (failed) t.coralText else t.text)
+                Text(live.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis, color = if (failed) t.coralText else t.text)
                 // The words are the transfer's own: percent, speed and the lane ("fast, over Wi-Fi", "over the secure link", ...), never cut.
-                Text(live.label, fontSize = 12.sp, lineHeight = 16.sp, color = if (failed) t.text else t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular)
+                Text(live.label, style = DeskLinkType.metaSmall.copy(fontFeatureSettings = "tnum"), color = if (failed) t.text else t.textDim)
             }
             if (failed) {
                 if (onRetry != null) DeskTextButton(stringResource(R.string.files_live_retry), onRetry)
@@ -238,81 +241,6 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
 private fun Empty(onSendFiles: () -> Unit) {
     EmptyState(R.drawable.sym_folder, stringResource(R.string.transfers_empty_title), stringResource(R.string.transfers_empty_body)) {
         PrimaryButton(stringResource(R.string.home_send_files), onSendFiles, icon = R.drawable.sym_upload_file)
-    }
-}
-
-/**
- * One file as a flat 56 dp row: a 40 dp lead (the picture once decoded, else a monochrome type glyph), its name, "From
- * manas-82xf · 212 KB" (To, when it was sent), and the overflow menu. The row speaks as one stop; the menu is its own.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FileRow(record: TransferRecord, deskName: String, revision: Int, actions: TransferActions, divider: Boolean, selected: Boolean = false) {
-    val t = tokens
-    val context = LocalContext.current
-    val sizePx = with(LocalDensity.current) { 80.dp.roundToPx() }
-    val preview by rememberFilePreview(record, sizePx, revision)
-    var menu by remember { mutableStateOf(false) }
-    val size = org.desklink.mobile.helpers.Sizes.iec(record.size)
-    val time = DateFormat.getTimeFormat(context).format(Date(record.time))
-    val desk = record.deviceName.ifBlank { deskName }
-    val description = stringResource(if (record.sent) R.string.transfers_item_sent else R.string.transfers_item_received, record.name, size, desk, time) +
-        when {
-            preview.missing -> ". " + stringResource(R.string.transfers_missing)
-            preview.notAllowed -> ". " + stringResource(R.string.transfers_not_allowed)
-            else -> ""
-        }
-    val moreLabel = stringResource(R.string.transfers_more, record.name)
-    val kind = previewKind(record.mime, record.name)
-    // At a large font the words need the width: the lead and the gaps shrink so a long name wraps less.
-    val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
-    val lead = 40.dp
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(if (selected) t.surface2 else Color.Transparent)
-                .combinedClickable(role = Role.Button, onLongClick = { menu = true }, onLongClickLabel = moreLabel) { if (preview.missing || preview.notAllowed) menu = true else actions.onOpen(record) }
-                .semantics(mergeDescendants = true) { contentDescription = description }
-                .heightIn(min = 56.dp)
-                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (large) 12.dp else 16.dp),
-        ) {
-            Box(Modifier.size(lead), contentAlignment = Alignment.Center) {
-                val bitmap = preview.bitmap
-                when {
-                    preview.loading && kind.hasPicture -> Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)).shimmer())
-                    preview.missing -> Icon(painterResource(R.drawable.sym_broken_image), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-                    bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
-                    else -> Icon(painterResource(iconFor(kind)), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                // The middle goes: a name's start and its extension are what tell files apart.
-                Text(record.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, maxLines = nameLines(record.name), overflow = TextOverflow.MiddleEllipsis)
-                Text(
-                    if (preview.missing) stringResource(R.string.transfers_missing)
-                    else if (preview.notAllowed) stringResource(R.string.transfers_not_allowed)
-                    else stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size),
-                    fontSize = 14.sp, lineHeight = 20.sp, style = org.desklink.mobile.ui.compose.DeskLinkType.tabular,
-                    color = if (preview.missing) t.red else t.textDim,
-                )
-            }
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.sym_more_vert), contentDescription = moreLabel, tint = t.textDim)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (!preview.missing && !preview.notAllowed) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.transfers_share)) }, onClick = { menu = false; actions.onShare(record) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.transfers_open_with)) }, onClick = { menu = false; actions.onOpenWith(record) })
-                    }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.transfers_remove)) }, onClick = { menu = false; actions.onRemove(record) })
-                }
-            }
-        }
-        if (divider) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp + lead + (if (large) 12.dp else 16.dp), end = 16.dp), thickness = 1.dp, color = t.hairline)
     }
 }
 
@@ -344,9 +272,9 @@ private val ViewerBg = DeskLinkFixed.viewerBg
 private fun ViewerHeader(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().screenTopPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.navigate_up), tint = Color.White)
+            Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.navigate_up), tint = DeskLinkFixed.viewerFg)
         }
-        Text(title, fontFamily = MonoFamily, fontSize = 14.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(title, style = DeskLinkType.mono, color = DeskLinkFixed.viewerFg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 

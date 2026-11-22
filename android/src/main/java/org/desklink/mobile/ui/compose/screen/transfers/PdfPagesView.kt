@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.DeskLinkFixed
+import androidx.compose.ui.graphics.graphicsLayer
 import org.desklink.mobile.ui.compose.components.shimmer
 import org.desklink.mobile.ui.compose.tokens
 
@@ -135,13 +138,13 @@ fun PdfPagesView(uri: Uri, contentDescription: String, onFailed: () -> Unit, mod
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val sheetWidth = (maxWidth - 24.dp).coerceAtLeast(1.dp)
+        val sheetWidth = (maxWidth - 28.dp).coerceAtLeast(1.dp)
         val widthPx = with(density) { sheetWidth.roundToPx() }
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 14.dp),
         ) {
             items((0 until d.pageCount).toList(), key = { it }) { index ->
                 val bitmap by produceState<Bitmap?>(null, d, index, widthPx) { value = d.page(index, widthPx) }
@@ -151,10 +154,13 @@ fun PdfPagesView(uri: Uri, contentDescription: String, onFailed: () -> Unit, mod
                     Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.2f, 5f))
                         .shadow(2.dp, RoundedCornerShape(4.dp))
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.White),
+                        .background(DeskLinkFixed.paper),
                 ) {
+                    // A page fades in when it has rendered (a cached one is already there: no fade).
+                    val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
+                    val fade by androidx.compose.animation.core.animateFloatAsState(if (bitmap != null) 1f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else 220), label = "page-fade")
                     bitmap?.let {
-                        Image(it.asImageBitmap(), contentDescription = if (index == 0) contentDescription else null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxSize())
+                        Image(it.asImageBitmap(), contentDescription = if (index == 0) contentDescription else null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade })
                     }
                 }
             }
@@ -162,9 +168,9 @@ fun PdfPagesView(uri: Uri, contentDescription: String, onFailed: () -> Unit, mod
         if (d.pageCount > 1) {
             Text(
                 stringResource(R.string.pdf_page_of, current.coerceAtMost(d.pageCount), d.pageCount),
-                style = DeskLinkType.tabular, fontSize = 12.sp, color = t.text,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(50)).background(t.surface2.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                style = DeskLinkType.pagePill, color = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(50)).background(DeskLinkFixed.pill).border(1.dp, DeskLinkFixed.pillEdge, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
     }

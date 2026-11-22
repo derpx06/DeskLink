@@ -54,6 +54,14 @@ fun TrackAtmosphere(state: LazyListState) {
     }
 }
 
+@Composable
+fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) {
+    val a = LocalAtmosphereScroll.current
+    LaunchedEffect(state, a) {
+        snapshotFlow { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else 100_000f }.collect { a.px = it }
+    }
+}
+
 /**
  * The page glow: a blue radial from the top left, a teal one on the right, a faint violet at the bottom left, drifting slowly
  * (14 s, only while the window has focus and motion is not reduced). The colour crossfades 300 ms when [tone] changes. Draws

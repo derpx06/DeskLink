@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -80,10 +81,12 @@ class FilesBehaviourTest {
         var sent = 0
         show(null, emptyList(), actions(send = { sent++ }))
         compose.onNodeWithText("No files yet").assertIsDisplayed()
-        // The header button and the empty state's own: both send.
-        compose.onAllNodesWithText("Send files").assertCountEquals(2)
-        compose.onAllNodesWithText("Send files")[1].performClick()
-        assertEquals(1, sent)
+        // The header's round button (by its description) and the empty state's own (by its words): both send.
+        compose.onAllNodesWithContentDescription("Send files").assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("Send files")[0].performClick()
+        compose.onAllNodesWithText("Send files").assertCountEquals(1)
+        compose.onAllNodesWithText("Send files")[0].performClick()
+        assertEquals(2, sent)
     }
 
     @Test fun aChipShowsOnlyItsKind() {
@@ -94,11 +97,28 @@ class FilesBehaviourTest {
         compose.onNodeWithText("photo.jpg").assertIsDisplayed()
     }
 
+    @Test fun undoBringsTheRemovedRowBack() {
+        val removed = mutableListOf<String>()
+        show(null, listOf(rec("one.pdf"), rec("two.pdf")), actions(remove = { removed += it.name }))
+        compose.onNodeWithContentDescription("More options for two.pdf", substring = true).performClick()
+        compose.onNodeWithText("Remove from list").performClick()
+        compose.onNodeWithText("Undo").performClick()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), removed)
+        compose.onNodeWithText("two.pdf").assertExists()
+    }
+
     @Test fun theOverflowMenuRemovesThatRowOnly() {
         val removed = mutableListOf<String>()
         show(null, listOf(rec("one.pdf"), rec("two.pdf")), actions(remove = { removed += it.name }))
         compose.onNodeWithContentDescription("More options for two.pdf", substring = true).performClick()
         compose.onNodeWithText("Remove from list").performClick()
+        // The removal waits five seconds behind "Undo", and is made when they pass.
+        compose.onNodeWithText("Undo").assertExists()
+        assertEquals(emptyList<String>(), removed)
+        compose.mainClock.advanceTimeBy(5_500)
+        compose.waitForIdle()
         assertEquals(listOf("two.pdf"), removed)
     }
 

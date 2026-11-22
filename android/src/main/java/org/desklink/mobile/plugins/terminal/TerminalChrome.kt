@@ -3,6 +3,7 @@
  */
 package org.desklink.mobile.plugins.terminal
 
+import org.desklink.mobile.ui.compose.DeskLinkType
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
@@ -178,7 +179,7 @@ internal fun SessionChips(state: TerminalClientState, current: String, label: @C
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (s.attached && !selected) PresenceDot(color = TermCoral)
-                        Text(name, fontFamily = MonoFamily, fontSize = 12.sp, color = if (selected) TermChipOnText else TermText, maxLines = 1)
+                        Text(name, fontFamily = MonoFamily, style = DeskLinkType.metaSmall, color = if (selected) TermChipOnText else TermText, maxLines = 1)
                     }
                 }
             }
@@ -219,7 +220,7 @@ internal fun SnippetChips(snippets: List<org.desklink.mobile.plugins.notes.Snipp
                 ) {
                     Text(
                         snippet.label,
-                        fontSize = 12.sp,
+                        style = DeskLinkType.metaSmall,
                         color = TermText,
                         maxLines = 1,
                         modifier = Modifier
@@ -253,13 +254,13 @@ internal fun ComposeBar(text: String, onText: (String) -> Unit, enabled: Boolean
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("❯", fontFamily = MonoFamily, fontSize = 13.sp, color = TermPrompt)
+        Text("❯", fontFamily = MonoFamily, style = DeskLinkType.meta, color = TermPrompt)
         Box(Modifier.weight(1f).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-            if (text.isEmpty()) Text(hint, fontFamily = MonoFamily, fontSize = 13.sp, color = TermDim)
+            if (text.isEmpty()) Text(hint, fontFamily = MonoFamily, style = DeskLinkType.meta, color = TermDim)
             BasicTextField(
                 value = text,
                 onValueChange = { onText(it.take(TerminalActivity.MAX_PASTE_CHARS)) },
-                textStyle = TextStyle(fontFamily = MonoFamily, fontSize = 13.sp, color = TermText),
+                textStyle = DeskLinkType.mono.copy(color = TermText),
                 cursorBrush = SolidColor(TermAccent),
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Text),
@@ -459,7 +460,7 @@ internal fun Key(
             Text(
                 label,
                 fontFamily = MonoFamily,
-                fontSize = 12.sp,
+                style = DeskLinkType.metaSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (latched) TermOnAccent else TermText,
                 textDecoration = if (state == Sticky.LOCKED) TextDecoration.Underline else null,

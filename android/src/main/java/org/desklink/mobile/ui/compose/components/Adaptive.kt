@@ -43,16 +43,20 @@ fun TwoPane(
     modifier: Modifier = Modifier,
     showDetail: Boolean = false,
     listWidth: Dp = 360.dp,
+    /** The hairline between the panes; the redesign's glass detail pane needs none. */
+    divider: Boolean = true,
+    /** The list's share of the width (the design's split is .82fr : 1.18fr = 0.41); null = [listWidth], at most 42 %. */
+    listFraction: Float? = null,
 ) {
     if (rememberWidthClass() == WidthClass.Compact) {
         Box(modifier.fillMaxSize()) { if (showDetail) detail() else list() }
     } else {
         // The list never takes more than 42 % of the window: a 600 dp window keeps a detail pane wide enough to use.
         androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
-        val paneWidth = minOf(listWidth, maxWidth * 0.42f)
+        val paneWidth = if (listFraction != null) maxWidth * listFraction else minOf(listWidth, maxWidth * 0.42f)
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.width(paneWidth).fillMaxHeight()) { list() }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
+            if (divider) Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
             Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
         }
         }

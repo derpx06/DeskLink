@@ -3,6 +3,8 @@ package org.desklink.mobile.ui.shots
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollToNode
@@ -140,6 +142,9 @@ abstract class ShotTest {
     /** Lays the screen out right to left (a qualifier alone does not reach Compose under Robolectric). */
     open val rtl: Boolean = false
 
+    /** The high-contrast palettes (solid surfaces, no glow) instead of light and dark. */
+    open val highContrast: Boolean = false
+
     /** A screen that stays dark in both themes (the desk screen) is shot once, as `-dark`. */
     fun shootDark(name: String, content: @Composable () -> Unit) = shootIn(name, true, content)
 
@@ -149,9 +154,19 @@ abstract class ShotTest {
         // One composition, switched from light to dark in place (a rule can set its content only once).
         val dark = androidx.compose.runtime.mutableStateOf(false)
         compose.setContent {
-            DeskLinkFixedTheme(compose.activity, dark.value) {
+            val themed: @Composable (@Composable () -> Unit) -> Unit = { inner ->
+                if (highContrast) org.desklink.mobile.ui.compose.DeskLinkMaterialTheme(if (dark.value) org.desklink.mobile.ui.compose.HighContrastDarkTokens else org.desklink.mobile.ui.compose.HighContrastLightTokens, null, inner)
+                else DeskLinkFixedTheme(compose.activity, dark.value, inner)
+            }
+            themed {
                 val direction = if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) { content() }
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+                    // The ground and the page glow the tab shell draws behind every screen.
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(org.desklink.mobile.ui.compose.tokens.bg)) {
+                        org.desklink.mobile.ui.compose.Atmosphere()
+                        content()
+                    }
+                }
             }
         }
         compose.waitForIdle()

@@ -3,6 +3,7 @@
  */
 package org.desklink.mobile.plugins.terminal
 
+import org.desklink.mobile.ui.compose.DeskLinkType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
@@ -82,11 +83,11 @@ internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onSta
     var folder by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.terminal_new_terminal), fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.terminal_new_runs_on, deskName), fontSize = 14.sp, color = t.textDim)
+            Text(stringResource(R.string.terminal_new_terminal), style = DeskLinkType.cardTitle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.terminal_new_runs_on, deskName), style = DeskLinkType.body, color = t.textDim)
         }
         if (folders.isNotEmpty()) {
-            Text(stringResource(R.string.terminal_new_start_in), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.textDim)
+            Text(stringResource(R.string.terminal_new_start_in), style = DeskLinkType.meta.copy(fontWeight = FontWeight.Medium), color = t.textDim)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
                 folders.forEachIndexed { index, path ->
                     val selected = index == folder
@@ -100,7 +101,7 @@ internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onSta
                         Text(
                             path,
                             fontFamily = MonoFamily,
-                            fontSize = 13.sp,
+                            style = DeskLinkType.meta,
                             maxLines = 1,
                             overflow = TextOverflow.MiddleEllipsis,
                             color = if (selected) t.onAccentContainer else t.text,
