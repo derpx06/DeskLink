@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
+import org.desklink.mobile.ui.compose.isHighContrast
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.webrtc.WebRtcConnectionPath
 
@@ -156,7 +157,7 @@ fun LaptopIllustration(frame: Color, modifier: Modifier = Modifier) {
 fun deskSwitchColors(): SwitchColors {
     val t = tokens
     return SwitchDefaults.colors(
-        checkedThumbColor = t.onAccent,
+        checkedThumbColor = if (t.isHighContrast) t.onAccent else Color.White,
         checkedTrackColor = t.accent,
         checkedBorderColor = Color.Transparent,
         uncheckedThumbColor = Color.White,

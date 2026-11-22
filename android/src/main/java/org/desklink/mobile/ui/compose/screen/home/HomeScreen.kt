@@ -116,7 +116,7 @@ import org.desklink.mobile.webrtc.WebRtcConnectionPath
 private val TWO_COLUMNS = 720.dp
 
 /** Home never stretches past this. */
-private val HOME_MAX = 1120.dp
+private val HOME_MAX = 1280.dp
 
 private val Radius20 = RoundedCornerShape(20.dp)
 

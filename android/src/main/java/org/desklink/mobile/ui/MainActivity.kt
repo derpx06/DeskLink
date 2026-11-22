@@ -1695,8 +1695,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     @Composable
     private fun AboutRoute(onBack: () -> Unit) {
         val about = androidx.compose.runtime.remember { getApplicationAboutData(this) }
-        Column(Modifier.fillMaxSize().background(tokens.bg).screenTopPadding()) {
-            ScreenHeader(onBack)
+        // No ground of its own: the shell's page and glow show through, as on every other page (and no second status-bar gap inside the glass pane).
+        val inPane = org.desklink.mobile.ui.compose.screen.settings.LocalSettingsPane.current
+        Column(Modifier.fillMaxSize().then(if (inPane) Modifier else Modifier.screenTopPadding())) {
+            ScreenHeader(onBack, title = getString(R.string.about))
             Box(Modifier.weight(1f)) {
                 AboutScreen(
                     aboutData = about,

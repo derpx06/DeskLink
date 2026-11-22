@@ -162,7 +162,7 @@ fun visualSlot(index: Int, count: Int, direction: LayoutDirection) = if (directi
  */
 val LocalPageSettled = compositionLocalOf { true }
 
-private val TwoPaneTabs = setOf(AppTab.FILES, AppTab.NOTES, AppTab.TERMINALS)
+private val TwoPaneTabs = setOf(AppTab.HOME, AppTab.FILES, AppTab.NOTES, AppTab.TERMINALS, AppTab.SETTINGS)
 
 @Suppress("ConfigurationScreenWidthHeight") // the one question asked: tab bar or rail
 @Composable

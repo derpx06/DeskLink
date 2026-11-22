@@ -42,12 +42,13 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
     val revision by NotesStore.revision.collectAsState()
     val notes = remember(revision) { NotesStore.notes(context).take(limit) }
     val kind = stringResource(R.string.home_note_kind)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier) {
         HomeSection(stringResource(R.string.notes_title), action = stringResource(R.string.home_all_notes), onAction = onOpenList)
+        // The rows bring their own 15 dp: the same rhythm as the Files list, not 16 more between them.
         if (notes.isEmpty()) {
             Text(
                 stringResource(R.string.home_notes_empty_row), style = DeskLinkType.body, color = t.textDim,
-                modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onNew).padding(16.dp),
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onNew).padding(16.dp),
             )
         }
         notes.forEach { note ->

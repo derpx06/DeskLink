@@ -226,7 +226,7 @@ fun GroupRow(
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (plain) Modifier else Modifier.background(t.surface))
+            .then(if (plain) Modifier else Modifier.background(t.glass))
             .then(action)
             .alpha(if (enabled) 1f else 0.55f)
             .heightIn(min = 56.dp)

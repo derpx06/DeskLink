@@ -168,7 +168,8 @@ fun PdfPagesView(
         Box(modifier.fillMaxSize().shimmer())
         return
     }
-    val state = rememberLazyListState()
+    // A new document starts at its top: a list state kept from the last file would open the first page scrolled.
+    val state = remember(d) { androidx.compose.foundation.lazy.LazyListState() }
     var current by remember(d) { mutableStateOf(1) }
     LaunchedEffect(state, d) {
         androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex }.collect { current = it + 1 }
@@ -189,7 +190,7 @@ fun PdfPagesView(
             state = state,
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         ) {
             items((0 until d.pageCount).toList(), key = { it }) { index ->
                 val bitmap by produceState<Bitmap?>(null, d, index, widthPx) { value = d.page(index, widthPx) }
@@ -205,7 +206,7 @@ fun PdfPagesView(
                     val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
                     val fade by androidx.compose.animation.core.animateFloatAsState(if (bitmap != null) 1f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else 220), label = "page-fade")
                     bitmap?.let {
-                        Image(it.asImageBitmap(), contentDescription = if (index == 0) contentDescription else null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade })
+                        Image(it.asImageBitmap(), contentDescription = if (index == 0) contentDescription else null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade })
                     }
                 }
             }
