@@ -19,6 +19,7 @@ fn every_items_packet_fits_one_wire_message() {
                 parent: i64::MAX,
                 ancestors: vec![i64::MAX; MAX_ANCESTORS],
                 deleted: false,
+                ..Default::default()
             })
             .unwrap()
         })
@@ -214,6 +215,7 @@ fn note(id: &str, body: &str, modified: i64, parent: i64) -> Note {
         parent,
         ancestors: Vec::new(),
         deleted: false,
+        ..Default::default()
     }
 }
 
@@ -309,7 +311,7 @@ fn snippets_take_the_newer_and_fetch_what_differs() {
         json!({"id": "a2", "modified": 3}),
     ];
     shelf.snippets.insert("a2".into(), snippet("a2", "x", 9));
-    assert_eq!(wanted(&shelf, Kind::Snippets, &index), vec!["b"]);
+    assert_eq!(wanted(&shelf, Kind::Snippets, &index, false), vec!["b"]);
     // Notes fetch any difference.
     let mut notes = shelf_with(&[note("n", "x", 5, 0)]);
     notes.notes.insert("m".into(), note("m", "y", 9, 0));
@@ -317,7 +319,7 @@ fn snippets_take_the_newer_and_fetch_what_differs() {
         json!({"id": "n", "modified": 4}),
         json!({"id": "m", "modified": 9}),
     ];
-    assert_eq!(wanted(&notes, Kind::Notes, &index), vec!["n"]);
+    assert_eq!(wanted(&notes, Kind::Notes, &index, false), vec!["n"]);
 }
 
 #[test]
@@ -451,7 +453,7 @@ fn a_big_shelfs_index_is_split_and_every_part_fits_the_wire() {
             note(&id, "text", 1_700_000_000_000 + n as i64, 0),
         );
     }
-    let parts = index_packets(&shelf, Kind::Notes);
+    let parts = index_packets(&shelf, Kind::Notes, false);
     assert!(
         parts.len() > 1,
         "{} entries in one packet",
@@ -473,7 +475,10 @@ fn a_big_shelfs_index_is_split_and_every_part_fits_the_wire() {
     }
     assert_eq!(named, MAX_NOTE_ENTRIES);
     // An empty shelf still says so, in one packet.
-    assert_eq!(index_packets(&Shelf::default(), Kind::Snippets).len(), 1);
+    assert_eq!(
+        index_packets(&Shelf::default(), Kind::Snippets, false).len(),
+        1
+    );
     // A phone takes the parts one by one, as it does the desk's own.
     let mut phone = Shelf::default();
     let mut wanted_total = 0;

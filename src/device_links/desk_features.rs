@@ -448,7 +448,7 @@ fn initial_snapshots(
         packets.extend(notifications);
     }
     // Snippets and notes (F6): what is here; the phone fetches.
-    for mut group in super::notes::indexes() {
+    for mut group in super::notes::indexes(device_id) {
         let Some(first) = group.first() else {
             continue;
         };
