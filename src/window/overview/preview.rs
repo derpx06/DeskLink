@@ -84,6 +84,18 @@ const PULSE_MS: i64 = 700;
 /// The slowest-moving ambient loops (charging glow, bolt) and the music bars.
 const LOOP_S: f64 = 2.4;
 
+/// The drawing is repainted at most this often (microseconds, 15 per second):
+/// its ring and bars are slow, and every repaint presents the whole window.
+/// While charging or playing it used to repaint on every frame (60 a second)
+/// for as long as the phone charged.
+const FRAME_US: i64 = 66_000;
+
+/// Whether a repaint is due at `now` (frame-clock microseconds) when the last
+/// one was at `last` (`None`: none yet).
+pub(super) fn frame_due(last: Option<i64>, now: i64) -> bool {
+    last.is_none_or(|last| now - last >= FRAME_US || now < last)
+}
+
 /// Whether the frame clock is needed now.
 pub(super) fn needs_ticks(
     link: Link,
@@ -292,6 +304,7 @@ fn wire_ticks(area: &gtk::DrawingArea, anim: &Rc<RefCell<Anim>>) {
                 return;
             }
             let (anim, slot) = (anim.clone(), id.clone());
+            let last: std::cell::Cell<Option<i64>> = std::cell::Cell::new(None);
             let tick = area.add_tick_callback(move |area, clock| {
                 // A window that is not in front keeps its last picture.
                 let active = area
@@ -304,7 +317,12 @@ fn wire_ticks(area: &gtk::DrawingArea, anim: &Rc<RefCell<Anim>>) {
                     slot.borrow_mut().take();
                     return gtk::glib::ControlFlow::Break;
                 }
-                anim.borrow_mut().now = clock.frame_time();
+                let now = clock.frame_time();
+                if !frame_due(last.get(), now) {
+                    return gtk::glib::ControlFlow::Continue;
+                }
+                last.set(Some(now));
+                anim.borrow_mut().now = now;
                 area.queue_draw();
                 if anim.borrow().busy() {
                     gtk::glib::ControlFlow::Continue
