@@ -607,23 +607,21 @@ impl DesklinkWindow {
             let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() else {
                 continue;
             };
-            // All six on one line when their own widths fit (the buttons are
-            // not all the same width); else three, then two, by the widest.
-            flow.set_max_children_per_line(6);
-            let all = flow.measure(gtk::Orientation::Horizontal, -1).1;
+            // Four to a line (two rows of the eight shortcuts), else two,
+            // by the widest.
             let mut widest = 0;
             let mut child = widget.first_child();
             while let Some(next) = child {
                 widest = widest.max(next.measure(gtk::Orientation::Horizontal, -1).1);
                 child = next.next_sibling();
             }
-            let columns = if all <= width {
-                6
-            } else {
-                overview::tile_columns(width, widest)
-            };
+            let columns = overview::tile_columns(width, widest);
+            // Min and max together: a row the same height at any width it
+            // is measured for (a height-for-width wrap cut the second row).
             if flow.max_children_per_line() != columns {
+                flow.set_min_children_per_line(columns.min(flow.min_children_per_line()));
                 flow.set_max_children_per_line(columns);
+                flow.set_min_children_per_line(columns);
             }
         }
     }
@@ -749,7 +747,20 @@ impl DesklinkWindow {
                 }
                 // Right-aligned beside the hero's name; under it when the
                 // hero stacks.
-                "hero-actions" => widget.set_halign(gtk::Align::Start),
+                "hero-actions" => {
+                    widget.set_halign(gtk::Align::Fill);
+                    // Three across from 560 px, else stacked.
+                    if let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() {
+                        let across = if overview::content_width(self) >= 560 {
+                            3
+                        } else {
+                            1
+                        };
+                        if flow.min_children_per_line() != across {
+                            flow.set_min_children_per_line(across);
+                        }
+                    }
+                }
                 // The device card: words and music side by side on a wide
                 // window, stacked otherwise (and when the text is large).
                 "device-layout" => {
@@ -764,12 +775,15 @@ impl DesklinkWindow {
                         } else {
                             gtk::Orientation::Vertical
                         });
-                        if let Some(art) = card.first_child() {
-                            art.set_halign(if side {
-                                gtk::Align::Start
-                            } else {
-                                gtk::Align::Center
-                            });
+                        // The small drawing is last: beside the words, or
+                        // not drawn when the hero stacks.
+                        if let Some(art) = card.last_child() {
+                            if art.widget_name() == "device-preview" {
+                                // From 1000 px: beside the buttons it would
+                                // take their room.
+                                art.set_visible(side && overview::content_width(self) >= 1000);
+                                art.set_halign(gtk::Align::End);
+                            }
                         }
                     }
                 }

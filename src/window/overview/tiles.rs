@@ -9,14 +9,15 @@ use super::*;
 /// The gap between tiles, px.
 const TILE_GAP: i32 = 12;
 
-/// How many tiles a row of `width` px holds when each needs `tile` px: six,
-/// three or two (6 divides into rows of 6, 3 and 2, so there is never an
-/// orphan tile on a line of its own, like "More" alone under five).
+/// How many tiles a row of `width` px holds when each needs `tile` px: four
+/// (the shortcut grid has eight, two rows of four), or two when four do not
+/// fit; both divide 8, so there is never an orphan tile on a line of its own.
 pub(in crate::window) fn tile_columns(width: i32, tile: i32) -> u32 {
-    [6, 3]
-        .into_iter()
-        .find(|&n| n * tile.max(1) + (n - 1) * TILE_GAP <= width)
-        .unwrap_or(2) as u32
+    if 4 * tile.max(1) + 3 * TILE_GAP <= width {
+        4
+    } else {
+        2
+    }
 }
 
 /// What a quick action does, for a screen reader (its label is its name).
@@ -45,18 +46,18 @@ pub(super) fn unavailable(control: &gtk::Button, need: &Need) {
     control.connect_clicked(move |control| crate::window::requirements::explain(control, &need));
 }
 
-/// The six quick actions: Phone screen, Insert, Sound, Ring phone, Hand off
-/// and More. A row of six, three by two, or two by three, by the page's
-/// width (`apply_tile_columns`).
+/// The shortcuts: Clipboard, Link, Notes, Bucket, Ring, the phone's screen,
+/// Hand off and More, four by two (`apply_tile_columns`). Send files is the
+/// hero's primary button.
 pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox {
     let kind = device_type_label(&device.device_type);
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(true)
-        .hexpand(false)
-        .halign(gtk::Align::Center)
-        .min_children_per_line(2)
-        .max_children_per_line(6)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
+        .min_children_per_line(4)
+        .max_children_per_line(4)
         .column_spacing(TILE_GAP as u32)
         .row_spacing(TILE_GAP as u32)
         .build();
@@ -69,22 +70,10 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     };
     let phone = PhoneFacts::from_device(device);
     let blocked = |feature| blocker(feature, &phone);
-    // The dock: Send files, Clipboard, the phone's screen, Ring, Hand off, All.
-    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
-        let send = quick_tile("desklink-upload-file-symbolic", "Send files", "blue");
-        send.set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
-        match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
-            Some(need) => unavailable(&send, &need),
-            None => {
-                let (daemon, id) = (daemon.clone(), device.id.clone());
-                send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
-            }
-        }
-        add(&send);
-    }
+    // Shortcuts: Clipboard, Link, Notes, Bucket, the screen, Ring, Hand off, More.
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
     if desktop_sends(clipboard_type) {
-        let clip = quick_tile("desklink-content-paste-symbolic", "Clipboard", "pink");
+        let clip = quick_tile("desklink-content-paste-symbolic", "Clipboard", "blue");
         clip.set_tooltip_text(Some(&format!(
             "Send this computer's clipboard to {}",
             device.name
@@ -101,6 +90,36 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&clip);
     }
+    // Link: a web address to open on the phone.
+    if desktop_sends(crate::device_links::packet::PACKET_TYPE_SHARE_REQUEST) {
+        let link = quick_tile("desklink-link-symbolic", "Link", "green");
+        describe(&link, "Open a web address on the phone");
+        link.set_tooltip_text(Some(&format!("Open a link on {}", device.name)));
+        match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
+            Some(need) => unavailable(&link, &need),
+            None => {
+                let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
+                link.connect_clicked(move |button| {
+                    show_send_link_dialog(daemon.clone(), id.clone(), &name, button);
+                });
+            }
+        }
+        add(&link);
+    }
+    // Notes and the Bucket are here, on this computer: always available.
+    let notes = quick_tile("desklink-edit-note-symbolic", "Notes", "amber");
+    notes.set_tooltip_text(Some("Start a note"));
+    notes.connect_clicked(|button| {
+        if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+            window.new_note();
+        }
+    });
+    add(&notes);
+    let bucket = quick_tile("desklink-inventory-symbolic", "Bucket", "purple");
+    bucket.set_tooltip_text(Some("Open the Bucket in Files"));
+    bucket.set_action_name(Some("win.show-page"));
+    bucket.set_action_target_value(Some(&"files".to_variant()));
+    add(&bucket);
     if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
         let need = blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST));
         let screen = quick_tile(
@@ -131,7 +150,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         let ring = quick_tile(
             "desklink-ring-volume-symbolic",
             &format!("Ring {}", kind.to_lowercase()),
-            "amber",
+            "pink",
         );
         describe(&ring, "Find it");
         ring.set_tooltip_text(Some(&format!("Ring {kind}")));
@@ -148,7 +167,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         add(&ring);
     }
     // Walk away: lock here, carry on from the phone, in the newest terminal.
-    let hand_off = quick_tile("desklink-lock-symbolic", "Hand off", "purple");
+    let hand_off = quick_tile("desklink-lock-symbolic", "Hand off", "green");
     describe(&hand_off, "Continue on phone");
     hand_off.set_tooltip_text(Some(&format!(
         "Lock this computer and open the newest terminal on {}",

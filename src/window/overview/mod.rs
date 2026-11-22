@@ -417,6 +417,17 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
         return;
     };
     let root = body.upcast::<gtk::Widget>();
+    // The greeting follows the clock, in place.
+    if let Some(label) = named_widgets(&root, "home-greeting-title")
+        .into_iter()
+        .next()
+        .and_downcast::<gtk::Label>()
+    {
+        let now = studio::greeting_now();
+        if label.label() != now {
+            label.set_label(now);
+        }
+    }
     // The mini terminal's lines: each is "strip-line:<session>:<index>".
     let mut screens: std::collections::HashMap<String, Vec<String>> = Default::default();
     for widget in named_widgets(&root, "strip-line:") {

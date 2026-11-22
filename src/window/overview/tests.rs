@@ -89,23 +89,20 @@ fn only_web_addresses_and_site_names_become_links() {
     }
 }
 
-/// Six tiles in a row, then three by two, then two by three: never one
-/// alone on a line, from the width the row has and the width a tile needs
-/// (the owner's 1920 px window showed five, then More alone).
+/// Eight shortcuts: four to a row, else two; never one alone on a line, from
+/// the width the row has and the width a tile needs.
 #[test]
 fn the_tile_row_never_leaves_an_orphan() {
-    // Tiles of 140 px with 12 px gaps: six need 900, three 444.
-    assert_eq!(tile_columns(900, 140), 6);
+    // Tiles of 140 px with 12 px gaps: four need 596.
+    assert_eq!(tile_columns(596, 140), 4);
     assert_eq!(
-        tile_columns(880, 140),
-        3,
-        "five would fit: not six, so three"
+        tile_columns(595, 140),
+        2,
+        "three would fit: not four, so two"
     );
-    assert_eq!(tile_columns(444, 140), 3);
-    assert_eq!(tile_columns(443, 140), 2);
     assert_eq!(tile_columns(200, 140), 2, "two at least: the row wraps");
     for (width, tile) in [(1000, 150), (700, 150), (300, 150), (1600, 230)] {
-        assert_eq!(6 % tile_columns(width, tile), 0, "{width}");
+        assert_eq!(8 % tile_columns(width, tile), 0, "{width}");
     }
 }
 
@@ -373,7 +370,13 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
         // The preview and the identity; the music is the identity's last
         // part, and with none there is nothing in its place.
         assert_eq!(silent.observe_children().n_items(), 2);
-        let parts = |card: &gtk::Box| card.last_child().unwrap().observe_children().n_items();
+        let parts = |card: &gtk::Box| {
+            named_widgets(card.upcast_ref(), "device-identity")
+                .first()
+                .unwrap()
+                .observe_children()
+                .n_items()
+        };
         let without = parts(&silent);
         device.media_status = Some(track("Kesariya", true));
         let card = hero(&daemon, &device, true, 1200);
@@ -387,7 +390,8 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
             "the music adds one strip, no gap"
         );
         assert_eq!(
-            card.last_child()
+            named_widgets(card.upcast_ref(), "device-identity")
+                .first()
                 .unwrap()
                 .last_child()
                 .unwrap()
@@ -507,7 +511,7 @@ fn home_uses_a_big_window_and_fits_every_width() {
             if let Some(tiles) = tiles.downcast_ref::<gtk::FlowBox>() {
                 let columns = tiles.max_children_per_line();
                 assert_eq!(
-                    6 % columns,
+                    8 % columns,
                     0,
                     "{width} px: {columns} tiles a row, no orphan"
                 );
@@ -1002,18 +1006,19 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
                     "{width}: the {card} card is there once"
                 );
             }
-            let grid = shown(&window, "home-row2")
-                .and_downcast::<gtk::Grid>()
-                .expect("the second row");
-            let cells: Vec<(i32, i32, i32)> =
-                std::iter::successors(grid.first_child(), |c| c.next_sibling())
-                    .map(|cell| {
-                        let (column, _, span, _) = grid.query_child(&cell);
-                        (column, span, cell.height())
-                    })
+            // Notes above Just arrived, both in the side column.
+            let side = shown(&window, "home-side")
+                .and_downcast::<gtk::Box>()
+                .expect("the side column");
+            let order: Vec<String> =
+                std::iter::successors(side.first_child(), |c| c.next_sibling())
+                    .map(|cell| cell.widget_name().to_string())
                     .collect();
-            let columns: Vec<(i32, i32)> = cells.iter().map(|c| (c.0, c.1)).collect();
-            assert_eq!(columns, vec![(0, 7), (7, 5)], "{width}: files 7, notes 5");
+            assert_eq!(
+                order,
+                ["home-w-notes", "home-w-files", "home-w-notifications"],
+                "{width}: notes, files, notifications"
+            );
             // Each card is as tall as its rows: no forced equal height.
             let top = shown(&window, "home-top")
                 .and_downcast::<gtk::Box>()
@@ -1629,4 +1634,73 @@ fn home_icon_tiles_use_the_neutral_tile_class() {
         assert!(css.contains(".dl-tint-square.dl-tile-neutral {"));
         assert!(css.contains("alpha(@dl_text, 0.07)"));
     });
+}
+
+/// Home costs nothing while nothing changed: a tick with the same snapshot
+/// keeps every widget (no rebuild), and a rebuild stays cheap. Prints the
+/// timings (`-- --nocapture`). (Needs a display.)
+#[test]
+fn an_unchanged_tick_keeps_home_s_widgets_and_costs_little() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        let context = gtk::glib::MainContext::default();
+        let pump = || while context.iteration(false) {};
+        let studio = shown(&window, "home-studio").expect("Home is shown");
+        let widgets = named_widgets(window.upcast_ref(), "").len();
+        const N: u32 = 100;
+        let started = std::time::Instant::now();
+        for _ in 0..N {
+            window.refresh_devices();
+            pump();
+        }
+        let tick = started.elapsed() / N;
+        let after = shown(&window, "home-studio").expect("Home is still shown");
+        assert_eq!(studio, after, "an unchanged tick rebuilt Home");
+        let started = std::time::Instant::now();
+        for _ in 0..N {
+            window.imp().snapshots.borrow_mut().remove("home");
+            window.refresh_devices();
+            pump();
+        }
+        let build = started.elapsed() / N;
+        eprintln!("[PERF] home: {widgets} widgets, unchanged tick {tick:?}, full build {build:?}");
+        let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+        for widget in named_widgets(window.upcast_ref(), "") {
+            *kinds.entry(widget.type_().name().to_string()).or_default() += 1;
+        }
+        let mut kinds: Vec<_> = kinds.into_iter().collect();
+        kinds.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        eprintln!("[PERF] widget kinds: {:?}", &kinds[..kinds.len().min(10)]);
+        assert!(
+            tick * 4 < build || tick.as_millis() < 5,
+            "a tick costs as much as a build"
+        );
+        window.close();
+    });
+}
+
+/// The preview repaints 15 times a second at most, not on every frame: while
+/// the phone charges it animates for as long as it is plugged in, and every
+/// repaint presents the whole window.
+#[test]
+fn the_preview_repaints_at_most_fifteen_times_a_second() {
+    use preview::frame_due;
+    assert!(frame_due(None, 0), "the first frame paints");
+    let painted = (0..600)
+        .scan(None, |last, frame| {
+            let now = frame * 16_667; // a 60 Hz clock for ten seconds
+            let due = frame_due(*last, now);
+            if due {
+                *last = Some(now);
+            }
+            Some(due)
+        })
+        .filter(|due| *due)
+        .count();
+    assert!((140..=160).contains(&painted), "{painted} paints in 10 s");
+    assert!(
+        frame_due(Some(5_000_000), 1_000),
+        "a clock that went back paints"
+    );
 }

@@ -143,7 +143,10 @@ pub(super) fn widget_card(head: Head, body: &impl IsA<gtk::Widget>) -> gtk::Box 
         .spacing(10)
         .css_classes(["home-widget-head"])
         .build();
-    row.append(&icon_tile(head.icon, head.tone));
+    // Home's cards carry no icon (an empty `icon`), as on the phone.
+    if !head.icon.is_empty() {
+        row.append(&icon_tile(head.icon, head.tone));
+    }
     let title = ellipsized(head.title, &["home-widget-title"]);
     title.set_valign(gtk::Align::Center);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
@@ -343,7 +346,7 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
     let link = page_button("View all", "terminals");
     let card = widget_card(
         Head {
-            icon: "desklink-terminal-symbolic",
+            icon: "",
             tone: "purple",
             title: "Terminals",
             count: None,

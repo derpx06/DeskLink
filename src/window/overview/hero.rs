@@ -51,7 +51,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     let art = preview::preview(
         device,
         panel.is_some() && device.media_status.as_ref().is_some_and(|m| m.is_playing),
-        super::dynamic::drawing_scale(width),
+        super::dynamic::drawing_scale(0),
         super::dynamic::screen_cards(
             crate::device_links::config::app_settings().shows_notifications(&device.id),
             device.feature_transport_ready,
@@ -72,11 +72,8 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         ),
     );
     art.set_widget_name("device-preview");
-    art.set_halign(if wide {
-        gtk::Align::Start
-    } else {
-        gtk::Align::Center
-    });
+    art.set_halign(gtk::Align::End);
+    art.set_visible(wide && width >= 1000);
     if mode == super::dynamic::HeroMode::Chip {
         let charge = device
             .battery_status
@@ -86,8 +83,6 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         let chip = text(&charge, &["home-clip-chip", "dl-mono"]);
         chip.set_halign(gtk::Align::Start);
         root.append(&chip);
-    } else {
-        root.append(&art);
     }
     let identity = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -100,7 +95,8 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         .spacing(8)
         .build();
     let name = gtk::Label::builder()
-        .label(&device.name)
+        .label(name_markup(&device.name))
+        .use_markup(true)
         .xalign(0.0)
         .css_classes(["dl-band-name"])
         .build();
@@ -128,8 +124,13 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     info.append(&line);
     identity.set_widget_name("device-identity");
     tidy_name(&name, &device.name);
-    let actions = wrap_row(1, 2);
-    actions.set_halign(gtk::Align::Start);
+    // Three equal buttons across the hero.
+    let actions = wrap_row(if width >= 560 { 3 } else { 1 }, 3);
+    actions.set_halign(gtk::Align::Fill);
+    actions.set_hexpand(true);
+    actions.set_homogeneous(true);
+    actions.set_column_spacing(12);
+    actions.set_row_spacing(12);
     // The status line's wording (`dynamic::status_line`) is the pill row's
     // tooltip and spoken description.
     {
@@ -258,6 +259,9 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     if phone_away(device) {
         identity.append(info);
         root.append(&identity);
+        if mode != super::dynamic::HeroMode::Chip {
+            root.append(&art);
+        }
         return root;
     }
 
@@ -278,6 +282,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
                 send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
             }
         }
+        send.set_hexpand(true);
         add_wrapped(&actions, &send);
     }
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
@@ -297,7 +302,38 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
                 });
             }
         }
+        clipboard.set_hexpand(true);
         add_wrapped(&actions, &clipboard);
+    }
+    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
+        let kind = device_type_label(&device.device_type);
+        let screen = button(
+            ButtonKind::Tonal,
+            &format!("{kind} screen"),
+            Some("desklink-mobile-screen-share-symbolic"),
+        );
+        screen.set_tooltip_text(Some(&format!("Show {kind} Screen")));
+        screen.set_hexpand(true);
+        // Only when it works: the shortcuts keep the disabled tile and its
+        // reason, the hero has no greyed button.
+        match blocker(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST), &phone) {
+            Some(_) => {}
+            None => {
+                let (daemon, id) = (daemon.clone(), device.id.clone());
+                screen.connect_clicked(move |button| {
+                    if let Some(root) = button.root().and_downcast::<gtk::Window>() {
+                        crate::remote_control::show_remote_control_dialog(
+                            daemon.clone(),
+                            id.clone(),
+                            &root,
+                        );
+                    }
+                });
+            }
+        }
+        if blocker(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST), &phone).is_none() {
+            add_wrapped(&actions, &screen);
+        }
     }
     info.append(&actions);
     identity.append(info);
@@ -310,7 +346,28 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         }
     }
     root.append(&identity);
+    // The small drawing sits at the end, beside the name.
+    if mode != super::dynamic::HeroMode::Chip {
+        root.append(&art);
+    }
     root
+}
+
+/// The name as markup: light, with its last word (after the last "-", "_" or
+/// space) bold, as on the phone ("manas-" **82xf**).
+pub(super) fn name_markup(name: &str) -> String {
+    let escape = |text: &str| gtk::glib::markup_escape_text(text).to_string();
+    match name.rfind(['-', '_', ' ']) {
+        Some(at) if at + 1 < name.len() => {
+            let (head, tail) = name.split_at(at + 1);
+            format!(
+                "{}<span weight=\"700\">{}</span>",
+                escape(head),
+                escape(tail)
+            )
+        }
+        _ => escape(name),
+    }
 }
 
 /// One muted line under the buttons when the phone's music controls are off

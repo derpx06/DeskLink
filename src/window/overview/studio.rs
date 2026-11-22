@@ -262,7 +262,7 @@ fn files_section(device: &DeviceView) -> gtk::Box {
     let link = on.then(|| page_button("Open Files", "files"));
     let card = widget_card(
         Head {
-            icon: "desklink-folder-symbolic",
+            icon: "",
             tone: "blue",
             title: "Recent files",
             count: None,
@@ -351,7 +351,7 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let link = (!all.is_empty()).then(|| new.clone());
     let card = widget_card(
         Head {
-            icon: "desklink-edit-note-symbolic",
+            icon: "",
             tone: "amber",
             title: "Notes",
             count: None,
@@ -421,9 +421,45 @@ fn switcher_chip(
     Some(chip)
 }
 
-/// The page under the call, banners and strips: row one (the hero, the
-/// notifications beside it), the dock, row two (Recent files and Notes), and
-/// the Terminals card across the bottom.
+/// "Good morning" / "Good afternoon" / "Good evening" for `hour` (0-23).
+pub(super) fn greeting_for(hour: i32) -> &'static str {
+    match hour {
+        5..=11 => "Good morning",
+        12..=17 => "Good afternoon",
+        _ => "Good evening",
+    }
+}
+
+/// The greeting for the clock now.
+pub(super) fn greeting_now() -> &'static str {
+    greeting_for(
+        gtk::glib::DateTime::now_local()
+            .map(|now| now.hour())
+            .unwrap_or(12),
+    )
+}
+
+/// The greeting row: "Good evening" over "Welcome back". The greeting follows
+/// the clock in place (`refresh_in_place`), never by rebuilding Home.
+fn greeting_row() -> gtk::Box {
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .build();
+    let title = text(greeting_now(), &["home-greeting-title"]);
+    title.set_widget_name("home-greeting-title");
+    title.set_xalign(0.0);
+    title.set_accessible_role(gtk::AccessibleRole::Heading);
+    title.update_property(&[gtk::accessible::Property::Level(1)]);
+    row.append(&title);
+    row.append(&text("Welcome back", &["dl-secondary"]));
+    row
+}
+
+/// The page under the call, banners and strips, as on the phone's tablet
+/// layout: the main column (the greeting, the hero, the shortcuts grid) beside
+/// a side column (Notes, Just arrived, Notifications), the Terminals block
+/// across the bottom. Narrow, the columns stack.
 pub(super) fn body(
     win: &DesklinkWindow,
     daemon: &DaemonHandle,
@@ -433,30 +469,56 @@ pub(super) fn body(
     let away = phone_away(device);
     let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(24)
+        .spacing(32)
         .build();
     root.set_widget_name("home-studio");
     root.add_css_class(&super::arrangement_tag(win));
     let top = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
-        .spacing(24)
+        .spacing(48)
         .build();
     top.set_widget_name("home-top");
-    let left = gtk::Box::builder()
+    let main = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
+        .spacing(28)
         .hexpand(true)
         .build();
-    hero.set_vexpand(false);
+    main.set_widget_name("home-main");
+    main.append(&greeting_row());
     if let Some(chip) = switcher_chip(win, daemon, device) {
-        left.append(&chip);
+        main.append(&chip);
     }
-    left.append(&hero);
-    top.append(&left);
+    hero.set_vexpand(false);
+    main.append(&hero);
+    if !away {
+        let heading = text("Shortcuts", &["home-shelf-title"]);
+        heading.set_xalign(0.0);
+        heading.set_accessible_role(gtk::AccessibleRole::Heading);
+        heading.update_property(&[gtk::accessible::Property::Level(2)]);
+        main.append(&heading);
+        main.append(&tiles(daemon, device));
+        // A transfer that is running: one slim line under the shortcuts.
+        if let Some(moving) = transfer_progress(daemon, device) {
+            moving.add_css_class("home-moving");
+            main.append(&moving);
+        }
+    }
+    top.append(&main);
+    let side = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(28)
+        .build();
+    side.set_widget_name("home-side");
+    let notes = notes_section(win, device);
+    let files = files_section(device);
     let notifications = notifications_card_studio(daemon, device);
-    // As tall as the hero; more rows than fit scroll inside it.
-    notifications.set_valign(gtk::Align::Fill);
-    top.append(&notifications);
+    // Each is as tall as its rows; the notifications scroll inside theirs.
+    for card in [&notes, &files, &notifications] {
+        card.set_vexpand(false);
+        card.set_valign(gtk::Align::Start);
+        side.append(card);
+    }
+    top.append(&side);
     // The first row may be wider than the window for a moment (it is built
     // for the size it had, and built again when the size crosses a width): it
     // is clipped then, not allowed to hold the window open.
@@ -468,40 +530,6 @@ pub(super) fn body(
         .child(&top)
         .build();
     root.append(&clip);
-    if !away {
-        let dock = tiles(daemon, device);
-        dock.set_halign(gtk::Align::Center);
-        root.append(&dock);
-        // A transfer that is running: one slim line under the dock.
-        if let Some(moving) = transfer_progress(daemon, device) {
-            moving.add_css_class("home-moving");
-            // At most 420 px wide, never wider than the page (a fixed width
-            // would hold a narrow window open).
-            let clamp = adw::Clamp::builder()
-                .maximum_size(420)
-                .tightening_threshold(420)
-                .child(&moving)
-                .build();
-            root.append(&clamp);
-        }
-    }
-    let row = gtk::Grid::builder()
-        .column_homogeneous(true)
-        .column_spacing(16)
-        .row_spacing(16)
-        .hexpand(true)
-        .build();
-    row.set_widget_name("home-row2");
-    let files = files_section(device);
-    let notes = notes_section(win, device);
-    for card in [&files, &notes] {
-        // Each card is as tall as its rows: the taller one forces no gap.
-        card.set_vexpand(false);
-        card.set_valign(gtk::Align::Start);
-        card.set_hexpand(true);
-        row.attach(card, 0, 0, 1, 1);
-    }
-    root.append(&row);
     let terminals = terminals_card(win, device);
     terminals.set_widget_name("home-w-terminals");
     terminals.set_hexpand(true);
@@ -556,39 +584,15 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         });
         if let Some(card) = top.last_child() {
             // 380 px, up to 440 on a wide window, but never more than what is
-            // left beside a hero of about 640 px (a card that wants more
-            // would push the window wider than it is).
+            // left beside a main column of about 640 px (a column that wants
+            // more would push the window wider than it is).
             card.set_width_request(if side {
-                (width - 64 - 24 - 640).clamp(NOTIF_PX - 100, NOTIF_WIDE_PX)
+                (width - 64 - 48 - 640).clamp(NOTIF_PX - 100, NOTIF_WIDE_PX)
             } else {
                 -1
             });
             card.set_halign(gtk::Align::Fill);
             card.set_hexpand(!side);
-        }
-    }
-    if let Some(grid) = named_widgets(root.upcast_ref(), "home-row2")
-        .into_iter()
-        .next()
-        .and_downcast::<gtk::Grid>()
-    {
-        let mut cells = Vec::new();
-        let mut child = grid.first_child();
-        while let Some(widget) = child {
-            child = widget.next_sibling();
-            cells.push(widget);
-        }
-        for cell in &cells {
-            grid.remove(cell);
-        }
-        grid.set_column_homogeneous(true);
-        for (index, cell) in cells.iter().enumerate() {
-            let index = index as i32;
-            match columns {
-                // Recent files 1.4 : Notes 1 (7 + 5 of twelve).
-                12 | 2 => grid.attach(cell, [0, 7][index as usize], 0, [7, 5][index as usize], 1),
-                _ => grid.attach(cell, 0, index, 1, 1),
-            }
         }
     }
 }
