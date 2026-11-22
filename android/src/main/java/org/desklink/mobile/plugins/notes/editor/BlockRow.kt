@@ -172,7 +172,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
         first -> stringResource(R.string.notes_body_hint)
         else -> null
     }
-    val emptyLabel = stringResource(R.string.ne_block_empty)
+    val emptyLabel = stringResource(R.string.notes_body_hint)
     val slash = if (hasFocus) c.slash(s.key) else null
 
     Row(
@@ -222,7 +222,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                     .onPreviewKeyEvent { c.onKey(s.key, it, layout) }
                     .semantics {
                         customActions = actions
-                        if (s.value.text.isEmpty()) contentDescription = hint ?: emptyLabel
+                        contentDescription = hint ?: emptyLabel
                     },
             )
             if (slash != null) SlashPopup(c, s.key, slash, layout)
