@@ -19,6 +19,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import android.net.Uri
+import org.desklink.mobile.plugins.share.PreviewKind
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +66,10 @@ fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, ac
     Column(modifier.fillMaxSize().background(t.bg).statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.surface2), contentAlignment = Alignment.Center) {
             val bitmap = preview.bitmap
+            var pdfFailed by remember(record.id, revision) { mutableStateOf(false) }
             when {
+                kind == PreviewKind.PDF && !unavailable && !pdfFailed ->
+                    PdfPagesView(Uri.parse(record.uri), record.name, onFailed = { pdfFailed = true })
                 preview.loading && kind.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
                 bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = record.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
                 else -> Icon(painterResource(if (preview.missing) R.drawable.sym_broken_image else iconFor(kind)), contentDescription = null, tint = kindGlyphTint(kind), modifier = Modifier.size(64.dp))

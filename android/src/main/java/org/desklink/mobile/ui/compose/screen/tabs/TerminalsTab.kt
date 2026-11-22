@@ -316,6 +316,7 @@ fun TerminalsTab(
         previews = previews,
         labels = labels,
         busy = launching,
+        liveClient = client,
         detailLines = { id -> SessionPreviews.of(context, deviceId, lineCount = 60).firstOrNull { it.id == id }?.lines.orEmpty() },
         actions = TerminalsActions(
             onOpen = onOpenSession,
@@ -369,6 +370,8 @@ fun TerminalsContent(
     busy: Boolean = false,
     /** The tail of a session's screen for the detail pane of a wide window (what this phone already holds of it). */
     detailLines: (String) -> List<String> = { emptyList() },
+    /** On a wide window the detail pane draws the real terminal through this client; null keeps the text snapshot (previews, tests). */
+    liveClient: org.desklink.mobile.webrtc.terminal.TerminalClient? = null,
 ) {
     val t = tokens
     val context = LocalContext.current
@@ -536,6 +539,7 @@ fun TerminalsContent(
                     session = pick,
                     name = pick?.let { p -> labels[p.id] ?: previews[p.id]?.name ?: SessionPreviews.agentName(context, p.title) ?: p.cwd?.takeIf { it.isNotBlank() } ?: p.title.ifBlank { p.id.take(8) } },
                     lines = pick?.let { detailLines(it.id) }.orEmpty(),
+                    liveClient = liveClient.takeIf { state.link == org.desklink.mobile.webrtc.terminal.TerminalLinkState.CONNECTED },
                     deskName = deskName,
                     pill = pick?.let { sessionPill(it, previews[it.id]?.waiting == true) },
                     onOpen = { pick?.let { actions.onOpen(it.id) } },
@@ -724,7 +728,7 @@ private const val PREVIEW_MS = 2_000L
 
 /** The picked session on a wide window: what it last printed in a dark mono panel (what this phone holds; it refreshes with the list), and the button that opens it. */
 @Composable
-private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lines: List<String>, deskName: String, pill: SessionPill?, onOpen: () -> Unit) {
+private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lines: List<String>, liveClient: org.desklink.mobile.webrtc.terminal.TerminalClient?, deskName: String, pill: SessionPill?, onOpen: () -> Unit) {
     val t = tokens
     if (session == null || name == null || pill == null) {
         Box(Modifier.fillMaxSize().background(t.bg).statusBarsPadding(), contentAlignment = Alignment.Center) {
@@ -743,10 +747,13 @@ private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lin
         }
         val shown = stringResource(R.string.terminals_recent_output)
         Box(
-            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(term.terminalBg).border(1.dp, t.hairline, RoundedCornerShape(20.dp)).padding(16.dp)
+            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(term.terminalBg).border(1.dp, t.hairline, RoundedCornerShape(20.dp)).padding(if (liveClient != null) 4.dp else 16.dp)
                 .semantics { contentDescription = shown; liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
         ) {
-            if (lines.isEmpty()) {
+            if (liveClient != null && org.desklink.mobile.plugins.terminal.TerminalRoute.isRunning(session)) {
+                // The real terminal, keyed by session so picking another row attaches that one and leaves this.
+                androidx.compose.runtime.key(session.id) { org.desklink.mobile.plugins.terminal.LiveTerminalPane(liveClient, session.id) }
+            } else if (lines.isEmpty()) {
                 Text(stringResource(R.string.terminal_preview_open), style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = term.terminalFg.copy(alpha = 0.6f))
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true)) {

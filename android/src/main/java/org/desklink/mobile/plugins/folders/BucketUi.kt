@@ -963,7 +963,8 @@ class BucketUi(
     private fun open(item: BucketItem) {
         val uri = item.uri ?: return
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime(item.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (runCatching { startActivity(view) }.isFailure) toast(getString(R.string.bucket_no_app))
+        // The chooser lists every app that can open it (not only the default), as the Files tab's Open with does.
+        if (runCatching { startActivity(Intent.createChooser(view, item.name)) }.isFailure) toast(getString(R.string.bucket_no_app))
     }
 
     private fun share(item: BucketItem) {
