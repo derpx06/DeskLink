@@ -54,10 +54,10 @@ fun Modifier.frostSource(source: FrostSource?): Modifier = if (source == null) t
     }
 
 /** The blur radius of a frosted bar. */
-val FrostRadius = 22.dp
+val FrostRadius = 32.dp
 
 /**
- * A frosted bar: what [source] holds behind it is blurred (22 dp, a little more saturated) and washed with the bar tint, with a
+ * A frosted bar: what [source] holds behind it is blurred (32 dp, a little more saturated) and washed with the bar tint, with a
  * hairline edge and a soft fade at the top. High contrast: a solid surface. No source: a more opaque tint, no blur.
  */
 @Composable
@@ -76,12 +76,12 @@ fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadiu
                 val h = (size.height + 2 * pad).toInt()
                 val r = radius.toPx()
                 blurLayer.renderEffect = BlurEffect(r, r, TileMode.Clamp)
-                blurLayer.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) })
+                blurLayer.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) })
                 blurLayer.record(size = IntSize(w, h)) {
                     translate(source.origin.x - origin.x + pad, source.origin.y - origin.y + pad) { drawLayer(source.layer) }
                 }
                 translate(-pad, -pad) { drawLayer(blurLayer) }
-                drawRect(tint.copy(alpha = 0.84f))
+                drawRect(tint.copy(alpha = 0.72f))
                 drawRect(frostSheenBrush(t.glassStrong), size = size.copy(height = size.height * 0.5f))
             } else {
                 drawRect(tint.copy(alpha = 0.97f))
