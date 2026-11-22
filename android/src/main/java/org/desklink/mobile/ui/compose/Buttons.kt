@@ -78,7 +78,12 @@ fun StadiumButton(
     val t = tokens
     val (bg, fg) = when {
         // Disabled: the content at 38 % on a faint fill, as Material does; never the whole button faded.
-        !enabled -> (if (style == DeskButtonStyle.Outlined) Color.Transparent else t.text.copy(alpha = 0.12f)) to t.text.copy(alpha = 0.38f)
+        !enabled -> (when (style) {
+            DeskButtonStyle.Outlined -> Color.Transparent
+            // A disabled primary stays recognisably the accent button, only quieter.
+            DeskButtonStyle.Primary -> t.accent.copy(alpha = 0.22f)
+            else -> t.text.copy(alpha = 0.12f)
+        }) to t.text.copy(alpha = 0.45f)
         style == DeskButtonStyle.Primary -> t.accent to t.onAccent
         style == DeskButtonStyle.Tonal -> t.accentContainer to t.onAccentContainer
         style == DeskButtonStyle.Danger -> t.redFill to t.onRedFill

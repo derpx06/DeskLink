@@ -66,7 +66,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
+import org.desklink.mobile.ui.compose.components.frosted
+import org.desklink.mobile.ui.compose.components.frostSource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -216,8 +217,7 @@ fun TabsShell(
     val onQuick: (QuickAction) -> Unit = { action -> haptics.perform(Haptic.LONG_PRESS); onQuickAction(action) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barInset = if (wide) 0.dp else TabBarPillHeight + navInset
-    val contentLayer = rememberGraphicsLayer()
-    var pagesOrigin by remember { mutableStateOf(Offset.Zero) }
+    val source = org.desklink.mobile.ui.compose.components.rememberFrostSource(blurBar)
 
     val pages: @Composable (Modifier) -> Unit = { mod ->
         HorizontalPager(
@@ -259,18 +259,10 @@ fun TabsShell(
         Box(modifier.fillMaxSize().background(t.bg)) {
             pages(
                 Modifier.fillMaxSize()
-                    .onGloballyPositioned { pagesOrigin = it.positionInRoot() }
-                    .drawWithContent {
-                        if (blurBar) {
-                            contentLayer.record { this@drawWithContent.drawContent() }
-                            drawLayer(contentLayer)
-                        } else {
-                            drawContent()
-                        }
-                    },
+                    .frostSource(source),
             )
             FloatingBar(
-                nav.selected, badges, onSelect, onQuick, contentLayer.takeIf { blurBar }, pagesOrigin,
+                nav.selected, badges, onSelect, onQuick, source,
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = FloatingBarMargin, end = FloatingBarMargin, bottom = FloatingBarMargin),
             )
         }
@@ -303,8 +295,7 @@ private fun FloatingBar(
     badges: TabBadges,
     onSelect: (AppTab) -> Unit,
     onQuick: (QuickAction) -> Unit,
-    backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer?,
-    pagesOrigin: Offset,
+    source: org.desklink.mobile.ui.compose.components.FrostSource?,
     modifier: Modifier,
 ) {
     val t = tokens
@@ -312,22 +303,10 @@ private fun FloatingBar(
     val shape = RoundedCornerShape(FloatingBarRadius)
     val reduced = rememberReducedMotion()
     val direction = LocalLayoutDirection.current
-    val blurLayer = rememberGraphicsLayer()
-    var barOrigin by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     BoxWithConstraints(
-        modifier.fillMaxWidth().widthIn(max = 560.dp).height(FloatingBarHeight).clip(shape)
-            .onGloballyPositioned { barOrigin = it.positionInRoot() }
-            .drawBehind {
-                if (backdrop != null) {
-                    val sizePx = IntSize(size.width.toInt(), size.height.toInt())
-                    blurLayer.renderEffect = BlurEffect(36f, 36f, TileMode.Clamp)
-                    blurLayer.record(size = sizePx) { translate(pagesOrigin.x - barOrigin.x, pagesOrigin.y - barOrigin.y) { drawLayer(backdrop) } }
-                    drawLayer(blurLayer)
-                }
-                drawRect(if (t.isHighContrast) t.surface else t.navBar.copy(alpha = if (backdrop != null) 0.55f else 0.9f))
-            }
-            .border(1.dp, t.hairline, shape),
+        modifier.fillMaxWidth().widthIn(max = 560.dp).height(FloatingBarHeight)
+            .frosted(source, shape),
     ) {
         val slot = maxWidth / tabs.size
         val slotPx = with(density) { slot.toPx() }

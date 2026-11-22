@@ -25,7 +25,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -43,6 +51,7 @@ import org.desklink.mobile.ui.compose.DeskButtonStyle
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.StadiumButton
 import org.desklink.mobile.ui.compose.tokens
+import org.desklink.mobile.ui.compose.isHighContrast
 
 /** Screenshot and test support: true draws every [DeskDialog] inline over its screen instead of in a window of its own. */
 internal val LocalInlineDialogs = androidx.compose.runtime.compositionLocalOf { false }
@@ -71,17 +80,32 @@ fun DeskDialog(
 ) {
     if (LocalInlineDialogs.current) {
         // A screenshot or a test draws the card where it is (a dialog window is not in the picture of the screen).
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
             Box(Modifier.padding(24.dp)) { DeskDialogCardWith(title, confirm, dismiss, extra, text) }
         }
         return
     }
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+        BlurBehindWindow()
         if (protectTouches) {
             val view = androidx.compose.ui.platform.LocalView.current
             androidx.compose.runtime.SideEffect { view.filterTouchesWhenObscured = true }
         }
         DeskDialogCardWith(title, confirm, dismiss, extra, text)
+    }
+}
+
+/** A gentle blur of what is behind a dialog or sheet window (Android 12+, where the system allows window blur); the dim stays as the scrim. */
+@Composable
+internal fun BlurBehindWindow(radius: androidx.compose.ui.unit.Dp = 16.dp) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { radius.roundToPx() }
+    androidx.compose.runtime.SideEffect {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes = window.attributes.also { it.blurBehindRadius = px }
+        }
     }
 }
 
@@ -95,15 +119,32 @@ internal fun DeskDialogCard(title: String?, confirm: DialogAction?, dismiss: Dia
 @Composable
 internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss: DialogAction?, extra: DialogAction?, text: (@Composable () -> Unit)?) {
     val t = tokens
-    Surface(shape = DeskLinkShape.hero, color = t.surface2, contentColor = t.text, tonalElevation = 0.dp, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 560.dp)) {
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val shape = DeskLinkShape.hero
+    val inline = LocalInlineDialogs.current
+    // Enters at 0.96 and fades in (a fade alone when motion is reduced); a screenshot or test draws it already there.
+    val enter = remember { Animatable(if (inline) 1f else 0f) }
+    val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+    LaunchedEffect(Unit) { if (reduced) enter.snapTo(1f) else enter.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+    // Glass-strong on the raised surface (a dialog window has no page behind it to see through), a hairline, 28 dp corners.
+    Column(
+        Modifier.widthIn(max = 560.dp)
+            .graphicsLayer { alpha = enter.value; if (!reduced) { val k = 0.96f + 0.04f * enter.value; scaleX = k; scaleY = k } }
+            .shadow(if (t.isHighContrast) 0.dp else 24.dp, shape, clip = false)
+            .clip(shape).background(t.surface2).background(t.glassStrong)
+            .border(1.dp, if (t.isHighContrast) t.hairlineStrong else t.hairline, shape)
+            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        run {
             title?.let { Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.dialogTitle, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
             text?.let {
                 // Scrolls here, so the buttons below always stay on screen. A fade and a chevron at an edge say there is more.
                 val scroll = rememberScrollState()
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(scroll)) {
-                        androidx.compose.material3.ProvideTextStyle(org.desklink.mobile.ui.compose.DeskLinkType.lead) { it() }
+                        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides t.textDim) {
+                            androidx.compose.material3.ProvideTextStyle(org.desklink.mobile.ui.compose.DeskLinkType.lead) { it() }
+                        }
                     }
                     if (scroll.canScrollBackward) ScrollCue(top = true, Modifier.align(androidx.compose.ui.Alignment.TopCenter))
                     if (scroll.canScrollForward) ScrollCue(top = false, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
@@ -112,7 +153,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
             if (confirm != null || dismiss != null || extra != null) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     extra?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
-                    dismiss?.let { StadiumButton(it.label, it.onClick, style = DeskButtonStyle.Outlined, height = 48.dp, enabled = it.enabled) }
+                    dismiss?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     confirm?.let {
                         StadiumButton(it.label, it.onClick, style = if (it.destructive) DeskButtonStyle.Danger else DeskButtonStyle.Primary, height = 48.dp, enabled = it.enabled)
                     }
@@ -123,7 +164,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
 }
 
 /**
- * The text field of the app: an outlined field with 16 dp corners in the tokens (accent when focused, coral on [isError]).
+ * The text field of the app (the shared glass field): glass fill, a hairline and 14 dp corners in the tokens (accent when focused, coral on [isError]).
  * A thin wrapper so a dialog, an editor and a sheet look the same; every parameter is the stock field's.
  */
 @Composable
@@ -155,7 +196,7 @@ fun DeskTextField(
             val spoken = name ?: placeholder
             if (label == null && spoken != null) m.semantics { contentDescription = spoken } else m
         },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
@@ -170,11 +211,11 @@ fun DeskTextField(
         trailingIcon = trailingIcon,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = t.text, unfocusedTextColor = t.text,
-            focusedBorderColor = t.accent, unfocusedBorderColor = t.hairlineStrong, errorBorderColor = t.red,
+            focusedBorderColor = t.accent, unfocusedBorderColor = t.hairline, errorBorderColor = t.red,
             focusedLabelColor = t.accentText, unfocusedLabelColor = t.textDim, errorLabelColor = t.red,
             focusedPlaceholderColor = t.textDim, unfocusedPlaceholderColor = t.textDim,
             cursorColor = t.accent, errorCursorColor = t.red,
-            focusedContainerColor = t.surface, unfocusedContainerColor = t.surface, errorContainerColor = t.surface,
+            focusedContainerColor = t.glass, unfocusedContainerColor = t.glass, errorContainerColor = t.glass,
         ),
     )
 }

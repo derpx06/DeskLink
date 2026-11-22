@@ -167,8 +167,10 @@ fun SettingsTab(
     about: @Composable () -> Unit,
     /** Opens the computers sheet; null hides the "Switch" button. */
     onSwitchComputer: (() -> Unit)? = null,
-    /** The "Get started" guide. */
+    /** The "Get started" guide: opens it (in the pane when the list is beside the page, else as a page). */
     onGuide: () -> Unit = {},
+    /** The guide's body, drawn as the detail pane when [route] is [GUIDE_ROUTE] (the argument is the back action, null in the pane). */
+    guide: @Composable (onBack: (() -> Unit)?) -> Unit = {},
     /** Beside the list a page is chosen, not pushed: replaces the page open. */
     onSelect: (String) -> Unit = onOpen,
     /** Whether the tab shows the list beside the page (so Back leaves Settings from a first-level page). */
@@ -192,25 +194,31 @@ fun SettingsTab(
         if (split) {
             val pages = if (desk == null) SettingsPage.WITHOUT_COMPUTER else SettingsPage.entries
             // A route that is not a page of this list (stale, or one with no computer paired) shows the first page.
-            val shown = route?.takeIf { SettingsPage.groupOf(it) in pages } ?: pages.first().route
-            val selected = SettingsPage.groupOf(shown)
+            val guideShown = route == GUIDE_ROUTE
+            val shown = if (guideShown) GUIDE_ROUTE else route?.takeIf { SettingsPage.groupOf(it) in pages } ?: pages.first().route
+            val selected = if (guideShown) null else SettingsPage.groupOf(shown)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(listWidth).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
+                Box(Modifier.width(listWidth).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, guideSelected = guideShown, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
                 // The open page sits in the design's translucent, rounded detail pane; the list beside it has no panel.
                 Box(Modifier.weight(1f).fillMaxHeight().screenTopPadding().padding(end = 16.dp, bottom = 16.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalSettingsPane provides true) {
                         // A section's page has no back arrow here (the list is beside it); a page below it goes up to its page.
-                        SettingsRoute(desk, actions, shown, onOpen, if (shown.contains('/')) onBack else null, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
+                        if (guideShown) guide(null)
+                        else SettingsRoute(desk, actions, shown, onOpen, if (shown.contains('/')) onBack else null, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
                         }
                     }
                 }
             }
         } else {
-            SettingsRoute(desk, actions, route, onOpen, onBack, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
+            if (route == GUIDE_ROUTE) guide(onBack)
+            else SettingsRoute(desk, actions, route, onOpen, onBack, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
         }
     }
 }
+
+/** The Settings route of the "Get started" guide: a pane beside the list on a wide window, a page otherwise. */
+const val GUIDE_ROUTE = "guide"
 
 /** Where the tab is narrower than this, the list and a page are separate screens. */
 private val SPLIT_AT = 600.dp
@@ -244,6 +252,8 @@ private fun SettingsList(
     desk: DeskSettings?, actions: SettingsActions, onOpen: (String) -> Unit, waitingPermissions: Int, onSwitchComputer: (() -> Unit)?, onGuide: () -> Unit,
     /** The page open beside the list: marked in it. */
     selected: SettingsPage? = null,
+    /** The guide is the pane open: its row is marked. */
+    guideSelected: Boolean = false,
     /** Beside a page: the quick switches are on the pages, so the list leaves them out and shows the pages. */
     split: Boolean = false,
     initialQuery: String = "",
@@ -302,7 +312,8 @@ private fun SettingsList(
                     onClick = { onOpen(page.route) },
                 )
             }
-            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info.takeIf { roomy }, subtitle = stringResource(R.string.guide_open_summary), plain = true, wide = true, onClick = onGuide) { Chevron() }
+            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info.takeIf { roomy }, subtitle = stringResource(R.string.guide_open_summary), plain = true, wide = true, onClick = onGuide,
+                modifier = if (guideSelected) Modifier.background(t.glassStrong, androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).semantics { this.selected = true } else Modifier) { Chevron() }
         }
         if (desk != null && !split) {
             Column {

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
@@ -164,7 +165,7 @@ class GuideAndGlanceTest {
         val needing = Guide.cards.count { it.needsComputer }
         assertEquals(needing, compose.onAllNodesWithText("Pair a computer first.").fetchSemanticsNodes().size)
         val buttons = compose.onAllNodes(hasText("Pair a computer") and hasClickAction())
-        repeat(buttons.fetchSemanticsNodes().size) { buttons[it].performScrollTo().performClick() }
+        repeat(buttons.fetchSemanticsNodes().size) { buttons[it].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
         assertTrue(actions.isNotEmpty() && actions.all { it == GuideAction.PAIR })
     }
 
@@ -178,7 +179,7 @@ class GuideAndGlanceTest {
         )
         labels.forEach { label ->
             val nodes = compose.onAllNodes(hasText(label) and hasClickAction())
-            repeat(nodes.fetchSemanticsNodes().size) { nodes[it].performScrollTo().performClick() }
+            repeat(nodes.fetchSemanticsNodes().size) { nodes[it].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
         }
         assertEquals(GuideAction.entries.toSet(), actions.toSet())
         assertEquals("Computer screen and Extend both open Computer screen", 2, actions.count { it == GuideAction.DESK_SCREEN })
