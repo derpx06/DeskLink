@@ -203,7 +203,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
             ) {
             Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = HOME_MAX).fillMaxWidth().padding(top = 4.dp, bottom = 24.dp),
+                Modifier.widthIn(max = HOME_MAX).fillMaxWidth().padding(top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 setup()

@@ -99,7 +99,7 @@ fun BucketPreviewStrip(deviceId: String, desk: String, items: List<BucketItem>, 
     val sizePx = with(LocalDensity.current) { 96.dp.roundToPx() }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.take(count).forEach { item ->
-            Column(Modifier.weight(1f, fill = false).widthIn(max = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).widthIn(max = 96.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(12.dp)).background(t.surface2), contentAlignment = Alignment.Center) {
                     val uri = item.uri
                     val bitmap = uri?.let {
@@ -115,5 +115,7 @@ fun BucketPreviewStrip(deviceId: String, desk: String, items: List<BucketItem>, 
                 Text(item.name, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = t.textDim)
             }
         }
+        // Empty slots keep the tiles one size: a lone item is not squeezed to the width of its name.
+        repeat(count - items.take(count).size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f).widthIn(max = 96.dp)) }
     }
 }

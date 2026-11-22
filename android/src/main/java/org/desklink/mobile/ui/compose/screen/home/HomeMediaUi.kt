@@ -187,7 +187,7 @@ data class HomeMedia(
     /** "Waiting for <desk>…", shown in place of the subtitle while [stale]. */
     val waiting: String = "",
 ) {
-    val subtitle get() = if (stale && waiting.isNotEmpty()) waiting else listOf(artist, player).filter(String::isNotBlank).distinct().joinToString(" · ").ifEmpty { subtitleFallback }
+    val subtitle get() = if (stale && waiting.isNotEmpty()) waiting else listOf(artist, player).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" · ").ifEmpty { subtitleFallback }
 }
 
 /** The card's tint and the accent from the cover, animated between tracks; tokens when unreadable. */

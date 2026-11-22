@@ -185,7 +185,9 @@ object HomeModel {
         val stale = !device.hasActiveWebRtcFeatureTransport
         val reported = player?.isPlaying == true && !stale
         // The desk's inline cover first, then an http(s) one; otherwise the card draws a gradient.
-        val art = player?.art()
+        // A title that is only the player's name means no track: the desk's art is then the app's logo, not a cover.
+        val hasTrack = !player?.title.isNullOrBlank() && player?.title != name
+        val art = if (hasTrack) player?.art() else null
         return HomeMedia(
             player = name,
             players = plugin.playerList,

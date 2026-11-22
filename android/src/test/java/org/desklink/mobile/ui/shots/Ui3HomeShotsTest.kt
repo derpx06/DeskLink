@@ -57,6 +57,11 @@ abstract class Ui3HomeShots : ShotTest() {
         }
     }
 
+    // A browser tab with no track: the title is the player's name, so the subtitle must not repeat it.
+    @Test fun homeBareBrowserMedia() = shoot("u3-home-chrome") {
+        HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 23, media = this@Ui3HomeShots.media.copy(player = "Chrome", players = listOf("Chrome"), title = "Chrome", artist = "", subtitleFallback = "On $desk"), recent = files) }, noop)
+    }
+
     @Test fun homeSetupOpen() = shoot("u3-home-open") {
         HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 23, recent = files) }, noop) {
             FinishSetupCard(missing, expanded = true, onExpanded = {}, onAllowAll = {})
