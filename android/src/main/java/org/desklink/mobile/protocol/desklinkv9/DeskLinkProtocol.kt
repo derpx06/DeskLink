@@ -56,6 +56,12 @@ object DeskLinkProtocol {
 
     /** W18: a marker in the profile, never a packet: this build can carry a file over the pinned LAN fast lane. */
     const val PACKET_TYPE_FILELANE_V1 = "desklink.filelane.v1"
+
+    /** notes-meta-v1: a marker, never a packet: notes carry `meta`/`mh` toward a peer that lists it both ways. */
+    const val PACKET_TYPE_NOTES_META_V1 = "desklink.notes.meta.v1"
+
+    /** notes-meta-v1 attachments: a marker; declared in Phase 0, NOT advertised until both sides handle attneed/attack/attnone. */
+    const val PACKET_TYPE_NOTES_ATT_V1 = "desklink.notes.att.v1"
     const val PACKET_TYPE_WEBRTC_SIGNAL_V1 = "desklink.webrtc.signal.v1"
     const val PACKET_TYPE_SHARE_INPUT_DEVICES = "desklink.shareinputdevices"
     const val PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST = "desklink.shareinputdevices.request"

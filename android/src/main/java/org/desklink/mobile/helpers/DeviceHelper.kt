@@ -170,6 +170,9 @@ object DeviceHelper {
         // Bulk lanes (W18) are a marker, not a plugin: both lists, so the handover intersection can contain it.
         incoming += DeskLinkProtocol.PACKET_TYPE_FILELANE_V1
         outgoing += DeskLinkProtocol.PACKET_TYPE_FILELANE_V1
+        // Notes meta v1 (a marker like the lane): Shelf/NoteMeta merge it and NotesPlugin sends it. The att marker waits for Phase 3.
+        incoming += DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1
+        outgoing += DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1
         return DeviceInfo(
             getDeviceId(context),
             SslHelper.certificate,
