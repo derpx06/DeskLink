@@ -108,5 +108,8 @@ Bundled assets:
 - JetBrains Mono (`src/main/res/font/jetbrains_mono_*.ttf`), copyright 2020 The
   JetBrains Mono Project Authors, under the SIL Open Font License 1.1
   (`LICENSES/OFL-1.1.txt`). Used for the terminal and technical text.
+- Inter (`src/main/res/font/inter_*.ttf`), copyright 2016 The Inter Project
+  Authors, under the SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Inter.txt`).
+  The UI font.
 - Material Symbols icons (`src/main/res/drawable/sym_*.xml`, `ic_device_*_32dp.xml`)
   by Google, under the Apache License 2.0 (`LICENSES/Apache-2.0.txt`).

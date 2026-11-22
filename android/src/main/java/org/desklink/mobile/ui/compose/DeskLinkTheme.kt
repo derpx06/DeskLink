@@ -27,6 +27,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -115,93 +116,117 @@ data class DeskLinkColors(
     val amber: Color,
     val terminalBg: Color,
     val terminalFg: Color,
+    /** Neutral glass: the card, button and chip fill, drawn over the page glow (white 5.5 % dark / 70 % light). High contrast: solid. */
+    val glass: Color,
+    /** A glass layer above [glass] (white 9 % dark / 90 % light): pressed, selected, the floating bar. */
+    val glassStrong: Color,
+    /** The page glow: blue from the top left, teal on the right, violet bottom left. All transparent in high contrast. */
+    val glow: Color,
+    val glowTeal: Color,
+    val glowViolet: Color,
+    /** Behind modals and sheets. */
+    val scrim: Color,
 )
 
 val LightTokens = DeskLinkColors(
     isDark = false,
-    bg = Color(0xFFF4F1EC),
-    surface = Color(0xFFFBFAF7),
-    surface2 = Color(0xFFEAE6DF),
+    bg = Color(0xFFF6F4F0),
+    // Glass (white 70 %) over the paper, settled to one opaque tone for the places that cannot be see-through.
+    surface = Color(0xFFFCFBFA),
+    surface2 = Color(0xFFECE9E3),
     raised = Color(0xFFFFFFFF),
     sheet = Color(0xFFFFFFFF),
     hue = FeatureHues(
         sky = Color(0xFF2F6FB0), teal = Color(0xFF11766F), violet = Color(0xFF6C55B4),
         rose = Color(0xFFB0446A), sand = Color(0xFF9A6200), leaf = Color(0xFF3F7A2A),
     ),
-    navBar = Color(0xFFEFEBE4),
-    hairline = Color(0x1A000000),
-    hairlineStrong = Color(0xFF7A766E),
-    text = Color(0xFF1C1B19),
-    textDim = Color(0xFF4B4943),
-    textFaint = Color(0xFF5F5C55),
-    accent = Color(0xFF415F91),
-    accentText = Color(0xFF415F91),
+    navBar = Color(0xFFF1EEE9),
+    hairline = Color(0x17181C28),
+    hairlineStrong = Color(0xFF7A7F8C),
+    text = Color(0xFF15181F),
+    textDim = Color(0xFF5A6173),
+    textFaint = Color(0xFF7D8495),
+    accent = Color(0xFF2F5FDB),
+    accentText = Color(0xFF2F5FDB),
     onAccent = Color(0xFFFFFFFF),
-    accentContainer = Color(0xFFDBE2F9),
-    onAccentContainer = Color(0xFF131C2C),
-    primaryContainer = Color(0xFFD6E3FF),
-    onPrimaryContainer = Color(0xFF001B3E),
-    mint = Color(0xFF006C44),
-    mintText = Color(0xFF006C44),
+    accentContainer = Color(0xFFDADFF0),
+    onAccentContainer = Color(0xFF16256B),
+    primaryContainer = Color(0xFFD3DEFC),
+    onPrimaryContainer = Color(0xFF0E1F5A),
+    mint = Color(0xFF14966A),
+    mintText = Color(0xFF0C7A55),
     coral = Color(0xFFA84300),
     coralText = Color(0xFFA84300),
     coralContainer = Color(0xFFFBE9DC),
-    fill = Color(0x0D000000),
-    switchOff = Color(0xFF7A766E),
-    switchOutline = Color(0xFF7A766E),
+    fill = Color(0x0D15181F),
+    switchOff = Color(0xFF7D8495),
+    switchOutline = Color(0xFF7D8495),
     inverse = Color(0xFF2E3036),
     onInverse = Color(0xFFF0F0F7),
-    red = Color(0xFFBA1A1A),
+    red = Color(0xFFC93D3D),
     redFill = Color(0xFFB3261E),
     onRedFill = Color(0xFFFFFFFF),
-    amber = Color(0xFF7A5900),
+    amber = Color(0xFFB0700C),
     terminalBg = Color(0xFF0E0F11),
     terminalFg = Color(0xFFD9DBE0),
+    glass = Color(0xB3FFFFFF),
+    glassStrong = Color(0xE6FFFFFF),
+    glow = Color(0x4D6F9BFF),
+    glowTeal = Color(0x2950D2BE),
+    glowViolet = Color(0x1F8B6CF0),
+    scrim = Color(0x52000000),
 )
 
 val DarkTokens = DeskLinkColors(
     isDark = true,
-    bg = Color(0xFF0F1013),
-    surface = Color(0xFF17181C),
-    surface2 = Color(0xFF2A2C32),
-    raised = Color(0xFF1F2126),
-    sheet = Color(0xFF26282E),
+    bg = Color(0xFF0A0C11),
+    // Glass (white 5.5 %) over the ink, settled to one opaque tone.
+    surface = Color(0xFF171A1F),
+    surface2 = Color(0xFF22252B),
+    raised = Color(0xFF1E2127),
+    sheet = Color(0xFF282B32),
     hue = FeatureHues(
         sky = Color(0xFF8FBFF0), teal = Color(0xFF6FD1C6), violet = Color(0xFFB9A6F2),
         rose = Color(0xFFF0A0BD), sand = Color(0xFFE8B866), leaf = Color(0xFFA6D689),
     ),
-    navBar = Color(0xFF1B1C21),
+    navBar = Color(0xFF14171C),
     hairline = Color(0x17FFFFFF),
-    hairlineStrong = Color(0xFF74777F),
-    text = Color(0xFFE2E2E9),
-    textDim = Color(0xFFC4C6D0),
-    textFaint = Color(0xFFA3A6B1),
-    accent = Color(0xFFAAC7FF),
-    accentText = Color(0xFFAAC7FF),
-    onAccent = Color(0xFF0A305F),
-    accentContainer = Color(0xFF3E4759),
-    onAccentContainer = Color(0xFFDAE2F9),
-    primaryContainer = Color(0xFF284777),
-    onPrimaryContainer = Color(0xFFD6E3FF),
-    mint = Color(0xFF6FDC9A),
-    mintText = Color(0xFF6FDC9A),
+    hairlineStrong = Color(0xFF6F768A),
+    text = Color(0xFFF1F3F8),
+    textDim = Color(0xFFA2A9BB),
+    textFaint = Color(0xFF69718A),
+    accent = Color(0xFF6F9BFF),
+    accentText = Color(0xFF8FB4FF),
+    onAccent = Color(0xFF07163A),
+    accentContainer = Color(0xFF202B45),
+    onAccentContainer = Color(0xFFDCE6FF),
+    primaryContainer = Color(0xFF2A4480),
+    onPrimaryContainer = Color(0xFFE3ECFF),
+    mint = Color(0xFF5FE0B0),
+    mintText = Color(0xFF5FE0B0),
     coral = Color(0xFFFFA348),
     coralText = Color(0xFFFFB87A),
     coralContainer = Color(0xFF3A2A1C),
     fill = Color(0x0FFFFFFF),
-    switchOff = Color(0xFF74777F),
-    switchOutline = Color(0xFF74777F),
+    switchOff = Color(0xFF6F768A),
+    switchOutline = Color(0xFF6F768A),
     inverse = Color(0xFFE2E2E9),
     onInverse = Color(0xFF2F3036),
-    red = Color(0xFFFFB4AB),
+    red = Color(0xFFFF8585),
     redFill = Color(0xFFB3261E),
     onRedFill = Color(0xFFFFFFFF),
-    amber = Color(0xFFF2C15A),
+    amber = Color(0xFFFFC16B),
     terminalBg = Color(0xFF0E0F11),
     terminalFg = Color(0xFFD9DBE0),
+    glass = Color(0x0EFFFFFF),
+    glassStrong = Color(0x17FFFFFF),
+    glow = Color(0x596F9BFF),
+    glowTeal = Color(0x2950D2BE),
+    glowViolet = Color(0x1F8B6CF0),
+    scrim = Color(0x99000000),
 )
 
-/** The high-contrast looks: pure black / white page, near-full-strength text, strong edges (the computer's HC table, phone shapes). */
+/** The high-contrast looks: pure black / white page, near-full-strength text, strong edges, solid surfaces and no glow. */
 val HighContrastDarkTokens = DarkTokens.copy(
     bg = Color(0xFF000000), surface = Color(0xFF0A0A0A), surface2 = Color(0xFF161616), raised = Color(0xFF111111), sheet = Color(0xFF1A1A1A), navBar = Color(0xFF000000),
     hairline = Color(0x8CFFFFFF), hairlineStrong = Color(0xFFBDBDBD),
@@ -212,6 +237,8 @@ val HighContrastDarkTokens = DarkTokens.copy(
     mint = Color(0xFF7DFFB4), mintText = Color(0xFF7DFFB4), coral = Color(0xFFFFB87A), coralText = Color(0xFFFFB87A), coralContainer = Color(0xFF2E1D10),
     switchOff = Color(0xFFBDBDBD), switchOutline = Color(0xFFBDBDBD),
     red = Color(0xFFFFA3A3), redFill = Color(0xFFA30000), amber = Color(0xFFFFD270),
+    glass = Color(0xFF0A0A0A), glassStrong = Color(0xFF161616),
+    glow = Color.Transparent, glowTeal = Color.Transparent, glowViolet = Color.Transparent, scrim = Color(0xCC000000),
 )
 
 val HighContrastLightTokens = LightTokens.copy(
@@ -224,7 +251,31 @@ val HighContrastLightTokens = LightTokens.copy(
     mint = Color(0xFF00432A), mintText = Color(0xFF00432A), coral = Color(0xFF7A2F00), coralText = Color(0xFF7A2F00), coralContainer = Color(0xFFFBE9DC),
     switchOff = Color(0xFF4A4A4A), switchOutline = Color(0xFF4A4A4A),
     red = Color(0xFF8C0009), redFill = Color(0xFF8C0009), amber = Color(0xFF4D3300),
+    glass = Color(0xFFFFFFFF), glassStrong = Color(0xFFF0F0F0),
+    glow = Color.Transparent, glowTeal = Color.Transparent, glowViolet = Color.Transparent, scrim = Color(0x99000000),
 )
+
+/** A feature's icon colours: the glyph (82 % hue, 18 % text) and its tile (the hue at 11 %). */
+@Immutable
+data class HueTint(val glyph: Color, val tile: Color)
+
+/** The contract's icon hues (Home shortcuts and the three action buttons). Tinted by [hueTint]; never text. */
+object IconHues {
+    val clipboard = Color(0xFF4F86F7)
+    val link = Color(0xFF19A98C)
+    val notes = Color(0xFFE0952B)
+    val bucket = Color(0xFF8B6CF0)
+    val unlock = Color(0xFF2F9BD6)
+    val ring = Color(0xFFE0517A)
+    val lock = Color(0xFF3AA05A)
+    val more = Color(0xFF8A93A8)
+    val computer = clipboard
+    val send = link
+    val terminals = bucket
+}
+
+/** Icon colour = [hue] mixed 82 % with the text colour; the tile behind it = [hue] at 11 % (high contrast: no tile tint, a full-strength glyph). */
+fun DeskLinkColors.hueTint(hue: Color): HueTint = if (glow == Color.Transparent) HueTint(text, fill) else HueTint(lerp(text, hue, 0.82f), hue.copy(alpha = 0.11f))
 
 /** Colours that stay the same in every theme because they depict a thing (a lit laptop screen, the logo, the image viewer), not a surface. */
 object DeskLinkFixed {
@@ -289,29 +340,63 @@ val MonoFamily = FontFamily(
     Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
 )
 
-/** The few styles the system type scale lacks. Sizes are the design's: 32 / 30 / 26 / 22 / 18 / 17 / 16 / 15 / 14 / 13 / 12 / 11. */
+/** Inter (OFL-1.1, bundled): the UI font. Light for the big Home name only comes from [FontWeight.Light], which Inter's regular cut stands in for. */
+val InterFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Light),
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+
+/** Every text size of the app, by use. Screens say `style = DeskLinkType.x`, never a bare sp. Sizes: 62 / 46 / 32 / 28 / 22 / 17 / 16 / 15 / 14 / 13 / 12 / 11. */
 object DeskLinkType {
-    /** The device name in the hero: 32/700, tight. */
-    val hero = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+    private fun inter(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) =
+        TextStyle(fontFamily = InterFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
-    /** A tab's big title ("Files", "Notes"): 30/36 with the design's -0.8 tracking. */
-    val screenTitle = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp)
+    /** The computer's name on Home: 46 light (its suffix is [homeNameBold], bold), tight. Tablet: [homeNameWide], 62. */
+    val homeName = inter(46, 52, FontWeight.Light, -1.6)
+    val homeNameBold = homeName.copy(fontWeight = FontWeight.Bold)
+    val homeNameWide = inter(62, 68, FontWeight.Light, -2.2)
+    val homeNameWideBold = homeNameWide.copy(fontWeight = FontWeight.Bold)
 
-    /** The greeting on Home and the splash: 26/32. */
-    val splash = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
+    /** The device name where 46 would not fit (a header on a detail page): 32/700, tight. */
+    val hero = inter(32, 38, FontWeight.Bold, -0.5)
 
-    /** Section headers: 14/500 in the accent colour, sentence case, 16 dp inset. */
-    val section = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    /** A tab's big title ("Files", "Notes"): 28 semibold. */
+    val screenTitle = inter(28, 34, FontWeight.SemiBold, -0.7)
 
-    /** A row's title (16/500) and its summary line (14/400): the Pixel settings pair. */
-    val rowTitle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
-    val rowSummary = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+    /** The greeting on the splash: 26/32. */
+    val splash = inter(26, 32, FontWeight.SemiBold, -0.6)
 
-    /** A card's or a group's title ("Quick actions"): 16/600. */
-    val cardTitle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp)
+    /** The greeting on Home ("Good morning"): 17 semibold; "Welcome back" under it is [meta]. */
+    val greeting = inter(17, 22, FontWeight.SemiBold, -0.2)
+
+    /** Section headers ("Shortcuts"): 15 semibold. */
+    val section = inter(15, 20, FontWeight.SemiBold)
+
+    /** A row's title (16/500) and its summary line (14/400). */
+    val rowTitle = inter(16, 22, FontWeight.Medium)
+    val rowSummary = inter(14, 20, FontWeight.Normal)
+
+    /** A card's or a group's title: 16/600. */
+    val cardTitle = inter(16, 22, FontWeight.SemiBold, -0.1)
 
     /** Empty and error states: 17/600. */
-    val stateTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+    val stateTitle = inter(17, 22, FontWeight.SemiBold)
+
+    /** Body copy: 14/400. */
+    val body = inter(14, 20, FontWeight.Normal)
+
+    /** A button's or tile's label: 13/500. */
+    val label = inter(13, 18, FontWeight.Medium)
+
+    /** Meta lines (status, sizes, dates): 13/400 and the small 12/400. */
+    val meta = inter(13, 18, FontWeight.Normal)
+    val metaSmall = inter(12, 16, FontWeight.Normal)
+
+    /** Tab-bar labels and chips' words: 11/500 (never below 11). */
+    val micro = inter(11, 14, FontWeight.Medium)
 
     /** Digits of equal width, for times, sizes, percentages and counters that change in place. */
     val tabular = TextStyle(fontFeatureSettings = "tnum")
@@ -400,6 +485,17 @@ private val DeskLinkTypography = Typography().run {
         labelLarge = labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
         labelMedium = labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
         labelSmall = labelSmall.copy(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    ).withInter()
+}
+
+private fun Typography.withInter(): Typography {
+    fun TextStyle.i() = if (fontFamily == null) copy(fontFamily = InterFamily) else this
+    return copy(
+        displayLarge = displayLarge.i(), displayMedium = displayMedium.i(), displaySmall = displaySmall.i(),
+        headlineLarge = headlineLarge.i(), headlineMedium = headlineMedium.i(), headlineSmall = headlineSmall.i(),
+        titleLarge = titleLarge.i(), titleMedium = titleMedium.i(), titleSmall = titleSmall.i(),
+        bodyLarge = bodyLarge.i(), bodyMedium = bodyMedium.i(), bodySmall = bodySmall.i(),
+        labelLarge = labelLarge.i(), labelMedium = labelMedium.i(), labelSmall = labelSmall.i(),
     )
 }
 
