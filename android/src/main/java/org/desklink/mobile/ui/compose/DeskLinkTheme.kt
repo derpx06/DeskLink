@@ -464,9 +464,6 @@ object DeskLinkType {
     val shortcutLabel = interF(12f, 15f, FontWeight.Medium)
     val sectionAction = interF(12f, 16f, FontWeight.SemiBold)
 
-    /** A flat list row (a note, a file): title 14.5/600, meta 12/500. */
-    val itemTitle = interF(14.5f, 20f, FontWeight.SemiBold, -0.145)
-    val itemMeta = interF(12f, 17f, FontWeight.Medium)
 
     /** The Now Playing chip: title 13/600, artist 11.5/400. */
     val chipTitle = interF(13f, 16.25f, FontWeight.SemiBold)
