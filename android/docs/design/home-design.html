@@ -337,7 +337,7 @@ button[disabled]{opacity:.4;cursor:not-allowed}
 .pad{gap:32px}
 .tcols>div{gap:32px}
 /* tablet: the sidebar and panes dissolve into the page */
-.rail{background:none!important;border:0!important;width:96px;padding:22px 0 24px;gap:8px}
+.rail{background:none!important;border:0!important;width:96px;padding:78px 0 24px;gap:8px}
 .rail .logo{margin-bottom:18px;width:40px;height:40px;border-radius:13px}
 .rail .dk{width:72px;border-radius:20px;padding:9px 0 8px;color:var(--faint)}
 .rail .dk::before{width:60px;height:32px;margin-left:-30px;top:6px;border-radius:16px}
@@ -445,7 +445,7 @@ function render(){
  var cls=state==='on'?'st-on':state==='wait'?'st-wait':'st-off',t=document.getElementById('tab'),p=document.getElementById('phn');
  t.className='scr tab '+cls;p.className='scr phn '+cls;
  var key=tabName+np;var fresh=keep.k!==key;keep.k=key;var f=fresh?' fade':'';
- t.innerHTML='<div class="atm"></div><div class="rail"><div class="logo">'+LOGO+'</div>'+dock(true)+'</div>'+(np?'<div class="body'+f+'">'+npT()+'</div>':'<div class="body'+f+'" style="flex-direction:row">'+TB[tabName]()+'</div>');
+ t.innerHTML='<div class="atm"></div><div class="rail">'+dock(true)+'</div>'+(np?'<div class="body'+f+'">'+npT()+'</div>':'<div class="body'+f+'" style="flex-direction:row">'+TB[tabName]()+'</div>');
  p.innerHTML='<div class="atm"></div><div class="sb"><span>'+CLK()+'</span><span>54%</span></div><div class="body'+f+'"><div class="'+(np?'':'pad')+'">'+(np?npP():PH[tabName]())+'</div></div>'+(np?'':'<div class="dock">'+dock(false)+'</div>');
 }
 document.addEventListener('click',function(e){

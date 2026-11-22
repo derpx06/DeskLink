@@ -285,7 +285,11 @@ object DeskLinkFixed {
     val viewerBg = Color(0xFF0B0B0C)
 }
 
-/** Motion: three durations and two springs, every one skipped (0 ms, no scale) when "Remove animations" is on. */
+/**
+ * Motion tokens. Every duration is 0 (no travel, no scale) when [LocalReducedMotion] is on; the entrance then is a short fade.
+ * Enter 280 ms ease-out with a 6 dp rise and a 40 ms stagger (six items at most), once per visit; exit 160 ms; a press scales to
+ * 0.97 on a spring; the tab pill is a spring; colours cross-fade 300 ms; a number tweens 400 ms; the page glow drifts over 14 s.
+ */
 object DeskLinkMotion {
     /** Press feedback, colour edges. */
     const val FAST = 120
@@ -295,6 +299,28 @@ object DeskLinkMotion {
 
     /** Sheets, progress, anything that travels. */
     const val SLOW = 280
+
+    const val ENTER = 280
+    const val EXIT = 160
+    const val STAGGER = 40
+    const val STAGGER_MAX = 6
+    const val CROSSFADE = 300
+    const val NUMBER = 400
+    const val DRIFT = 14_000
+
+    /** What a reduced-motion entrance does instead: a fade this long, no rise. */
+    const val REDUCED_FADE = 90
+
+    /** How far an entering item rises. */
+    val RISE = 6.dp
+
+    const val PRESS_SCALE = 0.97f
+
+    /** Ease-out: starts fast, settles slowly. */
+    val easeOut = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+    /** The start delay of item [index] in a staggered entrance: 40 ms each, the seventh and later with the sixth. */
+    fun staggerDelay(index: Int) = index.coerceIn(0, STAGGER_MAX - 1) * STAGGER
 
     /** Duration for [ms], or 0 when [reduced]. */
     fun ms(ms: Int, reduced: Boolean) = if (reduced) 0 else ms
@@ -306,7 +332,26 @@ object DeskLinkMotion {
     /** A list item or a card settling into its new place. */
     fun <T> place(): androidx.compose.animation.core.SpringSpec<T> =
         androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+
+    /** The tab pill sliding to the next tab: a touch of overshoot. */
+    fun <T> pill(): androidx.compose.animation.core.SpringSpec<T> =
+        androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium)
 }
+
+/**
+ * Whether motion is reduced: the system's animator scale is 0 ("Remove animations") or the app's own setting
+ * ([REDUCE_MOTION_KEY]) is on. Provided by the theme; a test or a preview can provide its own.
+ */
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
+/** The app's own "reduce motion" switch (Settings > Appearance), for phones whose system setting is not reachable. */
+const val REDUCE_MOTION_KEY = "reduce_motion"
+
+fun reducedMotionSetting(context: Context): Boolean =
+    runCatching {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f ||
+            PreferenceManager.getDefaultSharedPreferences(context).getBoolean(REDUCE_MOTION_KEY, false)
+    }.getOrDefault(false)
 
 /** Every palette, so the contrast tests walk them all. */
 val AllTokens = listOf(LightTokens, DarkTokens, HighContrastLightTokens, HighContrastDarkTokens)
@@ -540,6 +585,7 @@ private fun DeskLinkMaterialTheme(scheme: ColorScheme, colors: DeskLinkColors, c
     MaterialTheme(colorScheme = scheme, typography = DeskLinkTypography, shapes = DeskLinkShapes) {
         CompositionLocalProvider(
             LocalDeskLinkColors provides colors,
+            LocalReducedMotion provides reducedMotionSetting(androidx.compose.ui.platform.LocalContext.current),
             LocalContentColor provides scheme.onSurface,
             content = content,
         )

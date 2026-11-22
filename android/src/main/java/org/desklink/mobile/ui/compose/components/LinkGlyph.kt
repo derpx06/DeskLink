@@ -73,14 +73,9 @@ fun linkGlyphState(connection: DeviceConnection, path: WebRtcConnectionPath? = n
     }
 }
 
-/** Whether the person asked for less motion ("Remove animations": animator duration scale 0). */
+/** Whether the person asked for less motion (the system's "Remove animations" or the app's own switch): [org.desklink.mobile.ui.compose.LocalReducedMotion]. */
 @Composable
-fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
-}
+fun rememberReducedMotion(): Boolean = org.desklink.mobile.ui.compose.LocalReducedMotion.current
 
 /**
  * The computer (a square), the connector and the phone (a pill), 26×11 at [scale] 1. Decorative
