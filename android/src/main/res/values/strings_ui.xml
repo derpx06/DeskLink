@@ -616,6 +616,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_live_paused">Paused. Continues when %1$s is back.</string>
     <string name="files_select_title">Pick a file</string>
     <string name="pdf_page_of">Page %1$d of %2$d</string>
+    <string name="pdf_maximize">Open full screen</string>
+    <string name="pdf_close_viewer">Close full screen</string>
+    <string name="pdf_page_jump">Go to page</string>
+    <string name="pdf_page_go">Go</string>
+    <string name="pdf_page_previous">Previous page</string>
+    <string name="pdf_page_next">Next page</string>
+    <string name="pdf_page_invalid">Enter a page from 1 to %1$d</string>
     <string name="files_select_body">Choose a file from the list to see it here.</string>
     <string name="files_preview_open">Open</string>
     <string name="terminals_select_title">Pick a terminal</string>
