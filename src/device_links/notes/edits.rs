@@ -163,7 +163,7 @@ pub(crate) fn new_note_refusal(body: &str) -> Option<&'static str> {
         modified: 0,
         parent: 0,
         ancestors: Vec::new(),
-        deleted: false,
+        ..Default::default()
     };
     (!fits_one_packet(&probe)).then_some(TOO_LONG)
 }
@@ -187,7 +187,7 @@ pub(super) fn create_in_shelf(shelf: &mut Shelf, body: &str) -> Option<String> {
             modified: now,
             parent: 0,
             ancestors: Vec::new(),
-            deleted: false,
+            ..Default::default()
         },
     );
     Some(id)
