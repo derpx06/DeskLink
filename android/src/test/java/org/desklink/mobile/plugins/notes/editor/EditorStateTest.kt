@@ -1,0 +1,239 @@
+package org.desklink.mobile.plugins.notes.editor
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import org.desklink.mobile.plugins.notes.editor.Block.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class EditorStateTest {
+    private fun st(body: String, fits: (String) -> Boolean = { true }) = EditorState.fromBody(body, fits)
+    private fun EditorState.key(i: Int) = blocks[i].key
+    private fun EditorState.types() = blocks.map { it.type }
+    private fun EditorState.texts() = blocks.map { it.value.text }
+    private fun v(t: String, at: Int = t.length) = TextFieldValue(t, TextRange(at))
+
+    @Test fun bodyRoundTrip() {
+        val b = "# T\n\n- a\n  - b\n- [ ] c\n\n```\nx\n```\n> q\n---\nend"
+        assertEquals(b, st(b).toBody())
+    }
+
+    @Test fun splitParagraphAndHeading() {
+        val s = st("hello world")
+        val r = s.splitAt(s.key(0), 5) as EditResult.Focus
+        assertEquals(listOf("hello", " world"), s.texts())
+        assertEquals(s.key(1), r.key); assertEquals(TextRange(0), r.selection)
+        val h = st("# Title"); h.splitAt(h.key(0), 5)
+        assertEquals(listOf(BlockType.H1, BlockType.PARAGRAPH), h.types())
+        val h0 = st("# Title"); val r0 = h0.splitAt(h0.key(0), 0) as EditResult.Focus
+        assertEquals(listOf(BlockType.PARAGRAPH, BlockType.H1), h0.types()); assertEquals(h0.key(1), r0.key)
+    }
+
+    @Test fun splitContinuesLists() {
+        val s = st("1. a\n2. b"); s.splitAt(s.key(1), 1)
+        assertEquals("1. a\n2. b\n3. ", s.toBody())
+        val t = st("- [x] done"); t.splitAt(t.key(0), 4)
+        assertEquals("- [x] done\n- [ ] ", t.toBody())
+        val b = st("  - a"); b.splitAt(b.key(0), 1); assertEquals("  - a\n  - ", b.toBody())
+    }
+
+    @Test fun enterOnEmptyListItemBecomesParagraph() {
+        for (src in listOf("- ", "1. ", "- [ ] ", "> ")) {
+            val s = st("x\n$src"); val r = s.splitAt(s.key(1), 0) as EditResult.Focus
+            assertEquals(BlockType.PARAGRAPH, s.types()[1]); assertEquals(s.key(1), r.key); assertEquals(2, s.blocks.size)
+        }
+    }
+
+    @Test fun enterInCodeInsertsNewlineAndExitsOnBlankLine() {
+        val s = st("```\nab\n```")
+        s.splitAt(s.key(0), 1)
+        assertEquals("a\nb", s.texts()[0])
+        val e = st("```\na\n\n```"); val r = e.splitAt(e.key(0), 2) as EditResult.Focus
+        assertEquals(listOf(BlockType.CODE, BlockType.PARAGRAPH), e.types()); assertEquals("a", e.texts()[0]); assertEquals(e.key(1), r.key)
+    }
+
+    @Test fun enterOnDividerAddsParagraph() {
+        val s = st("---"); s.splitAt(s.key(0), 0); assertEquals(listOf(BlockType.DIVIDER, BlockType.PARAGRAPH), s.types())
+    }
+
+    @Test fun backspaceConvertsThenMerges() {
+        val s = st("a\n## b")
+        val r1 = s.mergeWithPrevious(s.key(1)) as EditResult.Focus
+        assertEquals(listOf(BlockType.PARAGRAPH, BlockType.PARAGRAPH), s.types()); assertEquals(2, s.blocks.size); assertEquals(s.key(1), r1.key)
+        val r2 = s.mergeWithPrevious(s.key(1)) as EditResult.Focus
+        assertEquals(listOf("ab"), s.texts()); assertEquals(TextRange(1), r2.selection)
+        assertEquals(EditResult.NoOp, s.mergeWithPrevious(s.key(0)))
+    }
+
+    @Test fun backspaceAfterDividerAndCode() {
+        val d = st("---\nx"); d.mergeWithPrevious(d.key(1)); assertEquals(listOf("x"), d.texts())
+        val c = st("```\na\n```\nx"); assertEquals(EditResult.NoOp, c.mergeWithPrevious(c.key(1)))
+        val c2 = st("```\na\n```\n"); c2.mergeWithPrevious(c2.key(1)); assertEquals(1, c2.blocks.size)
+        val dv = st("x\n---"); dv.mergeWithPrevious(dv.key(1)); assertEquals(listOf("x"), dv.texts())
+    }
+
+    @Test fun setTypeKeepsTextAndLevel() {
+        val s = st("  - item"); s.setType(s.key(0), BlockType.TODO)
+        assertEquals("  - [ ] item", s.toBody())
+        s.setType(s.key(0), BlockType.H2); assertEquals("## item", s.toBody())
+        s.toggleType(s.key(0), BlockType.H2); assertEquals("item", s.toBody())
+        s.setType(s.key(0), BlockType.CALLOUT); assertEquals("> [!note] item", s.toBody())
+        s.setType(s.key(0), BlockType.CODE); assertEquals("```\nitem\n```", s.toBody())
+        s.setType(s.key(0), BlockType.PARAGRAPH); assertEquals("item", s.toBody())
+    }
+
+    @Test fun dividerTableToggleOnTextAddsAfter() {
+        val s = st("keep"); s.setType(s.key(0), BlockType.DIVIDER)
+        assertEquals("keep\n---\n", s.toBody())
+        val e = st(""); e.setType(e.key(0), BlockType.TABLE)
+        assertEquals(BlockType.TABLE, e.types()[0])
+        assertTrue(e.toBody().startsWith("| "))
+        val t = st("x"); t.setType(t.key(0), BlockType.TOGGLE); assertEquals(BlockType.TOGGLE, t.types()[0])
+        assertEquals(t.toBody(), EditorState.fromBody(t.toBody()).toBody())
+    }
+
+    @Test fun indentOutdent() {
+        val s = st("- a\n- b\n- c")
+        assertEquals(EditResult.NoOp, s.indent(s.key(0)))
+        s.indent(s.key(1)); assertEquals("- a\n  - b\n- c", s.toBody())
+        assertEquals(EditResult.NoOp, s.indent(s.key(1)))       // already one deeper than the one above
+        s.indent(s.key(2)); assertEquals("- a\n  - b\n  - c", s.toBody())
+        s.outdent(s.key(1)); s.outdent(s.key(2)); assertEquals("- a\n- b\n- c", s.toBody())
+        assertEquals(EditResult.NoOp, s.outdent(s.key(2)))
+        val p = st("a\nb"); assertEquals(EditResult.NoOp, p.indent(p.key(1)))
+    }
+
+    @Test fun numberedRenumbersOnSerialise() {
+        val s = st("1. a\n2. b\n3. c")
+        s.deleteBlock(s.key(1))
+        assertEquals("1. a\n2. c", s.toBody())
+        s.moveUp(s.key(1)); assertEquals("1. c\n2. a", s.toBody())
+        assertEquals(listOf(1, 2), s.displayNumbers())
+        val n = st("1. a\n2. b"); n.indent(n.key(1)); assertEquals("1. a\n   1. b", n.toBody())
+    }
+
+    @Test fun moves() {
+        val s = st("a\nb\nc")
+        s.moveDown(s.key(0)); assertEquals(listOf("b", "a", "c"), s.texts())
+        s.moveTo(s.key(2), 0); assertEquals(listOf("c", "b", "a"), s.texts())
+        assertEquals(EditResult.NoOp, s.moveUp(s.key(0)))
+        assertEquals(EditResult.NoOp, s.moveDown(s.key(2)))
+    }
+
+    @Test fun todoToggleAndInsertAndDelete() {
+        val s = st("- [ ] a"); s.toggleTodo(s.key(0)); assertEquals("- [x] a", s.toBody())
+        assertEquals(EditResult.NoOp, st("a").let { it.toggleTodo(it.key(0)) })
+        s.insertBlockAfter(s.key(0), BlockType.TODO); assertEquals("- [x] a\n- [ ] ", s.toBody())
+        s.insertBlockAfter(s.key(1), BlockType.DIVIDER); assertEquals(BlockType.DIVIDER, s.types()[2]); assertEquals(4, s.blocks.size)
+        val d = st("only"); d.deleteBlock(d.key(0)); assertEquals(listOf(""), d.texts())
+    }
+
+    @Test fun shortcutsConvertAndStripTrigger() {
+        val cases = listOf("# " to "# x", "## " to "## x", "### " to "### x", "- " to "- x", "* " to "- x", "1. " to "1. x",
+            "[] " to "- [ ] x", "> " to "> x")
+        for ((trig, out) in cases) {
+            val s2 = st("")
+            // the trigger is typed one character at a time, then the text
+            var typed = ""
+            for (c in trig) {
+                typed += c
+                assertTrue(s2.update(s2.key(0), v(typed)) !is EditResult.TooLong)
+            }
+            s2.update(s2.key(0), v(s2.blocks[0].value.text + "x"))
+            assertEquals("trigger '$trig'", out, s2.toBody())
+        }
+    }
+
+    @Test fun codeAndDividerShortcuts() {
+        val c = st(""); for (t in listOf("`", "``", "```")) c.update(c.key(0), v(t))
+        assertEquals(BlockType.CODE, c.types()[0]); assertEquals("", c.texts()[0])
+        val d = st(""); for (t in listOf("-", "--", "---")) d.update(d.key(0), v(t))
+        assertEquals(listOf(BlockType.DIVIDER, BlockType.PARAGRAPH), d.types())
+    }
+
+    @Test fun shortcutIgnoredDuringImeComposition() {
+        val s = st("#")
+        val composing = TextFieldValue("# ", TextRange(2), composition = TextRange(0, 2))
+        s.update(s.key(0), composing)
+        assertEquals(BlockType.PARAGRAPH, s.types()[0]); assertEquals("# ", s.texts()[0])
+        // committing without the composition now would convert, but only for a one-char append
+        val s2 = st("#"); s2.update(s2.key(0), v("# ")); assertEquals(BlockType.H1, s2.types()[0])
+    }
+
+    @Test fun shortcutNeedsASingleTypedCharacterAtTheCaret() {
+        val s = st(""); s.update(s.key(0), v("# pasted text")); assertEquals(BlockType.PARAGRAPH, s.types()[0])
+        val m = st("a # b"); m.update(m.key(0), v("a # bc")); assertEquals(BlockType.PARAGRAPH, m.types()[0])
+        val h = st("# x"); h.update(h.key(0), v("# xy")); assertEquals(BlockType.H1, h.types()[0])
+        val b = st("- a"); b.update(b.key(0), v("- ")); assertEquals(BlockType.BULLET, b.types()[0])
+    }
+
+    @Test fun sizeGuardRefusesGrowthOnly() {
+        val s = st("abc") { it.length <= 6 }
+        assertEquals(EditResult.TooLong, s.update(s.key(0), v("abcdefgh")))
+        assertEquals("abc", s.toBody())
+        assertTrue(s.update(s.key(0), v("abcdef")) is EditResult.Focus)
+        assertEquals(EditResult.TooLong, s.splitAt(s.key(0), 3))
+        assertEquals(EditResult.TooLong, s.setType(s.key(0), BlockType.H1))
+        assertTrue(s.update(s.key(0), v("ab")) is EditResult.Focus)           // shrinking is always allowed
+        assertTrue(s.wouldExceed(5, extra = 4)); assertFalse(s.wouldExceed(6, extra = 4))
+    }
+
+    @Test fun slashDetection() {
+        fun q(t: String, at: Int = t.length) = SlashMenu.detect(v(t, at))
+        assertEquals(SlashQuery(0, 1, ""), q("/"))
+        assertEquals(SlashQuery(0, 4, "head"), q("/head"))
+        assertEquals(SlashQuery(4, 6, "h"), q("abc /h"))
+        assertNull(q("and/or")); assertNull(q("a /b c")); assertNull(q("http://x")); assertNull(q("1/2"))
+        assertNull(SlashMenu.detect(TextFieldValue("/h", TextRange(2), composition = TextRange(0, 2))))
+        assertEquals(SlashQuery(0, 2, "h"), q("/h tail", 2))
+    }
+
+    @Test fun slashFilterRanking() {
+        assertEquals(SlashMenu.ITEMS, SlashMenu.filter(""))
+        assertEquals(listOf("heading1", "heading2", "heading3"), SlashMenu.filter("head").map { it.id })
+        assertEquals("todo", SlashMenu.filter("task").first().id)
+        assertEquals("heading1", SlashMenu.filter("h1").first().id)
+        assertEquals(listOf("numbered"), SlashMenu.filter("numb").map { it.id })
+        assertTrue(SlashMenu.filter("zzzz").isEmpty())
+        assertTrue(SlashMenu.ITEMS.filter { !it.enabled }.map { it.id }.containsAll(listOf("image", "file")))
+    }
+
+    @Test fun applySlash() {
+        val s = st("ab /todo")
+        val q = s.slashQuery(s.key(0))!!
+        assertEquals(EditResult.NoOp, s.applySlash(s.key(0), q, SlashMenu.ITEMS.first { it.id == "image" }))
+        s.update(s.key(0), v("ab /todo"))
+        s.applySlash(s.key(0), q, SlashMenu.filter("todo").first())
+        assertEquals("- [ ] ab ", s.toBody())
+        val e = st(""); e.update(e.key(0), v("/")); val eq = e.slashQuery(e.key(0))!!
+        e.applySlash(e.key(0), eq, SlashMenu.ITEMS.first { it.id == "divider" })
+        assertEquals(listOf(BlockType.DIVIDER, BlockType.PARAGRAPH), e.types())
+        val code = st("```\n/x\n```"); assertNull(code.slashQuery(code.key(0)))
+    }
+
+    @Test fun outlineCountsTags() {
+        val s = st("# A\ntext #todo here\n## B\n```\n#no\n```\n### C #x\n- two words")
+        assertEquals(listOf(1 to "A", 2 to "B", 3 to "C #x"), s.outline().map { it.level to it.title })
+        assertEquals(listOf("todo", "x"), s.tags())
+        assertEquals(s.blocks[0].key, s.outline()[0].key)
+        val c = st("hello  big world\n---\n- a b\n\n日本語 é")
+        assertEquals(7, c.wordCount)
+        assertEquals("hello  big world".length + "a b".length + "日本語 é".length, c.charCount)
+    }
+
+    @Test fun undoRedoRestoresBody() {
+        val s = st("a\nb")
+        s.splitAt(s.key(0), 1)
+        assertEquals("a\n\nb", s.toBody())
+        assertTrue(s.undo() is EditResult.Focus); assertEquals("a\nb", s.toBody())
+        assertTrue(s.redo() is EditResult.Focus); assertEquals("a\n\nb", s.toBody())
+        assertEquals(EditResult.NoOp, s.redo())
+    }
+
+    @Test fun typingCoalescesIntoOneUndo() {
+        var t = 0L
+        val s = EditorState.fromBody("x", history = History({ t }))
+        for (c in listOf("xa", "xab", "xabc")) { t += 100; s.update(s.key(0), v(c)) }
+        s.undo(); assertEquals("x", s.toBody())
+    }
+}
