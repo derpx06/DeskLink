@@ -181,7 +181,7 @@ class EditorStateTest {
     @Test fun slashDetection() {
         fun q(t: String, at: Int = t.length) = SlashMenu.detect(v(t, at))
         assertEquals(SlashQuery(0, 1, ""), q("/"))
-        assertEquals(SlashQuery(0, 4, "head"), q("/head"))
+        assertEquals(SlashQuery(0, 5, "head"), q("/head"))
         assertEquals(SlashQuery(4, 6, "h"), q("abc /h"))
         assertNull(q("and/or")); assertNull(q("a /b c")); assertNull(q("http://x")); assertNull(q("1/2"))
         assertNull(SlashMenu.detect(TextFieldValue("/h", TextRange(2), composition = TextRange(0, 2))))
@@ -199,10 +199,10 @@ class EditorStateTest {
     }
 
     @Test fun applySlash() {
-        val s = st("ab /todo")
+        val s = st("")
+        s.update(s.key(0), v("ab /todo"))
         val q = s.slashQuery(s.key(0))!!
         assertEquals(EditResult.NoOp, s.applySlash(s.key(0), q, SlashMenu.ITEMS.first { it.id == "image" }))
-        s.update(s.key(0), v("ab /todo"))
         s.applySlash(s.key(0), q, SlashMenu.filter("todo").first())
         assertEquals("- [ ] ab ", s.toBody())
         val e = st(""); e.update(e.key(0), v("/")); val eq = e.slashQuery(e.key(0))!!

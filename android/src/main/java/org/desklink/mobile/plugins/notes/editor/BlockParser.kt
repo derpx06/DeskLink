@@ -136,18 +136,18 @@ object BlockParser {
         return if (one != null && one::class == like::class) one else Raw(t.split("\n"))
     }
 
-    /** [blocks] with every numbered run renumbered 1, 2, 3 (a top-level run keeps its first number). */
+    /** [blocks] with every numbered run renumbered 1, 2, 3 (every run restarts at 1, so moving the first item never leaves a list starting at 3). */
     fun renumbered(blocks: List<Block>): List<Block> {
         val next = HashMap<Int, Int>()
         return blocks.map { b ->
             when {
                 b is Numbered -> {
                     next.keys.removeAll { it > b.level }
-                    val n = next[b.level] ?: if (b.level == 0) b.number else 1
+                    val n = next[b.level] ?: 1
                     next[b.level] = n + 1
                     if (n == b.number) b else b.copy(number = n)
                 }
-                b.isListItem -> { next.keys.removeAll { it > b.level }; b }
+                b.isListItem -> { next.keys.removeAll { it > b.listLevel }; b }
                 else -> { next.clear(); b }
             }
         }

@@ -143,7 +143,7 @@ class BlockParserTest {
 
     @Test fun renumberedRuns() {
         val r = BlockParser.renumbered(BlockParser.parse("1. a\n1. b\n   1. c\n   5. d\n7. e\n\n3. f"))
-        assertEquals(listOf(1, 2, 1, 2, 3, null, 3), r.map { (it as? Numbered)?.number })
+        assertEquals(listOf(1, 2, 1, 2, 3, null, 1), r.map { (it as? Numbered)?.number })
     }
 
     @Test fun blockKeysAreUniqueAndOutsideEquality() {
@@ -229,7 +229,7 @@ class BlockParserTest {
         assertEquals(setOf(Mark.Bold), InlineMarks.activeMarks("a **b** c", TextRange(4)))
         assertEquals(emptySet<Mark>(), InlineMarks.activeMarks("a **b** c", TextRange(0)))
         assertEquals(setOf(Mark.Code), InlineMarks.activeMarks("x `c` y", TextRange(3)))
-        assertEquals(setOf(Mark.Underline, Mark.Colour("green")), InlineMarks.activeMarks("<u><span data-c=\"green\">z</span></u>", TextRange(31)))
+        assertEquals(setOf(Mark.Underline, Mark.Colour("green")), InlineMarks.activeMarks("<u><span data-c=\"green\">z</span></u>", TextRange(25)))
         assertEquals(emptySet<Mark>(), InlineMarks.activeMarks("2 * 3 * 4", TextRange(4)))
     }
 
