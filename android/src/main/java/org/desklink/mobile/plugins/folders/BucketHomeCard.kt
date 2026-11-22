@@ -45,6 +45,8 @@ import org.desklink.mobile.ui.compose.screen.transfers.iconFor
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
 import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.components.ListRow
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.tokens
 
@@ -63,20 +65,24 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit, modifier:
     val summary = view?.summary
     if (!on || (items.isEmpty() && summary == null)) return
     val tint = t.hueTint(IconHues.bucket)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ListRow(
-            title = stringResource(R.string.bucket_title),
-            meta = if (summary != null) BucketActivity.summaryText(context, summary, view.userPaused, desk) else org.desklink.mobile.helpers.Sizes.iec(view!!.bytes),
-            onClick = onOpen,
-            leading = { Box(Modifier.fillMaxSize().background(tint.tile), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = tint.glyph, modifier = Modifier.size(26.dp)) } },
-        )
+    val title = stringResource(R.string.bucket_title)
+    val meta = if (summary != null) BucketActivity.summaryText(context, summary, view.userPaused, desk) else org.desklink.mobile.helpers.Sizes.iec(view!!.bytes)
+    // The same row as Files' Bucket: glass, 24 dp radius, 58 dp art tile, "Bucket" 15/700 and one dim line, a chevron.
+    Column(modifier.fillMaxWidth().pressScale().glass(RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onOpen).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            org.desklink.mobile.ui.compose.components.IconTile(R.drawable.sym_inventory, size = 58.dp, radius = 16.dp, container = tint.tile, content = tint.glyph)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                Text(meta, style = org.desklink.mobile.ui.compose.DeskLinkType.tabSub, color = t.textDim)
+            }
+            Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
+        }
         summary?.let {
             androidx.compose.material3.LinearProgressIndicator(
-                { it.fraction }, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp),
+                { it.fraction }, Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp),
                 color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp,
             )
         }
-        BucketPreviewStrip(deviceId, desk, items, 3, Modifier.padding(horizontal = 12.dp))
     }
 }
 

@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.compositeOver
 import org.desklink.mobile.ui.compose.LightTokens
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.pressScale
+import org.desklink.mobile.ui.compose.isHighContrast
 import org.desklink.mobile.ui.compose.tokens
 
 // The design's small parts. Buttons and the icon button live in ui/compose/Buttons.kt, cards in DeskLinkComponents.kt,
@@ -79,8 +80,8 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
 }
 
 /**
- * Three-way switch between views of one screen (Notes / Snippets / Clipboard): a 56 dp track on the faint fill (48 dp
- * segments, 4 dp padding), the selected segment on the tonal container with an accent edge in both themes. The label scales with the system font up to 1.3 and
+ * Three-way switch between views of one screen (Notes / Snippets / Clipboard): a 56 dp glass track (48 dp
+ * segments, 4 dp padding), the selected segment on a soft accent pill. The label scales with the system font up to 1.3 and
  * stays on one line, shrinking to fit its segment (down to 11 sp) rather than cutting a word ("Clipbo…").
  */
 @Composable
@@ -90,15 +91,16 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
     val ms = if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE
     CappedFontScale(1.3f) {
         Row(
-            modifier.fillMaxWidth().selectableGroup().background(t.fill, RoundedCornerShape(30.dp)).padding(4.dp),
+            modifier.fillMaxWidth().selectableGroup().glass(RoundedCornerShape(30.dp)).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             options.forEachIndexed { i, label ->
                 val on = i == selected
                 // The selected segment's fill, edge and word fade over 160 ms instead of snapping.
-                val fill by animateColorAsState(if (on) t.accentContainer else Color.Transparent, tween(ms), label = "segment-fill")
-                val edge by animateColorAsState(if (on) t.accentText else Color.Transparent, tween(ms), label = "segment-edge")
-                val ink by animateColorAsState(if (on) t.onAccentContainer else t.textDim, tween(ms), label = "segment-ink")
+                // The soft pill of the bottom bar's current tab (an accent wash, no outline); high contrast keeps a plain edge.
+                val fill by animateColorAsState(if (!on) Color.Transparent else if (t.isHighContrast) t.accentContainer else t.accent.copy(alpha = if (t.isDark) 0.28f else 0.18f), tween(ms), label = "segment-fill")
+                val edge by animateColorAsState(if (on && t.isHighContrast) t.hairlineStrong else Color.Transparent, tween(ms), label = "segment-edge")
+                val ink by animateColorAsState(if (on) (if (t.isHighContrast) t.onAccentContainer else t.text) else t.textDim, tween(ms), label = "segment-ink")
                 Box(
                     Modifier
                         .weight(1f)

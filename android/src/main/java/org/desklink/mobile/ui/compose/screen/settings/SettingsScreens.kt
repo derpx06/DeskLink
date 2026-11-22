@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +86,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -214,6 +216,9 @@ internal class PageScroll(val state: androidx.compose.foundation.ScrollState) {
 /** The page is drawn inside the translucent detail pane of the wide layout: it needs no top gap of its own. */
 internal val LocalSettingsPane = androidx.compose.runtime.compositionLocalOf { false }
 
+/** The list of sections beside the page (a tablet): its padding is the list pane's. */
+internal val LocalSettingsList = androidx.compose.runtime.compositionLocalOf { false }
+
 internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageScroll?> { null }
 
 @Composable
@@ -222,18 +227,34 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
     // Centred and capped so a 600-840 dp window is not a stretched phone column; side cutouts and the keyboard are kept clear.
     // No page colour of its own: the glow of the shell (or the activity's background) shows through, as on every page of the design.
     val inPane = LocalSettingsPane.current
+    val inList = LocalSettingsList.current
+    // The same page padding as the other tabs: 12 on a phone, 4 / 12 in a tablet's list pane, 24 inside the glass detail pane.
+    val side = when {
+        inPane -> PaddingValues(horizontal = 24.dp)
+        inList -> PaddingValues(start = 4.dp, end = 12.dp)
+        else -> PaddingValues(horizontal = 12.dp)
+    }
+    val gap = if (inList) org.desklink.mobile.ui.compose.components.pageGap(true) else 32.dp
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
-        // A tab's first page has no back arrow: the bar below is how you leave it.
+    Column(Modifier.widthIn(max = if (inList) 720.dp else 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
         // A pushed page: back arrow and title on one row (the design's sub-page bar).
-        if (onBack != null) ScreenHeader(onBack, title = title) else Spacer(Modifier.height(20.dp))
+        if (onBack != null) ScreenHeader(onBack, title = title)
         val scroll = rememberScrollState()
         val page = remember(scroll) { PageScroll(scroll) }
         org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
-        Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll)) {
-            if (onBack == null) LargeTitle(title, subtitle = subtitle)
-            else if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll).padding(side)) {
+            when {
+                // A tab's first page: the shared 36 light title, as Files, Notes and Terminals have.
+                onBack == null && !inPane -> org.desklink.mobile.ui.compose.components.TabHeader(title, subtitle, Modifier.padding(top = 10.dp))
+                // The glass pane's own heading: as the file pane's name.
+                onBack == null -> Column {
+                    Text(title, style = org.desklink.mobile.ui.compose.DeskLinkType.paneTitle, color = t.text, modifier = Modifier.semantics { heading() })
+                    if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.paneMeta, color = t.textDim)
+                }
+                subtitle != null -> Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
+            }
+            Spacer(Modifier.height(if (onBack == null && !inPane && !inList) gap - 14.dp else 14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page, org.desklink.mobile.ui.compose.components.LocalFlatRows provides flat) { content() }
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
             }

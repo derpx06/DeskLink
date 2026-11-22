@@ -186,7 +186,7 @@ fun SettingsTab(
     // beside the open page, as on the computer; otherwise the list and each page are screens of their own. Every row
     // is on its page either way. Crossing the width (a rotation) drops the scroll offsets and the search text.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val listWidth = if (maxWidth < 840.dp) 280.dp else 340.dp
+        val listWidth = (maxWidth * 0.41f).coerceAtLeast(280.dp)
         val split = maxWidth >= SPLIT_AT && maxHeight >= SPLIT_MIN_HEIGHT
         androidx.compose.runtime.SideEffect { onSplit(split) }
         if (split) {
@@ -195,9 +195,9 @@ fun SettingsTab(
             val shown = route?.takeIf { SettingsPage.groupOf(it) in pages } ?: pages.first().route
             val selected = SettingsPage.groupOf(shown)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(listWidth).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
+                Box(Modifier.width(listWidth).fillMaxHeight()) { androidx.compose.runtime.CompositionLocalProvider(LocalSettingsList provides true) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) } }
                 // The open page sits in the design's translucent, rounded detail pane; the list beside it has no panel.
-                Box(Modifier.weight(1f).fillMaxHeight().screenTopPadding().padding(end = 16.dp, bottom = 16.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.weight(1f).fillMaxHeight().screenTopPadding().padding(end = 22.dp, bottom = 18.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalSettingsPane provides true) {
                         // A section's page has no back arrow here (the list is beside it); a page below it goes up to its page.
@@ -345,7 +345,7 @@ private fun ComputerCard(desk: DeskSettings, onOpen: () -> Unit, onSwitch: (() -
     val switchLabel = stringResource(R.string.settings_switch_computer)
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val nameStyle = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle.copy(fontFamily = MonoFamily)
+    val nameStyle = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle
     // What Switch and the whole name need side by side: measured, not guessed, so the name is never broken for the button.
     val needed = remember(desk.name, switchLabel, density.fontScale) {
         measurer.measure(desk.name, nameStyle).size.width + measurer.measure(switchLabel, org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium)).size.width
@@ -370,10 +370,10 @@ private fun ComputerCard(desk: DeskSettings, onOpen: () -> Unit, onSwitch: (() -
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Icon, gaps, the button's padding and the page's: 24 + 16 + 14 + 32 + 20 dp.
         val stack = onSwitch != null && with(density) { needed + 106.dp.toPx() } > constraints.maxWidth
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
             if (stack) {
                 info(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp))
-                org.desklink.mobile.ui.compose.DeskTextButton(switchLabel, onSwitch!!, Modifier.align(Alignment.End))
+                org.desklink.mobile.ui.compose.DeskTextButton(switchLabel, onSwitch!!, Modifier.padding(start = 24.dp).align(Alignment.Start))
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     info(Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp))
@@ -526,7 +526,6 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
             stringResource(R.string.settings_phone_name),
             icon = R.drawable.sym_badge,
             subtitle = DeviceHelper.getDeviceName(context),
-            monoSubtitle = true,
             onClick = { editingName = true },
         ) { Icon(painterResource(R.drawable.sym_edit), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp)) }
         GroupRow(
@@ -550,7 +549,7 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(it.name, style = org.desklink.mobile.ui.compose.DeskLinkType.lead.copy(fontFamily = MonoFamily))
+                    Text(it.name, style = org.desklink.mobile.ui.compose.DeskLinkType.lead)
                     Text(stringResource(R.string.settings_paired_key, it.key), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
                 }
             }

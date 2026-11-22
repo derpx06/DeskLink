@@ -156,11 +156,7 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
     )
 }
 
-/**
- * A 52 dp stadium field on the raised surface for searching: the text at 16 sp, the accent caret, a dim [placeholder],
- * and a clear button once something is typed. TalkBack calls the field [label] (the placeholder by default: a placeholder
- * is not a label once something is typed). The IME's Search key calls [onSearch].
- */
+/** The search field every screen uses: see [GlassSearchField]. */
 @Composable
 fun DeskSearchField(
     value: String,
@@ -171,39 +167,7 @@ fun DeskSearchField(
     focusRequester: FocusRequester? = null,
     onSearch: () -> Unit = {},
     label: String = placeholder,
-) {
-    val t = tokens
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).background(t.surface2, DeskLinkShape.stadium).padding(start = 18.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            // Two lines at large text: the hint is the field's purpose, not something to cut to "Search notes and sni...".
-            if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = t.textDim, maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE) 2 else 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, color = t.text),
-                cursorBrush = SolidColor(t.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                // Search hides the keyboard: the results are what the person wants to see.
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onSearch() }),
-                // 48 dp tall with the text centred: the node a screen reader or a finger finds is the whole field, not one line.
-                decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { inner() } },
-                modifier = Modifier.fillMaxWidth()
-                    .semantics { contentDescription = label }
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-            )
-        }
-        if (value.isNotEmpty()) {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = clearLabel) { onValueChange("") }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(org.desklink.mobile.R.drawable.sym_close), contentDescription = clearLabel, tint = t.textDim, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-}
+) = GlassSearchField(value, onValueChange, placeholder, clearLabel, modifier, focusRequester, onSearch, label)
 
 /** A laptop drawn from two shapes (its screen and its base) in the text colour: the hero card's picture of the computer. */
 @Composable
