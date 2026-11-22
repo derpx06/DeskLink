@@ -49,7 +49,7 @@ internal fun UpdatesSettings(model: UpdatesSettingsModel, actions: UpdatesSettin
                 GroupRow(stringResource(R.string.update_skipped, v), icon = R.drawable.sym_skip_next) { DeskTextButton(stringResource(R.string.update_undo), actions.onUndoSkip) }
             }
         }
-        Text(stringResource(R.string.update_share), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, modifier = Modifier.padding(horizontal = 6.dp))
+        Text(stringResource(R.string.update_share), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
@@ -84,5 +84,5 @@ private fun ChannelRow(model: UpdatesSettingsModel, actions: UpdatesSettingsActi
         // Stable is not offered until the update information lists one: a plain note says why.
         subtitle = if (!model.stableSelectable && model.channel == Channel.BETA) stringResource(R.string.update_channel_note) else null,
         onClick = if (model.stableSelectable || model.channel == Channel.STABLE) ({ actions.onChannel(other) }) else null,
-    ) { Text(name, fontSize = 15.sp, color = tokens.textDim) }
+    ) { Text(name, style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = tokens.textDim) }
 }

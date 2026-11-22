@@ -91,7 +91,8 @@ fun StadiumButton(
             .pressScale(source)
             .heightIn(min = maxOf(height, 48.dp))
             .clip(shape)
-            .background(bg)
+            // The design's primary control: the accent gradient (the app mark's, the tab pill's), unless it is disabled.
+            .then(if (style == DeskButtonStyle.Primary && enabled) Modifier.background(org.desklink.mobile.ui.compose.components.accentGradient(), shape) else Modifier.background(bg))
             .then(if (style == DeskButtonStyle.Outlined) Modifier.border(1.dp, t.hairlineStrong, shape) else Modifier)
             .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp),
@@ -105,8 +106,7 @@ fun StadiumButton(
         Text(
             text,
             color = fg,
-            fontSize = if (height >= 52.dp) 16.sp else 15.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            style = if (height >= 52.dp) DeskLinkType.rowTitle else DeskLinkType.section.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 8.dp),
         )

@@ -37,6 +37,7 @@ fun DeskScreenFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
+        org.desklink.mobile.ui.compose.Atmosphere()
         Box(Modifier.widthIn(max = if (rememberWidthClass() == WidthClass.Expanded) 840.dp else 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding().windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
             Column(Modifier.fillMaxSize()) {
                 ScreenHeader(onBack, title = title, actions = actions)

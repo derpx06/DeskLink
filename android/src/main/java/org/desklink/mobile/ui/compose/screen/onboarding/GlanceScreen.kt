@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +45,7 @@ import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.components.StepRow
+import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
 import org.desklink.mobile.ui.compose.tokens
 
@@ -69,6 +72,7 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
     val t = tokens
     val reduced = rememberReducedMotion()
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         // Outside the scroll: Skip never scrolls away.
         Box(Modifier.padding(start = 16.dp, end = 16.dp)) { TourHeader(current = 0, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = onSkip) }
@@ -77,7 +81,7 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
             val availableHeight = maxHeight
             // The first stage: the computer and the phone with the link between them. Drawn, settles in once, packets travel gently.
             val stage: @Composable (Modifier) -> Unit = { m ->
-                Box(m.clip(DeskLinkShape.hero).background(t.surface).clearAndSetSemantics { }) {
+                Box(m.clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { }) {
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1f)) {
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val k = minOf(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.4f, 1.4f)
@@ -88,29 +92,31 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
             }
             val copy: @Composable (Modifier, Boolean) -> Unit = { m, scroll ->
                 Column((if (scroll) m.verticalScroll(rememberScrollState()) else m).padding(horizontal = if (wide) 8.dp else 24.dp)) {
-            Text(stringResource(R.string.ob_glance_kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.padding(top = 16.dp))
+                // The mark settles in with its glow, then the words arrive one after another (once; a fade under reduced motion).
+                Box(Modifier.padding(top = 8.dp).height(56.dp).wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = (-34).dp)) { LogoSettle(56.dp) }
+            Text(stringResource(R.string.ob_glance_kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.reveal(0, after = 250).padding(top = 12.dp))
                 Text(
                     stringResource(R.string.ob_glance_title),
                     style = DeskLinkType.screenTitle,
                     color = t.text,
-                    modifier = Modifier.padding(top = 6.dp).semantics { heading() },
+                    modifier = Modifier.reveal(1, after = 250).padding(top = 6.dp).semantics { heading() },
                 )
                 Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Glance.lines.forEach { line ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Glance.lines.forEachIndexed { i, line ->
+                        Row(Modifier.reveal(2 + i, after = 250), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Icon(painterResource(line.icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp).clearAndSetSemantics { })
-                            Text(stringResource(line.text), fontSize = 16.sp, lineHeight = 22.sp, color = t.text, modifier = Modifier.weight(1f))
+                            Text(stringResource(line.text), style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = t.text, modifier = Modifier.weight(1f))
                         }
                     }
                 }
                 // The steps are flat on the page: a heading, then numbered lines.
-                Column(Modifier.padding(top = 28.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.reveal(5, after = 250).padding(top = 28.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.ob_glance_steps), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
                     Glance.steps.forEachIndexed { i, step -> StepRow(i + 1, stringResource(step)) }
                 }
                 Row(Modifier.padding(top = 24.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(painterResource(R.drawable.sym_encrypted), contentDescription = null, tint = t.textDim, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.ob_glance_private), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.ob_glance_private), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.weight(1f))
                 }
                 }
             }

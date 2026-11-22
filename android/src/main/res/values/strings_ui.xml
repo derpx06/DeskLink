@@ -226,6 +226,24 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pair_code_waiting">Waiting for %1$s to accept…</string>
     <string name="pair_codes_match">Codes match</string>
 
+    <!-- Appearance page -->
+    <string name="settings_theme_title">Theme</string>
+    <string name="appearance_subtitle">Theme and accent colour</string>
+    <string name="appearance_theme_summary">Follows the system by default</string>
+    <string name="appearance_theme_system">System</string>
+    <string name="appearance_theme_dark">Dark</string>
+    <string name="appearance_theme_light">Light</string>
+    <string name="appearance_accent">Accent colour</string>
+    <string name="appearance_accent_summary">%1$s · changes buttons, links, glow and the current tab</string>
+    <string name="appearance_accent_dynamic">Wallpaper colours are on, so the accent follows your wallpaper</string>
+    <string name="appearance_accent_contrast">High contrast uses its own colours</string>
+    <string name="appearance_wallpaper">Match wallpaper colours</string>
+    <string name="appearance_wallpaper_summary">Android 12 and later</string>
+    <string name="appearance_reduce_motion">Reduce motion</string>
+    <string name="appearance_reduce_motion_summary">Follows the system setting</string>
+    <string name="settings_style_summary">%1$s · %2$s</string>
+    <string name="allow_missing_named">Allow %1$s</string>
+
     <!-- UI v4: settings -->
     <string name="settings_phone_name">Phone name</string>
     <string name="settings_theme">Style</string>
@@ -1279,7 +1297,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="kw_device_encryption" translatable="false">key fingerprint certificate security tls</string>
     <string name="kw_privacy_policy" translatable="false">data legal terms</string>
     <string name="kw_settings_unpair_row" translatable="false">forget remove disconnect delete device unpair</string>
-    <string name="kw_settings_theme" translatable="false">dark light mode style night system theme appearance</string>
+    <string name="kw_settings_theme" translatable="false">dark light mode style night system theme appearance accent colour color blue teal violet rose amber green reduce motion animation</string>
     <string name="kw_setting_dynamic_colors" translatable="false">wallpaper material you colour color</string>
     <string name="kw_setting_advanced_network" translatable="false">stun server port network internet</string>
     <string name="kw_trusted_networks" translatable="false">wifi wi-fi ssid autodiscovery</string>

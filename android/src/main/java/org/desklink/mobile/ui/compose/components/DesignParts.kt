@@ -96,7 +96,7 @@ fun accentGradient(): Brush = tokens.let { Brush.linearGradient(listOf(it.accent
 fun AppMark(modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val shape = RoundedCornerShape(size * 0.3f)
     Box(
-        modifier.size(size).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEDF1FA))), shape).border(1.dp, tokens.hairline, shape).padding(size * 0.125f),
+        modifier.size(size).background(Brush.verticalGradient(listOf(org.desklink.mobile.ui.compose.DeskLinkFixed.markTop, org.desklink.mobile.ui.compose.DeskLinkFixed.markBottom)), shape).border(1.dp, tokens.hairline, shape).padding(size * 0.125f),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(R.drawable.desklink_mark), contentDescription = stringResource(R.string.app_mark_description), tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
@@ -371,7 +371,7 @@ fun FileTile(
             }
             Text(
                 kind, style = DeskLinkType.badge, color = DarkLabel,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0xB30A0C11), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(org.desklink.mobile.ui.compose.DeskLinkFixed.overPictureBg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         Text(name, style = DeskLinkType.tileName, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
@@ -380,6 +380,8 @@ fun FileTile(
 }
 
 /** The tile's faint "text" lines: they start 52 % down, 12 dp in from each side. */
+private val DarkLabel get() = org.desklink.mobile.ui.compose.DeskLinkFixed.overPicture
+
 @Composable
 private fun BoxScope.BoxWithLines() {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
@@ -390,7 +392,6 @@ private fun BoxScope.BoxWithLines() {
     }
 }
 
-private val DarkLabel = Color(0xFFFFFFFF)
 
 /**
  * The design's `.tcard`: the name (14.5/700) and meta (11.5/500 dim) on one baseline above a dark block (`.tpv`: #06080C, 18 dp radius,

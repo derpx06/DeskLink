@@ -302,6 +302,20 @@ object DeskLinkFixed {
     val pillEdge = Color(0x24FFFFFF)
     /** A PDF page: paper, white in every theme. */
     val paper = Color(0xFFFFFFFF)
+
+    /** The launcher icon's white tile (top, bottom): the mark is drawn for it in every theme. */
+    val markTop = Color(0xFFFFFFFF)
+    val markBottom = Color(0xFFEDF1FA)
+
+    /** A label laid over a picture or a dark preview (the kind of a document tile). */
+    val overPicture = Color(0xFFFFFFFF)
+    val overPictureBg = Color(0xB30A0C11)
+
+    /** A destructive word on the white text surfaces of a dialog field (an error under a field). */
+    val fieldError = Color(0xFFCC2222)
+
+    /** The camera scan: black behind the picture, white text and hairlines on it. */
+    val scanBg = Color(0xFF000000)
 }
 
 /**
@@ -499,6 +513,23 @@ object DeskLinkType {
 
     /** Tab-bar labels and chips' words: 11/500 (never below 11). */
     val micro = inter(11, 14, FontWeight.Medium)
+
+    /** Lead copy under a headline (onboarding, pairing): 15/22 and 16/24. */
+    val lead = inter(15, 22, FontWeight.Normal)
+    val lede = inter(16, 24, FontWeight.Normal)
+
+    /** A page's headline on first-run and pairing screens: 32/38 semibold, tight. */
+    val display = inter(32, 38, FontWeight.SemiBold, -0.8)
+
+    /** A sheet's title (24/30) and a dialog's (20/26), both semibold. */
+    val sheetTitle = inter(24, 30, FontWeight.SemiBold, -0.3)
+    val dialogTitle = inter(20, 26, FontWeight.SemiBold)
+
+    /** The scan screen's bar title: 18/24 medium. */
+    val barTitle = inter(18, 24, FontWeight.Medium)
+
+    /** The pairing code's groups: 42 mono semibold, spaced. */
+    val code = TextStyle(fontFamily = MonoFamily, fontSize = 42.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 4.sp)
 
     /** Digits of equal width, for times, sizes, percentages and counters that change in place. */
     val tabular = TextStyle(fontFeatureSettings = "tnum")

@@ -369,6 +369,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     /** Launcher, notifications and shortcuts: which computer, and the pairing screen if one waits. */
     private fun handleIntent(intent: Intent) {
         when {
+            // Debug builds only: opens the welcome flow (the glance, then the tour) over whatever is showing, touching no stored data,
+            // so it can be seen on a real device: adb shell am start -n org.desklink.mobile.debug/org.desklink.mobile.ui.MainActivity --ez desklink.debug.welcome true
+            BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_WELCOME, false) -> { resetTo(HOME); push(ONBOARDING) }
             // Long-press on the clipboard tile: the Snippets of the Notes tab (F6), not the home screen.
             clipboardTileLongPress(intent) -> openSnippets()
             // The note editor closed, or was started with no note: the Notes tab is the one list of notes.
@@ -1753,6 +1756,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         const val ACTION_ADD_TO_BUCKET = "org.desklink.mobile.action.ADD_TO_BUCKET"
         /** asks.json toDesk: unlocking with this phone. */
         private const val ASK_UNLOCK = "unlockNearby"
+        /** Debug builds: opens the welcome flow without touching stored data (see [handleIntent]). */
+        const val EXTRA_DEBUG_WELCOME = "desklink.debug.welcome"
         const val EXTRA_DEVICE_ID = "deviceId"
         const val EXTRA_OPEN_FILES = "openFiles"
         const val EXTRA_OPEN_TERMINALS = "openTerminals"

@@ -167,20 +167,21 @@ internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () ->
     val allDone = counted.all { it.granted }
     val granted = counted.count { it.granted }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
                 Text(stringResource(R.string.setup_kicker), style = DeskLinkType.section, color = t.accentText)
                 Text(
                     stringResource(R.string.setup_title),
-                    style = DeskLinkType.screenTitle.copy(fontSize = 32.sp, lineHeight = 38.sp),
+                    style = DeskLinkType.screenTitle,
                     color = t.text,
                     modifier = Modifier.padding(top = 6.dp).semantics { heading() },
                 )
-                Text(stringResource(R.string.setup_body), fontSize = 15.sp, lineHeight = 22.sp, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.setup_body), style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
                 // How far along: said in words and drawn once; a screen reader hears the words, not the bar.
                 if (counted.isNotEmpty()) {
-                    Text(stringResource(R.string.setup_progress, granted, counted.size), style = DeskLinkType.rowTitle.copy(fontSize = 14.sp), color = t.text, modifier = Modifier.padding(top = 16.dp))
+                    Text(stringResource(R.string.setup_progress, granted, counted.size), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.text, modifier = Modifier.padding(top = 16.dp))
                     DeskProgressBar(granted.toFloat() / counted.size, Modifier.padding(top = 8.dp).clearAndSetSemantics { })
                 }
             }
@@ -245,10 +246,10 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
         ) {
             Icon(painterResource(R.drawable.sym_tune), contentDescription = null, tint = t.amber, modifier = Modifier.size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.home_setup_title), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.home_setup_title), style = org.desklink.mobile.ui.compose.DeskLinkType.cardTitle, color = t.text, modifier = Modifier.semantics { heading() })
                 Text(
                     pluralStringResource(R.plurals.home_setup_names, left, left, missing.first().title, left - 1),
-                    fontSize = 13.sp, lineHeight = 17.sp, color = t.textDim,
+                    style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim,
                 )
                 if (!expanded && missing.isNotEmpty() && crowded) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
             }

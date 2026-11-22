@@ -97,13 +97,13 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
     val t = tokens
     Surface(shape = DeskLinkShape.hero, color = t.surface2, contentColor = t.text, tonalElevation = 0.dp, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 560.dp)) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            title?.let { Text(it, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
+            title?.let { Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.dialogTitle, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
             text?.let {
                 // Scrolls here, so the buttons below always stay on screen. A fade and a chevron at an edge say there is more.
                 val scroll = rememberScrollState()
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(scroll)) {
-                        androidx.compose.material3.ProvideTextStyle(TextStyle(fontSize = 15.sp, lineHeight = 21.sp)) { it() }
+                        androidx.compose.material3.ProvideTextStyle(org.desklink.mobile.ui.compose.DeskLinkType.lead) { it() }
                     }
                     if (scroll.canScrollBackward) ScrollCue(top = true, Modifier.align(androidx.compose.ui.Alignment.TopCenter))
                     if (scroll.canScrollForward) ScrollCue(top = false, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
@@ -138,7 +138,7 @@ fun DeskTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     isError: Boolean = false,
     supportingText: String? = null,
-    textStyle: TextStyle = TextStyle(fontSize = 16.sp),
+    textStyle: TextStyle = org.desklink.mobile.ui.compose.DeskLinkType.lede,
     placeholderStyle: TextStyle = textStyle,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
@@ -183,9 +183,8 @@ fun DeskTextField(
 @Composable
 private fun ScrollCue(top: Boolean, modifier: Modifier) {
     val t = tokens
-    val fade = listOf(t.surface2, t.surface2.copy(alpha = 0f))
     Box(
-        modifier.fillMaxWidth().heightIn(min = 36.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(if (top) fade else fade.reversed())).clearAndSetSemantics { },
+        modifier.fillMaxWidth().heightIn(min = 36.dp).background(org.desklink.mobile.ui.compose.scrollFadeBrush(t.surface2, top)).clearAndSetSemantics { },
         contentAlignment = if (top) androidx.compose.ui.Alignment.TopCenter else androidx.compose.ui.Alignment.BottomCenter,
     ) {
         androidx.compose.material3.Icon(

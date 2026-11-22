@@ -5,10 +5,10 @@ SPDX-FileCopyrightText: 2026 DeskLink contributors
 SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
 -->
 <resources>
-    <color name="brand_primary">#A9B8FF</color>
-    <color name="brand_on_primary">#14204F</color>
-    <color name="brand_primary_container">#262D52</color>
-    <color name="brand_on_primary_container">#DFE5FF</color>
+    <color name="brand_primary">#6F9BFF</color>
+    <color name="brand_on_primary">#07163A</color>
+    <color name="brand_primary_container">#202B45</color>
+    <color name="brand_on_primary_container">#DCE6FF</color>
     <color name="brand_secondary">#A1A1AA</color>
     <color name="brand_on_secondary">#111113</color>
     <color name="brand_secondary_container">#262D52</color>
@@ -17,8 +17,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <color name="brand_on_tertiary">#111113</color>
     <color name="brand_tertiary_container">#173A30</color>
     <color name="brand_on_tertiary_container">#3FD1A2</color>
-    <color name="brand_background">#111113</color>
-    <color name="brand_on_background">#F2F2F3</color>
+    <color name="brand_background">#0A0C11</color>
+    <color name="brand_on_background">#F1F3F8</color>
     <color name="brand_surface_variant">#1E1E21</color>
     <color name="brand_on_surface_variant">#A1A1AA</color>
     <color name="brand_outline">#38383D</color>

@@ -98,7 +98,7 @@ fun CaptureFrame(onBack: () -> Unit, title: String, subtitle: String, actions: @
             color = tokens.text,
             modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 4.dp).semantics { heading() },
         )
-        Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = tokens.textDim, modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 14.dp))
+        Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = tokens.textDim, modifier = Modifier.padding(start = 20.dp, end = 12.dp, bottom = 14.dp))
     }
     if (short) {
         Row(Modifier.fillMaxSize().background(tokens.bg).screenTopPadding().navigationBarsPadding().imePadding()) {
@@ -250,7 +250,7 @@ fun FilterBar(filter: ScanFilter, onFilter: (ScanFilter) -> Unit, modifier: Modi
                 ) {
                     Text(
                         stringResource(label),
-                        fontSize = 14.sp,
+                        style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary,
                         fontWeight = FontWeight.Medium,
                         color = if (selected) t.onAccentContainer else t.text,
                         modifier = Modifier
@@ -283,7 +283,7 @@ fun PageStrip(pages: List<Bitmap>, modifier: Modifier = Modifier) {
 @Composable
 fun TextCheck(text: String, onText: (String) -> Unit, busy: Boolean, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.capture_text_hint), fontSize = 13.sp, color = tokens.textDim)
+        Text(stringResource(R.string.capture_text_hint), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = tokens.textDim)
         DeskTextField(
             value = text,
             onValueChange = onText,
@@ -313,8 +313,8 @@ fun QrResultCard(text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().background(t.surface, PictureShape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(stringResource(if (wifi) R.string.capture_qr_wifi else R.string.capture_qr_read), fontSize = 13.sp, color = t.textDim)
-        Text(if (secret && !shown) maskedWifi(text) else text, fontSize = 16.sp, fontFamily = MonoFamily, maxLines = 8)
+        Text(stringResource(if (wifi) R.string.capture_qr_wifi else R.string.capture_qr_read), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
+        Text(if (secret && !shown) maskedWifi(text) else text, style = org.desklink.mobile.ui.compose.DeskLinkType.lede, fontFamily = MonoFamily, maxLines = 8)
         if (secret) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(if (shown) R.string.session_password_hide else R.string.session_password_show), { shown = !shown })
     }
 }

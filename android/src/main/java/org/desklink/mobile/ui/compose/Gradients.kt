@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.ui.compose
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+
+// Gradients that depend on a token are made here, so a screen never writes a colour or a Brush literal (GradientSourceScanTest).
+
+/** A fade from the card colour into nothing at the top or bottom of a scrolling body ("there is more this way"). */
+fun scrollFadeBrush(card: Color, top: Boolean): Brush {
+    val fade = listOf(card, card.copy(alpha = 0f))
+    return Brush.verticalGradient(if (top) fade else fade.reversed())
+}
+
+/** Under the title row of the camera: the live picture darkens toward the top so white words stay readable on a white wall. */
+fun scanScrimBrush(): Brush = Brush.verticalGradient(listOf(DeskLinkFixed.scanBg.copy(alpha = 0.6f), Color.Transparent))
+
+/** One soft wash of [color] centred in a box of [size]: the stage behind an onboarding scene. */
+fun washBrush(color: Color, size: androidx.compose.ui.geometry.Size): Brush =
+    Brush.radialGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.5f), radius = size.minDimension * 0.5f)
+
+/** A halo of [color] fading out from the centre of a box of [size]: the glow behind the app mark when it settles in. */
+fun haloBrush(color: Color, size: androidx.compose.ui.geometry.Size): Brush =
+    Brush.radialGradient(listOf(color.copy(alpha = 0.55f), Color.Transparent), center = Offset(size.width / 2, size.height / 2), radius = size.minDimension / 2)

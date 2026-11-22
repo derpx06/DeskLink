@@ -78,6 +78,8 @@ import com.journeyapps.barcodescanner.DefaultDecoderFactory
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.DarkTokens
+import org.desklink.mobile.ui.compose.DeskLinkFixed
+import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.components.DarkSystemBars
 import org.desklink.mobile.ui.compose.components.LaptopGlyph
@@ -110,6 +112,7 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
     val t = tokens
     var installSheet by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -123,11 +126,11 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.welcome_title),
-                style = DeskLinkType.screenTitle.copy(fontSize = 32.sp, lineHeight = 38.sp),
+                style = DeskLinkType.screenTitle,
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.welcome_body), fontSize = 16.sp, lineHeight = 24.sp, color = t.textDim)
+            Text(stringResource(R.string.welcome_body), style = org.desklink.mobile.ui.compose.DeskLinkType.lede, color = t.textDim)
             Spacer(Modifier.height(24.dp))
             // Where the code is: the step people get stuck on. Flat numbered lines, one heading.
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -140,7 +143,7 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(R.string.welcome_no_desklink), fontSize = 13.sp, lineHeight = 19.sp, color = t.textDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
+                Text(stringResource(R.string.welcome_no_desklink), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
                 DeskTextButton(stringResource(R.string.welcome_send_install_link), { installSheet = true }, Modifier.offset(x = (-12).dp))
             }
             DeskTextButton(stringResource(R.string.guide_open), onGuide, Modifier.offset(x = (-12).dp), icon = R.drawable.sym_info)
@@ -162,7 +165,7 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
 private fun WelcomeHero() {
     val t = tokens
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(DeskLinkShape.hero).background(t.surface).clearAndSetSemantics { },
+        Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
         Row(Modifier.padding(vertical = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -182,7 +185,7 @@ internal fun InstallLinkContent() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val installMessage = stringResource(R.string.welcome_install_message, DESKTOP_APP_URL)
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.welcome_install_sheet_title), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.welcome_install_sheet_title), style = org.desklink.mobile.ui.compose.DeskLinkType.sheetTitle, color = t.text, modifier = Modifier.semantics { heading() })
         Text(stringResource(R.string.welcome_install_text, DESKTOP_APP_URL), style = DeskLinkType.rowSummary, color = t.textDim)
         Spacer(Modifier.height(8.dp))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -242,15 +245,14 @@ fun ScanScreen(
     Box(Modifier.fillMaxSize().background(DarkTokens.bg)) {
         if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, onCode = onCode) }
         // Scrims over the live picture: under the title row and behind the hint, so neither is lost on a white wall.
-        val scrim = androidx.compose.ui.graphics.Color.Black
-        Box(Modifier.fillMaxWidth().height(120.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrim.copy(alpha = 0.6f), androidx.compose.ui.graphics.Color.Transparent))))
+        Box(Modifier.fillMaxWidth().height(120.dp).background(org.desklink.mobile.ui.compose.scanScrimBrush()))
         // The page keeps out of a notch and the system bars on every side (landscape, folds).
         Column(Modifier.fillMaxSize().safeContentHorizontal().screenTopPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.sym_close), contentDescription = stringResource(R.string.qr_close), tint = ScanText)
                 }
-                Text(stringResource(R.string.scan_title), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = ScanText, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.scan_title), style = org.desklink.mobile.ui.compose.DeskLinkType.barTitle, color = ScanText, modifier = Modifier.semantics { heading() })
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 // A short, wide window (landscape, a small floating window): the camera frame on the left, the panel on the right.
@@ -265,13 +267,12 @@ fun ScanScreen(
                         // After a failure the reason replaces the hint, as a live region so a screen reader says it. A dark pill keeps it readable on any picture.
                         Text(
                             hintText,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
+                            style = org.desklink.mobile.ui.compose.DeskLinkType.lead,
                             color = ScanText,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .padding(top = 20.dp, start = 24.dp, end = 24.dp)
-                                .background(scrim.copy(alpha = 0.6f), DeskLinkShape.card)
+                                .background(DeskLinkFixed.scanBg.copy(alpha = 0.6f), DeskLinkShape.card)
                                 .padding(horizontal = 16.dp, vertical = 10.dp)
                                 .semantics { if (stopped?.message != null) liveRegion = LiveRegionMode.Assertive },
                         )
@@ -333,7 +334,7 @@ private fun Brackets(
             }
         } else if (!camera) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
-                Text(stringResource(R.string.scan_camera_needed), fontSize = 13.sp, color = ScanText.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+                Text(stringResource(R.string.scan_camera_needed), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = ScanText.copy(alpha = 0.8f), textAlign = TextAlign.Center)
                 SecondaryButton(stringResource(if (cameraBlocked) R.string.perm_open_settings else R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 40.dp)
             }
         }
@@ -349,7 +350,7 @@ private fun TypeAddressRow(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Icon(painterResource(R.drawable.sym_keyboard), contentDescription = null, tint = ScanLink, modifier = Modifier.size(24.dp))
-        Text(stringResource(R.string.scan_type_address), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = ScanLink, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.scan_type_address), style = org.desklink.mobile.ui.compose.DeskLinkType.section.copy(fontWeight = FontWeight.Medium), color = ScanLink, modifier = Modifier.weight(1f))
     }
 }
 
@@ -365,8 +366,8 @@ private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
         // A name has no space to break at: its size stops growing at 1.3x so it is never split in the middle.
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
-                Text(computer.name, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = ScanText, maxLines = 2)
-                Text(onThisNetwork, fontSize = 13.sp, lineHeight = 18.sp, color = ScanDim)
+                Text(computer.name, style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = ScanText, maxLines = 2)
+                Text(onThisNetwork, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = ScanDim)
             }
         }
         val pair = stringResource(R.string.scan_pair_named, computer.name)
@@ -379,8 +380,7 @@ private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
         ) {
             Text(
                 stringResource(R.string.home_pair),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium),
                 color = DarkTokens.onAccent,
                 modifier = Modifier.background(DarkTokens.accent, DeskLinkShape.stadium).padding(horizontal = 20.dp, vertical = 8.dp),
             )
@@ -467,6 +467,7 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
     val t = tokens
     var matched by rememberSaveable(state.stage, state.code) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(
             Modifier
@@ -487,14 +488,14 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                         PairStage.IDLE -> R.string.pair_code_idle_title
                     },
                 ),
-                style = DeskLinkType.screenTitle.copy(fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp),
+                style = DeskLinkType.screenTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
             )
             // One flowing line: the name moves to the next line whole instead of breaking in the middle.
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.Center) {
-                Text(stringResource(R.string.pair_code_with), fontSize = 15.sp, color = t.textDim)
-                Text(state.name, fontSize = 15.sp, fontFamily = MonoFamily, color = t.text)
+                Text(stringResource(R.string.pair_code_with), style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = t.textDim)
+                Text(state.name, style = org.desklink.mobile.ui.compose.DeskLinkType.lead.copy(fontFamily = MonoFamily), color = t.text)
             }
             state.code?.takeIf { state.stage != PairStage.IDLE }?.let { code ->
                 val description = stringResource(R.string.pair_code_description, code.toList().joinToString(" "))
@@ -519,8 +520,8 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                         ) {
                             code.chunked(3).forEach { group ->
                                 Text(
-                                    group, fontFamily = MonoFamily, fontWeight = FontWeight.SemiBold, fontSize = 42.sp, letterSpacing = 4.sp, softWrap = false,
-                                    style = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                                    group, softWrap = false,
+                                    style = org.desklink.mobile.ui.compose.DeskLinkType.code.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
                                 )
                             }
                         }
@@ -528,18 +529,18 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 }
             }
             when (state.stage) {
-                PairStage.ASKED -> Text(stringResource(R.string.pair_code_mismatch), fontSize = 13.sp, color = t.textDim, textAlign = TextAlign.Center)
+                PairStage.ASKED -> Text(stringResource(R.string.pair_code_mismatch), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
                 PairStage.WAITING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = t.accent)
-                    Text(stringResource(R.string.pair_code_waiting, state.name), fontSize = 13.sp, color = t.textDim, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.pair_code_waiting, state.name), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
                 }
-                PairStage.IDLE -> Text(stringResource(R.string.pair_request_hint), fontSize = 13.sp, color = t.textDim, textAlign = TextAlign.Center)
+                PairStage.IDLE -> Text(stringResource(R.string.pair_request_hint), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
             }
             // An error says so with a glyph and words, not by colour alone.
             state.message?.let {
                 Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                     Icon(painterResource(R.drawable.sym_info), contentDescription = null, tint = t.red, modifier = Modifier.size(20.dp))
-                    Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = t.red)
+                    Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.red)
                 }
             }
             Spacer(Modifier.height(24.dp))
