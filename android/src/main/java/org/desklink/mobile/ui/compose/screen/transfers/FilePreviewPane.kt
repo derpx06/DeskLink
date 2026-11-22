@@ -41,30 +41,59 @@ import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.hasPicture
 import org.desklink.mobile.plugins.share.previewKind
 import org.desklink.mobile.ui.compose.DeskLinkType
-import org.desklink.mobile.ui.compose.DeskTextButton
-import org.desklink.mobile.ui.compose.PrimaryButton
+import org.desklink.mobile.ui.compose.components.DetailPane
+import org.desklink.mobile.ui.compose.components.PaneButton
+import org.desklink.mobile.ui.compose.components.PaneButtonKind
+import org.desklink.mobile.ui.compose.components.bg2
+import org.desklink.mobile.ui.compose.DeskLinkFixed
 import org.desklink.mobile.ui.compose.components.EmptyState
 import org.desklink.mobile.ui.compose.components.shimmer
 import org.desklink.mobile.ui.compose.tokens
 
-/** The detail pane of the Files tab on a wide window: the picked file large, what it is, and what can be done with it. */
+/**
+ * The detail pane of the Files tab on a wide window: a translucent rounded pane with the picked file's name and where it came from,
+ * the file itself (a PDF scrolls page by page), and Open / Share / Open with / Remove from list. A different file cross-fades.
+ */
 @Composable
 fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, actions: TransferActions, modifier: Modifier = Modifier) {
-    val t = tokens
-    if (record == null) {
-        Box(modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.Center) {
-            EmptyState(R.drawable.sym_folder, stringResource(R.string.files_select_title), stringResource(R.string.files_select_body))
+    Box(modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
+        androidx.compose.animation.Crossfade(record, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.components.rememberReducedMotion()) 90 else 220), label = "file-pane") { r ->
+            if (r == null) {
+                DetailPane(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        EmptyState(R.drawable.sym_folder, stringResource(R.string.files_select_title), stringResource(R.string.files_select_body))
+                    }
+                }
+            } else {
+                PaneBody(r, deskName, revision, actions)
+            }
         }
-        return
     }
+}
+
+@Composable
+private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, actions: TransferActions) {
+    val t = tokens
     val kind = previewKind(record.mime, record.name)
     val preview by rememberFilePreview(record, 1200, revision)
     val size = org.desklink.mobile.helpers.Sizes.iec(record.size)
     val desk = record.deviceName.ifBlank { deskName }
     val whenText = DateUtils.formatDateTime(LocalContext.current, record.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
     val unavailable = preview.missing || preview.notAllowed
-    Column(modifier.fillMaxSize().background(t.bg).screenTopPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.surface2), contentAlignment = Alignment.Center) {
+    DetailPane(Modifier.fillMaxSize()) {
+        Column {
+            Text(record.name, style = DeskLinkType.paneTitle, color = t.text, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+            Text(
+                when {
+                    preview.missing -> stringResource(R.string.transfers_missing)
+                    preview.notAllowed -> stringResource(R.string.transfers_not_allowed)
+                    else -> stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size) + " \u00b7 " + whenText
+                },
+                style = DeskLinkType.paneMeta.copy(fontFeatureSettings = "tnum"), color = if (unavailable) t.red else t.textDim,
+            )
+        }
+        // `.pages`: the --bg2 well, 16 dp radius, the pages 14 in from its edge.
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.bg2), contentAlignment = Alignment.Center) {
             val bitmap = preview.bitmap
             var pdfFailed by remember(record.id, revision) { mutableStateOf(false) }
             when {
@@ -75,25 +104,14 @@ fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, ac
                 else -> Icon(painterResource(if (preview.missing) R.drawable.sym_broken_image else iconFor(kind)), contentDescription = null, tint = kindGlyphTint(kind), modifier = Modifier.size(64.dp))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(record.name, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = t.text, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
-            Text(
-                when {
-                    preview.missing -> stringResource(R.string.transfers_missing)
-                    preview.notAllowed -> stringResource(R.string.transfers_not_allowed)
-                    else -> stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size) + " · " + whenText
-                },
-                style = DeskLinkType.tabular, fontSize = 14.sp, lineHeight = 20.sp, color = if (unavailable) t.red else t.textDim,
-            )
-        }
         @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             if (!unavailable) {
-                PrimaryButton(stringResource(R.string.files_preview_open), { actions.onOpen(record) }, height = 48.dp)
-                DeskTextButton(stringResource(R.string.transfers_share), { actions.onShare(record) })
-                DeskTextButton(stringResource(R.string.transfers_open_with), { actions.onOpenWith(record) })
+                PaneButton(stringResource(R.string.files_preview_open), { actions.onOpen(record) }, kind = PaneButtonKind.INVERSE)
+                PaneButton(stringResource(R.string.transfers_share), { actions.onShare(record) })
+                PaneButton(stringResource(R.string.transfers_open_with), { actions.onOpenWith(record) }, kind = PaneButtonKind.TEXT)
             }
-            DeskTextButton(stringResource(R.string.transfers_remove), { actions.onRemove(record) })
+            PaneButton(stringResource(R.string.transfers_remove), { actions.onRemove(record) }, kind = PaneButtonKind.TEXT)
         }
     }
 }

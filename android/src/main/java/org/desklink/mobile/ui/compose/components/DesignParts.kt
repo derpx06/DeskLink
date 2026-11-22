@@ -38,6 +38,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import org.desklink.mobile.ui.compose.DeskLinkMotion
+import org.desklink.mobile.ui.compose.DeskLinkFixed
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -318,28 +327,65 @@ fun FileTile(
 
 private val DarkLabel = Color(0xFFE9ECF3)
 
-/** A terminal session as a dark block: its name and size above, the last lines (mono) and a cursor. */
+/**
+ * The design's `.tcard`: the name (14.5/700) and meta (11.5/500 dim) on one baseline above a dark block (`.tpv`: #06080C, 18 dp radius,
+ * 13 x 15 inside, 11/1.65 mono, a 1 dp inner hairline) holding the last lines and a 6 x 12 blinking cursor. [selected] rings the block
+ * 2 dp in the accent (eased); [trailing] is a control at the end of the header (its own 48 dp target); [footer] sits under the block
+ * inside the tap area; [emptyHint] stands in for lines not printed yet.
+ */
 @Composable
-fun TerminalPreviewBlock(name: String, meta: String, lines: List<String>, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun TerminalPreviewBlock(
+    name: String, meta: String, lines: List<String>, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
+    selected: Boolean = false, trailing: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null, emptyHint: String? = null,
+) {
     val t = tokens
-    Column(modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressScale().clip(Radius20).clickable(role = Role.Button, onClick = onClick) else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = DeskLinkType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(meta, style = DeskLinkType.metaSmall, color = t.textDim, maxLines = 1)
-        }
-        Column(Modifier.fillMaxWidth().background(t.terminalBg, Radius20).border(1.dp, t.hairline, Radius20).padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            lines.takeLast(4).forEach { line ->
-                val ok = line.startsWith("PASS") || line.contains("✓")
-                Text(line, style = DeskLinkType.monoSmall, color = if (ok) t.mintOnTerminal else t.terminalFg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+    val ring by androidx.compose.animation.animateColorAsState(if (selected) t.accentText else Color.Transparent, androidx.compose.animation.core.tween(if (reduced) 0 else DeskLinkMotion.BASE), label = "term-ring")
+    val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    val blink: Float = if (reduced || !focused) 1f else {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "cursor").animateFloat(
+            1f, 0f,
+            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = 1100; 1f at 0; 1f at 549; 0f at 550; 0f at 1100 }),
+            label = "blink",
+        ).value
+    }
+    val shape = RoundedCornerShape(18.dp)
+    val hair = t.hairline
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressScale().clip(Radius20).selectable(selected = selected, role = Role.Button, onClick = onClick) else Modifier),
+        ) {
+            Row(Modifier.fillMaxWidth().heightIn(min = if (trailing != null) 48.dp else 0.dp).padding(start = 2.dp, end = if (trailing != null) 48.dp else 2.dp, bottom = if (trailing != null) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                Text(name, style = DeskLinkType.cardName, color = t.text, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.weight(1f))
+                Text(meta, style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 1)
             }
-            Box(Modifier.padding(top = 2.dp).size(width = 7.dp, height = 13.dp).background(t.terminalFg))
+            Column(
+                Modifier.fillMaxWidth()
+                    .drawBehind { if (ring.alpha > 0f) drawRoundRect(ring, topLeft = androidx.compose.ui.geometry.Offset(-1.dp.toPx(), -1.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(19.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
+                    .background(DeskLinkFixed.termBg, shape).border(1.dp, hair, shape).padding(horizontal = 15.dp, vertical = 13.dp),
+            ) {
+                if (lines.isEmpty() && emptyHint != null) Text(emptyHint, style = DeskLinkType.monoPreview, color = DeskLinkFixed.termFg.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                lines.takeLast(4).forEach { line ->
+                    Text(termLine(org.desklink.mobile.ui.compose.ltrRun(line)), style = DeskLinkType.monoPreview, color = DeskLinkFixed.termFg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.padding(top = 2.dp).size(width = 6.dp, height = 12.dp).graphicsLayer { alpha = blink }.background(DeskLinkFixed.termFg))
+            }
+            footer?.invoke()
         }
+        trailing?.let { Box(Modifier.align(Alignment.TopEnd)) { it() } }
     }
 }
 
 private val org.desklink.mobile.ui.compose.DeskLinkColors.mintOnTerminal get() = org.desklink.mobile.ui.compose.DarkTokens.mint
 
-/** A list row: a 54 x 70 thumbnail (or [leading]), title, a dim meta line and a chevron. [selected] lifts it onto strong glass (the open item in a two-pane list). */
+/**
+ * The design's `.item`: a 54 x 70 thumbnail (or [leading], [leadingSize]), a 14.5/650 title and a 12/500 dim meta line (one line each,
+ * ellipsized; two at a large font), 14 between them and the end control, 15 above and below. [chevron] is the 16 dp faint arrow.
+ * [selected] puts the row on glass, spread 12 dp past its sides (the open item of a two-pane list). The row has no side padding:
+ * the screen's 12 dp is the list's content padding.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListRow(
     title: String,
@@ -347,42 +393,82 @@ fun ListRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    /** A file name: a name without spaces stays on one line and loses its middle (never broken between two letters); one with spaces wraps. */
+    fileName: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     chevron: Boolean = true,
+    leadingSize: androidx.compose.ui.unit.DpSize = androidx.compose.ui.unit.DpSize(54.dp, 70.dp),
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val t = tokens
+    val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+    val wash by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else DeskLinkMotion.BASE), label = "row-select")
+    val glassColor = t.glass
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Row(
-        modifier.fillMaxWidth().clip(Radius16)
-            .then(if (selected) Modifier.glass(Radius16, strong = true) else Modifier)
-            .selectable(selected = selected, role = Role.Button, onClick = onClick)
-            .heightIn(min = 72.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.fillMaxWidth()
+            .drawBehind {
+                if (wash > 0f) drawRoundRect(glassColor.copy(alpha = glassColor.alpha * wash), topLeft = androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()))
+            }
+            .then(
+                if (onLongClick == null) Modifier.selectable(selected = selected, role = Role.Button, onClick = onClick)
+                else Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick)
+                    .semantics { this.selected = selected },
+            )
+            .heightIn(min = 48.dp).padding(vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (leading != null) Box(Modifier.size(width = 54.dp, height = 70.dp).clip(Radius12)) { leading() }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(meta, style = DeskLinkType.metaSmall, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (leading != null) Box(Modifier.size(leadingSize).clip(Radius12)) { leading() }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title, style = DeskLinkType.itemTitle, color = t.text,
+                maxLines = if (fileName && title.none(Char::isWhitespace)) 1 else if (big) 3 else 1,
+                overflow = if (fileName) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis,
+            )
+            Text(meta, style = DeskLinkType.itemMeta, color = t.textDim, maxLines = if (big) 3 else 1, overflow = TextOverflow.Ellipsis)
         }
         trailing?.invoke()
-        if (chevron) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(20.dp))
+        if (chevron) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
     }
 }
 
-/** A row of filters ("All", "Images", ...): one is selected. Scrolls sideways when it does not fit. */
+/**
+ * The design's `.fl` chips: 6 apart, each 7 x 11 dp inside a hairline (12.5/600 dim); the selected one is filled with the text colour
+ * and shows the background colour. One row; it scrolls sideways when it does not fit. Each is a 48 dp target (the pill is smaller).
+ */
 @Composable
 fun FilterChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val t = tokens
+    val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+    val ms = if (reduced) 0 else DeskLinkMotion.BASE
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEachIndexed { i, label -> DeskFilterChip(label, i == selected, { onSelect(i) }) }
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            val fill by androidx.compose.animation.animateColorAsState(if (on) t.text else Color.Transparent, androidx.compose.animation.core.tween(ms), label = "chip-fill")
+            val ink by androidx.compose.animation.animateColorAsState(if (on) t.bg else t.textDim, androidx.compose.animation.core.tween(ms), label = "chip-ink")
+            val shape = androidx.compose.foundation.shape.CircleShape
+            Box(
+                Modifier.selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) }).minimumInteractiveComponentSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label, style = DeskLinkType.chip, color = ink, maxLines = 1,
+                    modifier = Modifier.background(fill, shape).border(1.dp, if (on) Color.Transparent else t.hairline, shape).padding(horizontal = 11.dp, vertical = 7.dp),
+                )
+            }
+        }
     }
 }
 
-/** The translucent, 28 dp rounded pane on the right of a two-pane screen (a PDF, a note, a terminal, a settings page). */
+/** The translucent 28 dp pane of a two-pane screen: glass at 55 %, a 70 % hairline, 24 dp inside, 14 between its blocks (`.split>.d`). */
 @Composable
-fun DetailPane(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composable ColumnScope.() -> Unit) {
+fun DetailPane(modifier: Modifier = Modifier, padding: Dp = 24.dp, content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
     Column(
-        modifier.background(t.glass, Radius28).border(1.dp, t.hairline, Radius28).clip(Radius28).padding(padding),
+        modifier.background(t.glass.copy(alpha = t.glass.alpha * 0.55f), Radius28).border(1.dp, t.hairline.copy(alpha = t.hairline.alpha * 0.7f), Radius28).clip(Radius28).padding(padding),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
 }

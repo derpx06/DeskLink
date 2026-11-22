@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.notes
 
+import org.desklink.mobile.ui.compose.DeskLinkType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,7 +53,7 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Icon(painterResource(R.drawable.sym_edit_note), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-            Text(stringResource(R.string.notes_title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f).semantics { heading() })
+            Text(stringResource(R.string.notes_title), style = DeskLinkType.rowTitle, modifier = Modifier.weight(1f).semantics { heading() })
             IconButton(onClick = onNew, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.sym_add), contentDescription = stringResource(R.string.notes_new), tint = t.accentText)
             }
@@ -61,8 +62,8 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
             Box(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp).height(1.dp).background(t.hairline))
             Text(
                 stringResource(R.string.notes_home_empty),
-                fontSize = 13.sp, color = t.textDim,
-                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onNew).padding(start = 56.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                style = DeskLinkType.meta, color = t.textDim,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onNew).padding(start = 56.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             )
         }
         notes.forEach { note ->
@@ -74,9 +75,9 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(note.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(note.label, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val preview = note.body.lineSequence().map(String::trim).filter(String::isNotEmpty).drop(if (note.title.isBlank()) 1 else 0).firstOrNull()
-                    preview?.let { Text(it, fontSize = 12.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    preview?.let { Text(it, style = DeskLinkType.metaSmall, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = stringResource(R.string.notes_pinned), tint = t.accentText, modifier = Modifier.size(16.dp))
             }

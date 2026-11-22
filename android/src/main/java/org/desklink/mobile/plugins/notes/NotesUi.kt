@@ -100,6 +100,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.glass
+import androidx.compose.foundation.shape.CircleShape
+import org.desklink.mobile.ui.compose.components.SectionHeader
+import org.desklink.mobile.ui.compose.components.ListRow
+import org.desklink.mobile.ui.compose.enter
+import org.desklink.mobile.ui.compose.hueTint
+import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.DeskLinkType
@@ -178,7 +185,7 @@ class NotesUi(
             if (atCap) {
                 Text(
                     stringResource(R.string.notes_full),
-                    fontSize = 13.sp, lineHeight = 18.sp, color = t.coralText,
+                    style = DeskLinkType.meta, color = t.coralText,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().background(t.coralContainer, RoundedCornerShape(12.dp)).padding(12.dp),
                 )
             }
@@ -212,7 +219,7 @@ class NotesUi(
             }
             Box(Modifier.weight(1f)) {
                 if (derived == null) {
-                    Spacer(Modifier.fillMaxSize())
+                    org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton()
                 } else if (derived?.found == 0) {
                     EmptyState(
                         R.drawable.sym_edit_note,
@@ -222,13 +229,29 @@ class NotesUi(
                         Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()),
                     )
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = if (floatingNew) 96.dp else 24.dp)) {
-                        items(blocks, key = { b -> when (b) { is NotesModel.Block.Checklist -> b.note.id; is NotesModel.Block.Row -> "row-" + b.notes.first().id } }) { block ->
-                            // Notes slide into place when one is added, deleted or pinned (still with "Remove animations": animateItem follows the scale).
-                            Box(Modifier.animateItem()) {
-                                when (block) {
-                                    is NotesModel.Block.Checklist -> ChecklistRow(block.note) { editing.value = block.note.id }
-                                    is NotesModel.Block.Row -> block.notes.forEach { note -> NoteRow(note) { editing.value = note.id } }
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    org.desklink.mobile.ui.compose.TrackAtmosphere(listState)
+                    fun pinnedOf(b: NotesModel.Block) = when (b) { is NotesModel.Block.Checklist -> b.note.pinned; is NotesModel.Block.Row -> b.notes.first().pinned }
+                    val anyPinned = blocks.any(::pinnedOf)
+                    // Rows of the first six enter with a stagger on the first composition only.
+                    val firstVisit = remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) { delay(700); firstVisit.value = false }
+                    val animateIn = remember { firstVisit.value }
+                    LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 96.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
+                        blocks.forEachIndexed { index, block ->
+                            if (anyPinned && (index == 0 || pinnedOf(blocks[index - 1]) != pinnedOf(block))) {
+                                item(key = "head-" + pinnedOf(block)) {
+                                    org.desklink.mobile.ui.compose.components.GroupLabel(stringResource(if (pinnedOf(block)) R.string.notes_group_pinned else R.string.notes_group_earlier), top = if (index == 0) 18.dp else 14.dp)
+                                }
+                            }
+                            item(key = when (block) { is NotesModel.Block.Checklist -> block.note.id; is NotesModel.Block.Row -> "row-" + block.notes.first().id }) {
+                                // Notes slide into place when one is added, deleted or pinned (still with "Remove animations": animateItem follows the scale).
+                                Box(Modifier.animateItem().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier)) {
+                                    val last = index == blocks.lastIndex || pinnedOf(blocks[index + 1]) != pinnedOf(block)
+                                    when (block) {
+                                        is NotesModel.Block.Checklist -> ChecklistRow(block.note) { editing.value = block.note.id }
+                                        is NotesModel.Block.Row -> block.notes.forEach { note -> NoteRow(note, { editing.value = note.id }, divider = !last) }
+                                    }
                                 }
                             }
                         }
@@ -260,35 +283,41 @@ class NotesUi(
         }
     }
 
-    /** A flat row: title (a pin before it when pinned), one line of the note, its time at the end. The whole row opens the note. */
+    /** The design's note row: a 50 x 64 sheet, the title, one line of the note, its time at the end (11/500 dim). The open note sits on glass. */
     @Composable
-    private fun NoteRow(note: Note, onOpen: () -> Unit) {
+    private fun NoteRow(note: Note, onOpen: () -> Unit, divider: Boolean) {
         val t = tokens
         val pinned = stringResource(R.string.notes_pinned)
-        val big = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
         val line = NotesModel.preview(note)
         Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().background(if (editing.value == note.id) t.surface2 else Color.Transparent)
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen).semantics(mergeDescendants = true) {}
-                    .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextAndTrailing(
-                    Modifier.weight(1f),
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
-                                Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            }
-                            if (line.isNotEmpty()) Text(line, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    },
-                    trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified)), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
-                )
-            }
-            Hairline(Modifier.padding(horizontal = 16.dp))
+            ListRow(
+                note.label, line, onClick = onOpen, selected = editing.value == note.id, chevron = false,
+                leadingSize = androidx.compose.ui.unit.DpSize(50.dp, 64.dp),
+                leading = { NoteThumb() },
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
+                        Text(org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified)), style = DeskLinkType.itemMeta.copy(fontSize = 11.sp), color = t.textDim, maxLines = 1)
+                    }
+                },
+            )
+            if (divider) Hairline()
+        }
+    }
+
+    /** `.ni2`: glass with a hairline, 10 x 8 inside, four 3 dp lines 5 apart: the first amber and 60 % wide, the third 70 %. */
+    @Composable
+    private fun NoteThumb() {
+        val t = tokens
+        Column(
+            Modifier.fillMaxSize().glass(RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            val line = RoundedCornerShape(2.dp)
+            Box(Modifier.fillMaxWidth(0.6f).height(3.dp).background(t.amber, line))
+            Box(Modifier.fillMaxWidth().height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
+            Box(Modifier.fillMaxWidth(0.7f).height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
+            Box(Modifier.fillMaxWidth().height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
         }
     }
 
@@ -313,7 +342,7 @@ class NotesUi(
                             Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         }
                     },
-                    trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.notes_checklist_progress, ticked, items.size)), style = DeskLinkType.rowSummary.tabular(), fontSize = 12.sp, color = t.textFaint, maxLines = 1) },
+                    trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.notes_checklist_progress, ticked, items.size)), style = DeskLinkType.metaSmall.merge(DeskLinkType.rowSummary.tabular()), color = t.textFaint, maxLines = 1) },
                 )
             }
             Column(Modifier.padding(horizontal = 12.dp)) {
@@ -322,7 +351,7 @@ class NotesUi(
                         NotesStore.editNote(host, note.id, loaded = note.modified) { it.copy(body = NotesModel.setChecked(it.body, item.line, done)) }
                     }, color = t.text)
                 }
-                if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), fontSize = 12.sp, color = t.textFaint, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
+                if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
             }
             Hairline(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
@@ -364,7 +393,7 @@ class NotesUi(
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(snippet.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         if (snippet.text.trim() != snippet.label) {
-                                            Text(snippet.text.trim().lineSequence().first(), fontFamily = MonoFamily, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(snippet.text.trim().lineSequence().first(), fontFamily = MonoFamily, style = DeskLinkType.meta, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     Icon(painterResource(R.drawable.sym_content_copy), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(20.dp))
@@ -385,7 +414,7 @@ class NotesUi(
                             Hairline(Modifier.padding(horizontal = 16.dp))
                         }
                     }
-                    item { Text(stringResource(R.string.snippets_copy_hint), fontSize = 12.sp, color = t.textFaint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
+                    item { Text(stringResource(R.string.snippets_copy_hint), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
                 }
             }
         }
@@ -394,7 +423,7 @@ class NotesUi(
     // ---- editor ---------------------------------------------------------------------------------------------
 
     @Composable
-    fun Editor(start: String, onDone: () -> Unit) {
+    fun Editor(start: String, embedded: Boolean = false, inPane: Boolean = false, onDone: () -> Unit) {
         val t = tokens
         val context = LocalContext.current
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -462,10 +491,11 @@ class NotesUi(
         }
 
         // The keyboard's inset as the parent left it (the tab shell takes the bar off it), and a reading column of 720 dp, centred.
-        Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.background(t.bg)), contentAlignment = Alignment.TopCenter) {
+        if (!embedded) org.desklink.mobile.ui.compose.Atmosphere()
         val tooLong = !Shelf.syncable(body)
         Column(
-            Modifier.fillMaxSize().widthIn(max = 720.dp).screenTopPadding().imePadding().onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().widthIn(max = 720.dp).then(if (inPane) Modifier else Modifier.screenTopPadding()).imePadding().onPreviewKeyEvent { e ->
                 // Hardware keyboard: Ctrl+S saves now, Ctrl+P pins, Esc closes (as the back arrow does).
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
@@ -530,16 +560,16 @@ class NotesUi(
             if (status != null) {
                 Row(Modifier.padding(horizontal = 20.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (status != R.string.notes_saving) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
-                    Text(stringResource(status), fontSize = 12.sp, lineHeight = 16.sp, color = t.textFaint)
+                    Text(stringResource(status), style = DeskLinkType.metaSmall, color = t.textFaint)
                 }
             }
             val titleHint = stringResource(R.string.notes_title_hint)
             Box(Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                if (title.isEmpty()) Text(titleHint, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = t.textDim)
+                if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle, color = t.textDim)
                 BasicTextField(
                     value = title,
                     onValueChange = { title = it.replace("\n", "").take(Shelf.MAX_NOTE_TITLE_CHARS); dirty = true },
-                    textStyle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, color = t.text),
+                    textStyle = DeskLinkType.editorTitle.copy(color = t.text),
                     cursorBrush = SolidColor(t.accent),
                     // Next goes on to the body instead of inserting a line break the title does not allow.
                     singleLine = true,
@@ -553,7 +583,7 @@ class NotesUi(
             if (tooLong) {
                 Text(
                     stringResource(R.string.notes_too_long),
-                    fontSize = 13.sp,
+                    style = DeskLinkType.meta,
                     color = t.coralText,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).background(t.coralContainer, RoundedCornerShape(12.dp)).padding(10.dp),
                 )
@@ -564,18 +594,18 @@ class NotesUi(
                 if (reading) {
                     Text(
                         MarkdownLite.render(body),
-                        fontSize = 16.sp,
+                        style = DeskLinkType.rowTitle,
                         lineHeight = 24.sp,
                         color = t.text,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).clickable(onClickLabel = stringResource(R.string.notes_edit)) { reading = false },
                     )
                 } else {
                     Box {
-                        if (body.isEmpty()) Text(bodyHint, fontSize = 16.sp, color = t.textDim)
+                        if (body.isEmpty()) Text(bodyHint, style = DeskLinkType.rowTitle, color = t.textDim)
                         BasicTextField(
                             value = body,
                             onValueChange = { body = it; dirty = true },
-                            textStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = t.text),
+                            textStyle = DeskLinkType.editorBody.copy(color = t.textDim),
                             cursorBrush = SolidColor(t.accent),
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).semantics { contentDescription = bodyHint },

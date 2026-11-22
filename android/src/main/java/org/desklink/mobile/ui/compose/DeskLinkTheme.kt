@@ -283,6 +283,25 @@ object DeskLinkFixed {
     val bezel = Color(0xFF2A2A2E)
     val logoBg = Color(0xFF14213D)
     val viewerBg = Color(0xFF0B0B0C)
+    /** Text and icons on [viewerBg] and on the dark pills over a document or picture. */
+    val viewerFg = Color(0xFFF1F3F8)
+    /** The terminal preview and pane (docs/design): ground, text, and the green / blue / dim of a prompt line. */
+    val termBg = Color(0xFF06080C)
+    val termFg = Color(0xFFC7D0E2)
+    val termGreen = Color(0xFF5FE0B0)
+    val termBlue = Color(0xFF7AA2FF)
+    val termDim = Color(0xFF6B7488)
+    /** A file thumbnail's pastel sheets (pink, blue, rose) and its lines: the same in light and dark, as in the design. */
+    val sheetA = listOf(Color(0xFFF5D3EC), Color(0xFFCF9CC7))
+    val sheetB = listOf(Color(0xFFEEF2FC), Color(0xFFC9D4F2))
+    val sheetC = listOf(Color(0xFFFDEAEA), Color(0xFFEFB9B9))
+    val sheetInk = Color(0xFF141828)
+    /** The scrim of a pill over a page ("Page 3 of 66"): dark in every theme. */
+    val pill = Color(0xD60E1016)
+    /** The hairline round it: white 14 %. */
+    val pillEdge = Color(0x24FFFFFF)
+    /** A PDF page: paper, white in every theme. */
+    val paper = Color(0xFFFFFFFF)
 }
 
 /**
@@ -449,6 +468,35 @@ object DeskLinkType {
     /** Technical text: "Local network · 12 ms · 82%", "120×40". */
     val mono = TextStyle(fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum")
 
+    // The content screens' exact sizes (docs/design/PARITY-content.md): 1 CSS px = 1 dp / 1 sp, em letter-spacing x size.
+    /** A tab's big title ("Files"): 36/1.05 light, -0.04em. */
+    val tabTitle = inter(36, 38, FontWeight.Light, -1.44)
+    /** Under it: 13/500. */
+    val tabSub = inter(13, 20, FontWeight.Medium)
+    /** A list row's title (14.5/650, -0.01em) and its meta (12/500). */
+    val itemTitle = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.145).sp)
+    val itemMeta = inter(12, 18, FontWeight.Medium)
+    /** "Today", "Earlier": 12/600 faint. */
+    val group = inter(12, 18, FontWeight.SemiBold)
+    /** A filter chip: 12.5/600. */
+    val chip = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    /** A detail pane's title (20/700, -0.02em) and its meta (12.5/500). */
+    val paneTitle = inter(20, 24, FontWeight.Bold, -0.4)
+    val paneMeta = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    /** A pane button (13/700), the page pill (11.5/700), a terminal key (12/600). */
+    val paneButton = inter(13, 19, FontWeight.Bold)
+    val pagePill = TextStyle(fontFamily = InterFamily, fontSize = 11.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+    val key = inter(12, 18, FontWeight.SemiBold)
+    /** A note open in its pane: body 14/1.7, title 22/700 -0.02em. */
+    val editorBody = inter(14, 24, FontWeight.Normal)
+    val editorTitle = inter(22, 26, FontWeight.Bold, -0.44)
+    /** A terminal card's name (14.5/700, -0.01em) and meta (11.5/500). */
+    val cardName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.145).sp)
+    val cardMeta = TextStyle(fontFamily = InterFamily, fontSize = 11.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+    /** Terminal preview 11/1.65 mono, the open pane 12/1.65. */
+    val monoPreview = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 18.sp)
+    val monoPane = TextStyle(fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 20.sp)
+
     /** Terminal previews: 11sp mono. */
     val monoSmall = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 15.sp)
 }
@@ -589,7 +637,7 @@ fun DeskLinkDarkTheme(context: Context, content: @Composable () -> Unit) = DeskL
  * and does not animate under reduced motion.
  */
 @Composable
-private fun DeskLinkMaterialTheme(target: DeskLinkColors, dynamic: ColorScheme?, content: @Composable () -> Unit, animate: Boolean = true) {
+internal fun DeskLinkMaterialTheme(target: DeskLinkColors, dynamic: ColorScheme?, content: @Composable () -> Unit, animate: Boolean = true) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val reduced = androidx.compose.runtime.remember(context) { reducedMotionSetting(context) }
     val colors = if (animate) animatedAccent(target, reduced) else target

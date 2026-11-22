@@ -572,6 +572,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="telephony_message_text">%1$s asked to write to this number. Tap to open your messaging app</string>
     <!-- F6: snippets and notes -->
     <string name="notes_title">Notes</string>
+    <plurals name="notes_count_synced">
+        <item quantity="one">%1$d note&#160;· synced with %2$s</item>
+        <item quantity="other">%1$d notes&#160;· synced with %2$s</item>
+    </plurals>
+    <plurals name="notes_count_local">
+        <item quantity="one">%1$d note&#160;· on this phone</item>
+        <item quantity="other">%1$d notes&#160;· on this phone</item>
+    </plurals>
     <string name="notes_subtitle">Synced with your computer, encrypted on this phone</string>
     <string name="pref_plugin_notes_desc">Snippets and notes, synced with the computer and encrypted on this phone</string>
     <string name="notes_tab_notes">Notes</string>
@@ -829,7 +837,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_received_notification">Received %1$s from %2$s</string>
     <string name="files_save_failed_notification">%1$s arrived but could not be saved. It is kept: open Files to try again.</string>
     <string name="files_saved_in">Received files go to %1$s</string>
-    <string name="files_saved_in_downloads">the Downloads folder</string>
+    <string name="files_saved_in_downloads">Downloads</string>
     <string name="files_unsaved_title">%1$s couldn\'t be saved</string>
     <string name="files_unsaved_body">It arrived whole and is kept on this phone. Check there is room, then try again.</string>
     <string name="files_unsaved_retry">Try again</string>
@@ -1210,8 +1218,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     </plurals>
     <string name="files_show_details">Show details</string>
     <string name="files_hide_details">Hide details</string>
-    <string name="files_from_meta">From %1$s&#160;· %2$s</string>
-    <string name="files_to_meta">To %1$s&#160;· %2$s</string>
+    <string name="files_from_meta">%2$s&#160;· from %1$s</string>
+    <string name="files_to_meta">%2$s&#160;· to %1$s</string>
     <string name="bucket_turn_on_title">Turn on the Bucket?</string>
     <string name="bucket_turn_on_body">One folder that stays the same on this phone and on %1$s.</string>
     <string name="bucket_feat_drop_title">Drop a file in</string>

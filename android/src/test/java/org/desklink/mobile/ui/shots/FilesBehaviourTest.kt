@@ -94,11 +94,28 @@ class FilesBehaviourTest {
         compose.onNodeWithText("photo.jpg").assertIsDisplayed()
     }
 
+    @Test fun undoBringsTheRemovedRowBack() {
+        val removed = mutableListOf<String>()
+        show(null, listOf(rec("one.pdf"), rec("two.pdf")), actions(remove = { removed += it.name }))
+        compose.onNodeWithContentDescription("More options for two.pdf", substring = true).performClick()
+        compose.onNodeWithText("Remove from list").performClick()
+        compose.onNodeWithText("Undo").performClick()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), removed)
+        compose.onNodeWithText("two.pdf").assertExists()
+    }
+
     @Test fun theOverflowMenuRemovesThatRowOnly() {
         val removed = mutableListOf<String>()
         show(null, listOf(rec("one.pdf"), rec("two.pdf")), actions(remove = { removed += it.name }))
         compose.onNodeWithContentDescription("More options for two.pdf", substring = true).performClick()
         compose.onNodeWithText("Remove from list").performClick()
+        // The removal waits five seconds behind "Undo", and is made when they pass.
+        compose.onNodeWithText("Undo").assertExists()
+        assertEquals(emptyList<String>(), removed)
+        compose.mainClock.advanceTimeBy(5_500)
+        compose.waitForIdle()
         assertEquals(listOf("two.pdf"), removed)
     }
 

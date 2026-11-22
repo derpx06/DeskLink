@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.terminal
 
+import org.desklink.mobile.ui.compose.DeskLinkType
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.desklink.mobile.ui.compose.tokens
+import org.desklink.mobile.ui.compose.pressScale
+import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.webrtc.terminal.TerminalClient
 
 /**
@@ -60,7 +63,7 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
     DisposableEffect(id) { onDispose { client.leave(id) } }
     androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
         AndroidView(
-            modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().background(t.terminalBg).padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clipToBounds().background(org.desklink.mobile.ui.compose.DeskLinkFixed.termBg).padding(horizontal = 16.dp, vertical = 14.dp),
             factory = { ctx ->
                 TerminalView(ctx, host).also { view ->
                     view.attach(screen)
@@ -69,7 +72,7 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
                 }
             },
         )
-        Row(Modifier.fillMaxWidth().background(t.terminalBg).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             fun key(code: Int) = TerminalKeys.key(code, ctrl = false, alt = false, cursorApp = screen.withEmulator { it.isCursorKeysApplicationMode })?.let(host::send)
             Key("Esc") { key(KeyEvent.KEYCODE_ESCAPE) }
             Key("Tab") { key(KeyEvent.KEYCODE_TAB) }
@@ -82,12 +85,17 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
     }
 }
 
+/** `.keys i`: glass-2 with a hairline, 12 dp radius, 10 x 14 inside, at least 44 wide, 12/600; drawn inside a 48 dp target. */
 @Composable
 private fun Key(label: String, onClick: () -> Unit) {
     val t = tokens
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.heightIn(min = 40.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(t.terminalFg.copy(alpha = 0.12f))
-            .clickable(onClick = onClick).semantics { role = Role.Button }.padding(horizontal = 10.dp),
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).pressScale().clip(shape).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 13.sp, color = t.terminalFg) }
+    ) {
+        Box(Modifier.widthIn(min = 44.dp).glass(shape, strong = true).padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = DeskLinkType.key, color = t.text, maxLines = 1)
+        }
+    }
 }

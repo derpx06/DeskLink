@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.screenTopPadding
 import android.os.Build
 import androidx.compose.foundation.background
@@ -60,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.enter
 import org.desklink.mobile.plugins.folders.BucketUi
 import org.desklink.mobile.plugins.notes.NotesActivity
 import org.desklink.mobile.plugins.notes.NotesUi
@@ -117,87 +120,121 @@ fun FilesTab(
     /** A failed send's "Share again" (null for a failed receive, which only the computer can send again) and its dismissal. */
     onRetryLive: (() -> Unit)? = null,
     onDismissLive: () -> Unit = {},
+    /** The list is not known yet: designed placeholders instead of an empty state. */
+    loading: Boolean = false,
+    /** The list could not be read: one sentence and "Try again" ([onRetryLoad]). */
+    error: Boolean = false,
+    onRetryLoad: () -> Unit = {},
 ) {
     val t = tokens
     val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
     // On a wide window a tap on a file picks it for the detail pane; the pane's Open is the system viewer, as on a phone.
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    // A removal waits five seconds behind "Undo" before it is made (the row is hidden meanwhile); leaving the tab makes it final.
+    var pending by remember { mutableStateOf<TransferRecord?>(null) }
+    val commit = { pending?.let { actions.onRemove(it) }; pending = null }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { commit() } }
+    val shownRecords = remember(records, pending) { if (pending == null) records else records.filter { it.id != pending?.id } }
     val paneActions = remember(actions, wide) {
-        if (!wide) actions else TransferActions(
+        TransferActions(
             actions.onBack, actions.onSendFiles, actions.onCancelLive,
-            onOpen = { selectedId = it.id }, onShare = actions.onShare, onOpenWith = actions.onOpenWith,
-            onRemove = { if (it.id == selectedId) selectedId = null; actions.onRemove(it) },
+            onOpen = if (wide) ({ selectedId = it.id }) else actions.onOpen, onShare = actions.onShare, onOpenWith = actions.onOpenWith,
+            onRemove = { if (it.id == selectedId) selectedId = null; commit(); pending = it },
         )
     }
+    val detailActions = remember(actions, paneActions) { TransferActions(actions.onBack, actions.onSendFiles, actions.onCancelLive, actions.onOpen, actions.onShare, actions.onOpenWith, paneActions.onRemove) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
+    // Rows enter with a stagger on the first composition of the tab only.
+    var entered by remember { mutableStateOf(false) }
+    val animateIn = !entered
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); entered = true }
+    val gap = org.desklink.mobile.ui.compose.components.pageGap(wide)
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().screenTopPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a phone and in the list pane; a single column of 720 dp when the window is wide but not split.
-    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection)) {
-        LargeTitle(
-            stringResource(R.string.files_title),
-            Modifier.padding(top = 12.dp),
-            collapse = collapse.fraction,
-            subtitle = if (savedIn.isNotEmpty()) stringResource(R.string.files_saved_in, savedIn) else null,
-        ) {
-            // One tap away with the Bucket off, too.
-            org.desklink.mobile.ui.compose.DeskTonalButton(stringResource(R.string.home_send_files), actions.onSendFiles, Modifier.padding(end = 4.dp), icon = R.drawable.sym_upload_file, height = 48.dp)
-        }
+    Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
         // At the largest text the live card and the notices would fill the screen before the first file: they fold into one line
         // (what is moving, how many files need you) and open on a tap.
         val attention = sendAgain.size + unsaved.size
         val folds = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.HUGE && (live != null || attention > 0)
         var open by rememberSaveable { mutableStateOf(false) }
-        if (folds) {
-            // The name on its own line (a name without spaces is shortened in the middle, never broken), the state under it.
-            val detail = listOfNotNull(
-                live?.let { it.progress?.let { p -> "${(p * 100).toInt()}%" } ?: it.label },
-                if (attention > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.files_attention, attention, attention) else null,
-            ).joinToString(" · ")
-            val action = stringResource(if (open) R.string.files_hide_details else R.string.files_show_details)
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(t.surface2)
-                    .clickable(role = Role.Button, onClickLabel = action) { open = !open }
-                    .heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    live?.let { Text(it.name, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis) }
-                    Text(detail, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+        // Everything above the list is part of it, in the design's order: the title, what needs you, the chips, then the Bucket.
+        val head: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+            item(key = "files-header") {
+                org.desklink.mobile.ui.compose.components.TabHeader(
+                    stringResource(R.string.files_title),
+                    if (savedIn.isNotEmpty()) stringResource(R.string.files_saved_in, savedIn) else null,
+                ) {
+                    // One tap away with the Bucket off, too.
+                    org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), actions.onSendFiles)
                 }
-                Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+            }
+            if (folds) item(key = "files-fold") {
+                // The name on its own line (a name without spaces is shortened in the middle, never broken), the state under it.
+                val detail = listOfNotNull(
+                    live?.let { it.progress?.let { p -> "${(p * 100).toInt()}%" } ?: it.label },
+                    if (attention > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.files_attention, attention, attention) else null,
+                ).joinToString(" \u00b7 ")
+                val action = stringResource(if (open) R.string.files_hide_details else R.string.files_show_details)
+                Row(
+                    Modifier.padding(top = gap).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button, onClickLabel = action) { open = !open }
+                        .heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        live?.let { Text(it.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis) }
+                        Text(detail, style = DeskLinkType.body, color = t.textDim)
+                    }
+                    Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                }
+            }
+            if (!folds || open) {
+                live?.let { l -> item(key = "files-live") { Box(Modifier.padding(top = gap)) { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(l, actions.onCancelLive, onRetry = onRetryLive, onDismiss = onDismissLive) } } }
+                if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) item(key = "files-notices") {
+                    // Notices scroll inside a share of the screen: several of them, or a large font, must not push the files off it.
+                    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+                    val fraction = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f && screenHeight >= 600) 0.7f else 0.45f
+                    Column(Modifier.padding(top = gap).heightIn(max = (screenHeight * fraction).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sendAgain.forEach { item -> SendAgainCard(item, onSendAgain, onDismissSendAgain) }
+                        unsaved.forEach { item -> UnsavedCard(item, item.id in retrying, onRetryUnsaved, onDiscardUnsaved) }
+                    }
+                }
+            }
+            if (shownRecords.isNotEmpty() && !error && !loading) item(key = "recent-chips") {
+                org.desklink.mobile.ui.compose.screen.transfers.FileChipsRow(FileFilter.entries[filter], { filter = it.ordinal; showAll = false }, Modifier.padding(top = gap - 7.dp))
             }
         }
-        if (!folds || open) {
-        // Sticky: the running transfer stays in view however far the list is scrolled.
-        live?.let { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(it, actions.onCancelLive, onRetry = onRetryLive, onDismiss = onDismissLive) }
-        if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) {
-            // Notices scroll inside a share of the screen: several of them, or a large font, must not push the files off it.
-            // At a large font one card is taller than 45 %: its button was cut off at the edge of the scrolling box, unseen.
-            // A short (landscape) screen keeps 45 %: the files must stay in view there.
-            val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-            val fraction = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f && screenHeight >= 600) 0.7f else 0.45f
-            val share = (screenHeight * fraction).dp
-            Column(Modifier.heightIn(max = share).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sendAgain.forEach { item -> SendAgainCard(item, onSendAgain, onDismissSendAgain) }
-                unsaved.forEach { item -> UnsavedCard(item, item.id in retrying, onRetryUnsaved, onDiscardUnsaved) }
-            }
-        }
-        }
-        Box(Modifier.weight(1f)) {
-            // Filtered and grouped when the files, the chip or "Show all" change, not on every tick of the screen.
-            val limit = if (showAll) Int.MAX_VALUE else RECENT_LIMIT
-            val view = androidx.compose.runtime.remember(records, filter, limit) { FilesView.of(records, FileFilter.entries[filter], limit) }
-            bucket.Screen(deviceId, onBack = {}, embedded = true, onSendFiles = actions.onSendFiles, below = {
-                recentTransfers(
-                    deskName, live, records, revision, paneActions, selectedId = if (wide) selectedId else null,
-                    filter = FileFilter.entries[filter], onFilter = { filter = it.ordinal; showAll = false },
-                    view = view, limit = limit, onShowAll = { showAll = true },
-                )
-            })
+        // Filtered and grouped when the files, the chip or "Show all" change, not on every tick of the screen.
+        val limit = if (showAll) Int.MAX_VALUE else RECENT_LIMIT
+        val view = androidx.compose.runtime.remember(shownRecords, filter, limit) { FilesView.of(shownRecords, FileFilter.entries[filter], limit) }
+        bucket.Screen(
+            deviceId, onBack = {}, embedded = true, onSendFiles = actions.onSendFiles, above = head, sectionGap = gap,
+            sidePadding = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp),
+            below = {
+                when {
+                    error -> item(key = "files-error") {
+                        EmptyState(R.drawable.sym_broken_image, stringResource(R.string.files_error_title), stringResource(R.string.files_error_body)) {
+                            PrimaryButton(stringResource(R.string.files_try_again), onRetryLoad, height = 48.dp)
+                        }
+                    }
+                    loading -> item(key = "files-loading") { Box(Modifier.padding(top = gap)) { org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton() } }
+                    else -> recentTransfers(
+                        deskName, live, shownRecords, revision, paneActions, selectedId = if (wide) selectedId else null,
+                        filter = FileFilter.entries[filter], onFilter = { filter = it.ordinal; showAll = false },
+                        view = view, limit = limit, onShowAll = { showAll = true }, animateIn = animateIn, gap = gap,
+                    )
+                }
+            },
+        )
+        pending?.let { r ->
+            org.desklink.mobile.ui.compose.screen.transfers.UndoBar(
+                stringResource(R.string.files_removed, r.name), stringResource(R.string.undo),
+                onUndo = { pending = null }, onExpire = { commit() },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+            )
         }
     }
     }
@@ -205,8 +242,8 @@ fun FilesTab(
     if (!wide) { listPane(); return }
     org.desklink.mobile.ui.compose.components.TwoPane(
         list = listPane,
-        detail = { org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(records.firstOrNull { it.id == selectedId } ?: records.firstOrNull(), deskName, revision, actions) },
-        listWidth = 440.dp,
+        detail = { org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(shownRecords.firstOrNull { it.id == selectedId } ?: shownRecords.firstOrNull(), deskName, revision, detailActions) },
+        listWidth = 440.dp, divider = false, listFraction = 0.41f,
     )
 }
 
@@ -249,8 +286,8 @@ private fun NoticeCard(title: String, body: String, primary: String, onPrimary: 
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = t.coralText)
-            Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = t.text)
+            Text(title, style = DeskLinkType.section.copy(fontWeight = FontWeight.Medium), color = t.coralText)
+            Text(body, style = DeskLinkType.body, color = t.text)
         }
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.End)) {
@@ -292,34 +329,38 @@ fun NotesTab(
     val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
     val editor: @Composable (String) -> Unit = { id ->
         // A different note (or a new one) starts a fresh editor; the shell takes the tab bar off the keyboard's inset.
-        androidx.compose.runtime.key(id) { notes.Editor(id) { notes.editing.value = null } }
+        androidx.compose.runtime.key(id) { notes.Editor(id, embedded = true, inPane = wide) { notes.editing.value = null } }
     }
     // A phone: the editor replaces the tab. A tablet or a wide window: the list stays, the editor is its detail.
     if (editing != null && !wide) { editor(editing); return }
-    val collapse = org.desklink.mobile.ui.compose.components.rememberHeaderCollapse()
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.TopCenter) {
-    // One column on a wide screen (a tablet): lines stay short.
-    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).nestedScroll(collapse.connection).dismissKeyboardOnScroll()) {
-        // New note lives in the header, on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
-        // The subtitle gives way at a large font (TextScale.LARGE), as on the other tabs.
+    Box(Modifier.fillMaxSize().screenTopPadding(), contentAlignment = Alignment.TopCenter) {
+    // One column on a wide screen (a tablet): lines stay short. The page's own side padding: 12 on a phone, 4 / 28 in a list pane.
+    val side = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp)
+    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side).dismissKeyboardOnScroll()) {
+        // New note is the header's round "+", on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
-        LargeTitle(stringResource(R.string.notes_title), Modifier.padding(top = 12.dp), subtitle = stringResource(R.string.notes_subtitle).takeUnless { big || wide }, collapse = collapse.fraction) {
+        val revision by org.desklink.mobile.plugins.notes.NotesStore.revision.collectAsState()
+        val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).size }
+        val synced by androidx.compose.runtime.produceState(org.desklink.mobile.plugins.notes.computerSyncReady()) { while (true) { value = org.desklink.mobile.plugins.notes.computerSyncReady(); kotlinx.coroutines.delay(2_000) } }
+        val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, deskName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
+        org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.notes_title), sub, Modifier.padding(top = 10.dp)) {
             // The same height with or without the button, so the segments below do not jump when the view changes.
-            if (segment == 0) NewNoteButton { notes.editing.value = NotesActivity.NEW } else Spacer(Modifier.height(48.dp))
+            if (segment == 0) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_add, stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }) else Spacer(Modifier.height(48.dp))
         }
+        Spacer(Modifier.height(14.dp))
         val segments = listOf(stringResource(R.string.notes_tab_notes), stringResource(R.string.notes_tab_snippets), stringResource(R.string.notes_tab_clipboard))
         val search: @Composable (Modifier) -> Unit = { m -> DeskSearchField(query, { query = it }, stringResource(if (big) R.string.notes_search else R.string.notes_search_all), stringResource(R.string.palette_clear), m) }
         // Decided by the room this pane has, not the window's width (the list is a 360 dp pane beside the editor on a tablet).
         androidx.compose.foundation.layout.BoxWithConstraints {
             if (maxWidth >= 640.dp) {
                 // Wide or sideways: the search and the three views share one row (a landscape phone has no height to spend on two).
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (segment < 2) search(Modifier.weight(1f)) else Box(Modifier.weight(1f))
                     SegmentedControl(segments, segment, { segment = it }, Modifier.width(360.dp))
                 }
             } else {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SegmentedControl(segments, segment, { segment = it })
                     if (segment < 2) search(Modifier)
                 }
@@ -339,23 +380,21 @@ fun NotesTab(
     org.desklink.mobile.ui.compose.components.TwoPane(
         list = listPane,
         detail = {
-            if (editing != null) editor(editing)
-            else Box(Modifier.fillMaxSize().background(t.bg).screenTopPadding(), contentAlignment = Alignment.Center) {
-                EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
-                    PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
+            Box(Modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
+                // One editor at a time (a second one alive during a cross-fade would save over the first): a new pick fades in.
+                androidx.compose.runtime.key(editing) { val id = editing
+                    org.desklink.mobile.ui.compose.components.DetailPane(Modifier.fillMaxSize().then(Modifier.enter()), padding = 0.dp) {
+                        if (id != null) editor(id)
+                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
+                                PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
+                            }
+                        }
+                    }
                 }
             }
         },
-        listWidth = 400.dp,
-    )
-}
-
-/** "New" with a plus: a tonal pill in the header (TalkBack says "New note"). */
-@Composable
-private fun NewNoteButton(onClick: () -> Unit) {
-    val label = stringResource(R.string.notes_new)
-    org.desklink.mobile.ui.compose.DeskTonalButton(
-        stringResource(R.string.notes_new_short), onClick, Modifier.semantics { contentDescription = label }, icon = R.drawable.sym_add, height = 48.dp,
+        listWidth = 400.dp, divider = false, listFraction = 0.41f,
     )
 }
 
