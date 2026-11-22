@@ -24,7 +24,8 @@ class ColourLiteralScanTest {
      * Gradients.kt when its screen is next touched). A new file here needs a reason; a new gradient elsewhere fails.
      */
     private val gradientFiles = setOf(
-        "ui/compose/DeskLinkTheme.kt", "ui/compose/Accent.kt", "ui/compose/Gradients.kt", "ui/compose/Atmosphere.kt",
+        "ui/compose/DeskLinkTheme.kt", "ui/compose/Accent.kt", "ui/compose/Gradients.kt", "plugins/folders/BucketUi.kt", "ui/compose/screen/transfers/FilesDesign.kt", // slice B: file-tile art built from tokens
+         "ui/compose/Atmosphere.kt",
         "ui/compose/components/Surfaces.kt", "ui/compose/components/DeskLinkComponents.kt", "ui/compose/components/DesignParts.kt",
         "ui/compose/shell/TabsShell.kt", "ui/compose/screen/home/HomeMediaUi.kt",
         "plugins/mousepad/DeskControls.kt", "plugins/terminal/TerminalChrome.kt",

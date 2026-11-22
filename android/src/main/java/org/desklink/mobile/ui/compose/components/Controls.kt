@@ -216,8 +216,7 @@ fun QuickActionTile(
             .clickable(interactionSource = source, indication = ripple(), enabled = enabled || onDisabledClick != null, role = Role.Button) {
                 if (enabled) onClick() else { haptics.perform(Haptic.FAILURE); onDisabledClick?.invoke() }
             }
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 2.dp),
+            .heightIn(min = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -225,7 +224,7 @@ fun QuickActionTile(
             Icon(painterResource(icon), contentDescription = null, tint = if (enabled) (hue ?: t.textDim) else t.textFaint, modifier = Modifier.size(24.dp))
         }
         CappedFontScale(1.3f) {
-            Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, textAlign = TextAlign.Center, color = if (enabled) t.text else t.textDim)
+            Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall.copy(fontSize = 11.sp, letterSpacing = (-0.1).sp), textAlign = TextAlign.Center, color = if (enabled) t.text else t.textDim)
         }
     }
 }

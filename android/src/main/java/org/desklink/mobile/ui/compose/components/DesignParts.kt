@@ -335,9 +335,9 @@ fun NowPlayingChip(
 
 /** The design's three document tiles: a coloured band over the top 42 % and a pale page below it (fixed art, the same in light and dark). */
 enum class FileTone(val band: Pair<Color, Color>, val page: Pair<Color, Color>) {
-    PLUM(Color(0xFF9C2F8E) to Color(0xFF5A1D63), Color(0xFFF5D3EC) to Color(0xFFCF9CC7)),
-    BLUE(Color(0xFF3B5BB5) to Color(0xFF223A7D), Color(0xFFEEF2FC) to Color(0xFFC9D4F2)),
-    RED(Color(0xFFD65A5A) to Color(0xFF9A2F3B), Color(0xFFFDEAEA) to Color(0xFFEFB9B9)),
+    PLUM(DeskLinkFixed.bandA.let { it[0] to it[1] }, DeskLinkFixed.sheetA.let { it[0] to it[1] }),
+    BLUE(DeskLinkFixed.bandB.let { it[0] to it[1] }, DeskLinkFixed.sheetB.let { it[0] to it[1] }),
+    RED(DeskLinkFixed.bandC.let { it[0] to it[1] }, DeskLinkFixed.sheetC.let { it[0] to it[1] }),
 }
 
 /**
@@ -387,7 +387,7 @@ private fun BoxScope.BoxWithLines() {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
         val top = maxHeight * 0.52f
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = top), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(4) { i -> Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF141828).copy(alpha = if (i == 0) 0.22f else 0.16f), CircleShape)) }
+            repeat(4) { i -> Box(Modifier.fillMaxWidth().height(3.dp).background(DeskLinkFixed.sheetInk.copy(alpha = if (i == 0) 0.22f else 0.16f), CircleShape)) }
         }
     }
 }

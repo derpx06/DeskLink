@@ -296,6 +296,10 @@ object DeskLinkFixed {
     val sheetB = listOf(Color(0xFFEEF2FC), Color(0xFFC9D4F2))
     val sheetC = listOf(Color(0xFFFDEAEA), Color(0xFFEFB9B9))
     val sheetInk = Color(0xFF141828)
+    /** The document tiles' coloured band (plum, blue, red; top, bottom): fixed art. */
+    val bandA = listOf(Color(0xFF9C2F8E), Color(0xFF5A1D63))
+    val bandB = listOf(Color(0xFF3B5BB5), Color(0xFF223A7D))
+    val bandC = listOf(Color(0xFFD65A5A), Color(0xFF9A2F3B))
     /** The scrim of a pill over a page ("Page 3 of 66"): dark in every theme. */
     val pill = Color(0xD60E1016)
     /** The hairline round it: white 14 %. */
