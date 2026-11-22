@@ -338,7 +338,7 @@ class NotesUi(
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen)
-                    .semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 8.dp),
+                    .semantics(mergeDescendants = true) {}.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextAndTrailing(
@@ -352,7 +352,7 @@ class NotesUi(
                     trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.notes_checklist_progress, ticked, items.size)), style = DeskLinkType.metaSmall.merge(DeskLinkType.rowSummary.tabular()), color = t.textFaint, maxLines = 1) },
                 )
             }
-            Column(Modifier.padding(horizontal = 12.dp)) {
+            Column(Modifier.padding(start = 0.dp)) {
                 items.take(4).forEach { item ->
                     CheckItem(item.label, item.done, { done ->
                         NotesStore.editNote(host, note.id, loaded = note.modified) { it.copy(body = NotesModel.setChecked(it.body, item.line, done)) }
@@ -360,7 +360,7 @@ class NotesUi(
                 }
                 if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
             }
-            Hairline(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            Hairline(Modifier.padding(top = 8.dp))
         }
     }
 
