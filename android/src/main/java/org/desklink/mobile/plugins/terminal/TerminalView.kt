@@ -264,10 +264,12 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         screen?.listener = this
+        updateBlink()
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(gridRunnable)
+        removeCallbacks(blink)
         stopSelection()
         screen?.takeIf { it.listener === this }?.listener = null
         super.onDetachedFromWindow()
@@ -418,7 +420,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             canvas.drawColor(emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND])
             canvas.save()
             canvas.translate(-panX.toFloat(), -panY.toFloat())
-            painter.render(canvas, emulator, topRow, selection, cursorOn = true)
+            painter.render(canvas, emulator, topRow, selection, cursorOn = cursorPhase)
             canvas.restore()
         }
     }
@@ -571,8 +573,32 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
 
     // ---- keyboard ---------------------------------------------------------------------------------
 
+    /** The cursor blinks (about 1 Hz) only while this view has the keys; an unfocused terminal shows it steady. */
+    private var cursorPhase = true
+    private val blink = object : Runnable {
+        override fun run() {
+            cursorPhase = !cursorPhase
+            invalidate()
+            postDelayed(this, BLINK_MS)
+        }
+    }
+
+    private fun updateBlink() {
+        removeCallbacks(blink)
+        cursorPhase = true
+        if (hasFocus() && isAttachedToWindow) postDelayed(blink, BLINK_MS)
+        invalidate()
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        updateBlink()
+    }
+
     fun showKeyboard() {
         requestFocus()
+        // Compose may have moved focus around: start the IME's connection afresh, then ask for it both ways.
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).restartInput(this)
         // An explicit request: SHOW_IMPLICIT may be refused, and was.
         androidx.core.view.ViewCompat.getWindowInsetsController(this)
             ?.show(androidx.core.view.WindowInsetsCompat.Type.ime())
@@ -708,6 +734,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     }
 
     companion object {
+        private const val BLINK_MS = 530L
         /** The (rows, columns) the terminal screen last asked for, else the fallbacks. */
         fun rememberedGrid(context: Context, fallbackRows: Int, fallbackCols: Int): Pair<Int, Int> {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

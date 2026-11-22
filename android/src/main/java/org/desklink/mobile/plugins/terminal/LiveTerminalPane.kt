@@ -4,6 +4,7 @@ package org.desklink.mobile.plugins.terminal
 import org.desklink.mobile.ui.compose.DeskLinkType
 import android.view.KeyEvent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
         (client.sink(id, grid.first, grid.second) as TerminalScreen).also { s -> s.withEmulator { it.mColors.reset() } }
     }
     var viewRef by remember { mutableStateOf<TerminalView?>(null) }
+    var focused by remember { mutableStateOf(false) }
     val host = remember(id) {
         object : TerminalView.Host {
             override fun send(bytes: ByteArray) = client.sendInput(id, bytes)
@@ -63,11 +65,14 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
     DisposableEffect(id) { onDispose { client.leave(id) } }
     androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
         AndroidView(
-            modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clipToBounds().background(org.desklink.mobile.ui.compose.DeskLinkFixed.termBg).padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clipToBounds().background(org.desklink.mobile.ui.compose.DeskLinkFixed.termBg)
+                // The focus ring: this terminal has the keys.
+                .border(2.dp, if (focused) t.accent else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
             factory = { ctx ->
                 TerminalView(ctx, host).also { view ->
                     view.attach(screen)
                     viewRef = view
+                    view.setOnFocusChangeListener { _, has -> focused = has }
                     if (hasHardKeyboard(ctx.resources.configuration)) view.post { view.requestFocus() }
                 }
             },
