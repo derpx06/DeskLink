@@ -34,6 +34,10 @@ import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.TextAndTrailing
+import org.desklink.mobile.ui.compose.hueTint
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.pressScale
+import androidx.compose.foundation.shape.RoundedCornerShape
 import org.desklink.mobile.ui.compose.tokens
 
 /** The small word at the end of a row: a step is pending, or the feature is off on this phone. Nothing means "just open it". */
@@ -67,8 +71,11 @@ internal fun ActionRow(
     divider: Boolean = true,
     /** The width the glyph is centred in: 40 where the list also has pictures (Recently), else 24. */
     iconBox: Dp = 24.dp,
+    /** Set: a glass row with a hue-tinted 40 dp icon tile (the "All actions" look). Unset: the flat list row. */
+    hue: androidx.compose.ui.graphics.Color? = null,
 ) {
     val t = tokens
+    if (hue != null) { HuedRow(icon, title, line, spoken, label, onClick, modifier, pill, dimmed, hue); return }
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -105,6 +112,41 @@ internal fun ActionRow(
     }
 }
 
+/** The glass row: 40 dp hue tile, title 14.5/600, line 12/500 dim (two lines, whole at a large font), a faint 16 dp chevron; a 56 dp target. */
+@Composable
+private fun HuedRow(
+    @DrawableRes icon: Int, title: String, line: String, spoken: String, label: String, onClick: () -> Unit, modifier: Modifier,
+    pill: RowPill, dimmed: Boolean, hue: androidx.compose.ui.graphics.Color,
+) {
+    val t = tokens
+    val tint = t.hueTint(hue)
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+    Row(
+        modifier.fillMaxWidth().pressScale().glass(Radius16).clip(Radius16)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+                onClick(label) { onClick(); true }
+            }
+            .heightIn(min = 64.dp)
+            .padding(15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(40.dp).background(tint.tile, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = if (dimmed) t.textFaint else tint.glyph, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (dimmed) t.textDim else t.text)
+            Text(line, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = t.textDim, maxLines = if (large) Int.MAX_VALUE else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (pill != RowPill.NONE) Pill(pill) else Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
+    }
+}
+
+private val Radius16 = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+
 @Composable
 private fun Pill(pill: RowPill) {
     val t = tokens
@@ -116,7 +158,7 @@ private fun Pill(pill: RowPill) {
 
 /** A feature as a flat row: its name, state in one line, and a pill only where a step is pending. */
 @Composable
-internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, onRow: (Feature, FeatureStatus) -> Unit) {
+internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, onRow: (Feature, FeatureStatus) -> Unit) {
     val status = Everything.status(f, state)
     val name = stringResource(f.name, state.name)
     val line = stringResource(Everything.line(f, status), state.name)
@@ -124,7 +166,7 @@ internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, on
     val word = stringResource(Everything.statusWord(status))
     ActionRow(
         f.icon, name, line, spoken = "$name. $word. $line", label = label, onClick = { onRow(f, status) },
-        pill = pillFor(status), dimmed = status is FeatureStatus.Off, divider = divider,
+        pill = pillFor(status), dimmed = status is FeatureStatus.Off, divider = divider, hue = hue,
     )
 }
 

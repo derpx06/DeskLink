@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pair_code_pairing">Pairing…</string>
+    <string name="all_clear_search">Clear search</string>
     <string name="palette_nothing_try">Try a feature, a file name, a note or a setting.</string>
     <plurals name="home_setup_names">
         <item quantity="one">%1$d permission left: %2$s</item>

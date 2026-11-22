@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
@@ -157,7 +158,7 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
 }
 
 /**
- * A 52 dp stadium field on the raised surface for searching: the text at 16 sp, the accent caret, a dim [placeholder],
+ * A 48 dp glass field (12 dp corners, search glyph) for searching: the text at 16 sp, the accent caret, a dim [placeholder],
  * and a clear button once something is typed. TalkBack calls the field [label] (the placeholder by default: a placeholder
  * is not a label once something is typed). The IME's Search key calls [onSearch].
  */
@@ -175,9 +176,11 @@ fun DeskSearchField(
     val t = tokens
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).background(t.surface2, DeskLinkShape.stadium).padding(start = 18.dp, end = 6.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).glass(RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(painterResource(org.desklink.mobile.R.drawable.sym_search), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             // Two lines at large text: the hint is the field's purpose, not something to cut to "Search notes and sni...".
             if (value.isEmpty()) Text(placeholder, fontSize = 16.sp, color = t.textDim, maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE) 2 else 1, overflow = TextOverflow.Ellipsis)

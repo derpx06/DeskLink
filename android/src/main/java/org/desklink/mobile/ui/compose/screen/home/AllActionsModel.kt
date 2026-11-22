@@ -3,7 +3,9 @@ package org.desklink.mobile.ui.compose.screen.home
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.Color
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel.Action
 
 /** The six groups of the "All actions" screen, in the order they are listed. */
@@ -40,6 +42,19 @@ object AllActions {
         Everything.CALLS to ActionGroup.PHONE, Everything.CONTACTS to ActionGroup.PHONE, "tiles" to ActionGroup.PHONE,
         "guide" to ActionGroup.HELP,
     )
+
+    /** One hue per row, the same as Home's shortcuts where Home has one. */
+    private val hues = mapOf(
+        "send-files" to IconHues.send, "send-link" to IconHues.link, "clipboard" to IconHues.clipboard, "bucket" to IconHues.bucket,
+        "desk-screen" to IconHues.computer, "extend" to IconHues.computer, "share-screen" to IconHues.unlock, Everything.GLIDE to IconHues.link,
+        "sound" to IconHues.ring, "terminals" to IconHues.terminals, "notes" to IconHues.notes, "lock" to IconHues.lock, "unlock" to IconHues.unlock,
+        "ring" to IconHues.ring, "ping" to IconHues.computer, Everything.MEDIA to IconHues.bucket, "pair" to IconHues.link,
+        Everything.NOTIFICATIONS to IconHues.notes, Everything.DESK_NOTIFICATIONS to IconHues.notes, Everything.CALLS to IconHues.lock,
+        Everything.CONTACTS to IconHues.clipboard, "tiles" to IconHues.more, "guide" to IconHues.more,
+        Action.NEW_TERMINAL to IconHues.terminals, Action.NEW_NOTE to IconHues.notes,
+    )
+
+    fun hue(id: String): Color = hues[id] ?: IconHues.more
 
     /** Beside the feature whose group they share, right after it. */
     private val extras = mapOf(
