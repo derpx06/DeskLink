@@ -355,7 +355,7 @@ fun TerminalPreviewBlock(
         Column(
             Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressScale().clip(Radius20).selectable(selected = selected, role = Role.Button, onClick = onClick) else Modifier),
         ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = if (trailing != null) 48.dp else 0.dp).padding(start = 2.dp, end = if (trailing != null) 48.dp else 2.dp, bottom = if (trailing != null) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().heightIn(min = if (trailing != null) 48.dp else 0.dp).padding(start = 2.dp, end = if (trailing != null) 48.dp else 2.dp, bottom = if (trailing != null) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = if (trailing != null) Alignment.CenterVertically else Alignment.Bottom) {
                 Text(name, style = DeskLinkType.cardName, color = t.text, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.weight(1f))
                 Text(meta, style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 1)

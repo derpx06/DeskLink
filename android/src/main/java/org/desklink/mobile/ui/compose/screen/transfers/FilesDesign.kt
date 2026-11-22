@@ -84,7 +84,7 @@ fun FileThumb(kindOf: org.desklink.mobile.plugins.share.PreviewKind, preview: Fi
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(sheet)))
                 if (preview.missing) {
                     Icon(painterResource(R.drawable.sym_broken_image), contentDescription = null, tint = if (t.isHighContrast) t.red else DeskLinkFixed.sheetInk, modifier = Modifier.size(24.dp))
-                } else if (!kindOf.hasPicture && kindOf != org.desklink.mobile.plugins.share.PreviewKind.AUDIO && kindOf != org.desklink.mobile.plugins.share.PreviewKind.ARCHIVE) {
+                } else if (kindOf == org.desklink.mobile.plugins.share.PreviewKind.PDF || kindOf == org.desklink.mobile.plugins.share.PreviewKind.TEXT || kindOf == org.desklink.mobile.plugins.share.PreviewKind.OTHER) {
                     // Three lines, 9 dp in from the sides, 13 down, 7 apart.
                     Column(Modifier.fillMaxSize().padding(horizontal = 9.dp).padding(top = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(4) { i -> Box(Modifier.fillMaxWidth().height(3.dp).background(ink.copy(alpha = if (i == 0) 0.22f else 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
