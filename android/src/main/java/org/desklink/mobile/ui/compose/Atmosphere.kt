@@ -92,10 +92,20 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         val w = size.width
         val d = drift?.value ?: 0f
         val dy = -scroll()
+        // An eased falloff (no straight line to transparent, which shows as a visible rim) and a longer reach.
+        // An eased falloff (no straight line to transparent, which shows as a visible rim) and a longer reach.
         fun glow(c: Color, cx: Float, cy: Float, r: Float) =
-            drawRect(Brush.radialGradient(listOf(c, Color.Transparent), center = Offset(cx, cy + dy), radius = r), topLeft = Offset(0f, 0f), size = size)
-        glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), w * 1.0f)
-        glow(teal, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), w * 0.8f)
-        glow(violet, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), w * 0.85f)
+            drawRect(
+                Brush.radialGradient(
+                    0f to c, 0.2f to c.copy(alpha = c.alpha * 0.78f), 0.4f to c.copy(alpha = c.alpha * 0.46f),
+                    0.6f to c.copy(alpha = c.alpha * 0.21f), 0.8f to c.copy(alpha = c.alpha * 0.06f), 1f to Color.Transparent,
+                    center = Offset(cx, cy + dy), radius = r,
+                ),
+                topLeft = Offset(0f, 0f), size = size,
+            )
+        val reach = maxOf(w, size.height * 0.62f)
+        glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f)
+        glow(teal, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f)
+        glow(violet, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f)
     }
 }
