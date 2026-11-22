@@ -65,6 +65,15 @@ import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.enter
 import org.desklink.mobile.plugins.folders.BucketUi
 import org.desklink.mobile.plugins.notes.NotesActivity
+import org.desklink.mobile.plugins.notes.isTrashed
+import org.desklink.mobile.plugins.notes.handleListKey
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import org.desklink.mobile.plugins.notes.NotesUi
 import org.desklink.mobile.ui.compose.components.Hairline
 import org.desklink.mobile.ui.compose.components.DeskSearchField
@@ -326,31 +335,53 @@ fun NotesTab(
     var shared by remember(clipboardOn) { mutableStateOf(clipboardOn) }
     val setShared: (Boolean) -> Unit = { shared = it; onClipboard(it) }
     val editing = notes.editing.value
+    val list = org.desklink.mobile.plugins.notes.rememberNotesListState(host)
     val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
+    // Three columns (rail | list | editor) from 900 dp; below that the rail's views are the chip row above the list.
+    val threeColumns = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
     val editor: @Composable (String) -> Unit = { id ->
         // A different note (or a new one) starts a fresh editor; the shell takes the tab bar off the keyboard's inset.
         androidx.compose.runtime.key(id) { notes.Editor(id, embedded = true, inPane = wide) { notes.editing.value = null } }
     }
     // A phone: the editor replaces the tab. A tablet or a wide window: the list stays, the editor is its detail.
     if (editing != null && !wide) { editor(editing); return }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val paneFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var searchHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (wide) runCatching { paneFocus.requestFocus() } }
+    LaunchedEffect(editing) { if (editing == null) list.focus = false }
+    val railShown = threeColumns && segment == 0 && list.railOpen
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().screenTopPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(
+        Modifier.fillMaxSize().screenTopPadding()
+            .focusRequester(paneFocus).focusable()
+            .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && segment < 2 && notes.handleListKey(list, e, searchHasFocus) { runCatching { searchFocus.requestFocus() } } },
+        contentAlignment = Alignment.TopCenter,
+    ) {
     // One column on a wide screen (a tablet): lines stay short. The page's own side padding: 12 on a phone, 4 / 28 in a list pane.
     val side = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp)
     Column(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side).dismissKeyboardOnScroll()) {
-        // New note is the header's round "+", on the Notes segment only: Snippets pin the clipboard, Clipboard has its own switch.
         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
         val revision by org.desklink.mobile.plugins.notes.NotesStore.revision.collectAsState()
-        val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).size }
+        val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).count { !it.isTrashed } }
         val synced by notes.rememberSynced()
         val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, deskName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
         org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.notes_title), sub, Modifier.padding(top = 10.dp)) {
-            // The same height with or without the button, so the segments below do not jump when the view changes.
-            if (segment == 0) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_add, stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }) else Spacer(Modifier.height(48.dp))
+            // The same height with or without the buttons, so the segments below do not jump when the view changes.
+            if (segment == 0) {
+                if (threeColumns) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_sidebar, stringResource(if (list.railOpen) R.string.notes_rail_hide else R.string.notes_rail_show), { list.toggleRail() })
+                if (wide && editing != null) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_aspect_ratio, stringResource(R.string.notes_focus_enter), { list.focus = true })
+                org.desklink.mobile.plugins.notes.NotesSortButton(list)
+            } else Spacer(Modifier.height(48.dp))
         }
         Spacer(Modifier.height(14.dp))
         val segments = listOf(stringResource(R.string.notes_tab_notes), stringResource(R.string.notes_tab_snippets), stringResource(R.string.notes_tab_clipboard))
-        val search: @Composable (Modifier) -> Unit = { m -> DeskSearchField(query, { query = it }, stringResource(if (big) R.string.notes_search else R.string.notes_search_all), stringResource(R.string.palette_clear), m) }
+        val search: @Composable (Modifier) -> Unit = { m ->
+            org.desklink.mobile.ui.compose.components.GlassSearchField(
+                query, { query = it }, stringResource(if (big) R.string.notes_search else R.string.notes_search_all), stringResource(R.string.palette_clear),
+                m.onFocusChanged { searchHasFocus = it.hasFocus }, focusRequester = searchFocus,
+            )
+        }
         // Decided by the room this pane has, not the window's width (the list is a 360 dp pane beside the editor on a tablet).
         androidx.compose.foundation.layout.BoxWithConstraints {
             if (maxWidth >= 640.dp) {
@@ -368,7 +399,15 @@ fun NotesTab(
         }
         Box(Modifier.weight(1f).padding(top = 4.dp)) {
             when (segment) {
-                0 -> notes.NotesList(query, floatingNew = false)
+                0 -> {
+                    notes.NotesList(query, floatingNew = true, state = list, chips = !railShown, onClearQuery = { query = "" })
+                    if (!list.selecting && list.view != org.desklink.mobile.plugins.notes.NoteView.Trash) {
+                        org.desklink.mobile.plugins.notes.NotesFab(
+                            { notes.editing.value = NotesActivity.NEW },
+                            Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+                        )
+                    }
+                }
                 1 -> notes.SnippetsList(query)
                 else -> ClipboardPanel(host, deskName, shared, setShared, onSendClipboard, onMessage)
             }
@@ -377,25 +416,38 @@ fun NotesTab(
     }
     }
     if (!wide) { listPane(); return }
-    org.desklink.mobile.ui.compose.components.TwoPane(
-        list = listPane,
-        detail = {
-            Box(Modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
-                // One editor at a time (a second one alive during a cross-fade would save over the first): a new pick fades in.
-                androidx.compose.runtime.key(editing) { val id = editing
-                    org.desklink.mobile.ui.compose.components.DetailPane(Modifier.fillMaxSize().then(Modifier.enter()), padding = 0.dp) {
-                        if (id != null) editor(id)
-                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
-                                PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
-                            }
+    val detail: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
+            // One editor at a time (a second one alive during a cross-fade would save over the first): a new pick fades in.
+            androidx.compose.runtime.key(editing) { val id = editing
+                org.desklink.mobile.ui.compose.components.DetailPane(Modifier.fillMaxSize().then(Modifier.enter()), padding = 0.dp) {
+                    if (id != null) editor(id)
+                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
+                            PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
                         }
                     }
                 }
             }
-        },
-        listWidth = 400.dp, divider = false, listFraction = 0.41f,
-    )
+        }
+    }
+    if (list.focus) {
+        // Focus mode: the editor alone, with a way back that is always on screen.
+        Box(Modifier.fillMaxSize()) {
+            detail()
+            org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_close, stringResource(R.string.notes_focus_exit), { list.focus = false }, Modifier.align(Alignment.TopEnd).screenTopPadding().padding(end = 28.dp, top = 6.dp))
+        }
+        return
+    }
+    Row(Modifier.fillMaxSize()) {
+        if (railShown) org.desklink.mobile.plugins.notes.NotesRail(list, Modifier.width(200.dp).fillMaxHeight().screenTopPadding().padding(start = 16.dp, end = 8.dp, top = 96.dp))
+        org.desklink.mobile.ui.compose.components.TwoPane(
+            list = listPane,
+            detail = detail,
+            modifier = Modifier.weight(1f),
+            listWidth = 400.dp, divider = false, listFraction = 0.41f,
+        )
+    }
 }
 
 /** Sync, automatic sync, send now, and the truth about history: Android lets an app read only what is on the clipboard now. */

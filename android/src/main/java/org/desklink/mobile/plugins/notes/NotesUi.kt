@@ -149,7 +149,13 @@ class NotesUi(
 ) {
     /** The notes list ([externalQuery]: the Notes tab's own search field; [floatingNew]: the New note button floats over the list). See NotesList.kt. */
     @Composable
-    fun NotesList(externalQuery: String? = null, floatingNew: Boolean = true) = NotesListScreen(externalQuery, floatingNew)
+    fun NotesList(
+        externalQuery: String? = null,
+        floatingNew: Boolean = true,
+        state: NotesListState = rememberNotesListState(host),
+        chips: Boolean = true,
+        onClearQuery: (() -> Unit)? = null,
+    ) = NotesListScreen(externalQuery, floatingNew, state, chips, onClearQuery)
 
     /** Whether the computer is reachable for notes, read from the live link every 2 s (a link that drops must stop saying "both"). */
     @Composable

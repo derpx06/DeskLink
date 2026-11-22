@@ -119,36 +119,54 @@ import org.desklink.mobile.ui.compose.components.LargeTitle
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.tokens
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.produceState
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.NEW
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.copy
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.pinClipboard
 
-/** The notes list as the screen shows it, computed off the main thread. */
-private class DerivedNotes(val total: Int, val found: Int, val blocks: List<NotesModel.Block>)
+private class Listed(val rows: List<Pair<NoteSummary, NoteHit?>>)
 
 @Composable
-internal fun NotesUi.NotesListScreen(externalQuery: String?, floatingNew: Boolean) {
+internal fun NotesUi.NotesListScreen(
+    externalQuery: String?,
+    floatingNew: Boolean,
+    state: NotesListState,
+    chips: Boolean = true,
+    onClearQuery: (() -> Unit)? = null,
+) {
     val t = tokens
     val revision by NotesStore.revision.collectAsState()
     var ownQuery by rememberSaveable { mutableStateOf("") }
     val query = externalQuery ?: ownQuery
-    // Sorted, filtered and grouped off the main thread (a shelf can hold 2000 notes), the search 150 ms after the last key.
-    // The previous list stays on screen until the new one is ready, so a sync tick never flashes an empty state.
-    val derived by androidx.compose.runtime.produceState<DerivedNotes?>(null, revision, query) {
-        if (query.isNotBlank()) delay(150)
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val all = NotesStore.notes(host)
-            // One column of flat rows: a checklist keeps its tickable lines, the rest is a title and one line.
-            val found = all.filter { NotesModel.matches(it, query) }
-            DerivedNotes(all.size, found.size, NotesModel.blocks(found, 1))
-        }
+    // The index is built off the main thread (a shelf can hold 2000 notes); until it first exists the list shows a skeleton.
+    LaunchedEffect(revision) {
+        state.snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { synchronized(state.index) { state.index.update(NotesStore.notes(host)) } }
     }
-    val blocks = derived?.blocks.orEmpty()
-    val atCap = (derived?.total ?: 0) >= Shelf.MAX_NOTES
+    val snap = state.snapshot
+    // Searched 150 ms after the last key; a new key cancels the running search. The previous list stays up until the new one is ready.
+    val listed by androidx.compose.runtime.produceState<Listed?>(null, snap, query, state.view, state.sort) {
+        val s = snap ?: return@produceState
+        if (query.isNotBlank()) delay(150)
+        value = Listed(s.search(query, state.view, state.sort))
+    }
+    val rows = listed?.rows
+    androidx.compose.runtime.SideEffect { state.visibleIds = rows.orEmpty().map { it.first.id } }
+    // A tag that is gone (its last note was edited) leaves the view empty with its chip kept, so the person can still leave it.
+    val atCap = (snap?.summaries?.size ?: 0) >= Shelf.MAX_NOTES
     Column(Modifier.fillMaxSize()) {
         if (externalQuery == null) {
             DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
         }
+        var confirmForever by remember { mutableStateOf<List<String>?>(null) }
+        if (state.selecting) NotesSelectionBar(state, snap) { confirmForever = it }
+        else if (chips) NotesViewChips(state, snap, Modifier.padding(top = 4.dp))
         // Counted off the main thread: a big shelf of copies is real work.
         var preview by remember { mutableStateOf(0 to 0) }
         LaunchedEffect(revision) { preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { NotesStore.duplicateCopiesPreview(host) } }
@@ -158,22 +176,18 @@ internal fun NotesUi.NotesListScreen(externalQuery: String?, floatingNew: Boolea
             Text(
                 stringResource(R.string.notes_full),
                 style = DeskLinkType.meta, color = t.coralText,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().background(t.coralContainer, RoundedCornerShape(12.dp)).padding(12.dp),
+                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth().background(t.coralContainer, RoundedCornerShape(12.dp)).padding(12.dp),
             )
         }
-        if (removable + kept > 0) {
+        if (removable + kept > 0 && state.view == NoteView.All && !state.selecting) {
             SecondaryButton(
                 stringResource(R.string.notes_tidy),
                 {
-                    if (removable == 0) {
-                        DeskToast.show(host, host.getString(R.string.notes_tidy_none, kept), true)
-                    } else {
-                        confirmTidy = true
-                    }
+                    if (removable == 0) DeskToast.show(host, host.getString(R.string.notes_tidy_none, kept), true) else confirmTidy = true
                 },
                 tonal = true,
                 height = 48.dp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         }
         if (confirmTidy) {
@@ -189,52 +203,88 @@ internal fun NotesUi.NotesListScreen(externalQuery: String?, floatingNew: Boolea
                 dismiss = DialogAction(stringResource(android.R.string.cancel)) { confirmTidy = false },
             )
         }
+        if (state.view == NoteView.Trash && !rows.isNullOrEmpty()) TrashHeader(rows.map { it.first.id })
+        var menuFor by remember { mutableStateOf<String?>(null) }
         Box(Modifier.weight(1f)) {
-            if (derived == null) {
+            if (snap == null || rows == null) {
                 org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton()
-            } else if (derived?.found == 0) {
-                EmptyState(
-                    R.drawable.sym_edit_note,
-                    stringResource(if (query.isBlank()) R.string.notes_empty_title else R.string.notes_no_match),
-                    stringResource(if (query.isBlank()) R.string.notes_empty_body else R.string.notes_no_match_body),
-                    // Its own area ends above the New note button, which floats over the bottom: the words scroll, never under it.
-                    Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()),
-                )
+            } else if (rows.isEmpty()) {
+                NotesEmpty(state, query, onClearQuery, Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()))
             } else {
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
                 org.desklink.mobile.ui.compose.TrackAtmosphere(listState)
-                fun pinnedOf(b: NotesModel.Block) = when (b) { is NotesModel.Block.Checklist -> b.note.pinned; is NotesModel.Block.Row -> b.notes.first().pinned }
-                val anyPinned = blocks.any(::pinnedOf)
+                val grouped = state.view != NoteView.Trash && state.view != NoteView.Archive
+                val anyPinned = grouped && rows.any { it.first.pinned }
                 // Rows of the first six enter with a stagger on the first composition only.
                 val firstVisit = remember { mutableStateOf(true) }
                 LaunchedEffect(Unit) { delay(700); firstVisit.value = false }
                 val animateIn = remember { firstVisit.value }
+                val now = remember(rows) { System.currentTimeMillis() }
                 LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 96.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
-                    blocks.forEachIndexed { index, block ->
-                        if (anyPinned && (index == 0 || pinnedOf(blocks[index - 1]) != pinnedOf(block))) {
-                            item(key = "head-" + pinnedOf(block)) {
-                                org.desklink.mobile.ui.compose.components.GroupLabel(stringResource(if (pinnedOf(block)) R.string.notes_group_pinned else R.string.notes_group_earlier), top = if (index == 0) 18.dp else 14.dp)
+                    rows.forEachIndexed { index, (s, hit) ->
+                        if (anyPinned && (index == 0 || rows[index - 1].first.pinned != s.pinned)) {
+                            item(key = "head-" + s.pinned) {
+                                org.desklink.mobile.ui.compose.components.GroupLabel(stringResource(if (s.pinned) R.string.notes_group_pinned else R.string.notes_group_earlier), top = if (index == 0) 18.dp else 14.dp)
                             }
                         }
-                        item(key = when (block) { is NotesModel.Block.Checklist -> block.note.id; is NotesModel.Block.Row -> "row-" + block.notes.first().id }) {
+                        item(key = s.id) {
+                            val note = snap.notes[s.id] ?: return@item
                             // Notes slide into place when one is added, deleted or pinned (still with "Remove animations": animateItem follows the scale).
                             Box(Modifier.animateItem().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier)) {
-                                val last = index == blocks.lastIndex || pinnedOf(blocks[index + 1]) != pinnedOf(block)
-                                when (block) {
-                                    is NotesModel.Block.Checklist -> ChecklistRow(block.note) { editing.value = block.note.id }
-                                    is NotesModel.Block.Row -> block.notes.forEach { note -> NoteRow(note, { editing.value = note.id }, divider = !last) }
+                                val last = index == rows.lastIndex || (anyPinned && rows[index + 1].first.pinned != s.pinned)
+                                val open = editing.value == s.id || state.cursor == s.id
+                                val checked = s.id in state.selected
+                                val onOpen = { if (state.selecting) state.toggle(s.id) else editing.value = s.id }
+                                val onMenu = { menuFor = s.id }
+                                val taskCard = hit == null && state.view != NoteView.Trash && state.view != NoteView.Archive && (NotesModel.isChecklist(note) || state.view == NoteView.Tasks)
+                                if (taskCard) {
+                                    ChecklistRow(note, openOnly = state.view == NoteView.Tasks, selecting = state.selecting, checked = checked, onOpen = onOpen, onMenu = onMenu)
+                                } else {
+                                    NoteRow(
+                                        note, s, hit, open, state.selecting, checked, divider = !last, onOpen = onOpen, onMenu = onMenu,
+                                        when (state.view) {
+                                            NoteView.Trash -> trashAge(s.trashedAt, now)
+                                            else -> null
+                                        },
+                                    ) {
+                                        if (state.view == NoteView.Trash && !state.selecting) TrashActions(note, onForever = { confirmForever = listOf(s.id) })
+                                        else if (state.view == NoteView.Archive && !state.selecting) ArchiveActions(note)
+                                    }
                                 }
+                                if (menuFor == s.id) NoteRowMenu(note, s, state, onDismiss = { menuFor = null }, onForever = { confirmForever = listOf(s.id) })
                             }
                         }
                     }
                 }
             }
-            if (floatingNew) {
-                DeskExtendedFab(
-                    stringResource(R.string.notes_new), R.drawable.sym_add, { editing.value = NEW },
-                    Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-                )
-            }
+        }
+        confirmForever?.let { ids -> ConfirmForever(ids, onDone = { confirmForever = null; state.endSelection() }, onCancel = { confirmForever = null }) }
+    }
+}
+
+@Composable
+private fun NotesUi.NotesEmpty(state: NotesListState, query: String, onClearQuery: (() -> Unit)?, modifier: Modifier) {
+    val view = state.view
+    val searching = query.isNotBlank()
+    val icon: Int
+    val title: String
+    val body: String
+    when {
+        searching -> { icon = R.drawable.sym_search; title = stringResource(R.string.notes_no_match); body = stringResource(R.string.notes_no_match_body) }
+        view == NoteView.All -> { icon = R.drawable.sym_edit_note; title = stringResource(R.string.notes_empty_title); body = stringResource(R.string.notes_empty_body) }
+        view == NoteView.Pinned -> { icon = R.drawable.sym_keep; title = stringResource(R.string.notes_empty_pinned_title); body = stringResource(R.string.notes_empty_pinned_body) }
+        view == NoteView.Tasks -> { icon = R.drawable.sym_check_circle; title = stringResource(R.string.notes_empty_tasks_title); body = stringResource(R.string.notes_empty_tasks_body) }
+        view == NoteView.Recent -> { icon = R.drawable.sym_edit_note; title = stringResource(R.string.notes_empty_recent_title); body = stringResource(R.string.notes_empty_recent_body) }
+        view == NoteView.Archive -> { icon = R.drawable.sym_archive; title = stringResource(R.string.notes_empty_archive_title); body = stringResource(R.string.notes_empty_archive_body) }
+        view == NoteView.Trash -> { icon = R.drawable.sym_delete; title = stringResource(R.string.notes_empty_trash_view_title); body = stringResource(R.string.notes_empty_trash_view_body) }
+        view is NoteView.Tag -> { icon = R.drawable.sym_edit_note; title = stringResource(R.string.notes_empty_tag_title, view.name); body = stringResource(R.string.notes_empty_tag_body) }
+        else -> { icon = R.drawable.sym_edit_note; title = stringResource(R.string.notes_empty_att_title); body = stringResource(R.string.notes_empty_att_body) }
+    }
+    EmptyState(icon, title, body, modifier) {
+        when {
+            searching && onClearQuery != null -> SecondaryButton(stringResource(R.string.notes_clear_search), onClearQuery, tonal = true, height = 48.dp)
+            !searching && view == NoteView.All -> org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.notes_new), { editing.value = NEW }, icon = R.drawable.sym_add, height = 48.dp)
+            view != NoteView.All -> SecondaryButton(stringResource(R.string.notes_show_all), { state.pick(NoteView.All) }, tonal = true, height = 48.dp)
         }
     }
 }
@@ -255,27 +305,84 @@ private fun noteWhen(modified: Long): String {
     }
 }
 
-/** The design's note row: a 50 x 64 sheet, the title, one line of the note, its time at the end (11/500 dim). The open note sits on glass. */
+/** Bold, underlined and in the accent: a match reads without colour too. */
+internal fun highlighted(text: String, ranges: List<Span>, color: Color, offset: Int = 0): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        ranges.forEach { r ->
+            val a = (r.start + offset).coerceIn(0, text.length)
+            val b = (r.end + offset).coerceIn(a, text.length)
+            if (b > a) addStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Bold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), a, b)
+        }
+    }
+
+/** The snippet of a search hit with an ellipsis where it was cut, its highlights moved to match. */
+internal fun snippetText(hit: NoteHit, color: Color): androidx.compose.ui.text.AnnotatedString {
+    val lead = if (hit.snippetStartsMidText) "…" else ""
+    val text = lead + hit.snippet.trim() + if (hit.snippetEndsMidText) "…" else ""
+    val trimmed = hit.snippet.length - hit.snippet.trimStart().length
+    return highlighted(text, hit.snippetRanges, color, lead.length - trimmed)
+}
+
+/** Row gestures: a tap opens (toggles while selecting), a long press opens the menu. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun NotesUi.NoteRow(note: Note, onOpen: () -> Unit, divider: Boolean) {
+private fun Modifier.noteGestures(selecting: Boolean, checked: Boolean, onOpen: () -> Unit, onMenu: () -> Unit): Modifier =
+    if (selecting) toggleable(value = checked, role = Role.Checkbox, onValueChange = { onOpen() })
+    else combinedClickable(role = Role.Button, onLongClickLabel = stringResource(R.string.notes_menu_select), onLongClick = onMenu, onClick = onOpen)
+        .semantics { customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("…") { onMenu(); true }) }
+
+@Composable
+private fun SelectMark(checked: Boolean) {
+    val t = tokens
+    if (checked) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
+    else Box(Modifier.size(24.dp).border(2.dp, t.textDim, CircleShape))
+}
+
+/** The design's note row: a 50 x 64 sheet, the title, one line of the note, its tags, its time at the end (11/500 dim). The open note sits on glass. */
+@Composable
+private fun NotesUi.NoteRow(
+    note: Note, s: NoteSummary, hit: NoteHit?, open: Boolean, selecting: Boolean, checked: Boolean, divider: Boolean,
+    onOpen: () -> Unit, onMenu: () -> Unit, metaOverride: String?, extra: @Composable () -> Unit = {},
+) {
     val t = tokens
     val pinned = stringResource(R.string.notes_pinned)
-    val line = NotesModel.preview(note)
-    // At a large font the time would squeeze the words: it goes in front of the line instead of at the end.
     val big = LocalDensity.current.fontScale > 1.3f
     val whenText = org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified))
+    val glass = t.glass
+    val accent = t.accentText
+    val title = remember(note.label, hit, accent) { highlighted(note.label, if (note.title.isNotBlank()) hit?.titleRanges.orEmpty() else emptyList(), accent) }
+    val line = remember(note, hit, accent) {
+        if (hit != null && hit.snippetRanges.isNotEmpty()) snippetText(hit, accent) else androidx.compose.ui.text.AnnotatedString(NotesModel.preview(note))
+    }
+    val second: androidx.compose.ui.text.AnnotatedString = when {
+        metaOverride != null -> androidx.compose.ui.text.AnnotatedString(metaOverride)
+        big -> androidx.compose.ui.text.AnnotatedString("$whenText\u00a0\u00b7 ${line.text}")
+        else -> line
+    }
     Column(Modifier.fillMaxWidth()) {
-        ListRow(
-            note.label, if (big) "$whenText\u00a0\u00b7 $line" else line, onClick = onOpen, selected = editing.value == note.id, chevron = false,
-            leadingSize = androidx.compose.ui.unit.DpSize(50.dp, 64.dp),
-            leading = { NoteThumb() },
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
-                    if (!big) Text(whenText, style = DeskLinkType.itemMeta.copy(fontSize = 11.sp), color = t.textDim, maxLines = 1)
-                }
-            },
-        )
+        Row(
+            Modifier.fillMaxWidth()
+                .drawBehind { if (open) drawRoundRect(glass, topLeft = androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx())) }
+                .noteGestures(selecting, checked, onOpen, onMenu)
+                .semantics(mergeDescendants = true) { if (!selecting) selected = open }
+                .heightIn(min = 48.dp).padding(vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (selecting) SelectMark(checked)
+            Box(Modifier.size(50.dp, 64.dp).clip(RoundedCornerShape(12.dp))) { NoteThumb() }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = DeskLinkType.itemTitle, color = t.text, maxLines = if (big) 3 else 1, overflow = TextOverflow.Ellipsis)
+                Text(second, style = DeskLinkType.itemMeta, color = t.textDim, maxLines = if (big) 3 else if (metaOverride != null || hit != null) 2 else 1, overflow = TextOverflow.Ellipsis)
+                if (s.tags.isNotEmpty()) TagChips(s.tags, Modifier.padding(top = 4.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (s.hasAttachment) Icon(painterResource(R.drawable.sym_image), contentDescription = stringResource(R.string.notes_has_attachment), tint = t.textDim, modifier = Modifier.size(16.dp))
+                if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
+                if (!big && metaOverride == null) Text(whenText, style = DeskLinkType.itemMeta.copy(fontSize = 11.sp), color = t.textDim, maxLines = 1)
+            }
+        }
+        extra()
         if (divider) Hairline()
     }
 }
@@ -298,17 +405,19 @@ private fun NoteThumb() {
 
 /** A note of tick boxes: its title row, the first four lines to tick ("2 of 4"); a tick is saved as an edit of the note (the desk sees it). */
 @Composable
-private fun NotesUi.ChecklistRow(note: Note, onOpen: () -> Unit) {
+private fun NotesUi.ChecklistRow(note: Note, openOnly: Boolean, selecting: Boolean, checked: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
     val t = tokens
-    val items = remember(note.body) { NotesModel.checklist(note.body) }
-    val ticked = items.count { it.done }
+    val all = remember(note.body) { NotesModel.checklist(note.body) }
+    val items = if (openOnly) all.filter { !it.done } else all
+    val ticked = all.count { it.done }
     val pinned = stringResource(R.string.notes_pinned)
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = stringResource(R.string.notes_edit), onClick = onOpen)
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).noteGestures(selecting, checked, onOpen, onMenu)
                 .semantics(mergeDescendants = true) {}.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (selecting) SelectMark(checked)
             TextAndTrailing(
                 Modifier.weight(1f),
                 text = {
@@ -317,7 +426,7 @@ private fun NotesUi.ChecklistRow(note: Note, onOpen: () -> Unit) {
                         Text(note.label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     }
                 },
-                trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.notes_checklist_progress, ticked, items.size)), style = DeskLinkType.metaSmall.merge(DeskLinkType.rowSummary.tabular()), color = t.textFaint, maxLines = 1) },
+                trailing = { Text(org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.notes_checklist_progress, ticked, all.size)), style = DeskLinkType.metaSmall.merge(DeskLinkType.rowSummary.tabular()), color = t.textFaint, maxLines = 1) },
             )
         }
         Column(Modifier.padding(start = 0.dp)) {

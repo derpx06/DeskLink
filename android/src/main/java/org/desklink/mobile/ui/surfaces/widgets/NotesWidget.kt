@@ -14,13 +14,14 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.notes.NotesStore
+import org.desklink.mobile.plugins.notes.listed
 
 class NotesWidget : FamilyWidget() {
     override val sizes = listOf(SizeF(110f, 110f), SizeF(110f, 160f), SizeF(110f, 210f), SizeF(110f, 260f))
     override val background = true
 
     override fun render(context: Context, facts: ComputerFacts?, size: SizeF): RemoteViews =
-        renderWith(context, size, DeskWidgets.locked(context)) { NotesStore.notes(context).map { NoteLine(it.id, it.label) } }
+        renderWith(context, size, DeskWidgets.locked(context)) { NotesStore.listed(context).map { NoteLine(it.id, it.label) } }
 
     /** The real render path, with the notes source and the lock state given (a test passes a source that fails if it is read while locked). */
     fun renderWith(context: Context, size: SizeF, locked: Boolean, unavailable: Boolean = NotesStore.unavailable.value, notes: () -> List<NoteLine>): RemoteViews {

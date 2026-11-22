@@ -40,7 +40,7 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
     val t = tokens
     val context = LocalContext.current
     val revision by NotesStore.revision.collectAsState()
-    val notes = remember(revision) { NotesStore.notes(context).take(limit) }
+    val notes = remember(revision) { NotesStore.listed(context).take(limit) }
     val kind = stringResource(R.string.home_note_kind)
     Column(modifier) {
         HomeSection(stringResource(R.string.notes_title), action = stringResource(R.string.home_all_notes), onAction = onOpenList)

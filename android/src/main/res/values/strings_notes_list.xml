@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_sort">Sort notes</string>
+    <string name="notes_sort_modified">Last changed</string>
+    <string name="notes_sort_created">Created</string>
+    <string name="notes_sort_title">Title</string>
+    <string name="notes_sort_reverse">Reverse order</string>
+    <string name="notes_views_label">Note views</string>
+    <string name="notes_rail_tags">Tags</string>
+    <string name="notes_rail_hide">Hide sidebar</string>
+    <string name="notes_rail_show">Show sidebar</string>
+    <string name="notes_focus_enter">Focus mode</string>
+    <string name="notes_focus_exit">Exit focus mode</string>
+    <string name="notes_tag_chip">%1$s %2$d</string>
+    <string name="notes_tags_more">+%1$d</string>
+    <string name="notes_has_attachment">has attachments</string>
+    <string name="notes_menu_archive">Archive</string>
+    <string name="notes_menu_unarchive">Unarchive</string>
+    <string name="notes_menu_trash">Move to trash</string>
+    <string name="notes_menu_duplicate">Duplicate</string>
+    <string name="notes_menu_select">Select</string>
+    <string name="notes_menu_for">Options for %1$s</string>
+    <string name="notes_trashed_named">Moved to trash: %1$s</string>
+    <string name="notes_archived_named">Archived: %1$s</string>
+    <plurals name="notes_trashed_count">
+        <item quantity="one">%1$d note moved to trash</item>
+        <item quantity="other">%1$d notes moved to trash</item>
+    </plurals>
+    <plurals name="notes_archived_count">
+        <item quantity="one">%1$d note archived</item>
+        <item quantity="other">%1$d notes archived</item>
+    </plurals>
+    <string name="notes_selected_count">%1$d selected</string>
+    <string name="notes_select_done">Done selecting</string>
+    <string name="notes_select_all">Select all</string>
+    <string name="notes_dup_failed">Could not duplicate the note</string>
+    <string name="notes_restore">Restore</string>
+    <string name="notes_delete_forever">Delete forever</string>
+    <string name="notes_empty_trash">Empty trash</string>
+    <string name="notes_empty_trash_title">Empty the trash?</string>
+    <string name="notes_empty_trash_body">Every note in the trash is deleted for good, here and on your computer.</string>
+    <string name="notes_delete_forever_title">Delete this note forever?</string>
+    <string name="notes_delete_forever_body">It is deleted for good, here and on your computer.</string>
+    <string name="notes_delete_forever_all_title">Delete the selected notes forever?</string>
+    <string name="notes_trash_note">Restore works until the 30 days pass.</string>
+    <string name="notes_trash_deleted_today">Deleted today</string>
+    <plurals name="notes_trash_deleted_ago">
+        <item quantity="one">Deleted %1$d day ago</item>
+        <item quantity="other">Deleted %1$d days ago</item>
+    </plurals>
+    <plurals name="notes_trash_removed_in">
+        <item quantity="one">removed in %1$d day</item>
+        <item quantity="other">removed in %1$d days</item>
+    </plurals>
+    <string name="notes_trash_removed_today">removed today</string>
+    <string name="notes_restored_named">Restored: %1$s</string>
+    <string name="notes_clear_search">Clear search</string>
+    <string name="notes_show_all">Show all notes</string>
+    <string name="notes_empty_pinned_title">Nothing pinned</string>
+    <string name="notes_empty_pinned_body">Pin a note from its menu to keep it at the top.</string>
+    <string name="notes_empty_tasks_title">No open to-dos</string>
+    <string name="notes_empty_tasks_body">Notes with unticked boxes show up here.</string>
+    <string name="notes_empty_recent_title">Nothing recent</string>
+    <string name="notes_empty_recent_body">Notes changed in the last 7 days show up here.</string>
+    <string name="notes_empty_tag_title">No notes with #%1$s</string>
+    <string name="notes_empty_tag_body">Write the tag in a note and it shows up here.</string>
+    <string name="notes_empty_archive_title">The archive is empty</string>
+    <string name="notes_empty_archive_body">Archive notes you want to keep out of the way.</string>
+    <string name="notes_empty_trash_view_title">The trash is empty</string>
+    <string name="notes_empty_trash_view_body">Deleted notes wait here for 30 days.</string>
+    <string name="notes_empty_att_title">No attachments</string>
+    <string name="notes_empty_att_body">Notes with photos or files show up here.</string>
+</resources>

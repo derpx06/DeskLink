@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.notes.NotesStore
+import org.desklink.mobile.plugins.notes.listed
 import org.desklink.mobile.ui.compose.DeskIconButton
 import org.desklink.mobile.ui.compose.components.DeskSearchField
 import org.desklink.mobile.ui.compose.enter
@@ -143,7 +144,7 @@ fun PaletteScreen(
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val stored by produceState<Pair<List<org.desklink.mobile.plugins.notes.Note>, List<org.desklink.mobile.plugins.notes.Snippet>>>(emptyList<org.desklink.mobile.plugins.notes.Note>() to emptyList<org.desklink.mobile.plugins.notes.Snippet>(), revision) {
         value = withContext(PaletteWork.dispatcher) {
-            runCatching { NotesStore.notes(context) }.getOrDefault(emptyList()) to runCatching { NotesStore.snippets(context) }.getOrDefault(emptyList())
+            runCatching { NotesStore.listed(context) }.getOrDefault(emptyList()) to runCatching { NotesStore.snippets(context) }.getOrDefault(emptyList())
         }
     }
     // Rebuilt only when what it is made of changes (Home's state is rebuilt every second, equal most of the time).
