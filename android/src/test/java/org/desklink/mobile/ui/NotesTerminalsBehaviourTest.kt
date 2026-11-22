@@ -65,6 +65,7 @@ class NotesTerminalsBehaviourTest {
         assertEquals(id, editing.value)
     }
 
+    @Config(sdk = [34], qualifiers = "w412dp-h900dp")
     @Test fun pinnedNotesComeFirstAndAreAnnounced() {
         clear()
         val old = NotesStore.newNote(ctx, "Older but pinned", "x")!!
