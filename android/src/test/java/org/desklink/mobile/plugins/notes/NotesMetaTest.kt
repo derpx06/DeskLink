@@ -141,7 +141,7 @@ class NotesMetaTest {
         assertEquals(l.getInt("PHOTO_MAX_EDGE_PX"), AttLimits.PHOTO_MAX_EDGE_PX)
         assertEquals(l.getLong("IMAGE_MAX_BYTES"), AttLimits.IMAGE_MAX_BYTES)
         assertEquals(l.getLong("VIDEO_MAX_BYTES"), AttLimits.VIDEO_MAX_BYTES)
-        assertEquals(l.getLong("VIDEO_MAX_MS"), AttLimits.VIDEO_MAX_MS)
+        assertEquals(l.getLong("DRAWING_MAX_BYTES"), AttLimits.DRAWING_MAX_BYTES)
         assertEquals(l.getLong("AUDIO_MAX_BYTES"), AttLimits.AUDIO_MAX_BYTES)
         assertEquals(l.getLong("AUDIO_MAX_MS"), AttLimits.AUDIO_MAX_MS)
         assertEquals(l.getLong("FILE_MAX_BYTES"), AttLimits.FILE_MAX_BYTES)

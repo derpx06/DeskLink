@@ -262,9 +262,11 @@ object AttLimits {
     private const val MIB = 1024L * 1024
     const val PHOTO_PICK_MAX_BYTES = 30 * MIB
     const val PHOTO_MAX_EDGE_PX = 2560
-    const val IMAGE_MAX_BYTES = 6 * MIB
-    const val VIDEO_MAX_BYTES = 150 * MIB
-    const val VIDEO_MAX_MS = 300_000L
+    const val IMAGE_MAX_BYTES = 10 * MIB
+
+    /** The drawing tool's own limit when it makes a PNG; on the wire a drawing is an image like any other. */
+    const val DRAWING_MAX_BYTES = 6 * MIB
+    const val VIDEO_MAX_BYTES = 50 * MIB
     const val AUDIO_MAX_BYTES = 25 * MIB
     const val AUDIO_MAX_MS = 1_200_000L
     const val FILE_MAX_BYTES = 50 * MIB
@@ -292,9 +294,8 @@ object AttLimits {
         Kind.FILE -> FILE_MAX_BYTES
     }
 
-    /** The longest duration of [kind] (video, audio); other kinds carry none. */
+    /** The longest duration of [kind] (voice only; video is capped by size alone). */
     fun maxMs(kind: Kind) = when (kind) {
-        Kind.VIDEO -> VIDEO_MAX_MS
         Kind.AUDIO -> AUDIO_MAX_MS
         else -> Long.MAX_VALUE
     }

@@ -80,9 +80,9 @@
   "MiB": 1048576,
   "PHOTO_PICK_MAX_BYTES": 31457280,
   "PHOTO_MAX_EDGE_PX": 2560,
-  "IMAGE_MAX_BYTES": 6291456,
-  "VIDEO_MAX_BYTES": 157286400,
-  "VIDEO_MAX_MS": 300000,
+  "IMAGE_MAX_BYTES": 10485760,
+  "DRAWING_MAX_BYTES": 6291456,
+  "VIDEO_MAX_BYTES": 52428800,
   "AUDIO_MAX_BYTES": 26214400,
   "AUDIO_MAX_MS": 1200000,
   "FILE_MAX_BYTES": 52428800,
@@ -125,50 +125,37 @@
  },
  "boundary": [
   {
-   "name": "photo exactly 6 MiB",
+   "name": "photo exactly 10 MiB",
    "m": "image/jpeg",
-   "s": 6291456,
+   "s": 10485760,
    "valid": true
   },
   {
-   "name": "photo 6 MiB + 1",
+   "name": "photo 10 MiB + 1",
    "m": "image/jpeg",
-   "s": 6291457,
+   "s": 10485761,
    "valid": false
   },
   {
-   "name": "drawing png exactly 6 MiB",
-   "m": "image/png",
-   "s": 6291456,
+   "name": "video exactly 50 MiB",
+   "m": "video/mp4",
+   "s": 52428800,
+   "d": 3600000,
    "valid": true
   },
   {
-   "name": "video exactly 150 MiB",
+   "name": "video 50 MiB + 1",
    "m": "video/mp4",
-   "s": 157286400,
-   "d": 300000,
-   "valid": true
-  },
-  {
-   "name": "video 150 MiB + 1",
-   "m": "video/mp4",
-   "s": 157286401,
+   "s": 52428801,
    "d": 1000,
    "valid": false
   },
   {
-   "name": "video exactly 5 min",
+   "name": "video has no duration cap",
    "m": "video/mp4",
    "s": 1000,
-   "d": 300000,
+   "d": 86400000,
    "valid": true
-  },
-  {
-   "name": "video 5 min + 1 ms",
-   "m": "video/mp4",
-   "s": 1000,
-   "d": 300001,
-   "valid": false
   },
   {
    "name": "voice exactly 25 MiB",
