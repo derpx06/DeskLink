@@ -95,10 +95,14 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
         // `.pages`: the --bg2 well, 16 dp radius, the pages 14 in from its edge.
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.bg2), contentAlignment = Alignment.Center) {
             val bitmap = preview.bitmap
+            var maximized by remember(record.id) { mutableStateOf(false) }
             var pdfFailed by remember(record.id, revision) { mutableStateOf(false) }
             when {
                 kind == PreviewKind.PDF && !unavailable && !pdfFailed ->
-                    PdfPagesView(Uri.parse(record.uri), record.name, onFailed = { pdfFailed = true })
+                    {
+                        PdfPagesView(Uri.parse(record.uri), record.name, onFailed = { pdfFailed = true }, onMaximizeOrClose = { maximized = true })
+                        if (maximized) PdfFullscreenViewer(Uri.parse(record.uri), record.name, onClose = { maximized = false })
+                    }
                 preview.loading && kind.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
                 bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = record.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
                 else -> Icon(painterResource(if (preview.missing) R.drawable.sym_broken_image else iconFor(kind)), contentDescription = null, tint = kindGlyphTint(kind), modifier = Modifier.size(64.dp))
