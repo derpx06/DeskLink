@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_bg">#FF1A1A1D</color>
+    <color name="widget_bg">#FF171A1F</color>
     <color name="widget_button_bg">#14FFFFFF</color>
-    <color name="widget_text">#FFF2F2F3</color>
-    <color name="widget_text_dim">#FFA1A1AA</color>
-    <color name="widget_mint">#FF3FD1A2</color>
-    <color name="widget_amber">#FFF5B84A</color>
-    <color name="widget_faint">#FF71717A</color>
-    <color name="widget_coral">#FFFF7C66</color>
-    <color name="widget_on_coral">#FF18181B</color>
-    <color name="widget_tonal">#FF262D52</color>
-    <color name="widget_on_tonal">#FFDFE5FF</color>
-    <color name="widget_accent">#FFA9B8FF</color>
-    <color name="widget_on_accent">#FF14204F</color>
+    <color name="widget_text">#FFF1F3F8</color>
+    <color name="widget_text_dim">#FFA2A9BB</color>
+    <color name="widget_mint">#FF5FE0B0</color>
+    <color name="widget_amber">#FFFFC16B</color>
+    <color name="widget_faint">#FF7B829A</color>
+    <color name="widget_coral">#FFFFB87A</color>
+    <color name="widget_on_coral">#FF0A0C11</color>
+    <color name="widget_tonal">#FF202B45</color>
+    <color name="widget_on_tonal">#FFDCE6FF</color>
+    <color name="widget_accent">#FF6F9BFF</color>
+    <color name="widget_on_accent">#FF07163A</color>
     <color name="widget_ripple">#29FFFFFF</color>
+    <color name="widget_accent_2">#FF8FB4FF</color>
+    <color name="widget_glow">#476F9BFF</color>
+    <color name="widget_hair">#17FFFFFF</color>
 </resources>

@@ -167,7 +167,7 @@ internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onD
             Box(Modifier.size(32.dp, 4.dp).background(t.hairlineStrong, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
             Text(
                 stringResource(R.string.unlock_title, desk),
-                fontSize = 24.sp,
+                style = org.desklink.mobile.ui.compose.DeskLinkType.sheetTitle,
                 lineHeight = 30.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -175,7 +175,7 @@ internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onD
             )
             Text(
                 stringResource(if (reason == UnlockOffer.REASON_BUTTON) R.string.unlock_body_button else R.string.unlock_body_phone),
-                fontSize = 15.sp,
+                style = org.desklink.mobile.ui.compose.DeskLinkType.lead,
                 lineHeight = 21.sp,
                 color = t.textDim,
                 textAlign = TextAlign.Center,
@@ -190,9 +190,9 @@ internal fun UnlockSheet(desk: String, reason: String, onUnlock: () -> Unit, onD
             ) {
                 Icon(painterResource(R.drawable.sym_fingerprint), contentDescription = stringResource(R.string.unlock_touch), tint = t.onAccentContainer, modifier = Modifier.size(36.dp))
             }
-            Text(stringResource(R.string.unlock_touch), fontSize = 13.sp, color = t.textDim, modifier = Modifier.clearAndSetSemantics { })
+            Text(stringResource(R.string.unlock_touch), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.clearAndSetSemantics { })
             Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onDecline), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.unlock_decline), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = t.red, modifier = Modifier.padding(horizontal = 12.dp))
+                Text(stringResource(R.string.unlock_decline), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.red, modifier = Modifier.padding(horizontal = 12.dp))
             }
         }
     }

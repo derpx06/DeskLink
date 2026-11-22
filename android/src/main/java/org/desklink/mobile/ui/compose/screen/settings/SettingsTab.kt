@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -96,6 +98,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import org.desklink.mobile.ui.compose.components.RowGroup
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.tokens
 import java.io.InputStreamReader
@@ -120,6 +125,9 @@ enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes
         const val NETWORK = "advanced/network"
         const val PERMISSIONS = "advanced/permissions"
         const val ABOUT = "advanced/about"
+
+        /** Theme, accent colour, wallpaper colours and reduce motion: a page of its own under This device (the "Style" row opens it). */
+        const val APPEARANCE = "device/appearance"
 
         /** The ten pages before the six sections, so a route kept by an old notification or saved state still lands. */
         private val LEGACY = mapOf(
@@ -188,11 +196,13 @@ fun SettingsTab(
             val selected = SettingsPage.groupOf(shown)
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(listWidth).fillMaxHeight()) { SettingsList(desk, actions, onSelect, waitingPermissions, onSwitchComputer, onGuide, selected = selected, split = true, initialQuery = initialQuery, updatesConfigured = updatesConfigured) }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.hairline))
-                Box(Modifier.weight(1f).fillMaxHeight().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
+                // The open page sits in the design's translucent, rounded detail pane; the list beside it has no panel.
+                Box(Modifier.weight(1f).fillMaxHeight().screenTopPadding().padding(end = 16.dp, bottom = 16.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)), contentAlignment = Alignment.TopCenter) {
                     Box(Modifier.widthIn(max = 640.dp).fillMaxHeight()) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalSettingsPane provides true) {
                         // A section's page has no back arrow here (the list is beside it); a page below it goes up to its page.
                         SettingsRoute(desk, actions, shown, onOpen, if (shown.contains('/')) onBack else null, waitingPermissions, about, onSwitchComputer, onGuide, updates, initialQuery, updatesConfigured, linkCount)
+                        }
                     }
                 }
             }
@@ -217,6 +227,7 @@ private fun SettingsRoute(
         route == null -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
         route == SettingsPage.NETWORK -> NetworkScreen(onBack ?: {})
         route == SettingsPage.PERMISSIONS -> SettingsColumn(stringResource(R.string.settings_permissions), onBack, flat = true) { PermissionsSection(desk) }
+        route == SettingsPage.APPEARANCE -> SettingsColumn(stringResource(R.string.sg_appearance), onBack, subtitle = stringResource(R.string.appearance_subtitle), flat = true) { AppearancePage(actions) }
         route == SettingsPage.ABOUT -> androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.components.LocalFlatRows provides true) { about() }
         group != null -> SettingsGroupPage(group, SettingsPage.anchorOf(route), linkCount, desk, actions, onOpen, onBack, updates)
         else -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
@@ -261,7 +272,7 @@ private fun SettingsList(
         DeskSearchField(query, { query = it }, stringResource(R.string.settings_search), stringResource(R.string.palette_clear))
         if (query.isNotBlank()) {
             if (results.isEmpty()) {
-                Text(stringResource(R.string.settings_search_none, query.trim()), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim, modifier = Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                Text(stringResource(R.string.settings_search_none, query.trim()), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim, modifier = Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
             results.groupBy { it.page }.forEach { (page, found) ->
                 Column {
@@ -320,7 +331,7 @@ private fun SettingsList(
             }
         }
         Text(
-            stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), fontSize = 12.sp, color = t.textDim,
+            stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = t.textDim,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
@@ -334,25 +345,25 @@ private fun ComputerCard(desk: DeskSettings, onOpen: () -> Unit, onSwitch: (() -
     val switchLabel = stringResource(R.string.settings_switch_computer)
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val nameStyle = androidx.compose.ui.text.TextStyle(fontFamily = MonoFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    val nameStyle = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle.copy(fontFamily = MonoFamily)
     // What Switch and the whole name need side by side: measured, not guessed, so the name is never broken for the button.
     val needed = remember(desk.name, switchLabel, density.fontScale) {
-        measurer.measure(desk.name, nameStyle).size.width + measurer.measure(switchLabel, androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)).size.width
+        measurer.measure(desk.name, nameStyle).size.width + measurer.measure(switchLabel, org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium)).size.width
     }
     @Composable fun info(modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         Column {
             Text(desk.name, style = nameStyle, lineHeight = 22.sp)
-            Text(stringResource(R.string.settings_paired_key, desk.key), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+            Text(stringResource(R.string.settings_paired_key, desk.key), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
             // One muted line, not a card: only when the computer's DeskLink differs by major.minor (docs/UPDATES.md 6.8).
             when (val skew = org.desklink.mobile.update.UpdateSkew.of(org.desklink.mobile.BuildConfig.VERSION_NAME, desk.peerVersion)) {
-                is org.desklink.mobile.update.UpdateSkew.PeerOlder -> Text(stringResource(R.string.update_skew_older, skew.peer), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
-                is org.desklink.mobile.update.UpdateSkew.PeerNewer -> Text(stringResource(R.string.update_skew_newer, skew.peer), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
+                is org.desklink.mobile.update.UpdateSkew.PeerOlder -> Text(stringResource(R.string.update_skew_older, skew.peer), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = t.textDim)
+                is org.desklink.mobile.update.UpdateSkew.PeerNewer -> Text(stringResource(R.string.update_skew_newer, skew.peer), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = t.textDim)
                 org.desklink.mobile.update.UpdateSkew.None -> Unit
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusDot(if (desk.ready) t.mintText else t.textFaint, size = 7.dp)
-                Text(status, fontSize = 12.sp, lineHeight = 16.sp, color = if (desk.ready) t.mintText else t.textDim)
+                Text(status, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = if (desk.ready) t.mintText else t.textDim)
             }
         }
     }
@@ -383,22 +394,28 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, badge: 
     // Beside a page the list can be taller than the screen: the open page's row is scrolled into view.
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(selected) { if (selected) { androidx.compose.runtime.withFrameNanos { }; bring.bringIntoView() } }
-    Row(
-        // The open page beside the list is tinted and announced as selected.
-        Modifier.fillMaxWidth().bringIntoViewRequester(bring).background(if (selected) t.accentContainer else androidx.compose.ui.graphics.Color.Transparent).semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (roomy) Icon(painterResource(page.icon), contentDescription = null, tint = if (selected) t.onAccentContainer else t.textDim, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(page.title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = t.text)
-            // In its own direction: "2 need your OK" keeps its order in a right-to-left list.
-            Text(org.desklink.mobile.ui.compose.isolatedRun(summary), fontSize = 14.sp, lineHeight = 20.sp, color = if (badge > 0) t.coralText else t.textDim)
+    val rowShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(bring)) {
+        Row(
+            // The open page beside the list lifts onto strong glass and is announced as selected.
+            Modifier.fillMaxWidth().then(if (selected) Modifier.background(t.glassStrong, rowShape).border(1.dp, t.hairline, rowShape) else Modifier)
+                .clip(rowShape).semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // A glass tile with a hairline and a plain glyph, as in the design's list (dropped at the largest text: it leaves the words a sliver).
+            if (roomy) Box(Modifier.size(48.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(page.icon), contentDescription = null, tint = if (selected) t.accentText else t.text, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(page.title), style = DeskLinkType.rowTitle, color = t.text)
+                // In its own direction: "2 need your OK" keeps its order in a right-to-left list.
+                Text(org.desklink.mobile.ui.compose.isolatedRun(summary), style = DeskLinkType.rowSummary, color = if (badge > 0) t.coralText else t.textDim)
+            }
+            // Something waits: a warm dot (the words under the title say what), never a count in a pill.
+            if (badge > 0) Box(Modifier.size(8.dp).background(t.amber, CircleShape).clearAndSetSemantics {})
+            else Chevron()
         }
-        if (badge > 0) Text(
-            badge.toString(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.coralText,
-            modifier = Modifier.background(t.coralContainer, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp).clearAndSetSemantics {},
-        )
-        Chevron()
+        if (!selected) Box(Modifier.fillMaxWidth().padding(start = if (roomy) 74.dp else 12.dp, end = 12.dp).height(1.dp).background(t.hairline))
     }
 }
 
@@ -415,7 +432,7 @@ private fun SettingsGroupPage(page: SettingsPage, anchor: String?, linkCount: In
                 SettingsPage.DEVICE -> {
                     ConnectionGroup(desk, actions, prefs) { revision++ }
                     SectionLabel(stringResource(R.string.sg_appearance))
-                    AppearanceGroup(actions, prefs) { revision++ }
+                    AppearanceGroup(actions, prefs, onOpen) { revision++ }
                     AlwaysOnGroup()
                 }
                 SettingsPage.SHARING -> if (desk == null) NoComputer() else {
@@ -491,7 +508,7 @@ private fun DeskSwitch(desk: DeskSettings, actions: SettingsActions, key: String
 
 @Composable
 private fun NoComputer() {
-    Text(stringResource(R.string.sg_needs_computer), fontSize = 14.sp, lineHeight = 20.sp, color = tokens.textDim, modifier = Modifier.padding(horizontal = 6.dp))
+    Text(stringResource(R.string.sg_needs_computer), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = tokens.textDim, modifier = Modifier.padding(horizontal = 6.dp))
 }
 
 private fun granted(context: android.content.Context, permission: String) =
@@ -533,8 +550,8 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(it.name, fontFamily = MonoFamily, fontSize = 15.sp)
-                    Text(stringResource(R.string.settings_paired_key, it.key), fontSize = 13.sp, color = t.textDim)
+                    Text(it.name, style = org.desklink.mobile.ui.compose.DeskLinkType.lead.copy(fontFamily = MonoFamily))
+                    Text(stringResource(R.string.settings_paired_key, it.key), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
                 }
             }
         }
@@ -921,8 +938,8 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
 private fun GlideNote(deskName: String) {
     val t = tokens
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(stringResource(R.string.settings_glide_title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = t.text)
-        Text(stringResource(R.string.settings_glide_explain, deskName), fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
+        Text(stringResource(R.string.settings_glide_title), style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = t.text)
+        Text(stringResource(R.string.settings_glide_explain, deskName), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
     }
 }
 
@@ -1108,13 +1125,18 @@ private fun UnpairRow(desk: DeskSettings?, actions: SettingsActions) {
 }
 
 @Composable
-private fun AppearanceGroup(actions: SettingsActions, prefs: android.content.SharedPreferences, changed: () -> Unit) {
-    var choosingTheme by rememberSaveable { mutableStateOf(false) }
+private fun AppearanceGroup(actions: SettingsActions, prefs: android.content.SharedPreferences, onOpen: (String) -> Unit, changed: () -> Unit) {
     val themeValues = stringArrayResource(R.array.theme_list_values)
     val themeNames = stringArrayResource(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) R.array.theme_list_v28 else R.array.theme_list)
     val theme = prefs.getString(KEY_APP_THEME, ThemeUtil.DEFAULT_MODE) ?: ThemeUtil.DEFAULT_MODE
+    val accent = org.desklink.mobile.ui.compose.rememberAccentTheme(LocalContext.current)
     RowGroup {
-        GroupRow(stringResource(R.string.settings_theme), icon = R.drawable.sym_dark_mode, subtitle = themeNames.getOrNull(themeValues.indexOf(theme)), onClick = { choosingTheme = true }) { Chevron() }
+        // Style opens the Appearance page: theme, accent colour, wallpaper colours and reduce motion, with the choice said in the row.
+        GroupRow(
+            stringResource(R.string.settings_theme), icon = R.drawable.sym_dark_mode,
+            subtitle = stringResource(R.string.settings_style_summary, themeNames.getOrNull(themeValues.indexOf(theme)) ?: "", stringResource(accent.label())),
+            onClick = { onOpen(SettingsPage.APPEARANCE) },
+        ) { Chevron() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             GroupRow(
                 stringResource(R.string.setting_dynamic_colors),
@@ -1126,19 +1148,6 @@ private fun AppearanceGroup(actions: SettingsActions, prefs: android.content.Sha
                     actions.onRecreate()
                 },
             )
-        }
-    }
-    if (choosingTheme) {
-        ChoiceDialog(
-            title = stringResource(R.string.settings_theme),
-            options = themeNames.toList(),
-            selected = themeValues.indexOf(theme),
-            onDismiss = { choosingTheme = false },
-        ) { index ->
-            choosingTheme = false
-            prefs.edit { putString(KEY_APP_THEME, themeValues[index]) }
-            ThemeUtil.applyTheme(themeValues[index])
-            changed()
         }
     }
 }

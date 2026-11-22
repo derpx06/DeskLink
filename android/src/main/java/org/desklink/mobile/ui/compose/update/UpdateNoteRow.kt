@@ -38,8 +38,8 @@ internal fun UpdateNoteRow(note: Note, modifier: Modifier = Modifier) {
     ) {
         Icon(painterResource(glyphRes(note.glyph)), contentDescription = null, tint = t.textDim, modifier = Modifier.padding(top = 1.dp).size(24.dp).clearAndSetSemantics { })
         Column(Modifier.weight(1f)) {
-            Text(note.title, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = t.text)
-            note.detail?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim) }
+            Text(note.title, style = org.desklink.mobile.ui.compose.DeskLinkType.section.copy(fontWeight = FontWeight.Medium), color = t.text)
+            note.detail?.let { Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim) }
         }
     }
 }

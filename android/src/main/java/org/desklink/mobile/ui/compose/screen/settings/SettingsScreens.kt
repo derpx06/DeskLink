@@ -211,22 +211,28 @@ internal class PageScroll(val state: androidx.compose.foundation.ScrollState) {
     var viewportTop = 0f
 }
 
+/** The page is drawn inside the translucent detail pane of the wide layout: it needs no top gap of its own. */
+internal val LocalSettingsPane = androidx.compose.runtime.compositionLocalOf { false }
+
 internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageScroll?> { null }
 
 @Composable
 internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, flat: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
     // Centred and capped so a 600-840 dp window is not a stretched phone column; side cutouts and the keyboard are kept clear.
-    Box(Modifier.fillMaxSize().background(t.bg), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().screenTopPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
+    // No page colour of its own: the glow of the shell (or the activity's background) shows through, as on every page of the design.
+    val inPane = LocalSettingsPane.current
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
         // A tab's first page has no back arrow: the bar below is how you leave it.
         // A pushed page: back arrow and title on one row (the design's sub-page bar).
         if (onBack != null) ScreenHeader(onBack, title = title) else Spacer(Modifier.height(20.dp))
         val scroll = rememberScrollState()
         val page = remember(scroll) { PageScroll(scroll) }
+        org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
         Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll)) {
             if (onBack == null) LargeTitle(title, subtitle = subtitle)
-            else if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
+            else if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page, org.desklink.mobile.ui.compose.components.LocalFlatRows provides flat) { content() }
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
@@ -255,7 +261,7 @@ internal fun DeskSoundVolume(volume: Int, onChange: (Int) -> Unit) {
         Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 13.sp, color = tokens.textDim)
+        Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = tokens.textDim)
         androidx.compose.material3.Slider(
             value = value,
             onValueChange = { value = it; onChange(it.toInt()) },
@@ -465,18 +471,15 @@ internal fun PermissionsSection(desk: DeskSettings?) {
         desk?.pluginPermissions.orEmpty().map { (name, open) -> PermissionRow(R.drawable.sym_info, name, tapToGrant, false, allow = open) }
     val waiting = rows.count { !it.granted && !it.unknown }
     SectionLabel(stringResource(R.string.settings_permissions)) {
-        if (waiting > 0) Text(org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.amber)
+        if (waiting > 0) Text(org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall.copy(fontWeight = FontWeight.SemiBold), color = t.amber)
     }
     RowGroup {
         rows.forEach { row ->
             GroupRow(row.title, icon = row.icon, subtitle = row.summary) {
-                if (row.granted) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mint, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.settings_allowed), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = t.mintText)
-                    }
-                } else {
-                    org.desklink.mobile.ui.compose.SecondaryButton(stringResource(row.actionLabel()), row.allow, tonal = true, height = 48.dp, modifier = Modifier.padding(start = 4.dp))
+                // Allow turns into a check that draws itself when the person comes back with the permission given.
+                androidx.compose.animation.Crossfade(row.granted, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 90 else 250), label = "allow") { granted ->
+                    if (granted) org.desklink.mobile.ui.compose.components.AllowedMark(stringResource(R.string.settings_allowed))
+                    else org.desklink.mobile.ui.compose.components.AllowButton(stringResource(row.actionLabel()), row.title, row.allow)
                 }
             }
         }

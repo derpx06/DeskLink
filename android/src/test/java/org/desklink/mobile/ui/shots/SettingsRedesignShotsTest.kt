@@ -94,6 +94,9 @@ abstract class SettingsRedesignShots : ShotTest() {
     @Test fun network() = shoot("s-network", tab(SettingsPage.NETWORK))
     @Test fun about() = shoot("s-about", tab(SettingsPage.ABOUT))
     @Test fun advanced() = shoot("s-advanced", tab("advanced"))
+    @Test fun appearance() = shoot("s-appearance", tab(SettingsPage.APPEARANCE))
+    @Test fun appearanceNoComputer() = shoot("s-appearance-nocomputer", tab(SettingsPage.APPEARANCE, desk = null))
+    @Test fun permissionsNoComputer() = shoot("s-permissions-nocomputer", tab(SettingsPage.PERMISSIONS, desk = null))
     @Test fun deviceNoComputer() = shoot("s-device-nocomputer", tab("device", desk = null))
 }
 

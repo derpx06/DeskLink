@@ -65,9 +65,9 @@ fun RingScreen(computer: String, onStop: () -> Unit, onFound: () -> Unit, reduce
                 Text(
                     stringResource(R.string.ring_from, computer),
                     Modifier.padding(top = 24.dp).semantics { heading(); liveRegion = LiveRegionMode.Assertive },
-                    color = t.text, fontSize = 28.sp, lineHeight = 34.sp, textAlign = TextAlign.Center,
+                    color = t.text, style = org.desklink.mobile.ui.compose.DeskLinkType.screenTitle, textAlign = TextAlign.Center,
                 )
-                Text(stringResource(R.string.ring_phone_is_ringing), Modifier.padding(top = 8.dp), color = t.textDim, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.ring_phone_is_ringing), Modifier.padding(top = 8.dp), color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.lede, textAlign = TextAlign.Center)
             }
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StadiumButton(stringResource(R.string.ring_stop), onStop, Modifier.fillMaxWidth(), style = DeskButtonStyle.Danger, height = 64.dp)

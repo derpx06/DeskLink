@@ -81,7 +81,7 @@ fun accentGradient(): Brush = tokens.let { Brush.linearGradient(listOf(it.accent
 @Composable
 fun AppMark(modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Box(
-        modifier.size(size).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEDF1FA))), RoundedCornerShape(size * 0.32f)).padding(size * 0.12f),
+        modifier.size(size).background(Brush.verticalGradient(listOf(org.desklink.mobile.ui.compose.DeskLinkFixed.markTop, org.desklink.mobile.ui.compose.DeskLinkFixed.markBottom)), RoundedCornerShape(size * 0.32f)).padding(size * 0.12f),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(R.drawable.desklink_mark), contentDescription = stringResource(R.string.app_mark_description), tint = Color.Unspecified, modifier = Modifier.size(size * 0.76f))
@@ -308,7 +308,7 @@ fun FileTile(
             }
             Text(
                 kind, style = DeskLinkType.micro, color = DarkLabel,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0xCC14171C), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(org.desklink.mobile.ui.compose.DeskLinkFixed.overPictureBg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         Text(name, style = DeskLinkType.label.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -316,7 +316,7 @@ fun FileTile(
     } }
 }
 
-private val DarkLabel = Color(0xFFE9ECF3)
+private val DarkLabel get() = org.desklink.mobile.ui.compose.DeskLinkFixed.overPicture
 
 /** A terminal session as a dark block: its name and size above, the last lines (mono) and a cursor. */
 @Composable

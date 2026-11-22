@@ -48,7 +48,7 @@ fun StepRow(number: Int, text: String, modifier: Modifier = Modifier) {
             // The number does not grow with the system font (the circle would turn into an egg); TalkBack hears it from the row.
             Text("$number", fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 13.dp.toSp() }, fontWeight = FontWeight.SemiBold, color = t.onAccentContainer)
         }
-        Text(text, style = DeskLinkType.rowSummary.copy(fontSize = 15.sp, lineHeight = 21.sp), color = t.text, modifier = Modifier.weight(1f))
+        Text(text, style = DeskLinkType.lead, color = t.text, modifier = Modifier.weight(1f))
     }
 }
 
@@ -66,7 +66,7 @@ fun SheetHeader(@DrawableRes icon: Int, title: String, subtitle: String? = null,
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(icon), contentDescription = null, tint = if (warning) t.coralText else t.onAccentContainer, modifier = Modifier.size(26.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = t.text, modifier = Modifier.semantics { heading() })
+            Text(title, style = DeskLinkType.dialogTitle, color = t.text, modifier = Modifier.semantics { heading() })
             if (subtitle != null) Text(subtitle, style = DeskLinkType.rowSummary, color = t.textDim)
         }
     }

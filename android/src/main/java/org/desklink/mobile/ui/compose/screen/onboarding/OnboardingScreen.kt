@@ -11,7 +11,15 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import org.desklink.mobile.ui.compose.Atmosphere
+import org.desklink.mobile.ui.compose.components.glass
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -119,7 +128,21 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
     val reduced = rememberReducedMotion()
     val last = page == TourPages.lastIndex
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Layers of the scene follow a finger by their own depth, and settle from the side the page came from (parallax).
+    val drag = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
+    var previous by remember { mutableIntStateOf(page) }
+    LaunchedEffect(page) {
+        if (!reduced && page != previous) {
+            drag.snapTo((if (page > previous) 1f else -1f) * (if (rtl) -1f else 1f) * 120f * density)
+            drag.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 60f))
+        }
+        previous = page
+    }
+    val parallax: () -> Float = { if (reduced) 0f else (drag.value / density / 160f).coerceIn(-1f, 1f) }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    Atmosphere()
     Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         // Wide (a tablet, landscape, a big floating window): the stage beside the words; else the stage above them.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -130,7 +153,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
             Box(
                 m
                     .clip(shape)
-                    .background(t.surface)
+                    .glass(shape)
                     .pointerInput(page, rtl) {
                         var dragged = 0f
                         detectHorizontalDragGestures(
@@ -139,8 +162,11 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                                 val forward = if (rtl) dragged > 80f else dragged < -80f
                                 val back = if (rtl) dragged < -80f else dragged > 80f
                                 if (forward) onPage(page + 1) else if (back) onPage(page - 1)
+                                // A page change settles the layers from its own side; otherwise they spring back.
+                                if (!forward && !back) scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 300f)) }
                             },
-                        ) { _, delta -> dragged += delta }
+                            onDragCancel = { scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 300f)) } },
+                        ) { _, delta -> dragged += delta; scope.launch { drag.snapTo(dragged) } }
                     }
                     .clearAndSetSemantics { },
             ) {
@@ -152,7 +178,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 ) { p ->
                     // An illustration, not text to read: it keeps its size when the system font is large (the page's words do not).
                     val density = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f), LocalParallax provides parallax) {
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val s = min(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.5f, 1.4f)
                             OnboardingScene(TourPages[p].scene, reduced, Modifier.graphicsLayer { scaleX = s; scaleY = s })
@@ -168,16 +194,17 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 page,
                 modifier = m,
                 transitionSpec = {
+                    // The lines reveal themselves (staggered, below): the container only swaps.
                     if (reduced) EnterTransition.None togetherWith ExitTransition.None
-                    else (fadeIn(tween(DeskLinkMotion.SLOW)) + androidx.compose.animation.slideInVertically(tween(DeskLinkMotion.SLOW)) { it / 12 }) togetherWith fadeOut(tween(DeskLinkMotion.FAST))
+                    else fadeIn(tween(1)) togetherWith fadeOut(tween(DeskLinkMotion.FAST))
                 },
                 label = "words",
             ) { p ->
                 val c = TourPages[p]
                 Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text(stringResource(c.kicker), style = DeskLinkType.section, color = t.accentText)
-                    Text(stringResource(c.title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
-                    Text(stringResource(c.body), fontSize = 16.sp, lineHeight = 24.sp, color = t.textDim, modifier = Modifier.padding(top = 10.dp))
+                    Text(stringResource(c.kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.reveal(0, after = 120))
+                    Text(stringResource(c.title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.reveal(1, after = 120).padding(top = 6.dp).semantics { heading() })
+                    Text(stringResource(c.body), modifier = Modifier.reveal(2, after = 120).padding(top = 10.dp), style = org.desklink.mobile.ui.compose.DeskLinkType.lede, color = t.textDim)
                 }
             }
         }
@@ -247,18 +274,23 @@ internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, o
     }
 }
 
-/** One of the bars: 4 dp to look at, 48 dp tall to touch, filled up to the current page. */
+/**
+ * One mark of the page indicator: a dot that is a bar while it is the current page (it stretches from a dot to the full slot on a spring and takes the accent) and
+ * is dimmer once passed. 4 dp to look at, 48 dp tall to touch. The weight, colour and fill morph together; reduced motion jumps.
+ */
 @Composable
-private fun SegmentBar(index: Int, filled: Boolean, selected: Boolean, reduced: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RowScope.SegmentBar(index: Int, filled: Boolean, selected: Boolean, reduced: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val t = tokens
+    val grow by animateFloatAsState(if (selected) 1f else 0.4f, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "grow")
     val fill by animateFloatAsState(if (filled) 1f else 0f, if (reduced) snap() else tween(300), label = "fill")
+    val bright by animateFloatAsState(if (selected) 1f else 0.5f, if (reduced) snap() else tween(300), label = "bright")
     val go = stringResource(R.string.ob_go_to_page, index + 1)
     Box(
         modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = go; this.selected = selected },
         contentAlignment = Alignment.TopCenter,
     ) {
-        Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(t.hairlineStrong)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(t.accent))
+        Box(Modifier.padding(top = 16.dp).fillMaxWidth(grow).height(4.dp).clip(RoundedCornerShape(2.dp)).background(t.hairlineStrong)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fill).graphicsLayer { alpha = bright }.background(t.accent))
         }
     }
 }

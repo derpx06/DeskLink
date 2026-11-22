@@ -2,6 +2,8 @@
 package org.desklink.mobile.ui.shots
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -151,7 +153,10 @@ abstract class ShotTest {
         compose.setContent {
             DeskLinkFixedTheme(compose.activity, dark.value) {
                 val direction = if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) { content() }
+                // The activity paints the page colour under every screen (MainActivity's root); the harness does the same.
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(org.desklink.mobile.ui.compose.tokens.bg)) { content() }
+                }
             }
         }
         compose.waitForIdle()

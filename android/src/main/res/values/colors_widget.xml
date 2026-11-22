@@ -1,20 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The home-screen widget, from the design tokens (light). Night values in values-night. -->
 <resources>
-    <color name="widget_bg">#FFFFFFFF</color>
-    <color name="widget_button_bg">#0D000000</color>
-    <color name="widget_text">#FF18181B</color>
-    <color name="widget_text_dim">#FF5F5F67</color>
-    <color name="widget_mint">#FF0F9B72</color>
-    <color name="widget_amber">#FF9A6412</color>
-    <color name="widget_faint">#FF8F8F97</color>
+    <color name="widget_bg">#FFFCFBFA</color>
+    <color name="widget_button_bg">#0D15181F</color>
+    <color name="widget_text">#FF15181F</color>
+    <color name="widget_text_dim">#FF5A6173</color>
+    <color name="widget_mint">#FF0A6F4D</color>
+    <color name="widget_amber">#FF9A6209</color>
+    <color name="widget_faint">#FF6B7284</color>
     <!-- coralText: white badge text on it is 5.6:1 (the brighter coral was 3.7:1). -->
-    <color name="widget_coral">#FFB9402B</color>
+    <color name="widget_coral">#FFA84300</color>
     <color name="widget_on_coral">#FFFFFFFF</color>
     <!-- The widget family: tonal buttons and the filled "New" button, from the app's accentContainer / accent tokens. -->
-    <color name="widget_tonal">#FFE2E8FB</color>
-    <color name="widget_on_tonal">#FF1B2F7A</color>
-    <color name="widget_accent">#FF3256D6</color>
+    <color name="widget_tonal">#FFDADFF0</color>
+    <color name="widget_on_tonal">#FF16256B</color>
+    <color name="widget_accent">#FF2F5FDB</color>
     <color name="widget_on_accent">#FFFFFFFF</color>
     <color name="widget_ripple">#1F000000</color>
+    <color name="widget_accent_2">#FF4A78EE</color>
+    <color name="widget_glow">#2E6F9BFF</color>
+    <color name="widget_hair">#17181C28</color>
 </resources>

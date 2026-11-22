@@ -95,6 +95,7 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
     val shown = checklistRows(rows)
     val allDone = checklistCounted(rows).all { it.granted }
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+    org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
@@ -107,15 +108,15 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.mintText, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.pair_paired_with, deskName), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = t.mintText)
+                    Text(stringResource(R.string.pair_paired_with, deskName), style = org.desklink.mobile.ui.compose.DeskLinkType.label, color = t.mintText)
                 }
                 Text(
                     stringResource(R.string.perm_title),
-                    style = DeskLinkType.screenTitle.copy(fontSize = 32.sp, lineHeight = 38.sp),
+                    style = DeskLinkType.screenTitle,
                     color = t.text,
                     modifier = Modifier.padding(top = 16.dp).semantics { heading() },
                 )
-                Text(stringResource(R.string.perm_body), fontSize = 15.sp, lineHeight = 22.sp, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.perm_body), style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
                 DeskTextButton(stringResource(R.string.guide_see_what), onSeeWhatYouCanDo, Modifier.padding(top = 4.dp).offset(x = (-12).dp), icon = R.drawable.sym_info)
             }
             Column(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
@@ -145,7 +146,7 @@ internal fun PermissionsChecklistScreen(deskName: String, rows: List<PermissionR
 private fun XiaomiSteps() {
     val t = tokens
     Column(Modifier.padding(start = 56.dp, end = 24.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.perm_xiaomi_title), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = t.text, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.perm_xiaomi_title), style = org.desklink.mobile.ui.compose.DeskLinkType.label, color = t.text, modifier = Modifier.semantics { heading() })
         listOf(R.string.perm_xiaomi_step_autostart, R.string.perm_xiaomi_step_battery, R.string.perm_xiaomi_step_popups).forEachIndexed { i, step ->
             org.desklink.mobile.ui.compose.components.StepRow(i + 1, stringResource(step))
         }

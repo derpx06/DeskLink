@@ -247,7 +247,7 @@ fun DeskControls(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(painterResource(R.drawable.sym_close), contentDescription = null, tint = c.endInk, modifier = Modifier.size(18.dp))
-                                if (!bigText) Text(endLabel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.endInk)
+                                if (!bigText) Text(endLabel, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.SemiBold), color = c.endInk)
                             }
                         }
                     }
@@ -265,7 +265,7 @@ fun DeskControls(
                                 ) {
                                     Text(
                                         stringResource(label),
-                                        fontSize = 12.sp,
+                                        style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (selected) c.onSelected else c.ink,
                                         modifier = Modifier
@@ -281,7 +281,7 @@ fun DeskControls(
                     if (showNotice) notice(Modifier)
                     keys()
                     hint?.let {
-                        Text(it, fontSize = 12.sp, color = c.ink, modifier = Modifier.background(c.bar, ButtonShape).padding(horizontal = 10.dp, vertical = 4.dp))
+                        Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = c.ink, modifier = Modifier.background(c.bar, ButtonShape).padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                     Bar {
                         val toolbarLabel = stringResource(R.string.remote_toolbar_label, deviceName)
@@ -334,12 +334,12 @@ private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boo
     ) {
         Box(Modifier.size(8.dp).background(if (live) c.live else c.ink.copy(alpha = 0.45f), CircleShape))
         if (extend) ExtendTag()
-        if (live && !extend) Text(stringResource(R.string.remote_live_badge), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.live, maxLines = 1, softWrap = false)
+        if (live && !extend) Text(stringResource(R.string.remote_live_badge), style = org.desklink.mobile.ui.compose.DeskLinkType.micro.copy(fontWeight = FontWeight.Bold), color = c.live, maxLines = 1, softWrap = false)
         // The name is never cut: it takes two lines where it must (a hyphenated name breaks at its hyphen).
-        Text(deviceName, fontFamily = MonoFamily, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        Text(deviceName, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontFamily = org.desklink.mobile.ui.compose.MonoFamily, fontWeight = FontWeight.SemiBold), maxLines = 2, modifier = Modifier.weight(1f, fill = false))
         if (!bigText) {
             rttMs?.let {
-                Text(ltrRun(stringResource(R.string.home_meta_rtt, it.toInt())), fontFamily = MonoFamily, fontSize = 11.sp, color = c.dim, maxLines = 1, softWrap = false)
+                Text(ltrRun(stringResource(R.string.home_meta_rtt, it.toInt())), style = org.desklink.mobile.ui.compose.DeskLinkType.micro.copy(fontFamily = org.desklink.mobile.ui.compose.MonoFamily), color = c.dim, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -374,17 +374,17 @@ internal fun DeskNotice(
         Icon(painterResource(R.drawable.sym_front_hand), contentDescription = null, tint = c.noticeIcon, modifier = Modifier.size(18.dp))
         val words: @Composable () -> Unit = {
             Column {
-                Text(headline, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
+                Text(headline, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontWeight = FontWeight.SemiBold), color = c.ink)
                 reason?.takeIf(String::isNotBlank)?.let {
                     // The computer's own words, whole where the screen is tall; on a short one (a phone on its side) two lines, so the picture stays in view.
-                    Text(it, fontSize = 12.sp, color = c.dim, maxLines = if (tall) 5 else 2, overflow = TextOverflow.Ellipsis)
+                    Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = c.dim, maxLines = if (tall) 5 else 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         val action: @Composable () -> Unit = {
             if (actionLabel != null) {
                 Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.Center) {
-                    Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.action, modifier = Modifier.padding(horizontal = 8.dp))
+                    Text(actionLabel, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontWeight = FontWeight.SemiBold), color = c.action, modifier = Modifier.padding(horizontal = 8.dp))
                 }
             }
         }
@@ -430,7 +430,7 @@ private fun ExtendTag() {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = c.live, modifier = Modifier.size(14.dp))
-        Text(stringResource(R.string.remote_display_extend), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.live, maxLines = 1, softWrap = false)
+        Text(stringResource(R.string.remote_display_extend), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall.copy(fontWeight = FontWeight.Bold), color = c.live, maxLines = 1, softWrap = false)
     }
 }
 
@@ -514,7 +514,7 @@ internal fun KeyCap(label: String?, description: String?, enabled: Boolean, @Dra
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (label != null) Text(label, fontFamily = MonoFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ink, maxLines = 1)
+            if (label != null) Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall.copy(fontFamily = org.desklink.mobile.ui.compose.MonoFamily, fontWeight = FontWeight.Bold), color = ink, maxLines = 1)
             if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
         }
     }
@@ -638,7 +638,7 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condens
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(painterResource(icon), contentDescription = null, tint = if (selected) c.onSelected else c.ink, modifier = Modifier.size(17.dp))
-                    if (!condensed || selected) Text(modeName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) c.onSelected else c.ink, maxLines = 1)
+                    if (!condensed || selected) Text(modeName, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall.copy(fontWeight = FontWeight.SemiBold), color = if (selected) c.onSelected else c.ink, maxLines = 1)
                 }
             }
         }

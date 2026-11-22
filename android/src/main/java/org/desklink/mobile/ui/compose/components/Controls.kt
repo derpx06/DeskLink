@@ -169,7 +169,7 @@ fun AssistChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
                 Icon(painterResource(icon), contentDescription = null, tint = t.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = t.text, maxLines = 1)
+            Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.text, maxLines = 1)
         }
     }
 }
@@ -225,7 +225,7 @@ fun QuickActionTile(
             Icon(painterResource(icon), contentDescription = null, tint = if (enabled) (hue ?: t.textDim) else t.textFaint, modifier = Modifier.size(24.dp))
         }
         CappedFontScale(1.3f) {
-            Text(label, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, color = if (enabled) t.text else t.textDim)
+            Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, textAlign = TextAlign.Center, color = if (enabled) t.text else t.textDim)
         }
     }
 }
@@ -277,9 +277,9 @@ fun ActionTile(
     val words = @Composable {
         CappedFontScale(1.3f) {
             Column(horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally) {
-                Text(label, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, color = fg, textAlign = if (compact) TextAlign.Start else TextAlign.Center)
+                Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.label, color = fg, textAlign = if (compact) TextAlign.Start else TextAlign.Center)
                 // Two lines at most: a long reason must not stretch the tile (a tap says it whole).
-                if (hint != null) Text(hint, fontSize = 12.sp, lineHeight = 16.sp, color = if (strong) t.onPrimaryContainer else t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (compact) TextAlign.Start else TextAlign.Center)
+                if (hint != null) Text(hint, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = if (strong) t.onPrimaryContainer else t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (compact) TextAlign.Start else TextAlign.Center)
             }
         }
     }
@@ -342,16 +342,16 @@ fun ChecklistRow(
                     .heightIn(min = 36.dp)
                     .widthIn(min = 64.dp)
                     .clip(DeskLinkShape.stadium)
-                    .background(if (done) t.mint.copy(alpha = 0.16f).compositeOver(t.bg) else t.surface2)
+                    .background(androidx.compose.animation.animateColorAsState(if (done) t.mint.copy(alpha = 0.16f).compositeOver(t.bg) else t.accent, androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 0 else 300), label = "allowFill").value)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
                 if (done) {
-                    Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
+                    AnimatedCheck(true, size = 18.dp, disc = Color.Transparent)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(buttonLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (done) t.mintText else t.text)
+                Text(buttonLabel, style = DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = if (done) t.mintText else t.onAccent)
             }
         }
     }
@@ -389,7 +389,7 @@ fun CheckItem(label: String, done: Boolean, onToggle: (Boolean) -> Unit, modifie
         }
         Text(
             label,
-            fontSize = 14.sp,
+            style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary,
             color = if (done) color.copy(alpha = 0.75f) else color,
             textDecoration = if (done) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
@@ -415,10 +415,10 @@ fun DeskSnackbar(message: String, modifier: Modifier = Modifier, actionLabel: St
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(message, fontSize = 14.sp, lineHeight = 20.sp, color = t.onInverse, modifier = Modifier.weight(1f).padding(vertical = 8.dp), overflow = TextOverflow.Ellipsis, maxLines = 4)
+        Text(message, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.onInverse, modifier = Modifier.weight(1f).padding(vertical = 8.dp), overflow = TextOverflow.Ellipsis, maxLines = 4)
         if (actionLabel != null) {
             Box(Modifier.heightIn(min = 48.dp).clip(DeskLinkShape.stadium).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Text(actionLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = snackbarActionColor())
+                Text(actionLabel, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = snackbarActionColor())
             }
         }
     }

@@ -148,12 +148,15 @@ class AskConsentActivity : ComponentActivity() {
 @Composable
 fun AskConsentContent(title: String, next: String, onDone: () -> Unit) {
     val t = tokens
-    Column(
-        Modifier.fillMaxSize().background(t.bg).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
-    ) {
-        Text(title, fontSize = 22.sp, lineHeight = 28.sp, color = t.text)
-        Text(next, fontSize = 15.sp, lineHeight = 21.sp, color = t.textDim)
-        PrimaryButton(androidx.compose.ui.res.stringResource(R.string.ask_consent_done), onDone)
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(t.bg)) {
+        org.desklink.mobile.ui.compose.Atmosphere()
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
+        ) {
+            Text(title, style = org.desklink.mobile.ui.compose.DeskLinkType.sheetTitle, color = t.text)
+            Text(next, style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = t.textDim)
+            PrimaryButton(androidx.compose.ui.res.stringResource(R.string.ask_consent_done), onDone)
+        }
     }
 }

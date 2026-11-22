@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A filled row (terminals, now playing) on the large desk widget. -->
+<!-- A filled row (terminals, now playing) on the large desk widget: neutral glass and a hairline. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_ripple">
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/widget_button_bg" />
+            <stroke android:width="1dp" android:color="@color/widget_hair" />
             <corners android:radius="@dimen/widget_inner_radius" />
         </shape>
     </item>

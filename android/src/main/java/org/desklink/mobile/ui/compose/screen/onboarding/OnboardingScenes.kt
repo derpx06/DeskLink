@@ -11,10 +11,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -100,6 +96,7 @@ private fun Chip(@DrawableRes icon: Int, label: String, phase: () -> Float, offs
     }
     Row(
         modifier
+            .parallax(22.dp)
             .graphicsLayer { val k = part(phase(), offset); alpha = k; translationY = with(density) { 10.dp.toPx() } * (1 - k) }
             .height(40.dp)
             .background(t.surface, CircleShape)
@@ -111,21 +108,21 @@ private fun Chip(@DrawableRes icon: Int, label: String, phase: () -> Float, offs
         Box(Modifier.size(28.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
         }
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = t.text, maxLines = 1, fontFamily = if (mono) MonoFamily else null)
+        Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.label, color = t.text, maxLines = 1, fontFamily = if (mono) MonoFamily else null)
     }
 }
 
 /** The one soft wash behind a scene: static, from the accent, faint (the theme's own tones). */
 @Composable
 private fun Wash(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.5f), radius = size.minDimension * 0.5f)) })
+    Box(modifier.fillMaxSize().parallax((-10).dp).drawBehind { drawRect(org.desklink.mobile.ui.compose.washBrush(color, size)) })
 }
 
 @Composable
 private fun SceneLaptop(w: Dp, modifier: Modifier = Modifier) {
     val t = tokens
     val frame = max(3f, w.value / 38f).dp
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.parallax(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(
             Modifier
                 .size(w, w * 0.64f)
@@ -148,7 +145,7 @@ private fun ScenePhone(w: Dp, modifier: Modifier = Modifier, content: @Composabl
     val t = tokens
     val frame = max(3f, w.value / 16f).dp
     val shape = RoundedCornerShape(w * 0.2f)
-    Box(modifier.size(w, w * 1.9f).clip(shape).background(t.bg).border(frame, t.text, shape).padding(frame), content = content)
+    Box(modifier.parallax(14.dp).size(w, w * 1.9f).clip(shape).background(t.bg).border(frame, t.text, shape).padding(frame), content = content)
 }
 
 @Composable
@@ -172,11 +169,17 @@ private fun Tiles(n: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** The link's packet position 0..1 (loops slowly, 3.6 s) once [settled]; negative while it should rest (reduced motion or not settled). */
+/**
+ * The link's packet position 0..1: the packets travel computer to phone once (2.4 s) after the scene has settled, then rest along
+ * the line. Negative while it should rest (reduced motion or not yet settled). Nothing loops.
+ */
 @Composable
 private fun rememberLinkPulse(settled: Boolean): () -> Float {
-    if (!settled || rememberReducedMotion()) return { -1f }
-    val p = rememberInfiniteTransition(label = "link").animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart), label = "linkphase")
+    val reduced = rememberReducedMotion()
+    val p = remember { Animatable(-1f) }
+    LaunchedEffect(settled, reduced) {
+        if (settled && !reduced) { p.snapTo(0f); p.animateTo(1f, tween(2400, easing = LinearEasing)); p.snapTo(-1f) }
+    }
     return { p.value }
 }
 
@@ -301,7 +304,7 @@ private fun BoxScope.SceneTerminals(phase: () -> Float, still: Boolean) {
             .background(DarkTokens.bg, RoundedCornerShape(20.dp)).border(1.dp, DarkTokens.hairlineStrong, RoundedCornerShape(20.dp)).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(">_", fontFamily = MonoFamily, fontSize = 10.sp, color = DarkTokens.accent, modifier = Modifier.background(DarkTokens.accentContainer, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            Text(">_", style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = DarkTokens.accent, modifier = Modifier.background(DarkTokens.accentContainer, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             Box(Modifier.weight(1f)) { Box(Modifier.size(width = 44.dp, height = 8.dp).background(DarkTokens.text.copy(alpha = 0.7f), RoundedCornerShape(4.dp))) }
             Box(Modifier.size(7.dp).background(DarkTokens.mint, CircleShape))
         }
@@ -309,7 +312,7 @@ private fun BoxScope.SceneTerminals(phase: () -> Float, still: Boolean) {
             TerminalLines.forEachIndexed { i, line ->
                 val a = (shown.value - i).coerceIn(0f, 1f)
                 Row(Modifier.height(18.dp).graphicsLayer { alpha = a }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (line.prompt) "$" else " ", fontFamily = MonoFamily, fontSize = 11.sp, color = DarkTokens.textDim)
+                    Text(if (line.prompt) "$" else " ", style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = DarkTokens.textDim)
                     Box(Modifier.fillMaxWidth(line.width).height(6.dp).background(line.tone.copy(alpha = 0.85f), RoundedCornerShape(3.dp)))
                 }
             }

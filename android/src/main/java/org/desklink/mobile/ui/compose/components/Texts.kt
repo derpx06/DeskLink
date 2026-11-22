@@ -141,8 +141,8 @@ private fun KdeTextsPreview() {
         Column(modifier = Modifier.fillMaxWidth()) {
             KdeBodySmallText(
                 text = "KdeBodySmallText",
-                color = Color(0xFFCC2222),
-                fontSize = 14.sp,
+                color = org.desklink.mobile.ui.compose.tokens.red,
+                fontSize = org.desklink.mobile.ui.compose.DeskLinkType.body.fontSize,
                 maxLines = 1,
                 modifier = Modifier.padding(all = 16.dp),
             )

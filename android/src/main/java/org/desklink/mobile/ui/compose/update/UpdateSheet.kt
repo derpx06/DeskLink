@@ -77,7 +77,7 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
         if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 480) UpdateIllustrationCard(warning = model.required)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                title, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = t.text,
+                title, style = org.desklink.mobile.ui.compose.DeskLinkType.sheetTitle, color = t.text,
                 modifier = Modifier.semantics { heading() },
             )
             Versions(model)
@@ -85,7 +85,7 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
         if (model.required) {
             Text(
                 model.requiredReason ?: stringResource(R.string.update_required_body, model.requiredMajorMinor),
-                fontSize = 15.sp, lineHeight = 22.sp, color = t.text,
+                style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = t.text,
             )
         } else if (model.notes.isNotEmpty()) {
             val shown = model.notes.take(3)
@@ -145,7 +145,7 @@ private fun SourceLine(model: UpdateSheetModel) {
             append(" · ")
             append(line)
         },
-        fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim,
+        style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim,
     )
 }
 
@@ -173,16 +173,16 @@ private fun VerifyDownload(sha: String?, onCopy: (String) -> Unit, startOpen: Bo
                 .clickable(onClick = toggle),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(stringResource(R.string.update_verify), style = DeskLinkType.rowTitle.copy(fontSize = 14.sp), color = t.accentText, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.update_verify), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.accentText, modifier = Modifier.weight(1f))
             Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         }
         if (open) {
             // The hash is shown eight characters at a time: it wraps between groups, never inside one. Copy gives it whole.
             if (sha != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.update_checksum, sha.chunked(8).joinToString(" ")), fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, color = t.text, textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.update_checksum, sha.chunked(8).joinToString(" ")), fontFamily = MonoFamily, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = t.text, textAlign = TextAlign.Start, modifier = Modifier.weight(1f))
                 DeskTextButton(stringResource(R.string.update_copy), { onCopy(sha) })
             }
-            Text(stringResource(R.string.update_signature_note), fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, modifier = Modifier.padding(bottom = 8.dp))
+            Text(stringResource(R.string.update_signature_note), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = t.textDim, modifier = Modifier.padding(bottom = 8.dp))
         }
     }
 }

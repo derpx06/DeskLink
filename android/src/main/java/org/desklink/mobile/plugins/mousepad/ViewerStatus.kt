@@ -89,7 +89,7 @@ fun ViewerStatus(
                         },
                         deviceName,
                     ),
-                    fontSize = 17.sp,
+                    style = org.desklink.mobile.ui.compose.DeskLinkType.stateTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = c.ink,
                 )
@@ -104,7 +104,7 @@ fun ViewerStatus(
                 }
                 if (waiting) {
                     Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.remote_extend_hint), fontSize = 12.sp, color = c.dim)
+                    Text(stringResource(R.string.remote_extend_hint), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = c.dim)
                 } else {
                     Spacer(Modifier.height(12.dp))
                     TryAgainOrClose(onRetry, onClose)
