@@ -23,6 +23,9 @@ class History(
     val canUndo get() = undoStack.isNotEmpty()
     val canRedo get() = redoStack.isNotEmpty()
 
+    /** The body of the state now shown, or null before the first [reset]. */
+    val currentBody: String? get() = current?.body
+
     /** Starts over at [s] (a note was opened). */
     fun reset(s: Snapshot) { undoStack.clear(); redoStack.clear(); current = s; typing = false }
 

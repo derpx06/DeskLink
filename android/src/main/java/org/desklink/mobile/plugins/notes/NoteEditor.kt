@@ -217,7 +217,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     }
 
     fun showSource(on: Boolean) {
-        if (!on) state = EditorState.fromBody(body, Shelf::syncable)
+        if (!on) state = EditorState.fromBody(body, Shelf::syncable, state.history, keepHistory = true)
         source = on
     }
 

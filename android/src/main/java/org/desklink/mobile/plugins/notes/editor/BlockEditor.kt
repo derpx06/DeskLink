@@ -13,6 +13,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -95,9 +98,10 @@ class EditorController(
             val at = new.selection.start - 1
             if (new.text[at] == '\n' && new.text.removeRange(at, at + 1) == old.text) { enter(key, at); return }
         }
-        // Pasted lines: v1 keeps one block per paste, the line breaks become spaces (a block holds one line).
+        // Pasted lines (a block holds one line, so a '\n' in it can only be a paste): split into blocks, one undo step.
         val b = state.blocks[idx(key)].current
-        val v = if (!b.isMultiLine && new.text.contains('\n')) new.copy(text = new.text.replace('\n', ' ')) else new
+        if (!b.isMultiLine && new.text.contains('\n')) { apply(state.paste(key, new)); return }
+        val v = new
         when (state.update(key, v)) {
             is EditResult.Focus -> { if (v.text != old.text) slashIndex = 0; if (state.slashQuery(key) == null) slashOff = null; bump() }
             EditResult.TooLong -> onRefused()
@@ -110,6 +114,12 @@ class EditorController(
         val q = slash(key)
         if (q != null) { slashItems(key, q).let { it.getOrNull(slashIndex.coerceIn(0, it.lastIndex)) }?.let { pick(key, it) }; return }
         apply(state.splitAt(key, offset))
+    }
+
+    /** Backspace at the start of a block from a soft keyboard (the field's sentinel was deleted): as the hardware key does. */
+    fun onSentinelDeleted(key: Long) {
+        if (readOnly) return
+        apply(state.mergeWithPrevious(key))
     }
 
     private fun back(key: Long): Boolean {
@@ -314,8 +324,32 @@ fun BlockEditor(
         val from = state.blocks.indexOfFirst { it.key == key }
         if (to < 0 || from < 0) return
         val newOffset = if (to < from) other.offset else other.offset + other.size - me.size
-        val r = state.moveTo(key, to)
+        val r = state.moveTo(key, to, record = false)
         if (r is EditResult.Focus) { dragOffset += me.offset - newOffset; c.moved(r) }
+    }
+
+    // Auto-scroll while a block is held near the top or bottom edge; the block stays under the finger.
+    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    LaunchedEffect(dragKey) {
+        if (dragKey < 0) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val info = listState.layoutInfo
+            val me = info.visibleItemsInfo.firstOrNull { it.key == dragKey } ?: continue
+            val centre = me.offset + me.size / 2f + dragOffset
+            val top = info.viewportStartOffset + edge
+            val bottom = info.viewportEndOffset - edge
+            val speed = when {
+                centre < top -> -(top - centre).coerceAtMost(edge) / edge * 24f
+                centre > bottom -> (centre - bottom).coerceAtMost(edge) / edge * 24f
+                else -> 0f
+            }
+            if (speed != 0f) {
+                val used = listState.scrollBy(speed)
+                dragOffset += used
+                swapIfCrossed(dragKey)
+            }
+        }
     }
 
     LazyColumn(modifier, state = listState, contentPadding = contentPadding) {
@@ -326,8 +360,8 @@ fun BlockEditor(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { dragKey = s.key; dragOffset = 0f },
                     onDrag = { change, amount -> change.consume(); dragOffset += amount.y; swapIfCrossed(s.key) },
-                    onDragEnd = { dragKey = -1L; dragOffset = 0f },
-                    onDragCancel = { dragKey = -1L; dragOffset = 0f },
+                    onDragEnd = { state.endGesture(s.key); c.moved(EditResult.Focus(s.key)); dragKey = -1L; dragOffset = 0f },
+                    onDragCancel = { state.endGesture(s.key); c.moved(EditResult.Focus(s.key)); dragKey = -1L; dragOffset = 0f },
                 )
             }
             val m = when {

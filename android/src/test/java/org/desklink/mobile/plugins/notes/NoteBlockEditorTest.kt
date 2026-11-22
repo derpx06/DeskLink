@@ -78,7 +78,7 @@ class NoteBlockEditorTest {
     @Test fun backspaceAtTheStartMergesWithTheBlockAbove() {
         val id = note("a\nb")
         open(id)
-        focused(1).performTextInputSelection(TextRange(0))
+        focused(1).performTextInputSelection(TextRange(1))
         field(1).performKeyInput { pressKey(Key.Backspace) }
         waitBody(id, "ab")
     }
@@ -113,7 +113,7 @@ class NoteBlockEditorTest {
     @Test fun theToolbarWrapsASelectionInBoldAndShowsActiveHeadings() {
         val id = note("hi")
         open(id)
-        focused(0).performTextInputSelection(TextRange(0, 2))
+        focused(0).performTextInputSelection(TextRange(1, 3)) // field offsets: the invisible sentinel is 0
         compose.onNodeWithContentDescription("Bold").performClick()
         waitBody(id, "**hi**")
         compose.onNodeWithContentDescription("Heading 2").performClick()
@@ -235,5 +235,84 @@ class NoteBlockEditorTest {
         compose.onNodeWithContentDescription("Pin note").performClick()
         compose.waitUntil(5_000) { NotesStore.note(ctx, id)!!.pinned }
         assertFalse(NotesStore.note(ctx, id)!!.isTrashed)
+    }
+
+    // ---- soft keyboard and paste (Phase 1 follow-up) ----------------------------------------------------------------
+
+    private val tooLong = "Too long to sync: a note holds 20 KB at most. Shorten it to save."
+
+    private fun caret(block: Int) = field(block).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange]
+
+    @Test fun aSoftBackspaceAtTheStartMergesWithTheBlockAboveAsOneUndoStep() {
+        val id = note("a\nb")
+        open(id)
+        // The soft keyboard deletes the sentinel in front of "b": the field comes back as plain "b".
+        field(1).performTextReplacement("b")
+        waitBody(id, "ab")
+        assertEquals(2, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size) // title + one block
+        assertEquals(TextRange(2), caret(0)) // after "a" (the sentinel is offset 0)
+        compose.onAllNodesWithContentDescription("Undo")[0].performClick()
+        waitBody(id, "a\nb")
+    }
+
+    @Test fun aSoftBackspaceAtTheStartOfAHeadingTurnsItIntoAParagraphFirst() {
+        val id = note("# h")
+        open(id)
+        field(0).performTextReplacement("h")
+        waitBody(id, "h")
+    }
+
+    @Test fun aSoftBackspaceInTheFirstBlockChangesNothingAndTheFieldKeepsItsSentinel() {
+        val id = note("a")
+        open(id)
+        field(0).performTextReplacement("a")
+        compose.waitForIdle()
+        assertEquals("a", saved(id))
+        val text = field(0).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+        assertEquals("a", text) // what a screen reader gets: no sentinel
+        assertEquals(2, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+    }
+
+    @Test fun aMultiLinePasteSplitsIntoBlocksKeepsTheCaretAtTheEndAndIsOneUndoStep() {
+        val id = note("x")
+        open(id)
+        focused(0).performTextReplacement("a\nb\n- c")
+        waitBody(id, "a\nb\n- c")
+        assertEquals(4, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size) // title + three blocks
+        assertEquals(TextRange(2), caret(2)) // after "c"
+        compose.onAllNodesWithContentDescription("Undo")[0].performClick()
+        waitBody(id, "x")
+    }
+
+    @Test fun aMultiLinePastePastTheSizeCapIsRefusedWithTheBanner() {
+        val full = NotesStore.clampBody("word ".repeat(10_000))
+        val id = note(full)
+        open(id)
+        field(0).performTextReplacement(full + "\n- more")
+        compose.onNodeWithText(tooLong).assertExists()
+        assertEquals(full, saved(id))
+    }
+
+    @Test fun anEmptyParagraphBetweenBlocksIsCompactAndEveryTargetStaysFortyEightDp() {
+        val id = note("a\n\nb")
+        open(id)
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), org.desklink.mobile.ui.shots.A11y.violations(compose))
+        val d = ctx.resources.displayMetrics.density
+        val gap = field(2).fetchSemanticsNode().boundsInRoot.top - field(1).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("rows $gap px apart, tops ${(0..2).map { field(it).fetchSemanticsNode().boundsInRoot.top }}, sizes ${(0..2).map { field(it).fetchSemanticsNode().size }} d=$d", gap < 50 * d)
+    }
+
+    @Test fun backInFromTheSourceViewKeepsTheUndoHistory() {
+        val id = note("hello")
+        open(id)
+        field(0).performTextReplacement("hello!")
+        waitBody(id, "hello!")
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Source view").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Formatted view").performClick()
+        compose.onAllNodesWithContentDescription("Undo")[0].performClick()
+        waitBody(id, "hello")
     }
 }

@@ -236,4 +236,69 @@ class EditorStateTest {
         for (c in listOf("xa", "xab", "xabc")) { t += 100; s.update(s.key(0), v(c)) }
         s.undo(); assertEquals("x", s.toBody())
     }
+
+    // ---- paste, gesture, history, sentinel ---------------------------------------------------------------------
+
+    @Test fun aMultiLinePasteBecomesBlocksAndJoinsTheTextAroundIt() {
+        val s = st("hello world")
+        val r = s.paste(s.key(0), v("hello a\nb\n- cworld", 13)) as EditResult.Focus
+        assertEquals(listOf("hello a", "b", "cworld"), s.texts())
+        assertEquals(listOf(BlockType.PARAGRAPH, BlockType.PARAGRAPH, BlockType.BULLET), s.types())
+        assertEquals("hello a\nb\n- cworld", s.toBody())
+        assertEquals(s.key(2), r.key); assertEquals(TextRange(1), r.selection) // the caret is right after the pasted "c"
+        assertEquals(TextRange(1), s.blocks[2].value.selection)
+    }
+
+    @Test fun aPasteIntoAnEmptyParagraphIsExactlyTheBlocks() {
+        val s = st("")
+        val r = s.paste(s.key(0), v("# T\n\n- a\n- b")) as EditResult.Focus
+        assertEquals("# T\n\n- a\n- b", s.toBody())
+        assertEquals(s.key(3), r.key); assertEquals(TextRange(1), r.selection)
+    }
+
+    @Test fun aPasteIsOneUndoStepAndIsRefusedPastTheGuard() {
+        val s = st("x")
+        s.paste(s.key(0), v("a\nb"))
+        assertEquals("a\nb", s.toBody())
+        s.undo()
+        assertEquals("x", s.toBody())
+        val g = st("abc") { it.length <= 4 }
+        assertEquals(EditResult.TooLong, g.paste(g.key(0), v("abc\n- zzz")))
+        assertEquals("abc", g.toBody())
+    }
+
+    @Test fun aWholeDragIsOneUndoStep() {
+        val s = st("a\nb\nc")
+        val k = s.key(0)
+        s.moveTo(k, 1, record = false); s.moveTo(k, 2, record = false)
+        s.endGesture(k)
+        assertEquals("b\nc\na", s.toBody())
+        s.undo()
+        assertEquals("a\nb\nc", s.toBody())
+        s.endGesture(s.key(0)) // nothing moved: not a step
+        assertFalse(s.history.canUndo)
+    }
+
+    @Test fun aStateBuiltAgainFromEditedSourceKeepsTheHistory() {
+        val s = st("a")
+        s.update(s.key(0), v("ab"))
+        val again = EditorState.fromBody("ab\nsource edit", { true }, s.history, keepHistory = true)
+        assertEquals("ab\nsource edit", again.toBody())
+        again.undo()
+        assertEquals("ab", again.toBody())
+        again.undo()
+        assertEquals("a", again.toBody())
+    }
+
+    @Test fun theSentinelIsAddedAndStrippedWithOffsetsMapped() {
+        val shown = Sentinel.show(TextFieldValue("ab", TextRange(1, 2), TextRange(0, 1)))
+        assertEquals("\u200Bab", shown.text); assertEquals(TextRange(2, 3), shown.selection); assertEquals(TextRange(1, 2), shown.composition)
+        val back = Sentinel.strip(shown)
+        assertEquals("ab", back.text); assertEquals(TextRange(1, 2), back.selection); assertEquals(TextRange(0, 1), back.composition)
+        // typed before the sentinel, and a caret in front of it
+        val odd = Sentinel.strip(TextFieldValue("x\u200Bab", TextRange(1)))
+        assertEquals("xab", odd.text); assertEquals(TextRange(1), odd.selection)
+        assertEquals(TextRange(0), Sentinel.strip(TextFieldValue("\u200Bab", TextRange(0))).selection)
+        assertEquals("ab", Sentinel.strip(androidx.compose.ui.text.AnnotatedString("\u200Bab")).text)
+    }
 }

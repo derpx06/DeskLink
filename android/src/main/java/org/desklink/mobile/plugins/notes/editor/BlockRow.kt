@@ -29,7 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +47,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -112,7 +118,13 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     }
     val colours = rememberInlineColours()
     val raw = b.isMultiLine || b is Divider
-    val vt = if (raw) VisualTransformation.None else remember(hasFocus, c.readOnly, colours) { InlineTransformation(!hasFocus || c.readOnly, colours) }
+    val inner = if (raw) VisualTransformation.None else remember(hasFocus, c.readOnly, colours) { InlineTransformation(!hasFocus || c.readOnly, colours) }
+    val vt = remember(inner) { SentinelTransformation(inner) }
+    // Bumped when the engine refused or ignored a field change, so the field is shown the engine's value again.
+    var tick by remember { mutableIntStateOf(0) }
+    val shown = remember(s.value, tick) { Sentinel.show(s.value) }
+    val clipboard = LocalClipboardManager.current
+    val cleanClipboard = remember(clipboard) { CleanClipboard(clipboard) }
     val up = stringResource(R.string.ne_move_up)
     val down = stringResource(R.string.ne_move_down)
     val count = state.blocks.size
@@ -175,8 +187,17 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     val emptyLabel = stringResource(R.string.notes_body_hint)
     val slash = if (hasFocus) c.slash(s.key) else null
 
+    // An unfocused empty paragraph takes a compact row; its field still measures 48 dp (touch target, semantics) and the
+    // row clips the layout height around it, centred.
+    val compact = b is Paragraph && s.value.text.isEmpty() && !hasFocus && !first
+    val compactPx = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.roundToPx() }
+    val squeeze = if (compact) Modifier.layout { m, cs ->
+        val p = m.measure(cs)
+        val h = minOf(p.height, compactPx)
+        layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+    } else Modifier
     Row(
-        modifier.fillMaxWidth().hoverable(hover).padding(start = (level * 20).dp).then(container),
+        modifier.then(squeeze).fillMaxWidth().hoverable(hover).padding(start = (level * 20).dp).then(container),
         verticalAlignment = Alignment.Top,
     ) {
         when (b) {
@@ -203,9 +224,15 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
             else -> Unit
         }
         Box(Modifier.weight(1f)) {
+            CompositionLocalProvider(LocalClipboardManager provides cleanClipboard) {
             BasicTextField(
-                value = s.value,
-                onValueChange = { c.onValue(s.key, it) },
+                value = shown,
+                onValueChange = { n ->
+                    val clean = Sentinel.strip(n)
+                    // Backspace at the start from a soft keyboard: the sentinel went and the text is otherwise as it was.
+                    if (Sentinel.CHAR !in n.text && clean.text == s.value.text && !c.readOnly) c.onSentinelDeleted(s.key) else c.onValue(s.key, clean)
+                    if (state.blocks.firstOrNull { it.key == s.key }?.value == s.value) tick++
+                },
                 readOnly = c.readOnly,
                 textStyle = style,
                 cursorBrush = SolidColor(if (b is Code) t.terminalFg else t.accent),
@@ -223,8 +250,10 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                     .semantics {
                         customActions = actions
                         contentDescription = hint ?: emptyLabel
+                        editableText = AnnotatedString(s.value.text)
                     },
             )
+            }
             if (slash != null) SlashPopup(c, s.key, slash, layout)
         }
         if (b is Code) CopyButton(s.value.text)

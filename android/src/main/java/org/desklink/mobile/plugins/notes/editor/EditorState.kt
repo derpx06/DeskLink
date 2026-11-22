@@ -31,18 +31,22 @@ class EditorState(
     initial: List<Block>,
     private val fits: (String) -> Boolean = { true },
     val history: History = History(),
+    keepHistory: Boolean = false,
 ) {
     val blocks: SnapshotStateList<BlockState> = mutableStateListOf()
     private var nextKey = 1L
 
     init {
         blocks.addAll(initial.ifEmpty { listOf(Paragraph("")) }.map { mk(it) })
-        history.reset(snapshot(blocks[0].key, TextRange(0)))
+        val first = snapshot(blocks[0].key, TextRange(0))
+        // keepHistory: the same note shown again (source view back to blocks): the edits made there become one step.
+        if (keepHistory && history.currentBody != null) { if (history.currentBody != first.body) history.push(first, true) }
+        else history.reset(first)
     }
 
     companion object {
-        fun fromBody(body: String, fits: (String) -> Boolean = { true }, history: History = History()) =
-            EditorState(BlockParser.parse(body), fits, history)
+        fun fromBody(body: String, fits: (String) -> Boolean = { true }, history: History = History(), keepHistory: Boolean = false) =
+            EditorState(BlockParser.parse(body), fits, history, keepHistory)
 
         private val SHORTCUTS = listOf(
             "### " to BlockType.H3, "## " to BlockType.H2, "# " to BlockType.H1,
@@ -91,7 +95,7 @@ class EditorState(
 
     // ---- mutation plumbing --------------------------------------------------------------------------------------
 
-    private fun commit(structural: Boolean, mutate: (MutableList<BlockState>) -> EditResult.Focus?): EditResult {
+    private fun commit(structural: Boolean, record: Boolean = true, mutate: (MutableList<BlockState>) -> EditResult.Focus?): EditResult {
         val old = toBody()
         val copy = blocks.toMutableList()
         val f = mutate(copy) ?: return EditResult.NoOp
@@ -100,8 +104,13 @@ class EditorState(
         if (nb.length > old.length && !fits(nb)) return EditResult.TooLong
         blocks.clear()
         blocks.addAll(copy)
-        history.push(snapshot(f.key, f.selection), structural)
+        if (record) history.push(snapshot(f.key, f.selection), structural)
         return f
+    }
+
+    /** Ends a gesture whose steps ran with `record = false` (a drag): everything since it began is ONE undo step. */
+    fun endGesture(key: Long) {
+        if (toBody() != history.currentBody) history.push(snapshot(key, blocks.getOrNull(index(key))?.value?.selection ?: TextRange(0)), true)
     }
 
     // ---- typing -------------------------------------------------------------------------------------------------
@@ -131,6 +140,57 @@ class EditorState(
         blocks[idx] = old.copy(value = value)
         history.push(snapshot(key, value.selection), false)
         return EditResult.Focus(key, value.selection)
+    }
+
+    /**
+     * A multi-line paste: [value] is the field after the paste ([old] the text before it, the caret at the end of the
+     * pasted text). The pasted lines go through [BlockParser], so a markdown list or paragraphs become blocks; the first
+     * one joins the text before the caret, the text after the caret follows the last. One undo step; refused as
+     * [EditResult.TooLong] when it grows the body past the guard. The caret ends at the end of the pasted content.
+     */
+    fun paste(key: Long, value: TextFieldValue): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        if (idx < 0) return@commit null
+        val st = l[idx]
+        val oldText = st.value.text
+        val n = value.text
+        val caret = value.selection.end.coerceIn(0, n.length)
+        var p = 0
+        while (p < minOf(oldText.length, n.length) && oldText[p] == n[p]) p++
+        p = minOf(p, caret)
+        val before = n.substring(0, p)
+        val pasted = n.substring(p, caret)
+        val after = n.substring(caret)
+        val parsed = BlockParser.parse(pasted)
+        fun textual(b: Block) = !b.isMultiLine && b !is Divider
+        val cur = st.current
+        val rest: List<Block>
+        var head: BlockState? = st
+        var headText = before
+        if (before.isEmpty() && cur is Paragraph) { head = null; rest = parsed }
+        else if (textual(parsed[0]) && textual(cur)) { headText = before + parsed[0].text; rest = parsed.drop(1) }
+        else rest = parsed
+        val out = ArrayList<BlockState>()
+        if (head != null) out += head.withText(headText, TextRange(headText.length))
+        rest.forEach { out += mk(it) }
+        var last = out.last()
+        val caretAt: TextRange
+        if (after.isEmpty()) caretAt = TextRange(last.value.text.length)
+        else if (textual(last.current)) {
+            val at = last.value.text.length
+            last = last.withText(last.value.text + after, TextRange(at))
+            out[out.lastIndex] = last
+            caretAt = TextRange(at)
+        } else {
+            caretAt = TextRange(last.value.text.length)
+            out += mk(Paragraph(after))
+        }
+        // A block the caret goes to keeps its caret in its own value.
+        val focusIdx = if (after.isEmpty() || textual(last.current)) out.lastIndex else out.lastIndex - 1
+        out[focusIdx] = out[focusIdx].let { it.copy(value = it.value.copy(selection = caretAt)) }
+        l.removeAt(idx)
+        l.addAll(idx, out)
+        EditResult.Focus(out[focusIdx].key, caretAt)
     }
 
     // ---- structure ----------------------------------------------------------------------------------------------
@@ -245,7 +305,7 @@ class EditorState(
     fun moveDown(key: Long): EditResult = moveTo(key, index(key) + 1)
 
     /** Moves the block so it ends at [target] in the list. */
-    fun moveTo(key: Long, target: Int): EditResult = commit(true) { l ->
+    fun moveTo(key: Long, target: Int, record: Boolean = true): EditResult = commit(true, record) { l ->
         val idx = l.indexOfFirst { it.key == key }
         if (idx < 0 || target !in l.indices || target == idx) return@commit null
         val s = l.removeAt(idx)
