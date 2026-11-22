@@ -1,0 +1,344 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.plugins.notes.editor
+
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import org.desklink.mobile.plugins.notes.editor.Block.Divider
+import org.desklink.mobile.ui.compose.LocalReducedMotion
+
+/**
+ * Everything the block editor does with the engine ([state]): typing, Enter and Backspace, the slash menu, toolbar actions,
+ * focus. UI-side state only (which block has focus, the slash selection, reorder mode); the note's content is [state].
+ * [onEdited] runs after every change to the note, [onRefused] when the size guard turned a growth down.
+ */
+@Stable
+class EditorController(
+    val state: EditorState,
+    val readOnly: Boolean = false,
+    private val onEdited: () -> Unit = {},
+    private val onRefused: () -> Unit = {},
+) {
+    /** The block that last had focus (kept when a toolbar tap takes it away, so a tool acts on it). */
+    var focused by mutableLongStateOf(-1L)
+
+    /** A block asked to take focus; the row with that key does and clears it. */
+    var focusTarget by mutableStateOf<Long?>(null)
+    var slashIndex by mutableIntStateOf(0)
+    private var slashOff by mutableStateOf<Pair<Long, Int>?>(null)
+    var reorder by mutableStateOf(false)
+
+    /** Counts every change, so a view that depends on undo state or counts can follow. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    val canUndo: Boolean get() { version; return state.history.canUndo }
+    val canRedo: Boolean get() { version; return state.history.canRedo }
+
+    private fun bump() { version++; onEdited() }
+    private fun idx(key: Long) = state.blocks.indexOfFirst { it.key == key }
+
+    /** Takes an engine result: focus moves where it says, a refusal is reported. */
+    fun apply(r: EditResult): EditResult {
+        when (r) {
+            is EditResult.Focus -> { focusTarget = r.key; focused = r.key; slashOff = null; bump() }
+            EditResult.TooLong -> onRefused()
+            EditResult.NoOp -> Unit
+        }
+        return r
+    }
+
+    /** The block a tool acts on: the focused one, else the last. */
+    fun target(): BlockState? = state.blocks.firstOrNull { it.key == focused } ?: state.blocks.lastOrNull()
+
+    // ---- typing -----------------------------------------------------------------------------------------------
+
+    /** A field change. A soft keyboard's Enter arrives as one `\n` typed at the caret, so it is told from typing here. */
+    fun onValue(key: Long, new: TextFieldValue) {
+        if (readOnly) return
+        val old = state.blocks.getOrNull(idx(key))?.value ?: return
+        if (new.text.length == old.text.length + 1 && new.selection.collapsed && new.selection.start > 0) {
+            val at = new.selection.start - 1
+            if (new.text[at] == '\n' && new.text.removeRange(at, at + 1) == old.text) { enter(key, at); return }
+        }
+        // Pasted lines: v1 keeps one block per paste, the line breaks become spaces (a block holds one line).
+        val b = state.blocks[idx(key)].current
+        val v = if (!b.isMultiLine && new.text.contains('\n')) new.copy(text = new.text.replace('\n', ' ')) else new
+        when (state.update(key, v)) {
+            is EditResult.Focus -> { if (v.text != old.text) slashIndex = 0; if (state.slashQuery(key) == null) slashOff = null; bump() }
+            EditResult.TooLong -> onRefused()
+            EditResult.NoOp -> Unit
+        }
+    }
+
+    /** Enter at [offset]: picks the highlighted slash item when the menu is open, else splits the block. */
+    fun enter(key: Long, offset: Int) {
+        val q = slash(key)
+        if (q != null) { slashItems(key, q).let { it.getOrNull(slashIndex.coerceIn(0, it.lastIndex)) }?.let { pick(key, it) }; return }
+        apply(state.splitAt(key, offset))
+    }
+
+    private fun back(key: Long): Boolean {
+        val s = state.blocks.getOrNull(idx(key)) ?: return false
+        if (s.current !is Divider && (!s.value.selection.collapsed || s.value.selection.start != 0 || s.value.composition != null)) return false
+        return apply(state.mergeWithPrevious(key)) !is EditResult.NoOp
+    }
+
+    // ---- slash menu -------------------------------------------------------------------------------------------
+
+    /** The open slash query of [key], or null (none, dismissed with Esc, or no item matches). */
+    fun slash(key: Long): SlashQuery? {
+        if (readOnly) return null
+        val q = state.slashQuery(key) ?: return null
+        if (slashOff == key to q.start) return null
+        return q.takeIf { SlashMenu.filter(it.filter).isNotEmpty() }
+    }
+
+    fun slashItems(key: Long, q: SlashQuery = state.slashQuery(key) ?: SlashQuery(0, 0, "")): List<SlashItem> = SlashMenu.filter(q.filter)
+
+    fun pick(key: Long, item: SlashItem) {
+        val q = state.slashQuery(key) ?: return
+        if (!item.enabled) return
+        slashIndex = 0
+        apply(state.applySlash(key, q, item))
+    }
+
+    /** True while a slash menu is open for the focused block (Esc closes it instead of the note). */
+    fun slashOpen(): Boolean = slash(focused) != null
+
+    /** The '+' button: opens the slash menu in an empty paragraph, or in a new one below the focused block. */
+    fun plus() {
+        if (readOnly) return
+        val s = target() ?: return
+        val empty = s.current is Block.Paragraph && s.value.text.isEmpty()
+        val key = if (empty) s.key else (apply(state.insertBlockAfter(s.key, BlockType.PARAGRAPH)) as? EditResult.Focus)?.key ?: return
+        slashOff = null
+        apply(state.update(key, TextFieldValue("/", TextRange(1))))
+        focusTarget = key
+    }
+
+    // ---- toolbar ----------------------------------------------------------------------------------------------
+
+    private fun mark(m: Mark) {
+        val s = target() ?: return
+        val b = s.current
+        if (b.isMultiLine || b is Divider || s.value.composition != null) return
+        val r = InlineMarks.toggleMark(s.value.text, s.value.selection, m)
+        if (r.text == s.value.text && r.selection == s.value.selection) return
+        apply(state.update(s.key, TextFieldValue(r.text, r.selection)))
+    }
+
+    private fun type(t: BlockType) { target()?.let { apply(state.toggleType(it.key, t)) } }
+
+    fun run(id: String) {
+        if (readOnly) return
+        when (id) {
+            "h1" -> type(BlockType.H1); "h2" -> type(BlockType.H2); "h3" -> type(BlockType.H3)
+            "todo" -> type(BlockType.TODO); "bullets" -> type(BlockType.BULLET); "numbers" -> type(BlockType.NUMBERED)
+            "bold" -> mark(Mark.Bold); "italic" -> mark(Mark.Italic); "strike" -> mark(Mark.Strike)
+            "underline" -> mark(Mark.Underline); "highlight" -> mark(Mark.Highlight)
+            "undo" -> apply(state.undo()); "redo" -> apply(state.redo())
+            "add" -> plus()
+        }
+    }
+
+    /** The strip, filled from the engine's state (reads [version] and the focused block, so call it where it composes). */
+    fun tools(): List<EditorTool> {
+        version
+        val s = target()
+        val sel = mutableSetOf<String>()
+        when (s?.type) {
+            BlockType.H1 -> sel += "h1"; BlockType.H2 -> sel += "h2"; BlockType.H3 -> sel += "h3"
+            BlockType.TODO -> sel += "todo"; BlockType.BULLET -> sel += "bullets"; BlockType.NUMBERED -> sel += "numbers"
+            else -> Unit
+        }
+        if (s != null && !s.current.isMultiLine) for (m in InlineMarks.activeMarks(s.value.text, s.value.selection)) {
+            when (m) {
+                Mark.Bold -> sel += "bold"; Mark.Italic -> sel += "italic"; Mark.Strike -> sel += "strike"
+                Mark.Underline -> sel += "underline"; Mark.Highlight -> sel += "highlight"; else -> Unit
+            }
+        }
+        val off = buildSet {
+            if (!state.history.canUndo) add("undo")
+            if (!state.history.canRedo) add("redo")
+            if (readOnly) addAll(EditorTools.ids + listOf("underline", "highlight", "add"))
+        }
+        val base = EditorTools.of(sel, off) { run(it) }
+        val extra = { id: String, icon: Int?, glyph: String, name: Int, tip: Int ->
+            EditorTool(id, icon, glyph, name, tip, id in sel, id !in off) { run(id) }
+        }
+        val out = ArrayList<EditorTool>()
+        out += extra("add", org.desklink.mobile.R.drawable.sym_add, "", org.desklink.mobile.R.string.ne_tool_add, org.desklink.mobile.R.string.ne_tip_add)
+        for (t in base) {
+            out += t
+            if (t.id == "strike") {
+                out += extra("underline", null, "U", org.desklink.mobile.R.string.ne_tool_underline, org.desklink.mobile.R.string.ne_tip_underline)
+                out += extra("highlight", org.desklink.mobile.R.drawable.sym_palette, "", org.desklink.mobile.R.string.ne_tool_highlight, org.desklink.mobile.R.string.ne_tip_highlight)
+            }
+        }
+        return out
+    }
+
+    // ---- hardware keyboard ------------------------------------------------------------------------------------
+
+    /** Keys on a focused block (a hardware keyboard). True when the key was used. */
+    fun onKey(key: Long, e: KeyEvent, layout: TextLayoutResult?): Boolean {
+        if (e.type != KeyEventType.KeyDown || readOnly) return false
+        val i = idx(key)
+        if (i < 0) return false
+        val s = state.blocks[i]
+        focused = key
+        val ctrl = e.isCtrlPressed
+        val q = slash(key)
+        if (q != null) {
+            val n = slashItems(key, q).size
+            when (e.key) {
+                Key.DirectionDown -> { slashIndex = (slashIndex + 1) % n; return true }
+                Key.DirectionUp -> { slashIndex = (slashIndex + n - 1) % n; return true }
+                Key.Enter, Key.NumPadEnter, Key.Tab -> { enter(key, s.value.selection.start); return true }
+                Key.Escape -> { slashOff = key to q.start; return true }
+            }
+        }
+        return when {
+            ctrl && e.key == Key.B -> { mark(Mark.Bold); true }
+            ctrl && e.key == Key.I -> { mark(Mark.Italic); true }
+            ctrl && e.key == Key.U -> { mark(Mark.Underline); true }
+            ctrl && e.isShiftPressed && e.key == Key.X -> { mark(Mark.Strike); true }
+            ctrl && e.isShiftPressed && e.key == Key.H -> { mark(Mark.Highlight); true }
+            ctrl && e.key == Key.K -> true // ponytail: the link prompt arrives with Phase 2B; the key is taken so it does not type
+            ctrl && e.key == Key.Z -> { apply(if (e.isShiftPressed) state.redo() else state.undo()); true }
+            ctrl && e.key == Key.Y -> { apply(state.redo()); true }
+            ctrl && (e.key == Key.Enter || e.key == Key.NumPadEnter) -> { apply(state.insertBlockAfter(key, BlockType.PARAGRAPH)); true }
+            e.isAltPressed && e.key == Key.DirectionUp -> apply(state.moveUp(key)) !is EditResult.NoOp
+            e.isAltPressed && e.key == Key.DirectionDown -> apply(state.moveDown(key)) !is EditResult.NoOp
+            e.key == Key.Tab && s.current.isListItem ->
+                apply(if (e.isShiftPressed) state.outdent(key) else state.indent(key)) !is EditResult.NoOp || true
+            e.key == Key.Enter || e.key == Key.NumPadEnter -> {
+                if (s.current is Divider) { apply(state.splitAt(key, 0)); return true }
+                // A selection is replaced by the line break, as typing would.
+                val sel = s.value.selection
+                if (!sel.collapsed) state.update(key, TextFieldValue(s.value.text.removeRange(sel.min, sel.max), TextRange(sel.min)))
+                apply(state.splitAt(key, sel.min)); true
+            }
+            e.key == Key.Backspace -> back(key)
+            (e.key == Key.DirectionUp || e.key == Key.DirectionDown) && !e.isShiftPressed && s.value.selection.collapsed && layout != null -> {
+                val line = layout.getLineForOffset(s.value.selection.start.coerceAtMost(layout.layoutInput.text.length))
+                val up = e.key == Key.DirectionUp
+                if (up && line == 0) hop(i, -1) else if (!up && line == layout.lineCount - 1) hop(i, 1) else false
+            }
+            else -> false
+        }
+    }
+
+    /** Focus the nearest block with a field above or below [from]. */
+    private fun hop(from: Int, dir: Int): Boolean {
+        var j = from + dir
+        while (j in state.blocks.indices && state.blocks[j].current is Divider) j += dir
+        val n = state.blocks.getOrNull(j) ?: return false
+        state.blocks[j] = n.copy(value = n.value.copy(selection = TextRange(if (dir < 0) n.value.text.length else 0)))
+        focusTarget = n.key
+        focused = n.key
+        return true
+    }
+
+    /** A tap below the last block: focus its end, or open a new paragraph when it is not an empty one. */
+    fun tapBelow() {
+        if (readOnly) return
+        val last = state.blocks.lastOrNull() ?: return
+        if (last.current is Block.Paragraph && last.value.text.isEmpty()) { focusTarget = last.key; focused = last.key; return }
+        apply(state.insertBlockAfter(last.key, BlockType.PARAGRAPH))
+    }
+
+    /** The block changed outside the field (drag swaps): count it. */
+    internal fun moved(r: EditResult) { if (r is EditResult.Focus) bump() }
+}
+
+/**
+ * The block list: a [LazyColumn] with [header] items (title, meta line, tags) first and one row per block, long-press
+ * dragging by each row's handle (other rows slide aside unless reduced motion is on), and a tap target below the last block.
+ */
+@Composable
+fun BlockEditor(
+    c: EditorController,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    header: LazyListScope.() -> Unit = {},
+) {
+    val state = c.state
+    val numbers by remember(state) { derivedStateOf { state.displayNumbers() } }
+    var dragKey by remember { mutableLongStateOf(-1L) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val reduced = LocalReducedMotion.current
+
+    fun swapIfCrossed(key: Long) {
+        val infos = listState.layoutInfo.visibleItemsInfo
+        val me = infos.firstOrNull { it.key == key } ?: return
+        val centre = me.offset + me.size / 2f + dragOffset
+        val other = infos.firstOrNull { it.key != key && it.key is Long && centre > it.offset && centre < it.offset + it.size } ?: return
+        val to = state.blocks.indexOfFirst { it.key == other.key }
+        val from = state.blocks.indexOfFirst { it.key == key }
+        if (to < 0 || from < 0) return
+        val newOffset = if (to < from) other.offset else other.offset + other.size - me.size
+        val r = state.moveTo(key, to)
+        if (r is EditResult.Focus) { dragOffset += me.offset - newOffset; c.moved(r) }
+    }
+
+    LazyColumn(modifier, state = listState, contentPadding = contentPadding) {
+        header()
+        itemsIndexed(state.blocks, key = { _, s -> s.key }) { i, s ->
+            val dragging = dragKey == s.key
+            val handle = Modifier.pointerInput(s.key) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragKey = s.key; dragOffset = 0f },
+                    onDrag = { change, amount -> change.consume(); dragOffset += amount.y; swapIfCrossed(s.key) },
+                    onDragEnd = { dragKey = -1L; dragOffset = 0f },
+                    onDragCancel = { dragKey = -1L; dragOffset = 0f },
+                )
+            }
+            val m = when {
+                dragging -> Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset }
+                reduced -> Modifier
+                else -> Modifier.animateItem()
+            }
+            BlockRow(c, s, i, numbers.getOrNull(i), handle, m)
+        }
+        item(key = "tail") {
+            Box(Modifier.fillMaxWidth().height(160.dp).pointerInput(Unit) { detectTapGestures { c.tapBelow() } })
+        }
+    }
+}

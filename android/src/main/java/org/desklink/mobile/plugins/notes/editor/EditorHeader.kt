@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile.plugins.notes.editor
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.ScreenHeader
+import org.desklink.mobile.ui.compose.tokens
+
+/**
+ * The editor's top row: back, undo and redo (dimmed when there is nothing to undo), pin and the overflow menu. [menu] fills the
+ * menu (it is handed a function that closes it).
+ */
+@Composable
+fun EditorHeader(
+    onBack: () -> Unit,
+    pinned: Boolean,
+    onPin: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    readOnly: Boolean = false,
+    menu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
+) {
+    val t = tokens
+    ScreenHeader(onBack) {
+        if (!readOnly) {
+            IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.sym_undo), contentDescription = stringResource(R.string.ne_tool_undo), tint = if (canUndo) t.text else t.textFaint)
+            }
+            IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.sym_redo), contentDescription = stringResource(R.string.ne_tool_redo), tint = if (canRedo) t.text else t.textFaint)
+            }
+            IconButton(onClick = onPin, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painterResource(if (pinned) R.drawable.sym_keep_filled else R.drawable.sym_keep),
+                    contentDescription = stringResource(if (pinned) R.string.notes_unpin else R.string.notes_pin),
+                    tint = if (pinned) t.accentText else t.text,
+                )
+            }
+        }
+        var open by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.sym_more_vert), contentDescription = stringResource(R.string.ne_more), tint = t.text)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+        }
+    }
+}
