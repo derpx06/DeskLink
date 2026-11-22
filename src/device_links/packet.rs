@@ -46,6 +46,12 @@ pub const PACKET_TYPE_ACTIVITY: &str = "desklink.activity";
 /// The fast file lane (W18): a capability marker in the profile, never a
 /// packet. Must match `DeskLinkProtocol.PACKET_TYPE_FILE_LANE` on Android.
 pub const PACKET_TYPE_FILE_LANE: &str = "desklink.filelane.v1";
+/// Notes meta v1: a capability marker in the profile, never a packet. Must
+/// match `DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1` on Android.
+pub const PACKET_TYPE_NOTES_META_V1: &str = "desklink.notes.meta.v1";
+/// Notes attachments: declared, NOT advertised yet (Phase 3). Must match
+/// `DeskLinkProtocol.PACKET_TYPE_NOTES_ATT_V1` on Android.
+pub const PACKET_TYPE_NOTES_ATT_V1: &str = "desklink.notes.att.v1";
 /// Delta resync (W2): the snapshot revs a side already holds, sent first on
 /// every feature-ready, both ways.
 pub const PACKET_TYPE_SYNC_HAVE: &str = "desklink.sync.have";

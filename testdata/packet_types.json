@@ -21,6 +21,8 @@
     "desklink.mpris",
     "desklink.mpris.request",
     "desklink.notes",
+    "desklink.notes.att.v1",
+    "desklink.notes.meta.v1",
     "desklink.notification",
     "desklink.notification.action",
     "desklink.notification.reply",
