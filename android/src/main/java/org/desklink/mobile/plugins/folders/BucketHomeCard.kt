@@ -72,7 +72,7 @@ fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit, modifier:
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             org.desklink.mobile.ui.compose.components.IconTile(R.drawable.sym_inventory, size = 58.dp, radius = 16.dp, container = tint.tile, content = tint.glyph)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                Text(title, style = org.desklink.mobile.ui.compose.DeskLinkType.itemTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
                 Text(meta, style = org.desklink.mobile.ui.compose.DeskLinkType.tabSub, color = t.textDim)
             }
             Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
