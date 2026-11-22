@@ -342,7 +342,7 @@ fun NotesTab(
         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
         val revision by org.desklink.mobile.plugins.notes.NotesStore.revision.collectAsState()
         val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).size }
-        val synced by androidx.compose.runtime.produceState(org.desklink.mobile.plugins.notes.computerSyncReady()) { while (true) { value = org.desklink.mobile.plugins.notes.computerSyncReady(); kotlinx.coroutines.delay(2_000) } }
+        val synced by notes.rememberSynced()
         val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, deskName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
         org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.notes_title), sub, Modifier.padding(top = 10.dp)) {
             // The same height with or without the button, so the segments below do not jump when the view changes.

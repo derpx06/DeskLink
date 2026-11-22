@@ -418,6 +418,10 @@ fun TerminalsContent(
         }
         // The last session ended with the search open: nothing to search, and its button is gone.
         LaunchedEffect(state.sessions.isEmpty()) { if (state.sessions.isEmpty()) { searching = false; query = "" } }
+        // The title is 36 sp: when the pane is too narrow for it and the two round buttons, the buttons take their own row.
+        androidx.compose.foundation.layout.BoxWithConstraints {
+        val own = big || maxWidth < 190.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f) + 112.dp
+        Column {
         org.desklink.mobile.ui.compose.components.TabHeader(
             stringResource(R.string.terminal_section),
             when {
@@ -428,8 +432,10 @@ fun TerminalsContent(
                 else -> pluralStringResource(R.plurals.terminal_count_on, live.size, live.size, deskName)
             },
             Modifier.padding(top = 10.dp),
-        ) { if (!big) controls() }
-        if (big && listed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { controls() }
+        ) { if (!own) controls() }
+        if (own && listed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { controls() }
+        }
+        }
         if (listed && searching) {
             DeskSearchField(
                 query, { query = it.take(80) }, stringResource(R.string.terminal_search_hint), stringResource(R.string.palette_clear),

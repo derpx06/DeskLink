@@ -267,6 +267,10 @@ class NotesUi(
         }
     }
 
+    /** Whether the computer is reachable for notes, read from the live link every 2 s (a link that drops must stop saying "both"). */
+    @Composable
+    fun rememberSynced(): androidx.compose.runtime.State<Boolean> = androidx.compose.runtime.produceState(syncReady()) { while (true) { value = syncReady(); delay(2_000) } }
+
     /** "12:09" today, "Yesterday", "Tue" within the week, "12 Nov" after: the words the list puts at the end of a row. */
     @Composable
     private fun noteWhen(modified: Long): String {
@@ -289,15 +293,18 @@ class NotesUi(
         val t = tokens
         val pinned = stringResource(R.string.notes_pinned)
         val line = NotesModel.preview(note)
+        // At a large font the time would squeeze the words: it goes in front of the line instead of at the end.
+        val big = LocalDensity.current.fontScale > 1.3f
+        val whenText = org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified))
         Column(Modifier.fillMaxWidth()) {
             ListRow(
-                note.label, line, onClick = onOpen, selected = editing.value == note.id, chevron = false,
+                note.label, if (big) "$whenText\u00a0\u00b7 $line" else line, onClick = onOpen, selected = editing.value == note.id, chevron = false,
                 leadingSize = androidx.compose.ui.unit.DpSize(50.dp, 64.dp),
                 leading = { NoteThumb() },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
-                        Text(org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified)), style = DeskLinkType.itemMeta.copy(fontSize = 11.sp), color = t.textDim, maxLines = 1)
+                        if (!big) Text(whenText, style = DeskLinkType.itemMeta.copy(fontSize = 11.sp), color = t.textDim, maxLines = 1)
                     }
                 },
             )
@@ -549,7 +556,7 @@ class NotesUi(
             }
             // Where the note is: "Saving…" while typing, then on the phone, and on both when a computer is connected.
             // Read from the live link every 2 s while the editor is open: a link that drops must stop saying "both".
-            val bothSides by androidx.compose.runtime.produceState(syncReady()) { while (true) { value = syncReady(); delay(2_000) } }
+            val bothSides by rememberSynced()
             val status = when {
                 tooLong -> null
                 dirty -> R.string.notes_saving

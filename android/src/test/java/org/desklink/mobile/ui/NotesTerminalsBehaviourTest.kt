@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -159,17 +161,18 @@ class NotesTerminalsBehaviourTest {
         var started: Pair<String?, String?>? = null
         val sessions = listOf(session("a", cwd = "~/code"))
         terms(connected.copy(sessions = sessions), actions = TerminalsActions(onNew = { l, c -> started = l to c }))
-        val newTop = compose.onNodeWithText("New terminal").getUnclippedBoundsInRoot().top
+        val newTop = compose.onNodeWithContentDescription("New terminal").getUnclippedBoundsInRoot().top
         val rowTop = compose.onNodeWithText("~/code", substring = true).getUnclippedBoundsInRoot().top
         assertTrue("New terminal ($newTop) above the first session ($rowTop)", newTop < rowTop)
-        compose.onNodeWithText("New terminal").performClick()
+        compose.onNodeWithContentDescription("New terminal").performClick()
         assertEquals("a shell, in the computer's default folder", null to null, started)
     }
 
     @Test fun theFolderButtonOpensTheSheetInsteadOfStartingAShell() {
         var started: Pair<String?, String?>? = null
         terms(connected.copy(folders = listOf("~", "~/code")), actions = TerminalsActions(onNew = { l, c -> started = l to c }))
-        compose.onNodeWithContentDescription("Choose where to start a terminal").performClick()
+        // The round "+" starts a shell on a tap and opens the sheet on a long press.
+        compose.onNodeWithContentDescription("New terminal").performTouchInput { longClick() }
         assertEquals("nothing starts before Start terminal", null, started)
         compose.onNodeWithText("~/code").performClick()
         compose.onNodeWithText("Start terminal").performClick()
@@ -180,7 +183,7 @@ class NotesTerminalsBehaviourTest {
         var started = false
         var told = false
         terms(connected.copy(link = TerminalLinkState.DISCONNECTED), actions = TerminalsActions(onNew = { _, _ -> started = true }, onUnavailable = { told = true }))
-        compose.onNodeWithText("New terminal").performClick()
+        compose.onNodeWithContentDescription("New terminal").performClick()
         assertTrue(told)
         assertTrue(!started)
     }
