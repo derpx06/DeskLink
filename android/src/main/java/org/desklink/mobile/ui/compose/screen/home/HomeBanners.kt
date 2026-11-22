@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,11 +18,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
-import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.tokens
 
@@ -36,14 +34,14 @@ import org.desklink.mobile.ui.compose.tokens
 internal fun ServiceStoppingBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
     val t = tokens
     Column(
-        Modifier.fillMaxWidth().background(t.surface, DeskLinkShape.banner).border(1.dp, t.hairline, DeskLinkShape.banner)
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))
             .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
             Icon(painterResource(R.drawable.sym_restart_alt), contentDescription = null, tint = t.amber, modifier = Modifier.padding(top = 2.dp).size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.home_stops_title), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = t.text)
-                Text(stringResource(R.string.home_stops_body), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
+                Text(stringResource(R.string.home_stops_title), style = DeskLinkType.cardTitle, color = t.text)
+                Text(stringResource(R.string.home_stops_body), style = DeskLinkType.meta, color = t.textDim)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

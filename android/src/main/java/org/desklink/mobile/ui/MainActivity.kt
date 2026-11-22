@@ -729,7 +729,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 org.desklink.mobile.ui.surfaces.DeskSurfaces.clearFinished(this@MainActivity, id)
             }
         }
-        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }) { tab ->
+        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME)) { tab ->
             when (tab) {
                 AppTab.HOME -> HomeTab(device, paired)
                 AppTab.FILES -> FilesContent(device)

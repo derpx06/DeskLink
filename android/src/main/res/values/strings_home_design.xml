@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Home, the redesign (docs/design/home-design.html) -->
+    <string name="home_shortcuts">Shortcuts</string>
+    <string name="home_all">All</string>
+    <string name="home_all_notes">All notes</string>
+    <string name="home_all_files">All files</string>
+    <string name="home_just_arrived">Just arrived</string>
+    <string name="home_summary_clipboard">clipboard in sync</string>
+    <string name="home_short_link">Link</string>
+    <string name="home_short_unlock">Unlock</string>
+    <string name="home_short_ring">Ring</string>
+    <string name="home_short_lock">Lock</string>
+    <string name="home_short_more">More</string>
+    <string name="home_note_kind">Note</string>
+    <string name="home_notes_empty_row">No notes yet. Tap to write one.</string>
+    <string name="home_arrived_empty">Files you send to or get from %1$s show up here.</string>
+    <plurals name="home_terminals_count">
+        <item quantity="one">%1$d terminal</item>
+        <item quantity="other">%1$d terminals</item>
+    </plurals>
+</resources>

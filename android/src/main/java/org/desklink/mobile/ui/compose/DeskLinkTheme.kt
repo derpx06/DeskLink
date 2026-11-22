@@ -399,10 +399,14 @@ object DeskLinkType {
     private fun inter(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) =
         TextStyle(fontFamily = InterFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
+    /** The same with half sizes (the design has 11.5, 12.5, 14.5). */
+    private fun interF(size: Float, line: Float, weight: FontWeight, tracking: Double = 0.0) =
+        TextStyle(fontFamily = InterFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
+
     /** The computer's name on Home: 46 light (its suffix is [homeNameBold], bold), tight. Tablet: [homeNameWide], 62. */
-    val homeName = inter(46, 52, FontWeight.Light, -1.6)
+    val homeName = inter(46, 46, FontWeight.Light, -2.3)
     val homeNameBold = homeName.copy(fontWeight = FontWeight.Bold)
-    val homeNameWide = inter(62, 68, FontWeight.Light, -2.2)
+    val homeNameWide = inter(62, 62, FontWeight.Light, -3.1)
     val homeNameWideBold = homeNameWide.copy(fontWeight = FontWeight.Bold)
 
     /** The device name where 46 would not fit (a header on a detail page): 32/700, tight. */
@@ -414,8 +418,42 @@ object DeskLinkType {
     /** The greeting on the splash: 26/32. */
     val splash = inter(26, 32, FontWeight.SemiBold, -0.6)
 
-    /** The greeting on Home ("Good morning"): 17 semibold; "Welcome back" under it is [meta]. */
-    val greeting = inter(17, 22, FontWeight.SemiBold, -0.2)
+    /** The greeting on Home ("Good morning"): 15 semibold, -0.015em; "Welcome back" under it is [greetingSub] (11.5). */
+    val greeting = interF(15f, 18f, FontWeight.SemiBold, -0.225)
+    val greetingSub = interF(11.5f, 15f, FontWeight.Medium)
+
+    /** Home's connection line: the status word 12/600 (+0.01em) and what follows it 12/500. */
+    val statusWord = interF(12f, 17f, FontWeight.SemiBold, 0.12)
+    val statusRest = interF(12f, 17f, FontWeight.Medium)
+
+    /** The three Home buttons' label 12/600; a shortcut's label 12/500; a section action 12/600. */
+    val actionLabel = interF(12f, 14.4f, FontWeight.SemiBold)
+    val shortcutLabel = interF(12f, 15f, FontWeight.Medium)
+    val sectionAction = interF(12f, 16f, FontWeight.SemiBold)
+
+    /** A flat list row (a note, a file): title 14.5/600, meta 12/500. */
+    val itemTitle = interF(14.5f, 20f, FontWeight.SemiBold, -0.145)
+    val itemMeta = interF(12f, 17f, FontWeight.Medium)
+
+    /** The Now Playing chip: title 13/600, artist 11.5/400. */
+    val chipTitle = interF(13f, 16.25f, FontWeight.SemiBold)
+    val chipArtist = interF(11.5f, 15f, FontWeight.Normal)
+
+    /** A "Just arrived" tile: name 12.5/600, size 11/500, the kind badge 9/800 (+0.04em). */
+    val tileName = interF(12.5f, 15.6f, FontWeight.SemiBold, -0.125)
+    val tileMeta = interF(11f, 15f, FontWeight.Medium)
+    val badge = interF(9f, 12f, FontWeight.ExtraBold, 0.36)
+
+    /** Now Playing: the title 24/700 (30 on a tablet), the artist 13/500, the times 11/600 and the top label 12.5/600. */
+    val npTitle = interF(24f, 28f, FontWeight.Bold, -0.6)
+    val npTitleWide = interF(30f, 34f, FontWeight.Bold, -0.75)
+    val npArtist = interF(13f, 18f, FontWeight.Medium)
+    val npTime = interF(11f, 14f, FontWeight.SemiBold).merge(TextStyle(fontFeatureSettings = "tnum"))
+    val npLabel = interF(12.5f, 16f, FontWeight.SemiBold)
+
+    /** A terminal block's title 14.5/700 and its size line 11.5/500. */
+    val blockTitle = interF(14.5f, 20f, FontWeight.Bold, -0.145)
+    val blockMeta = interF(11.5f, 15f, FontWeight.Medium)
 
     /** Section headers ("Shortcuts"): 15 semibold. */
     val section = inter(15, 20, FontWeight.SemiBold)
@@ -451,6 +489,9 @@ object DeskLinkType {
 
     /** Terminal previews: 11sp mono. */
     val monoSmall = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 15.sp)
+
+    /** The Home terminal block: 11 mono on 18.15. */
+    val monoBlock = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 18.15.sp)
 }
 
 /** [style] with tabular numerals (a ticking time or size must not jiggle). */

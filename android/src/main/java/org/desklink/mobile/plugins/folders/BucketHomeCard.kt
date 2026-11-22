@@ -43,48 +43,40 @@ import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.previewKind
 import org.desklink.mobile.ui.compose.screen.transfers.iconFor
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
+import org.desklink.mobile.ui.compose.IconHues
+import org.desklink.mobile.ui.compose.components.ListRow
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.tokens
 
-/** Home's Bucket card: the last 3 items, or how to start; one tap opens the Bucket. Local-first: always shown. */
+/**
+ * Home's Bucket row: a list row with the bucket's state (or its size) and a progress line while it syncs, the last items as previews
+ * under it. Shown only once the Bucket is set up and has something to say; the Bucket shortcut starts it. Local-first: no computer needed.
+ */
 @Composable
-fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit) {
+fun BucketHomeCard(deviceId: String, desk: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
     val context = LocalContext.current
     val views by BucketEngine.views.collectAsState()
     val view = views[deviceId]
     val on = view?.treeUri != null && view.phase != Phase.ASKING
     val items = androidx.compose.runtime.remember(view?.items) { org.desklink.mobile.ui.compose.screen.transfers.recentBucketFiles(view?.items.orEmpty(), 3) }
-    // Flat, like the Notes rows: on the page itself, no card.
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.bucket_title), fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.semantics { heading() })
-                val summary = view?.summary
-                Text(
-                    when {
-                        summary != null -> BucketActivity.summaryText(context, summary, view.userPaused, desk)
-                        !on -> stringResource(R.string.bucket_home_off, desk)
-                        items.isEmpty() -> stringResource(R.string.bucket_home_empty, desk)
-                        else -> org.desklink.mobile.helpers.Sizes.iec(view!!.bytes)
-                    },
-                    fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
-                )
-            }
-            Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
-        }
-        view?.summary?.let { summary ->
+    val summary = view?.summary
+    if (!on || (items.isEmpty() && summary == null)) return
+    val tint = t.hueTint(IconHues.bucket)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ListRow(
+            title = stringResource(R.string.bucket_title),
+            meta = if (summary != null) BucketActivity.summaryText(context, summary, view.userPaused, desk) else org.desklink.mobile.helpers.Sizes.iec(view!!.bytes),
+            onClick = onOpen,
+            leading = { Box(Modifier.fillMaxSize().background(tint.tile), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = tint.glyph, modifier = Modifier.size(26.dp)) } },
+        )
+        summary?.let {
             androidx.compose.material3.LinearProgressIndicator(
-                { summary.fraction },
-                Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp).height(3.dp),
+                { it.fraction }, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp),
                 color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp,
             )
         }
-        BucketPreviewStrip(deviceId, desk, items, 3, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
+        BucketPreviewStrip(deviceId, desk, items, 3, Modifier.padding(horizontal = 12.dp))
     }
 }
 
@@ -112,7 +104,7 @@ fun BucketPreviewStrip(deviceId: String, desk: String, items: List<BucketItem>, 
                         Icon(painterResource(iconFor(previewKind(null, item.name))), contentDescription = null, tint = t.textDim, modifier = Modifier.size(26.dp))
                     }
                 }
-                Text(item.name, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = t.textDim)
+                Text(item.name, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = t.textDim)
             }
         }
         // Empty slots keep the tiles one size: a lone item is not squeezed to the width of its name.

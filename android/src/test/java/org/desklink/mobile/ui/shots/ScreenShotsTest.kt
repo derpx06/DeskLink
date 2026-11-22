@@ -69,7 +69,7 @@ abstract class ScreenShots : ShotTest() {
     )
 
     @Test fun homeConnected() = shoot("home-connected") {
-        HomeScreen(
+        HomePage(
             home(DeviceConnection.LOCAL) {
                 copy(rttMs = 12, historyCount = 7, clipboardOn = true, recent = sampleFiles, clipboardPreview = "https://example.com/a/long/address/that/goes/on", deskNotifications = 3)
             },
@@ -78,7 +78,7 @@ abstract class ScreenShots : ShotTest() {
     }
 
     @Test fun homeLiveAndTransferring() = shoot("home-live") {
-        HomeScreen(
+        HomePage(
             home(DeviceConnection.AWAY) {
                 copy(
                     live = LiveSessions(screen = true, terminals = 2), transfer = HomeTransfer("holiday-photos.zip", "42%", 0.42f, upload = true),
@@ -90,7 +90,7 @@ abstract class ScreenShots : ShotTest() {
     }
 
     @Test fun homeTransferOnly() = shoot("home-transfer") {
-        HomeScreen(
+        HomePage(
             home(DeviceConnection.LOCAL) {
                 copy(rttMs = 9, transfer = HomeTransfer("holiday-photos.zip", "42% · fast lane", 0.42f, upload = false), historyCount = 7, recent = sampleFiles, clipboardOn = true)
             },
@@ -98,18 +98,18 @@ abstract class ScreenShots : ShotTest() {
         )
     }
 
-    @Test fun homeNoFilesYet() = shoot("home-no-files") { HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 12) }, noopHome) }
+    @Test fun homeNoFilesYet() = shoot("home-no-files") { HomePage(home(DeviceConnection.LOCAL) { copy(rttMs = 12) }, noopHome) }
 
     @Test fun homeNotPaired() = shoot("home-not-paired") {
         org.desklink.mobile.ui.compose.screen.pairing.WelcomeScreen(onPair = {}, onSettings = {})
     }
 
-    @Test fun homeConnecting() = shoot("home-connecting") { HomeScreen(home(DeviceConnection.CONNECTING), noopHome) }
+    @Test fun homeConnecting() = shoot("home-connecting") { HomePage(home(DeviceConnection.CONNECTING), noopHome) }
 
-    @Test fun homeCannotConnect() = shoot("home-cannot-connect") { HomeScreen(home(DeviceConnection.OFFLINE) { copy(recent = sampleFiles.take(2), historyCount = 2) }, noopHome) }
+    @Test fun homeCannotConnect() = shoot("home-cannot-connect") { HomePage(home(DeviceConnection.OFFLINE) { copy(recent = sampleFiles.take(2), historyCount = 2) }, noopHome) }
 
     @Test fun homeCannotConnectRelayOn() = shoot("home-offline-relay") {
-        HomeScreen(home(DeviceConnection.UNAVAILABLE) { copy(relayAvailable = true, updateNeeded = true) }, noopHome)
+        HomePage(home(DeviceConnection.UNAVAILABLE) { copy(relayAvailable = true, updateNeeded = true) }, noopHome)
     }
 
     // ---- Find anything, the computers sheet
@@ -131,7 +131,7 @@ abstract class ScreenShots : ShotTest() {
 
     @Test fun computersSheet() = shoot("sheet-computers") {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
-            HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 12) }, noopHome)
+            HomePage(home(DeviceConnection.LOCAL) { copy(rttMs = 12) }, noopHome)
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f)))
             androidx.compose.foundation.layout.Column(
                 androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth()

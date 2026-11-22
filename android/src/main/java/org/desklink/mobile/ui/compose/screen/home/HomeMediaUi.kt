@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -138,7 +139,9 @@ import kotlinx.coroutines.launch
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.mpris.MediaColors
 import org.desklink.mobile.plugins.mpris.MediaControl
-import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.components.NowPlayingChip
+import androidx.compose.ui.text.TextStyle
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.components.WidthClass
 import org.desklink.mobile.ui.compose.components.pageWidth
@@ -190,151 +193,62 @@ data class HomeMedia(
     val subtitle get() = if (stale && waiting.isNotEmpty()) waiting else listOf(artist, player).filter { it.isNotBlank() && !it.equals(title, ignoreCase = true) }.distinct().joinToString(" · ").ifEmpty { subtitleFallback }
 }
 
-/** The card's tint and the accent from the cover, animated between tracks; tokens when unreadable. */
-private class MediaPalette(val cardTop: Color, val accent: Color, val onAccent: Color)
+/** The full player's colours: calm, the app's own (the play button is the inverse of the page, the seek line the text colour). */
+private class MediaPalette(val accent: Color, val onAccent: Color)
 
-@Composable
-private fun rememberPalette(vibrant: Int?): MediaPalette {
-    val t = tokens
-    val scheme = remember(vibrant, t.isDark) {
-        MediaColors.scheme(vibrant, t.surface.toArgb(), t.text.toArgb(), t.textDim.toArgb(), t.bg.toArgb(), t.isDark)
-    }
-    val top by animateColorAsState(scheme?.let { Color(it.cardTop) } ?: t.surface, tween(500), label = "cardTop")
-    val accent by animateColorAsState(scheme?.let { Color(it.accent) } ?: t.text, tween(500), label = "accent")
-    return MediaPalette(top, accent, t.bg)
-}
-
-// ---- the card ---------------------------------------------------------------------------------------------
+// ---- the chip ---------------------------------------------------------------------------------------------
 
 /**
- * Under the status card, playing or paused: artwork, title, seek bar and controls. Swipe the
- * artwork or title for the next/previous track; tap them to open the player.
+ * Under the computer's name, playing or paused: the design's Now Playing chip (cover, title, artist, a thin progress line that
+ * glides, a play/pause that morphs). The whole chip opens the player; the cover's bounds are what the player grows from.
  */
 @Composable
 internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: MutableState<Rect?>, onOpen: () -> Unit) {
     val t = tokens
-    val palette = rememberPalette(media.vibrant)
     val reduced = rememberReducedMotion()
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val swipe = remember { Animatable(0f) }
-    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
-    val openLabel = stringResource(R.string.home_media_open)
     val nextLabel = stringResource(R.string.mpris_next)
     val previousLabel = stringResource(R.string.mpris_previous)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            // Flat: one tonal fill, no gradient or edge (the full player keeps the cover's colours).
-            .clip(DeskLinkShape.card)
-            .background(t.surface)
-            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-    ) {
-      // Above the large-text step the controls go under the titles, so a title keeps its width.
-      val stacked = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
-      val tapArea: @Composable (Modifier) -> Unit = { m ->
-        Row(
-            // No clip here: it cut the artwork's shadow. The card's own rounded clip bounds the ripple.
-            m
-                .heightIn(min = 48.dp)
-                .pointerInput(media.canNext, media.canPrevious) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val dx = swipe.value
-                            when {
-                                dx < -threshold && media.canNext -> actions.onNext()
-                                dx > threshold && media.canPrevious -> actions.onPrevious()
-                                else -> null
-                            }?.let { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-                            scope.launch { swipe.animateTo(0f, if (reduced) snap() else spring(dampingRatio = 0.7f)) }
-                        },
-                        onDragCancel = { scope.launch { swipe.animateTo(0f) } },
-                    ) { change, dx ->
-                        change.consume()
-                        scope.launch { swipe.snapTo(swipe.value + dx * 0.6f) }
-                    }
-                }
-                .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
-                .semantics(mergeDescendants = true) {
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction(nextLabel) { actions.onNext(); true }.takeIf { media.canNext },
-                        CustomAccessibilityAction(previousLabel) { actions.onPrevious(); true }.takeIf { media.canPrevious },
-                    )
-                }
-                .graphicsLayer {
-                    translationX = swipe.value
-                    alpha = 1f - (abs(swipe.value) / (threshold * 3)).coerceAtMost(0.5f)
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
-        ) {
-            // Where the player's artwork grows from, and shrinks back to.
-            Box(
-                Modifier
-                    .size(CARD_ART)
-                    .onGloballyPositioned { artBounds.value = it.boundsInRoot() },
-            ) { Artwork(media, 10.dp, reduced) }
-            // One line each, sized by the text itself (never a fixed height that a large font or a
-            // tall script clips): the card keeps its height across tracks because both are one line.
-            Column(Modifier.weight(1f)) {
-                Titles(media, reduced, titleSize = 15, subtitleSize = 13, alignCenter = false)
-                // A thin line of how far in it is: the full player has the seek bar.
-                if (media.lengthMs > 0) {
-                    val fraction = (media.positionMs.toFloat() / media.lengthMs).coerceIn(0f, 1f)
-                    androidx.compose.material3.LinearProgressIndicator({ fraction }, Modifier.fillMaxWidth().padding(top = 4.dp).height(2.dp), color = t.textDim, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp)
-                }
+    val toggleLabel = stringResource(if (media.playing) R.string.mpris_pause else R.string.mpris_play)
+    val target = if (media.lengthMs > 0) (media.positionMs.toFloat() / media.lengthMs).coerceIn(0f, 1f) else 0f
+    val progress by animateFloatAsState(target, tween(DeskLinkMotion.ms(DeskLinkMotion.SLOW, reduced)), label = "chip-progress")
+    val pendingAlpha by animateFloatAsState(if (media.pending || !media.canPlayPause) 0.65f else 1f, label = "pending")
+    NowPlayingChip(
+        title = media.title,
+        artist = media.subtitle,
+        progress = progress,
+        playing = media.playing,
+        onOpen = onOpen,
+        onToggle = {
+            if (media.canPlayPause) {
+                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                actions.onPlayPause()
             }
-        }
-      }
-      if (stacked) {
-          Column(Modifier.fillMaxWidth()) {
-              tapArea(Modifier.fillMaxWidth())
-              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { CompactControls(media, actions, reduced) }
-          }
-      } else {
-          Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-              tapArea(Modifier.weight(1f))
-              CompactControls(media, actions, reduced)
-          }
-      }
-    }
+        },
+        toggleLabel = toggleLabel,
+        modifier = Modifier.semantics {
+            customActions = listOfNotNull(
+                CustomAccessibilityAction(nextLabel) { actions.onNext(); true }.takeIf { media.canNext },
+                CustomAccessibilityAction(previousLabel) { actions.onPrevious(); true }.takeIf { media.canPrevious },
+            )
+        },
+        cover = { Box(Modifier.matchParentSize().onGloballyPositioned { artBounds.value = it.boundsInRoot() }) { Artwork(media, 12.dp, reduced) } },
+        toggleIcon = {
+            Box(Modifier.graphicsLayer { alpha = pendingAlpha }.semantics { contentDescription = toggleLabel }) { PlayPauseIcon(media.playing, t.onInverse, 20.dp, reduced) }
+        },
+    )
 }
 
-/** Previous, play/pause and next in the strip's end: 48 dp targets, the play button the only one with a fill. */
-@Composable
-private fun CompactControls(media: HomeMedia, actions: HomeActions, reduced: Boolean) {
-    val t = tokens
-    val haptic = LocalHapticFeedback.current
-    fun tap(action: () -> Unit) = {
-        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-        action()
-    }
-    if (media.canPrevious || media.stale) PressButton(stringResource(R.string.mpris_previous), media.canPrevious, 48.dp, Color.Transparent, reduced, tap(actions.onPrevious)) {
-        Icon(painterResource(R.drawable.sym_skip_previous), contentDescription = null, tint = if (media.canPrevious) t.text else t.hairlineStrong, modifier = Modifier.size(24.dp))
-    }
-    val playLabel = stringResource(if (media.playing) R.string.mpris_pause else R.string.mpris_play)
-    val pendingAlpha by animateFloatAsState(if (media.pending) 0.65f else 1f, label = "pending")
-    PressButton(playLabel, media.canPlayPause, 48.dp, Color.Transparent, reduced, tap(actions.onPlayPause), Modifier.graphicsLayer { alpha = pendingAlpha }) {
-        PlayPauseIcon(media.playing, if (media.canPlayPause) t.text else t.hairlineStrong, 22.dp, reduced)
-    }
-    if (media.canNext || media.stale) PressButton(stringResource(R.string.mpris_next), media.canNext, 48.dp, Color.Transparent, reduced, tap(actions.onNext)) {
-        Icon(painterResource(R.drawable.sym_skip_next), contentDescription = null, tint = if (media.canNext) t.text else t.hairlineStrong, modifier = Modifier.size(24.dp))
-    }
-}
-
-private val CARD_ART = 40.dp
-private val CARD_GAP = 12.dp
-private val THUMB_INSET = 12.dp
 
 /** Fades the end (and, while it scrolls, the start) of a one-line text instead of a hard cut. */
-private fun Modifier.fadeEdges(start: Boolean, width: Dp = 20.dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+private fun Modifier.fadeEdges(start: Boolean, mask: Color, width: Dp = 20.dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         val fade = width.toPx().coerceAtMost(size.width / 3)
         val ltr = layoutDirection == LayoutDirection.Ltr
         fun edge(atLeft: Boolean) = drawRect(
             Brush.horizontalGradient(
-                if (atLeft) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
+                if (atLeft) listOf(Color.Transparent, mask) else listOf(mask, Color.Transparent),
                 startX = if (atLeft) 0f else size.width - fade,
                 endX = if (atLeft) fade else size.width,
             ),
@@ -386,7 +300,7 @@ private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean) {
 
 /** Title over "artist · player", sliding in on a new track; the bars move while it plays. */
 @Composable
-private fun Titles(media: HomeMedia, reduced: Boolean, titleSize: Int, subtitleSize: Int, alignCenter: Boolean) {
+private fun Titles(media: HomeMedia, reduced: Boolean, titleStyle: TextStyle, subtitleStyle: TextStyle, alignCenter: Boolean) {
     val t = tokens
     AnimatedContent(
         targetState = media.title to media.subtitle,
@@ -406,16 +320,12 @@ private fun Titles(media: HomeMedia, reduced: Boolean, titleSize: Int, subtitleS
             val scroll = media.reportedPlaying && !reduced
             OneLine(
                 title,
-                titleSize,
-                FontWeight.Medium,
+                titleStyle,
                 t.text,
                 scroll,
                 if (alignCenter) Modifier else Modifier.fillMaxWidth(),
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Equalizer(media.reportedPlaying && !reduced, t.textDim)
-                OneLine(subtitle, subtitleSize, FontWeight.Normal, t.textDim, scroll = false, Modifier.weight(1f, fill = !alignCenter))
-            }
+            OneLine(subtitle, subtitleStyle, t.textDim, scroll = false, if (alignCenter) Modifier else Modifier.fillMaxWidth())
         }
     }
 }
@@ -425,15 +335,14 @@ private fun Titles(media: HomeMedia, reduced: Boolean, titleSize: Int, subtitleS
  * [scroll] it marquees (both edges fading). Its height is the font's own line height.
  */
 @Composable
-private fun OneLine(text: String, size: Int, weight: FontWeight, color: Color, scroll: Boolean, modifier: Modifier) {
+private fun OneLine(text: String, style: TextStyle, color: Color, scroll: Boolean, modifier: Modifier) {
     var box by remember { mutableIntStateOf(0) }
-    var full by remember(text, size) { mutableFloatStateOf(0f) }
+    var full by remember(text, style) { mutableFloatStateOf(0f) }
+    val mask = tokens.text
     val overflow = box > 0 && full > box + 0.5f
     Text(
         text,
-        fontSize = size.sp,
-        lineHeight = (size * 1.3f).sp,
-        fontWeight = weight,
+        style = style,
         color = color,
         maxLines = 1,
         softWrap = false,
@@ -441,7 +350,7 @@ private fun OneLine(text: String, size: Int, weight: FontWeight, color: Color, s
         onTextLayout = { full = it.multiParagraph.intrinsics.maxIntrinsicWidth },
         modifier = modifier
             .onSizeChanged { box = it.width }
-            .then(if (overflow) Modifier.fadeEdges(start = scroll) else Modifier)
+            .then(if (overflow) Modifier.fadeEdges(start = scroll, mask = mask) else Modifier)
             .then(if (overflow && scroll) Modifier.basicMarquee(initialDelayMillis = 1_500) else Modifier),
     )
 }
@@ -524,10 +433,10 @@ private fun SeekBar(media: HomeMedia, palette: MediaPalette, onSeek: (Long) -> U
                 stateDescription = value
             },
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = THUMB_INSET)) {
-            Text(MediaControl.clock(shown), fontFamily = MonoFamily, fontSize = 11.sp, color = t.textDim)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Text(MediaControl.clock(shown), style = DeskLinkType.npTime, color = t.textFaint)
             Spacer(Modifier.weight(1f))
-            Text(if (length > 0) MediaControl.clock(length) else "–:––", fontFamily = MonoFamily, fontSize = 11.sp, color = t.textDim)
+            Text(if (length > 0) MediaControl.clock(length) else "–:––", style = DeskLinkType.npTime, color = t.textFaint)
         }
     }
 }
@@ -550,7 +459,7 @@ private fun ThinSlider(
         thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = t.hairlineStrong,
         disabledThumbColor = t.textDim, disabledActiveTrackColor = t.textDim, disabledInactiveTrackColor = t.hairline,
     )
-    val thumb by animateDpAsState(if (dragging) 22.dp else 12.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "thumb")
+    val thumb by animateDpAsState(if (dragging) 22.dp else 14.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "thumb")
     Slider(
         value = value,
         onValueChange = onValueChange,
@@ -559,14 +468,13 @@ private fun ThinSlider(
         colors = colors,
         modifier = modifier,
         thumb = {
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(thumb).background(if (enabled) accent else t.textDim, CircleShape))
+            Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(thumb).background(if (enabled) accent else t.textDim, CircleShape))
                 if (bubble != null) {
                     AnimatedVisibility(dragging, enter = fadeIn() + scaleIn(initialScale = 0.6f), exit = fadeOut()) {
                         Text(
                             bubble,
-                            fontFamily = MonoFamily,
-                            fontSize = 12.sp,
+                            style = DeskLinkType.mono,
                             color = t.bg,
                             modifier = Modifier
                                 .wrapContentSize(unbounded = true)
@@ -604,21 +512,21 @@ private fun Controls(media: HomeMedia, actions: HomeActions, palette: MediaPalet
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
     ) {
         // A player that cannot skip shows no skip buttons (play centres); while the link is down
         // they stay, disabled, so the card does not reshuffle for a moment's outage.
-        if (media.canPrevious || media.stale) PressButton(stringResource(R.string.mpris_previous), media.canPrevious, 48.dp, Color.Transparent, reduced, tap(actions.onPrevious)) {
-            Icon(painterResource(R.drawable.sym_skip_previous), contentDescription = null, tint = if (media.canPrevious) t.text else t.hairlineStrong, modifier = Modifier.size(28.dp))
+        if (media.canPrevious || media.stale) PressButton(stringResource(R.string.mpris_previous), media.canPrevious, 52.dp, Color.Transparent, reduced, tap(actions.onPrevious)) {
+            Icon(painterResource(R.drawable.sym_skip_previous), contentDescription = null, tint = if (media.canPrevious) t.text else t.hairlineStrong, modifier = Modifier.size(24.dp))
         }
         val playLabel = stringResource(if (media.playing) R.string.mpris_pause else R.string.mpris_play)
         // Tapped, the desk not yet answering: a little lighter, never frozen.
         val pendingAlpha by animateFloatAsState(if (media.pending) 0.65f else 1f, label = "pending")
-        PressButton(playLabel, media.canPlayPause, playSize, if (media.canPlayPause) palette.accent else t.hairlineStrong, reduced, tap(actions.onPlayPause), Modifier.graphicsLayer { alpha = pendingAlpha }) {
-            PlayPauseIcon(media.playing, palette.onAccent, playSize * 0.42f, reduced)
+        PressButton(playLabel, media.canPlayPause, playSize, if (media.canPlayPause) t.inverse else t.hairlineStrong, reduced, tap(actions.onPlayPause), Modifier.graphicsLayer { alpha = pendingAlpha }) {
+            PlayPauseIcon(media.playing, t.onInverse, playSize * 0.39f, reduced)
         }
-        if (media.canNext || media.stale) PressButton(stringResource(R.string.mpris_next), media.canNext, 48.dp, Color.Transparent, reduced, tap(actions.onNext)) {
-            Icon(painterResource(R.drawable.sym_skip_next), contentDescription = null, tint = if (media.canNext) t.text else t.hairlineStrong, modifier = Modifier.size(28.dp))
+        if (media.canNext || media.stale) PressButton(stringResource(R.string.mpris_next), media.canNext, 52.dp, Color.Transparent, reduced, tap(actions.onNext)) {
+            Icon(painterResource(R.drawable.sym_skip_next), contentDescription = null, tint = if (media.canNext) t.text else t.hairlineStrong, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -714,7 +622,7 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
     if (!visible || shown == null) return
     BackHandler(open, onClose)
     // Calm: the app's own accent, never the cover's colours.
-    val palette = remember(t) { MediaPalette(t.surface, t.accent, t.onAccent) }
+    val palette = remember(t) { MediaPalette(t.text, t.bg) }
     // A message while this screen is open goes to the top, off the controls.
     DisposableEffect(Unit) {
         DeskToast.atTop = true
@@ -754,7 +662,7 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                     }
                     Text(
                         stringResource(R.string.home_media_now_playing, shown.desk),
-                        fontSize = 14.sp,
+                        style = DeskLinkType.npLabel,
                         color = t.textDim,
                         modifier = Modifier.weight(1f).padding(end = 48.dp).semantics { heading() },
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -803,8 +711,8 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                                             scaleY = lerp(from.height / to.height, 1f, p)
                                         }
                                     }
-                                    .shadow(12.dp, RoundedCornerShape(20.dp), ambientColor = Color.Black, spotColor = Color.Black),
-                            ) { Artwork(shown, 20.dp, reduced) }
+                                    .shadow(24.dp, RoundedCornerShape(26.dp), ambientColor = t.accent, spotColor = t.accent),
+                            ) { Artwork(shown, 26.dp, reduced) }
                         }
                     }
                     if (sideBySide) {
@@ -812,10 +720,10 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                             art()
                             Column(
                                 fade.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                                verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
                             ) {
-                                Titles(shown, reduced, titleSize = 28, subtitleSize = 16, alignCenter = false)
-                                Text(shown.subtitleFallback, fontSize = 13.sp, color = t.textDim)
+                                Titles(shown, reduced, DeskLinkType.npTitleWide, DeskLinkType.npArtist, alignCenter = false)
+                                Text(shown.subtitleFallback, style = DeskLinkType.meta, color = t.textDim)
                                 SeekBar(shown, palette, actions.onSeek, compact = false)
                                 Controls(shown, actions, palette, playSize = 72.dp, reduced)
                                 shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
@@ -823,15 +731,15 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                         }
                     } else {
                         Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                            verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
                         ) {
                             art()
-                            Column(fade, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Titles(shown, reduced, titleSize = 22, subtitleSize = 15, alignCenter = true)
+                            Column(fade, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                                Titles(shown, reduced, DeskLinkType.npTitle, DeskLinkType.npArtist, alignCenter = true)
                                 SeekBar(shown, palette, actions.onSeek, compact = true)
-                                Controls(shown, actions, palette, playSize = 64.dp, reduced)
+                                Controls(shown, actions, palette, playSize = 72.dp, reduced)
                                 shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
                             }
                         }
@@ -859,8 +767,8 @@ private fun VolumeRow(level: Int, palette: MediaPalette, onVolume: (Int) -> Unit
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(level / 100f) }
     val label = stringResource(R.string.mpris_volume)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(painterResource(R.drawable.sym_volume_mute), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painterResource(R.drawable.sym_volume_mute), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(18.dp))
         ThinSlider(
             value = if (dragging) dragValue else level / 100f,
             onValueChange = {
@@ -879,6 +787,6 @@ private fun VolumeRow(level: Int, palette: MediaPalette, onVolume: (Int) -> Unit
                 stateDescription = "${if (dragging) (dragValue * 100).toInt() else level}%"
             },
         )
-        Icon(painterResource(R.drawable.sym_volume_up), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.sym_volume_up), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(18.dp))
     }
 }

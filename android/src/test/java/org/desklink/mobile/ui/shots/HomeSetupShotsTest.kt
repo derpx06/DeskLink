@@ -25,7 +25,7 @@ abstract class HomeSetupShots : ShotTest() {
     private fun state(c: DeviceConnection) = HomeState("d1", "arch-desk", c, listOf(ComputerRow("d1", "arch-desk", c)), rttMs = 12)
 
     @Test fun connected() = shoot("home-setup-connected") {
-        HomeScreen(state(DeviceConnection.LOCAL), actions) { FinishSetupCard(rows, expanded = false, onExpanded = {}, onAllowAll = {}) }
+        HomePage(state(DeviceConnection.LOCAL), actions) { FinishSetupCard(rows, expanded = false, onExpanded = {}, onAllowAll = {}) }
     }
 
     /** Home's search for an everyday word: Glide is found by "mouse" with the actions and settings that mean the same. */
@@ -46,7 +46,7 @@ abstract class HomeSetupShots : ShotTest() {
     }
 
     @Test fun offline() = shoot("home-setup-offline") {
-        HomeScreen(state(DeviceConnection.OFFLINE), actions) { FinishSetupCard(rows, expanded = false, onExpanded = {}, onAllowAll = {}) }
+        HomePage(state(DeviceConnection.OFFLINE), actions) { FinishSetupCard(rows, expanded = false, onExpanded = {}, onAllowAll = {}) }
     }
 }
 

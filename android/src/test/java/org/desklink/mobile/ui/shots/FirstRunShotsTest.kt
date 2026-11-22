@@ -63,7 +63,7 @@ abstract class FirstRunShots : ShotTest() {
 
     @Test fun homeNotificationsNudge() = shoot("fr-home-nudge") {
         val state = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL)), rttMs = 12, notificationsOff = true)
-        HomeScreen(state, HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}))
+        HomePage(state, HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}))
     }
 
     @Test fun welcome() = shoot("fr-welcome") { WelcomeScreen(onPair = {}, onSettings = {}) }
@@ -149,11 +149,11 @@ abstract class FirstRunShots : ShotTest() {
     private val homeActions = HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     @Test fun homeFinishSetup() = shoot("fr-home-finish-setup") {
-        HomeScreen(homeState, homeActions) { FinishSetupCard(setupRows, expanded = true, onExpanded = {}, onAllowAll = {}) }
+        HomePage(homeState, homeActions) { FinishSetupCard(setupRows, expanded = true, onExpanded = {}, onAllowAll = {}) }
     }
 
     @Test fun homeFinishSetupFolded() = shoot("fr-home-finish-setup-folded") {
-        HomeScreen(homeState, homeActions) { FinishSetupCard(setupRows, expanded = false, onExpanded = {}, onAllowAll = {}) }
+        HomePage(homeState, homeActions) { FinishSetupCard(setupRows, expanded = false, onExpanded = {}, onAllowAll = {}) }
     }
 
     private val blockedState = homeState.copy(
@@ -168,7 +168,7 @@ abstract class FirstRunShots : ShotTest() {
         unlockBlocker = org.desklink.mobile.ui.compose.screen.home.Blocker.UNLOCK_OFF,
     )
 
-    @Test fun homeBlockedActions() = shoot("fr-home-blocked") { HomeScreen(blockedState, homeActions) }
+    @Test fun homeBlockedActions() = shoot("fr-home-blocked") { HomePage(blockedState, homeActions) }
 
     @Test fun paletteBlockedActions() = shoot("fr-palette-blocked") {
         org.desklink.mobile.ui.compose.screen.home.PaletteScreen(blockedState, homeActions, onClose = {}, onSendLink = {})

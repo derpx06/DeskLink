@@ -6,23 +6,25 @@
 
 package org.desklink.mobile.ui.compose.screen.home
 
-import org.desklink.mobile.ui.compose.screenTopPadding
-import org.desklink.mobile.ui.compose.components.DialogAction
-import org.desklink.mobile.ui.compose.components.DeskDialog
-import org.desklink.mobile.ui.compose.components.DeskTextField
-import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,17 +34,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import org.desklink.mobile.ui.compose.components.HeroCard
-import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,11 +51,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -67,57 +65,64 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.previewKind
-import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.AtmosphereTone
+import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DeskLinkType
-import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.DeskTextButton
+import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.MonoFamily
-import org.desklink.mobile.ui.compose.PrimaryButton
-import org.desklink.mobile.ui.compose.SecondaryButton
-import org.desklink.mobile.ui.compose.pressScale
-import org.desklink.mobile.ui.compose.components.ActionTile
+import org.desklink.mobile.ui.compose.TextScale
+import org.desklink.mobile.ui.compose.TrackAtmosphere
+import org.desklink.mobile.ui.compose.components.ActionButton
 import org.desklink.mobile.ui.compose.components.DeskBottomSheet
-import org.desklink.mobile.ui.compose.components.DeskProgressBar
-import org.desklink.mobile.ui.compose.components.IconCircle
+import org.desklink.mobile.ui.compose.components.DeskDialog
+import org.desklink.mobile.ui.compose.components.DeskTextField
+import org.desklink.mobile.ui.compose.components.DeviceHeader
+import org.desklink.mobile.ui.compose.components.DialogAction
+import org.desklink.mobile.ui.compose.components.FileTile
+import org.desklink.mobile.ui.compose.components.FileTone
+import org.desklink.mobile.ui.compose.components.FlatDivider
+import org.desklink.mobile.ui.compose.components.GreetingBar
 import org.desklink.mobile.ui.compose.components.LaptopGlyph
-import org.desklink.mobile.ui.compose.components.LaptopIllustration
 import org.desklink.mobile.ui.compose.components.LinkGlyphState
 import org.desklink.mobile.ui.compose.components.LiveBanner
-import org.desklink.mobile.ui.compose.components.QuickActionTile
-import org.desklink.mobile.ui.compose.components.RowGroup
-import org.desklink.mobile.ui.compose.components.SectionHeader
-import org.desklink.mobile.ui.compose.components.StatusDot
+import org.desklink.mobile.ui.compose.components.PillButton
+import org.desklink.mobile.ui.compose.components.PillKind
+import org.desklink.mobile.ui.compose.components.ShortcutItem
+import org.desklink.mobile.ui.compose.components.TerminalPreviewBlock
+import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.components.linkGlyphState
-import org.desklink.mobile.ui.compose.components.shimmer
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
+import org.desklink.mobile.ui.compose.enter
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
-import org.desklink.mobile.ui.compose.screen.transfers.extensionBadge
-import org.desklink.mobile.ui.compose.screen.transfers.iconFor
-import org.desklink.mobile.ui.compose.screen.transfers.kindColors
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
-import org.desklink.mobile.ui.compose.TextScale
+import org.desklink.mobile.ui.compose.screenTopPadding
+import org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset
+import org.desklink.mobile.ui.compose.shell.isWide
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.webrtc.WebRtcConnectionPath
 
-/** From this width the screen has two columns: what you can do on the left, what is going on on the right. */
+/** From this width the page has two columns: the computer and what you can do on the left, what is going on on the right. */
 private val TWO_COLUMNS = 720.dp
 
-/** Home never stretches past this: the two columns are 540 dp each at most. */
+/** Home never stretches past this. */
 private val HOME_MAX = 1120.dp
 
-/** The page's side inset: rows and section headers carry it themselves, cards and buttons take it from here. */
-private val Inset = Modifier.padding(horizontal = 16.dp)
+private val Radius20 = RoundedCornerShape(20.dp)
+
+/** The page's side margins (design `.pad` 12 dp; tablet `.tcols` 6 dp from the rail, 30 dp at the far edge). */
+private fun pageStart(two: Boolean) = if (two) 6.dp else 12.dp
+private fun pageEnd(two: Boolean) = if (two) 30.dp else 12.dp
 
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable () -> Unit)? = null) {
@@ -141,49 +146,15 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     }
 
     var playerOpen by rememberSaveable { mutableStateOf(false) }
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    // Where the card's artwork is, for the player to grow from.
+    // Where the chip's cover is, for the player to grow from.
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val quiet = linkGlyphState(state.connection, state.path) == LinkGlyphState.OFFLINE
+    val rail = isWide()
     Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal().screenTopPadding()) {
+        // No background here: the shell paints the page and its glow (which scrolls away with this column, see TrackAtmosphere).
+        BoxWithConstraints(Modifier.fillMaxSize().safeContentHorizontal()) {
             val two = maxWidth >= TWO_COLUMNS
-            // Banners come before the columns, one quiet row each: "Background keeps stopping", then "Finish setting up", which
-            // names the first permission missing. The one-line notifications nudge is for when that card is not there.
-            val setup: @Composable () -> Unit = {
-                if (state.serviceKeepsStopping) Box(Inset) { ServiceStoppingBanner(actions.onFixBackground, actions.onDismissBackground) }
-                if (finishSetup != null) Box(Inset) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
-            }
-            // The focal card: the computer (name, how it is reached) and the three things you came to do, in one raised card.
-            val hero: @Composable () -> Unit = {
-                Box(Inset) { HeroCard(padding = androidx.compose.foundation.layout.PaddingValues(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 12.dp)) { HomeHeader(state, onSwitch = { sheet = true }, onSearch = actions.onSearch); if (!quiet) ActionTiles(state, gate, actions) } }
-            }
-            val doing: @Composable () -> Unit = {
-                hero()
-                if (quiet) {
-                    OfflineBody(state, actions)
-                    ThingsToCheck(state)
-                    StillWorksOffline(state, actions)
-                } else {
-                    QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true })
-                    // Two columns: the phone's own notes and Bucket fill the left, so both columns end about together.
-                    if (two) {
-                        org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
-                        org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
-                    }
-                }
-            }
-            val going: @Composable () -> Unit = {
-                HappeningNow(state, actions, cardArt) { playerOpen = true }
-                Recently(state, actions)
-                if (!two || quiet) {
-                    org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
-                }
-                MirroredLine(state)
-                // Local-first: the Bucket shows whether or not the computer is there.
-                if (!two || quiet) org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
-            }
-            // Pull down looks for the computer again: the same action as "Try again" (a discovery refresh, nothing destructive).
+                        // Pull down looks for the computer again: the same action as "Try again" (a discovery refresh, nothing destructive).
             var refreshing by remember { mutableStateOf(false) }
             val haptics = org.desklink.mobile.ui.compose.components.rememberDeskHaptics()
             androidx.compose.runtime.LaunchedEffect(refreshing) {
@@ -201,28 +172,48 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                 },
                 modifier = Modifier.fillMaxSize(),
             ) {
-            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = HOME_MAX).fillMaxWidth().padding(top = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                setup()
-                if (two) {
-                    // Do on the left, what is going on on the right; each as tall as it is, tops aligned.
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { doing() }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { going() }
-                    }
-                } else {
-                    // What is going on comes right after the hero when something is: it is what you opened the app to check or stop.
-                    if (quiet) { doing(); going() } else { hero(); HappeningNow(state, actions, cardArt) { playerOpen = true }; QuickActions(state, gate, actions, onAll = actions.onAllActions, onSendLink = { linkDialog = true }); Recently(state, actions)
-                        org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES)
-                        MirroredLine(state)
-                        org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
+                val scroll = rememberScrollState()
+                TrackAtmosphere(scroll)
+                Box(Modifier.fillMaxSize().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
+                    Column(
+                        Modifier.widthIn(max = HOME_MAX).fillMaxWidth().screenTopPadding().padding(start = pageStart(two), end = pageEnd(two), top = if (two) 18.dp else 10.dp)
+                            .padding(bottom = LocalFloatingBarInset.current + 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (two) 26.dp else 32.dp),
+                    ) {
+                        val greeting: @Composable () -> Unit = {
+                            GreetingBar(onSearch = actions.onSearch, onProfile = { actions.onOpenSettings("device") }, showMark = !rail, modifier = Modifier.padding(top = 6.dp).enter(0))
+                        }
+                        // The setup card is laid out for the 16 dp page of the other screens.
+                        val setup: @Composable () -> Unit = {
+                            if (state.serviceKeepsStopping) ServiceStoppingBanner(actions.onFixBackground, actions.onDismissBackground)
+                            if (finishSetup != null) Box(Modifier.padding(horizontal = 4.dp)) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
+                        }
+                        val computer: @Composable () -> Unit = {
+                            ComputerBlock(state, quiet, two, gate, actions, onSwitch = { sheet = true }, cardArt) { playerOpen = true }
+                            HappeningNow(state, actions)
+                        }
+                        val shortcuts: @Composable () -> Unit = { Shortcuts(state, gate, actions, onSendLink = { linkDialog = true }, Modifier.enter(3)) }
+                        val going: @Composable () -> Unit = {
+                            org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES, modifier = Modifier.enter(4))
+                            JustArrived(state, actions, Modifier.enter(5))
+                            TerminalsBlock(state, actions, Modifier.enter(6))
+                            org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
+                            MirroredLine(state)
+                        }
+                        if (two) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                                    greeting(); setup(); computer(); shortcuts()
+                                    if (quiet) ThingsToCheck(state)
+                                }
+                                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) { going() }
+                            }
+                        } else {
+                            greeting(); setup(); computer(); shortcuts(); going()
+                            if (quiet) ThingsToCheck(state)
+                        }
                     }
                 }
-            }
-            }
             }
         }
         NowPlayingOverlay(state.media, actions, cardArt, playerOpen && state.media != null) { playerOpen = false }
@@ -258,132 +249,131 @@ fun connectionShortRes(connection: DeviceConnection, path: WebRtcConnectionPath?
     DeviceConnection.UNAVAILABLE -> R.string.connection_unavailable
 }
 
-// ---- header -------------------------------------------------------------------------------------------
+// ---- the connected computer ----------------------------------------------------------------------------
 
 /**
- * The 88 dp header: a 40 dp computer glyph, the computer's name (20 sp, tap to switch) and one status line: how it is
- * reached and the round trip, in tabular numerals, each unit ("9 ms", "Wi-Fi") kept whole. The search button is at the end.
- * Connecting shows a placeholder where the round trip will be; "update needed" says so under the line.
+ * The computer, with no card: a status line ("Connected · Wi-Fi · 33 ms"), its name, one summary line, the Now Playing chip (only
+ * while something plays and the link is up) and the three buttons. Offline or unreachable, the chip gives way to the "Try again" notice.
  */
 @Composable
-private fun HomeHeader(state: HomeState, onSwitch: () -> Unit, onSearch: () -> Unit) {
+private fun ComputerBlock(
+    state: HomeState,
+    quiet: Boolean,
+    two: Boolean,
+    gate: (() -> Unit) -> Unit,
+    actions: HomeActions,
+    onSwitch: () -> Unit,
+    cardArt: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>,
+    onOpenPlayer: () -> Unit,
+) {
     val t = tokens
+    val reduced = rememberReducedMotion()
     val glyph = linkGlyphState(state.connection, state.path)
     val connecting = glyph == LinkGlyphState.CONNECTING
-    val offline = glyph == LinkGlyphState.OFFLINE
+    val ready = state.ready
+    // The round trip counts to its new value; the dot and the word cross-fade between Connected, Connecting and Can't connect.
+    val rtt by animateIntAsState(state.rttMs ?: 0, tween(DeskLinkMotion.ms(DeskLinkMotion.NUMBER, reduced)), label = "rtt")
     val units = buildList {
-        addAll(connectionShort(state.connection, state.path).split(" · "))
-        if (glyph == LinkGlyphState.DIRECT || glyph == LinkGlyphState.RELAY) state.rttMs?.let { add(stringResource(R.string.home_meta_rtt, it)) }
-        if (glyph == LinkGlyphState.RELAY) add(stringResource(R.string.home_meta_encrypted))
+        if (ready) {
+            addAll(connectionShort(state.connection, state.path).split(" · ").drop(1))
+            if ((glyph == LinkGlyphState.DIRECT || glyph == LinkGlyphState.RELAY) && state.rttMs != null) add(stringResource(R.string.home_meta_rtt, rtt))
+            if (glyph == LinkGlyphState.RELAY) add(stringResource(R.string.home_meta_encrypted))
+        }
     }
+    val status = stringResource(
+        when {
+            ready -> R.string.connection_connected
+            state.connection == DeviceConnection.CONNECTING -> R.string.connection_connecting
+            state.connection == DeviceConnection.UNAVAILABLE -> R.string.connection_unavailable
+            else -> R.string.connection_offline
+        },
+    )
+    val targetColor = when {
+        state.updateNeeded && ready -> t.amber
+        ready -> t.mint
+        connecting -> t.amber
+        state.connection == DeviceConnection.UNAVAILABLE -> t.red
+        else -> t.textDim
+    }
+    val statusColor by animateColorAsState(targetColor, tween(DeskLinkMotion.ms(DeskLinkMotion.CROSSFADE, reduced)), label = "status")
     val detail = when {
-        state.updateNeeded && !offline -> stringResource(R.string.home_update_deskLink, state.name)
+        state.updateNeeded && ready -> stringResource(R.string.home_update_deskLink, state.name)
+        else -> units.joinToString(" · ").ifEmpty { null }
+    }
+    val summary = when {
         connecting -> stringResource(if (state.relayAvailable) R.string.home_trying_paths else R.string.home_looking_on_wifi, state.name)
+        ready -> listOfNotNull(
+            state.live.terminals.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_live_terminals, it, it) },
+            stringResource(R.string.home_summary_clipboard).takeIf { state.clipboardOn },
+        ).joinToString(" · ").ifEmpty { null }
         else -> null
     }
-    val dot = when {
-        offline -> t.textFaint
-        connecting -> t.accent
-        state.updateNeeded -> t.amber
-        else -> t.mint
-    }
-    // What the header shows is what TalkBack says: the switch sentence, then the status words, the round trip and the update note.
-    val spoken = (listOf(stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))) + units.drop(1) + listOfNotNull(detail)).joinToString(". ")
-    val big = LocalDensity.current.fontScale > TextScale.LARGE
-    val searchLabel = stringResource(R.string.home_search)
-    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier
-                .weight(1f)
-                .clip(DeskLinkShape.small)
-                .semantics(mergeDescendants = true) { contentDescription = spoken }
-                .clickable(role = Role.Button, onClick = onSwitch)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val spoken = stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))
+    androidx.compose.animation.Crossfade(state.name, animationSpec = tween(DeskLinkMotion.ms(DeskLinkMotion.CROSSFADE, reduced)), label = "computer", modifier = Modifier.enter(1)) { name ->
+        DeviceHeader(
+            name = name,
+            status = status,
+            statusColor = statusColor,
+            detail = detail,
+            summary = summary,
+            wide = two,
+            trailing = {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = spoken, onClick = onSwitch), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = spoken, tint = t.textDim, modifier = Modifier.size(24.dp))
+                }
+            },
         ) {
-            // At a large font the words need the width: the glyph steps aside, and the name stops growing at 1.3x so it never splits.
-            if (!big) Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = if (offline) t.textFaint else t.text, modifier = Modifier.size(32.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // The computer's name is what this header says: two lines before anything is cut; no mono, it is a name.
-                    org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) { Text(
-                        state.name,
-                        fontSize = if (big) 18.sp else 20.sp,
-                        lineHeight = if (big) 24.sp else 26.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    ) }
-                    Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-                }
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // On the first line's middle (20 sp line, 8 dp dot) when the line wraps at a large font.
-                    StatusDot(dot, Modifier.padding(top = with(LocalDensity.current) { 10.sp.toDp() } - 4.dp), size = 8.dp)
-                    // A break only between units: "9 ms" and "Wi-Fi" never split, and a wrapped line ends in its "·", never starts with one.
-                    Text(
-                        units.mapIndexed { i, u -> u.replace(' ', '\u00A0') + if (i < units.lastIndex) "\u00A0·" else "" }.joinToString(" "),
-                        style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp).merge(DeskLinkType.tabular),
-                        color = t.textDim,
-                    )
-                }
-                if (connecting) {
-                    // A placeholder where the round trip will be, instead of a gap that jumps when it arrives.
-                    Box(Modifier.padding(top = 4.dp).size(width = 96.dp, height = 10.dp).clip(RoundedCornerShape(5.dp)).shimmer())
-                }
-                detail?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim) }
+            if (quiet) Box(Modifier.padding(bottom = 13.dp)) { OfflineNotice(state, actions) }
+            AnimatedVisibility(
+                visible = state.media != null && ready,
+                enter = if (reduced) fadeIn(tween(DeskLinkMotion.REDUCED_FADE)) else fadeIn(tween(DeskLinkMotion.ENTER)) + expandVertically(tween(DeskLinkMotion.ENTER)),
+                exit = if (reduced) fadeOut(tween(DeskLinkMotion.REDUCED_FADE)) else fadeOut(tween(DeskLinkMotion.EXIT)) + shrinkVertically(tween(DeskLinkMotion.EXIT)),
+            ) {
+                // Kept through the exit so the chip does not blink out empty.
+                val shown = remember { mutableStateOf(state.media) }
+                state.media?.let { shown.value = it }
+                shown.value?.let { Box(Modifier.padding(bottom = 13.dp)) { MediaCard(it, actions, cardArt, onOpenPlayer) } }
             }
-        }
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = searchLabel, onClick = onSearch), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.sym_search), contentDescription = searchLabel, tint = t.text, modifier = Modifier.size(24.dp))
+            ActionButtons(state, gate, actions)
         }
     }
 }
 
 /**
- * The three things you came to do, equal tonal buttons in one row (one under another once the words would not fit). Dimmed, never
- * hidden, when the computer cannot take it: the hint says what is missing and a tap says how to get it.
+ * The three things you came to do, equal buttons in one row (one under another once a word would not fit). Dimmed, never hidden,
+ * when the computer cannot take it: a tap says what is missing.
  */
 @Composable
-private fun ActionTiles(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions) {
-    val why = HomeDerive.whyNot(state)
-    val off = why?.let { reasonText(it) }
-    // Terminals works with the computer away: it opens the tab, which keeps its own sessions.
-    val terminalsHint = if (state.live.terminals > 0) pluralStringResource(R.plurals.home_live_terminals, state.live.terminals, state.live.terminals) else null
+private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions) {
+    val labels = listOf(stringResource(R.string.home_desk_screen), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
     @Composable
-    fun tile(action: String, icon: Int, title: String, run: () -> Unit, primary: Boolean, m: Modifier, compact: Boolean) {
-        val blocked = HomeDerive.blocker(state, action)
-        ActionTile(
-            icon, title, { gate(run) }, m, primary = primary, enabled = blocked == null, compact = compact,
-            hint = off ?: blocked?.let { stringResource(HomeDerive.needs(it), state.name) },
-            onDisabledClick = { blocked?.let { actions.onBlocked(action, title, it) } },
+    fun button(action: String?, icon: Int, label: String, hue: Color, run: () -> Unit, m: Modifier) {
+        val blocked = action?.let { HomeDerive.blocker(state, it) }
+        ActionButton(
+            icon, label, { gate(run) }, m, hue = hue, enabled = blocked == null,
+            onDisabledClick = { blocked?.let { b -> actions.onBlocked(action, label, b) } },
         )
     }
-    val labels = listOf(stringResource(R.string.home_desk_screen), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
-    val tiles: List<@Composable (Modifier, Boolean) -> Unit> = listOf(
-        { m, c -> tile(PaletteModel.Action.DESK_SCREEN, R.drawable.sym_desktop_windows, labels[0], actions.onDeskScreen, false, m, c) },
-        { m, c -> tile(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], actions.onSendFiles, false, m, c) },
-        { m, c -> ActionTile(R.drawable.sym_terminal, labels[2], actions.onTerminals, m, hint = terminalsHint, compact = c) },
+    val buttons: List<@Composable (Modifier) -> Unit> = listOf(
+        { m -> button(PaletteModel.Action.DESK_SCREEN, R.drawable.sym_desktop_windows, labels[0], IconHues.computer, actions.onDeskScreen, m) },
+        { m -> button(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], IconHues.send, actions.onSendFiles, m) },
+        // Terminals works with the computer away: it opens the tab, which keeps its own sessions.
+        { m -> button(null, R.drawable.sym_terminal, labels[2], IconHues.terminals, actions.onTerminals, m) },
     )
-    // From the width the tiles really get (a two-pane fold gives them less than the screen): three across while each
-    // keeps its longest word whole (the label is capped at 1.3, as ActionTile draws it), else one under another,
-    // in the compact icon-at-start form (UI-REDESIGN 2.8.7).
-    androidx.compose.foundation.layout.BoxWithConstraints {
-        // The names, and the one-word hints under them ("Connecting…").
-        val word = longestWordDp(labels + listOfNotNull(off, terminalsHint), TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium), maxFontScale = 1.3f)
-        if (tilesAcross(maxWidth.value, 3, gap = 8f, fixed = ACTION_TILE_PADDING, word = word) < 3) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { tiles.forEach { it(Modifier.fillMaxWidth(), true) } }
+    BoxWithConstraints(Modifier.enter(2)) {
+        val word = longestWordDp(labels, DeskLinkType.label, maxFontScale = 1.3f)
+        if (tilesAcross(maxWidth.value, 3, gap = 9f, fixed = ACTION_BUTTON_PADDING, word = word) < 3) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { buttons.forEach { it(Modifier.fillMaxWidth()) } }
         } else {
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.forEach { it(Modifier.weight(1f).fillMaxHeight(), false) }
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                buttons.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
     }
 }
 
-/** An ActionTile's padding, both sides (dp): what of its width is not for words. */
-private const val ACTION_TILE_PADDING = 24f
+/** An ActionButton's padding, both sides (dp): what of its width is not for words. */
+private const val ACTION_BUTTON_PADDING = 16f
 
 /**
  * How many of [count] tiles fit side by side in [width] dp, [gap] apart, when each spends [fixed] dp on padding and
@@ -408,27 +398,16 @@ private fun longestWordDp(labels: List<String>, style: TextStyle, maxFontScale: 
     }
 }
 
-/** What each tile says under its name: why it is off, or what it will do. */
-@Composable
-private fun reasonText(why: NotReady): String = stringResource(
-    when (why) {
-        NotReady.UPDATE -> R.string.home_tile_update
-        NotReady.CONNECTING -> R.string.connection_connecting
-        NotReady.CANT_REACH -> R.string.connection_unavailable
-        NotReady.OFFLINE -> R.string.connection_offline
-    },
-)
-
 // ---- offline ------------------------------------------------------------------------------------------
 
-/** The computer cannot be reached: what to expect, and the one button. The header above says which state it is in. */
+/** The computer cannot be reached: what to expect, and the one button. The status line above says which state it is in. */
 @Composable
-private fun OfflineBody(state: HomeState, actions: HomeActions) {
+private fun OfflineNotice(state: HomeState, actions: HomeActions) {
     val t = tokens
     val body = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) R.string.home_unavailable_unreachable else R.string.home_offline_body, state.name)
-    Column(Inset.fillMaxWidth().then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim)
-        PrimaryButton(stringResource(R.string.device_try_again), actions.onRetry, Modifier.fillMaxWidth(), icon = R.drawable.sym_refresh, height = 48.dp)
+    Column(Modifier.fillMaxWidth().glass(Radius20).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(body, style = DeskLinkType.body, color = t.textDim)
+        PillButton(stringResource(R.string.device_try_again), actions.onRetry, Modifier.fillMaxWidth(), icon = R.drawable.sym_refresh)
     }
 }
 
@@ -445,11 +424,10 @@ private fun ThingsToCheck(state: HomeState) {
         if (org.desklink.mobile.BuildConfig.RELAY_ENABLED && state.relayAvailable) add(Check(stringResource(R.string.home_check_away), stringResource(R.string.home_check_away_relay_on)))
     }
     Column {
-        SectionHeader(stringResource(R.string.home_things_to_check))
+        HomeSection(stringResource(R.string.home_things_to_check))
         checks.forEachIndexed { i, check -> NumberedRow(i + 1, check) }
     }
 }
-
 @Composable
 private fun NumberedRow(number: Int, check: Check) {
     val t = tokens
@@ -460,7 +438,7 @@ private fun NumberedRow(number: Int, check: Check) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.size(28.dp).background(t.surface2, CircleShape), contentAlignment = Alignment.Center) {
-            Text(number.toString(), fontSize = 13.sp, fontWeight = FontWeight.Medium, style = DeskLinkType.tabular)
+            Text(number.toString(), style = DeskLinkType.label.merge(DeskLinkType.tabular))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(check.title, style = DeskLinkType.rowTitle)
@@ -471,83 +449,142 @@ private fun NumberedRow(number: Int, check: Check) {
     }
 }
 
-/** What does not need the computer stays tappable; what does says so. */
+
+// ---- shortcuts ------------------------------------------------------------------------------------------
+
+/**
+ * A section title (15/600, dim) with an optional accent action at the end ("All", 12/600). The row is 20 dp tall as the design has it;
+ * the action is a 48 dp target that reaches over the row's edges.
+ */
 @Composable
-private fun StillWorksOffline(state: HomeState, actions: HomeActions) {
-    val cant = stringResource(R.string.home_offline_cant_reach)
-    val works = stringResource(R.string.home_offline_works)
-    val unreachable = stringResource(R.string.home_unavailable_offline, state.name)
-    class Entry(val icon: Int, val label: String, val sub: String, val enabled: Boolean, val onClick: () -> Unit)
-    val rows = listOf(
-        Entry(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), cant, false) { actions.onUnavailable(unreachable) },
-        Entry(R.drawable.sym_desktop_windows, stringResource(R.string.home_desk_screen), cant, false) { actions.onUnavailable(unreachable) },
-        Entry(R.drawable.sym_terminal, stringResource(R.string.tab_terminals), works, true) { actions.onTerminals() },
-        Entry(R.drawable.sym_edit_note, stringResource(R.string.tab_notes), works, true) { actions.onNotes() },
-        Entry(R.drawable.sym_folder, stringResource(R.string.bucket_title), works, true) { actions.onBucket() },
-    )
-    Column {
-        SectionHeader(stringResource(R.string.home_still_works))
-        // Off is shown by the words under the name and the dim glyph, never by fading the text below 4.5:1.
-        rows.forEachIndexed { i, r ->
-            ActionRow(r.icon, r.label, r.sub, spoken = if (r.enabled) "${r.label}. ${r.sub}" else "${r.label}. ${r.sub}. $unreachable", label = r.label, onClick = r.onClick, dimmed = !r.enabled, divider = i < rows.lastIndex)
+internal fun HomeSection(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    val t = tokens
+    Row(
+        modifier.fillMaxWidth().layout { measurable, constraints ->
+            val p = measurable.measure(constraints)
+            val h = 20.dp.roundToPx()
+            layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = DeskLinkType.section, color = t.textDim, modifier = Modifier.weight(1f).semantics { heading() })
+        if (action != null) {
+            Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.CenterEnd) {
+                Text(action, style = DeskLinkType.sectionAction, color = t.accentText)
+            }
         }
     }
 }
 
-// ---- quick actions ------------------------------------------------------------------------------------
-
-/** Eight one-tap actions, four to a row (two at the largest font); "All actions" is the last one and "See all" opens it too. */
+/** Eight one-tap shortcuts, four to a row (two at a large font); "More" opens every action (Phone screen is there). */
 @Composable
-private fun QuickActions(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, onAll: () -> Unit, onSendLink: () -> Unit) {
+private fun Shortcuts(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, onSendLink: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
-    val o = state.offers
-    // Every action is listed, whatever the computer has: one it cannot take is dimmed, and a tap says why and how to turn it on.
     val usable = HomeDerive.usable(state)
-    val sharing = state.live.phoneScreen
-    class Q(val id: String, val icon: Int, val label: String, val hue: androidx.compose.ui.graphics.Color?, val run: () -> Unit) { val blocked = HomeDerive.blocker(state, id) }
+    class Q(val id: String, val icon: Int, val label: String, val hue: Color, val run: () -> Unit) { val blocked = HomeDerive.blocker(state, id) }
     val items = listOf(
-        Q(PaletteModel.Action.SEND_CLIPBOARD, R.drawable.sym_content_paste, stringResource(R.string.home_tile_clipboard), t.hue.sky) { gate(actions.onSendClipboard) },
-        Q(PaletteModel.Action.SEND_LINK, R.drawable.sym_link, stringResource(R.string.home_send_link), t.hue.sky) { gate(onSendLink) },
+        Q(PaletteModel.Action.SEND_CLIPBOARD, R.drawable.sym_content_paste, stringResource(R.string.home_tile_clipboard), IconHues.clipboard) { gate(actions.onSendClipboard) },
+        Q(PaletteModel.Action.SEND_LINK, R.drawable.sym_link, stringResource(R.string.home_short_link), IconHues.link) { gate(onSendLink) },
         // Notes and the Bucket live on this phone: never blocked by the link.
-        Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes), t.hue.sand) { actions.onNotes() },
-        Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title), t.hue.leaf) { actions.onBucket() },
-        Q(PaletteModel.Action.SHARE_SCREEN, R.drawable.sym_mobile_screen_share, stringResource(if (sharing) R.string.home_stop_sharing else R.string.home_share_screen), t.hue.violet) { if (sharing) actions.onShareScreen() else gate(actions.onShareScreen) },
-        Q(PaletteModel.Action.RING, R.drawable.sym_vibration, stringResource(R.string.home_ring_desk), t.hue.rose) { gate(actions.onRing) },
-        Q(PaletteModel.Action.LOCK, R.drawable.sym_lock, stringResource(R.string.home_lock_desk), t.hue.teal) { gate(actions.onLock) },
-        Q("action:all", R.drawable.sym_more_horiz, stringResource(R.string.home_all_actions), null) { onAll() },
+        Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes), IconHues.notes) { actions.onNotes() },
+        Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title), IconHues.bucket) { actions.onBucket() },
+        // Dimmed while the desk has not allowed it (or the link is not Wi-Fi): a tap says why.
+        Q(PaletteModel.Action.UNLOCK, R.drawable.sym_lock_open, stringResource(R.string.home_short_unlock), IconHues.unlock) { gate(actions.onUnlockDesk) },
+        Q(PaletteModel.Action.RING, R.drawable.sym_notifications_active, stringResource(R.string.home_short_ring), IconHues.ring) { gate(actions.onRing) },
+        Q(PaletteModel.Action.LOCK, R.drawable.sym_lock, stringResource(R.string.home_short_lock), IconHues.lock) { gate(actions.onLock) },
+        Q("action:all", R.drawable.sym_more_horiz, stringResource(R.string.home_short_more), IconHues.more) { actions.onAllActions() },
     )
-    // Only what the grid cannot show itself: clipboard sharing being off (the copied text is in "Recently").
-    val clipboardLine = if (usable && o.clipboard && !state.clipboardOn) stringResource(R.string.home_tile_clipboard_off) else null
-    Column {
-        SectionHeader(stringResource(R.string.home_quick_actions)) { DeskTextButton(stringResource(R.string.home_see_all), onAll) }
-        // Columns from the width the grid really gets: four while each tile keeps 76 dp (and the text is not crowded), else two.
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+    // Only what the grid cannot show itself: clipboard sharing being off.
+    val clipboardLine = if (usable && state.offers.clipboard && !state.clipboardOn) stringResource(R.string.home_tile_clipboard_off) else null
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        HomeSection(stringResource(R.string.home_shortcuts), action = stringResource(R.string.home_all), onAction = actions.onAllActions)
+        // Columns from the width the grid really gets: four while each tile keeps its room (and the text is not crowded), else two.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = quickColumns(maxWidth.value, LocalDensity.current.fontScale)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
                 items.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { q ->
-                            QuickActionTile(q.icon, q.label, q.run, Modifier.weight(1f), enabled = q.blocked == null, onDisabledClick = { q.blocked?.let { actions.onBlocked(q.id, q.label, it) } }, hue = q.hue)
+                            ShortcutItem(
+                                q.icon, q.label, q.run, Modifier.weight(1f), hue = q.hue, enabled = q.blocked == null,
+                                onDisabledClick = { q.blocked?.let { actions.onBlocked(q.id, q.label, it) } },
+                            )
                         }
                     }
                 }
                 clipboardLine?.let {
-                    Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
+                    Text(it, style = DeskLinkType.metaSmall, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
                 }
             }
         }
     }
 }
 
-/** How many quick-action tiles go side by side in [widthDp]: four when each keeps 76 dp and the text is not crowded, else two. */
-internal fun quickColumns(widthDp: Float, fontScale: Float): Int = if (fontScale <= TextScale.CROWDED && widthDp / 4 >= 76f) 4 else 2
+/** How many shortcuts go side by side in [widthDp]: four while each keeps 68 dp and the text is not crowded, else two. */
+internal fun quickColumns(widthDp: Float, fontScale: Float): Int = if (fontScale <= TextScale.CROWDED && widthDp / 4 >= 68f) 4 else 2
 
-/** "Notifications are off. Turn on": amber, one line, shown until Android has them. */
+// ---- just arrived and terminals ----------------------------------------------------------------------------
+
+/** "Just arrived": the newest files as three preview tiles (a real thumbnail when there is one). */
+@Composable
+private fun JustArrived(state: HomeState, actions: HomeActions, modifier: Modifier = Modifier) {
+    val t = tokens
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        HomeSection(
+            stringResource(R.string.home_just_arrived),
+            action = if (state.recent.isNotEmpty()) stringResource(R.string.home_all_files) else null,
+            onAction = actions.onOpenFiles,
+        )
+        if (state.recent.isEmpty()) {
+            Text(stringResource(R.string.home_arrived_empty, state.name), style = DeskLinkType.body, color = t.textDim)
+        } else {
+            val per = if (LocalDensity.current.fontScale > TextScale.CROWDED) 2 else 3
+            val tones = FileTone.entries
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                state.recent.withIndex().toList().chunked(per).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { (i, record) -> RecentTile(record, tones[i % tones.size], Modifier.weight(1f)) { actions.onOpenRecent(record) } }
+                        repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentTile(record: TransferRecord, tone: FileTone, modifier: Modifier, onOpen: () -> Unit) {
+    val sizePx = with(LocalDensity.current) { 160.dp.roundToPx() }
+    val preview by rememberFilePreview(record, sizePx)
+    val kind = org.desklink.mobile.ui.compose.screen.transfers.extensionBadge(record.name).ifEmpty { previewKind(record.mime, record.name).name.take(4) }
+    val bitmap = preview.bitmap
+    FileTile(
+        name = record.name, meta = org.desklink.mobile.helpers.Sizes.iec(record.size), kind = kind, onClick = onOpen, modifier = modifier, tone = tone,
+        preview = bitmap?.let { b -> { Image(b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) } },
+    )
+}
+
+/** The newest terminal as a dark block with its last lines; absent while there is none. */
+@Composable
+private fun TerminalsBlock(state: HomeState, actions: HomeActions, modifier: Modifier = Modifier) {
+    val name = state.terminalNewest?.takeIf { state.terminalCount > 0 } ?: return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        HomeSection(stringResource(R.string.tab_terminals))
+        TerminalPreviewBlock(
+            name = name,
+            meta = pluralStringResource(R.plurals.home_terminals_count, state.terminalCount, state.terminalCount),
+            lines = state.terminalLines.filter { it.isNotBlank() },
+            onClick = actions.onTerminals,
+        )
+    }
+}
+
+/** "Notifications are off. Turn on": one glass line with an amber glyph, shown until Android has them. */
 @Composable
 private fun NotificationsNudge(onTurnOn: () -> Unit) {
     val t = tokens
     Row(
-        Inset.fillMaxWidth().background(t.surface, DeskLinkShape.banner).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().glass(Radius20).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -555,20 +592,23 @@ private fun NotificationsNudge(onTurnOn: () -> Unit) {
         // "Turn on" goes under the words when beside them "Notifications" would break.
         org.desklink.mobile.ui.compose.components.TextAndTrailing(
             Modifier.weight(1f),
-            text = { Text(stringResource(R.string.home_notifications_off), fontSize = 14.sp, lineHeight = 19.sp, color = t.text, modifier = Modifier.padding(vertical = 8.dp)) },
-            trailing = { org.desklink.mobile.ui.compose.DeskTextButton(stringResource(R.string.home_notifications_turn_on), onTurnOn) },
+            text = { Text(stringResource(R.string.home_notifications_off), style = DeskLinkType.body, color = t.text, modifier = Modifier.padding(vertical = 8.dp)) },
+            trailing = { DeskTextButton(stringResource(R.string.home_notifications_turn_on), onTurnOn) },
         )
     }
 }
 
 // ---- happening now ------------------------------------------------------------------------------------
 
-/** What is running between the phone and the computer at this moment; absent when nothing is. */
+/** What is running between the phone and the computer at this moment (not the Now Playing chip, which sits under the name); absent when nothing is. */
 @Composable
-private fun HappeningNow(state: HomeState, actions: HomeActions, cardArt: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>, onOpenPlayer: () -> Unit) {
+private fun HappeningNow(state: HomeState, actions: HomeActions) {
+    val live = state.live.copy(terminals = 0) // open terminals are already in the summary line under the name
+    val any = live.any || state.terminalAttention || state.transfer != null
+    if (!any) return
     // animateContentSize: a session starting or a transfer ending moves what is below it smoothly.
-    Column(Inset.fillMaxWidth().then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.live.any) LiveStrip(state.live, actions.onEndLive)
+    Column(Modifier.fillMaxWidth().then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (live.any) LiveStrip(live, actions.onEndLive)
         if (state.terminalAttention) {
             LiveBanner(
                 stringResource(R.string.home_terminal_needs), stringResource(R.string.home_open), actions.onTerminals,
@@ -576,7 +616,6 @@ private fun HappeningNow(state: HomeState, actions: HomeActions, cardArt: androi
             )
         }
         state.transfer?.let { TransferRow(it, actions) }
-        state.media?.let { MediaCard(it, actions, cardArt, onOpenPlayer) }
     }
 }
 
@@ -599,74 +638,16 @@ private fun LiveStrip(live: LiveSessions, onEnd: () -> Unit) {
     )
 }
 
-// ---- recently -----------------------------------------------------------------------------------------
-
-/**
- * "Recently": one flat list of what just happened between the two, from what Home already knows: the last files sent or
- * received, the newest terminal, and what is on this phone's clipboard while it is shared. Empty, it says what fills it.
- */
-@Composable
-private fun Recently(state: HomeState, actions: HomeActions) {
-    val t = tokens
-    val terminal = state.terminalNewest?.takeIf { state.terminalCount > 0 }
-    val clipboard = state.clipboardPreview?.takeIf { state.clipboardOn }
-    Column(Modifier.fillMaxWidth()) {
-        SectionHeader(stringResource(R.string.home_recently)) {
-            if (HomeDerive.moreFiles(state)) DeskTextButton(stringResource(R.string.home_see_all), actions.onOpenFiles)
-            // Nothing yet: the one thing that fills it, while the computer can take it.
-            else if (!HomeDerive.showRecentFiles(state) && HomeDerive.blocker(state, PaletteModel.Action.SEND_FILES) == null) {
-                DeskTextButton(stringResource(R.string.home_send_files), actions.onSendFiles)
-            }
-        }
-        // One clock for the whole list, once a minute: the rest of Home does not recompose for "2 min ago".
-        val now by minuteClock()
-        if (!HomeDerive.showRecentFiles(state) && terminal == null && clipboard == null) {
-            Text(
-                stringResource(R.string.home_recent_files_empty, state.name),
-                fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
-        Column(Modifier.then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize())) {
-            val tail = listOfNotNull(terminal, clipboard).size
-            state.recent.forEachIndexed { i, record -> RecentFileRow(record, now, divider = i < state.recent.lastIndex || tail > 0) { actions.onOpenRecent(record) } }
-            terminal?.let { name ->
-                val line = state.terminalLines.lastOrNull { it.isNotBlank() }
-                ActionRow(
-                    R.drawable.sym_terminal, name, line ?: pluralStringResource(R.plurals.home_live_terminals, state.terminalCount, state.terminalCount),
-                    spoken = listOfNotNull(name, line).joinToString(". "), label = stringResource(R.string.home_open), onClick = actions.onTerminals,
-                    divider = clipboard != null, iconBox = 40.dp,
-                )
-            }
-            clipboard?.let { text ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.sym_content_paste), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(stringResource(R.string.home_recent_clipboard), style = DeskLinkType.rowTitle)
-                        Text(text, style = DeskLinkType.rowSummary, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
     val t = tokens
-    val shape = DeskLinkShape.card
+    val shape = Radius20
     val canCancel = HomeDerive.canCancel(transfer)
     // At a large system font the Cancel button goes under the file, and the percentage under its name.
     val big = LocalDensity.current.fontScale > TextScale.LARGE
     val cancel: @Composable () -> Unit = {
         TextButton(onClick = actions.onCancelTransfer, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.cancel), color = t.accentText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.cancel), color = t.accentText, style = DeskLinkType.label)
         }
     }
     val file: @Composable (Modifier) -> Unit = { modifier ->
@@ -680,8 +661,8 @@ private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
         ) {
             Icon(painterResource(if (transfer.upload) R.drawable.sym_upload else R.drawable.sym_download), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(transfer.name), overflow = TextOverflow.MiddleEllipsis, modifier = it) }
-                val label: @Composable () -> Unit = { Text(transfer.label, fontSize = 12.sp, color = t.textDim, style = DeskLinkType.tabular) }
+                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, style = DeskLinkType.label, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(transfer.name), overflow = TextOverflow.MiddleEllipsis, modifier = it) }
+                val label: @Composable () -> Unit = { Text(transfer.label, style = DeskLinkType.metaSmall.merge(DeskLinkType.tabular), color = t.textDim) }
                 if (big) {
                     name(Modifier)
                     label()
@@ -702,64 +683,15 @@ private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
         }
     }
     if (big) {
-        Column(Modifier.fillMaxWidth().clip(shape).background(t.surface)) {
+        Column(Modifier.fillMaxWidth().glass(shape).clip(shape)) {
             file(Modifier.fillMaxWidth())
             if (canCancel) Box(Modifier.fillMaxWidth().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { cancel() }
         }
     } else {
-        Row(Modifier.fillMaxWidth().clip(shape).background(t.surface), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().glass(shape).clip(shape), verticalAlignment = Alignment.CenterVertically) {
             file(Modifier.weight(1f))
             if (canCancel) cancel()
         }
-    }
-}
-
-/** "4 min. ago" moves on once a minute, and only while Home is on screen (StartedEffect): nothing else on Home ticks. */
-@Composable
-private fun minuteClock(): androidx.compose.runtime.State<Long> {
-    val now = remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
-    org.desklink.mobile.ui.compose.components.StartedEffect(Unit) {
-        while (true) {
-            now.longValue = System.currentTimeMillis()
-            delay(60_000)
-        }
-    }
-    return now
-}
-
-@Composable
-private fun RecentFileRow(record: TransferRecord, now: Long, divider: Boolean, onOpen: () -> Unit) {
-    val t = tokens
-    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
-    val preview by rememberFilePreview(record, sizePx)
-    val kind = previewKind(record.mime, record.name)
-    val whenText = android.text.format.DateUtils.getRelativeTimeSpanString(record.time, now, android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-    val direction = stringResource(if (record.sent) R.string.home_transfer_sent else R.string.home_transfer_received)
-    val meta = listOf(direction, whenText, org.desklink.mobile.helpers.Sizes.iec(record.size)).joinToString(" · ")
-    val openLabel = stringResource(R.string.home_open_file)
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
-                .semantics(mergeDescendants = true) {}
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // A picture when there is one; else the kind's glyph, monochrome like every other row.
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                val bitmap = preview.bitmap
-                if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Icon(painterResource(iconFor(kind)), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(record.name, style = DeskLinkType.rowTitle, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                Text(meta, style = DeskLinkType.rowSummary.merge(DeskLinkType.tabular), color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (divider) Box(Modifier.fillMaxWidth().padding(start = 72.dp, end = 16.dp).height(1.dp).background(t.hairline))
     }
 }
 
@@ -780,7 +712,7 @@ private fun MirroredLine(state: HomeState) {
         Icon(painterResource(R.drawable.sym_notifications), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         Text(
             pluralStringResource(R.plurals.home_mirrored, state.deskNotifications, state.deskNotifications, state.name),
-            fontSize = 14.sp, lineHeight = 20.sp, color = t.textDim,
+            style = DeskLinkType.body, color = t.textDim,
         )
     }
 }
@@ -802,7 +734,7 @@ internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp, top = 6.dp)) {
         Text(
             stringResource(R.string.home_your_computers),
-            fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, color = t.text,
+            style = DeskLinkType.stateTitle, color = t.text,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() },
         )
         state.computers.forEach { computer ->
@@ -858,7 +790,7 @@ internal fun SendLinkDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
                 singleLine = true,
                 placeholder = "https://",
                 name = stringResource(R.string.home_send_link_title),
-                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = MonoFamily, fontSize = 14.sp),
+                textStyle = DeskLinkType.body.copy(fontFamily = MonoFamily),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
         },

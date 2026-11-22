@@ -38,7 +38,7 @@ class PhoneShellShots : ShotTest() {
     private fun homeShell() = @androidx.compose.runtime.Composable {
         val computers = listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL))
         val state = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, computers, rttMs = 12, clipboardOn = true)
-        TabsShell(TabNav(AppTab.HOME), TabBadges(DeviceConnection.LOCAL, terminalsAttention = true, settingsAttention = true), onQuickAction = {}) { tab ->
+        TabsShell(TabNav(AppTab.HOME), TabBadges(DeviceConnection.LOCAL, terminalsAttention = true, settingsAttention = true), onQuickAction = {}, contentBehindBar = setOf(AppTab.HOME)) { tab ->
             if (tab == AppTab.HOME) HomeScreen(state, HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}))
             else Box(Modifier.fillMaxSize(), Alignment.Center) { Text(tab.name) }
         }
@@ -65,7 +65,7 @@ class TabletShellShots : ShotTest() {
     private fun homeShell() = @androidx.compose.runtime.Composable {
         val computers = listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL))
         val state = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, computers, rttMs = 12, clipboardOn = true)
-        TabsShell(TabNav(AppTab.HOME), TabBadges(DeviceConnection.LOCAL, terminalsAttention = true, settingsAttention = true), onQuickAction = {}) { tab ->
+        TabsShell(TabNav(AppTab.HOME), TabBadges(DeviceConnection.LOCAL, terminalsAttention = true, settingsAttention = true), onQuickAction = {}, contentBehindBar = setOf(AppTab.HOME)) { tab ->
             if (tab == AppTab.HOME) HomeScreen(state, HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}))
             else Box(Modifier.fillMaxSize(), Alignment.Center) { Text(tab.name) }
         }

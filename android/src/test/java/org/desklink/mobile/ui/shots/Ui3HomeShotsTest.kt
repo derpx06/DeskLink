@@ -52,23 +52,23 @@ abstract class Ui3HomeShots : ShotTest() {
     )
 
     @Test fun homeBusy() = shoot("u3-home") {
-        HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 23, media = media, recent = files, historyCount = 2, serviceKeepsStopping = true) }, noop) {
+        HomePage(home(DeviceConnection.LOCAL) { copy(rttMs = 23, media = media, recent = files, historyCount = 2, serviceKeepsStopping = true) }, noop) {
             FinishSetupCard(missing, expanded = false, onExpanded = {}, onAllowAll = {})
         }
     }
 
     // A browser tab with no track: the title is the player's name, so the subtitle must not repeat it.
     @Test fun homeBareBrowserMedia() = shoot("u3-home-chrome") {
-        HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 23, media = this@Ui3HomeShots.media.copy(player = "Chrome", players = listOf("Chrome"), title = "Chrome", artist = "", subtitleFallback = "On $desk"), recent = files) }, noop)
+        HomePage(home(DeviceConnection.LOCAL) { copy(rttMs = 23, media = this@Ui3HomeShots.media.copy(player = "Chrome", players = listOf("Chrome"), title = "Chrome", artist = "", subtitleFallback = "On $desk"), recent = files) }, noop)
     }
 
     @Test fun homeSetupOpen() = shoot("u3-home-open") {
-        HomeScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 23, recent = files) }, noop) {
+        HomePage(home(DeviceConnection.LOCAL) { copy(rttMs = 23, recent = files) }, noop) {
             FinishSetupCard(missing, expanded = true, onExpanded = {}, onAllowAll = {})
         }
     }
 
-    @Test fun homeOffline() = shoot("u3-home-offline") { HomeScreen(home(DeviceConnection.OFFLINE) { copy(recent = files) }, noop) }
+    @Test fun homeOffline() = shoot("u3-home-offline") { HomePage(home(DeviceConnection.OFFLINE) { copy(recent = files) }, noop) }
 
     @Test fun allActions() = shoot("u3-actions") { AllActionsScreen(home(DeviceConnection.LOCAL) { copy(rttMs = 9) }, noop, onBack = {}) }
 

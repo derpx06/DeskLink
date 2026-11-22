@@ -142,12 +142,50 @@ class HomeInteractionTest {
     }
 
     @Test
-    fun stoppingThisPhonesScreenShareWorksWithTheLinkDown() {
-        // Not usable (an update is needed), but ending the capture here is local: it runs, nothing else does.
+    fun endingALiveSessionWorksWithTheLinkDown() {
+        // Not usable (an update is needed), but "End" on the live strip only stops what runs here: it runs, nothing else does.
         show { HomeScreen(state { copy(updateNeeded = true, live = LiveSessions(phoneScreen = true)) }, actions()) }
-        tap("Stop sharing")
+        tap("End")
         tap("Clipboard")
-        assertEquals(listOf("share", "blocked:action:send-clipboard:UPDATE"), calls)
+        assertEquals(listOf("end", "blocked:action:send-clipboard:UPDATE"), calls)
+    }
+
+    @Test
+    fun moreOpensEveryAction() {
+        var all = 0
+        show { HomeScreen(state(), HomeActions(onSelectComputer = {}, onPairAnother = {}, onRetry = {}, onEndLive = {}, onPlayPause = {}, onNext = {}, onPrevious = {}, onSeek = {}, onVolume = {}, onSelectPlayer = {}, onDeskScreen = {}, onSendFiles = {}, onSendLink = {}, onLock = {}, onShareScreen = {}, onPing = {}, onRing = {}, onOpenFiles = {}, onUnlockDesk = {}, onUnavailable = {}, onAllActions = { all++ })) }
+        tap("More")
+        assertEquals(1, all)
+    }
+
+    @Test
+    fun aDimmedUnlockSaysWhyAndSendsNothing() {
+        show { HomeScreen(state { copy(canUnlock = false) }, actions()) }
+        tap("Unlock")
+        assertEquals(listOf("blocked:action:unlock:UNLOCK_OFF"), calls)
+    }
+
+    @Test
+    fun anAvailableUnlockUnlocks() {
+        show { HomeScreen(state { copy(canUnlock = true) }, actions()) }
+        tap("Unlock")
+        assertEquals(listOf("unlock"), calls)
+    }
+
+    @Test
+    fun theThreeButtonsDoTheirThing() {
+        show { HomeScreen(state(), actions()) }
+        tap("Computer screen")
+        tap("Send files")
+        tap("Terminals")
+        assertEquals(listOf("screen", "files", "terminals"), calls)
+    }
+
+    @Test
+    fun tryAgainLooksForTheComputerAgain() {
+        show { HomeScreen(state { copy(connection = DeviceConnection.OFFLINE) }, actions()) }
+        tap("Try again")
+        assertEquals(listOf("retry"), calls)
     }
 
     @Test
