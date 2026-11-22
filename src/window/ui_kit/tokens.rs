@@ -153,7 +153,7 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
 /// (a swatch, Custom or System) and works on any of them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Theme {
-    /// The default: warm espresso and ripe-mango cream (`MANGO`).
+    /// The default, called Ink: the phone's ink-and-glass look (`MANGO`).
     Mango,
     /// The earlier look: a gradient wash and surfaces tinted by the accent.
     Classic,
@@ -178,7 +178,7 @@ impl Theme {
 
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Theme::Mango => "Mango",
+            Theme::Mango => "Ink",
             Theme::Classic => "Classic",
             Theme::Neutral => "Neutral",
             Theme::System => "System look",
@@ -232,94 +232,104 @@ pub(crate) const NEUTRAL: &[(&str, &str, &str)] = &[
     ("dl_window_tint_2", "#e8e8ea", "#0e0e11"),
 ];
 
-/// Mango (`docs/DESIGN-TOKENS.md`): replaces the neutral value of a token
+/// Ink (the `Theme::Mango` variant, the default; `docs/DESIGN-TOKENS.md`): the
+/// phone's design contract on the desk. Replaces the neutral value of a token
 /// (name, light, dark) unless the system look or high contrast is in force.
-/// Dark: espresso grounds (hue ~55, chroma 0.011-0.014, lightness 0.17-0.29)
-/// with a soft amber glow top left; light: ivory with an apricot cast, ink-brown
-/// text; status colours: leaf, honey, papaya, mango skin.
+/// Dark: ink ground #0a0c11 with neutral glass surfaces, hairlines and the
+/// soft blue / teal / violet glows behind everything; light: warm paper
+/// #f6f4f0. Surfaces are solid approximations of the phone's translucent
+/// glass (cheaper to paint, and the contrast tests need solid grounds).
 pub(crate) const MANGO: &[(&str, &str, &str)] = &[
-    ("dl_bg", "#f8f3e9", "#191410"),
-    ("dl_sidebar", "#f2e8da", "#130e0b"),
-    ("dl_surface", "#fdfaf3", "#251f1a"),
-    ("dl_surface_2", "#f4ecde", "#312a24"),
-    ("dl_sidebar_2", "#f7efe3", "#16100d"),
-    ("dl_panel", "#fdfaf3", "#1f1915"),
-    ("dl_window_tint", "#fdf2df", "#302416"),
-    ("dl_window_tint_2", "#fbe1cc", "#0f0a08"),
-    ("dl_text", "#30241a", "#ece5d9"),
-    ("dl_text_dim", "#5d5045", "#b8b0a3"),
-    ("dl_hint", "#685b4f", "#999186"),
-    ("dl_text_faint", "#8e8479", "#807971"),
-    ("dl_outline", "#887e74", "#807971"),
-    ("dl_inverse", "#362c24", "#e4ddd1"),
-    ("dl_on_inverse", "#f2eee6", "#1d1713"),
-    ("dl_on_fill", "#fdfcf8", "#18120f"),
-    ("dl_success", "#34662f", "#93c88c"),
-    ("dl_success_text", "#34662f", "#93c88c"),
-    ("dl_success_container", "#dff2dc", "#1e2a1d"),
-    ("dl_on_success_container", "#34662f", "#93c88c"),
-    ("dl_warn", "#775300", "#dcaf61"),
-    ("dl_warn_text", "#775300", "#dcaf61"),
-    ("dl_warn_container", "#f8e9d2", "#2e2515"),
-    ("dl_on_warn_container", "#775300", "#dcaf61"),
-    ("dl_error", "#8b3c34", "#f69c90"),
-    ("dl_error_text", "#8b3c34", "#f69c90"),
-    ("dl_error_container", "#fee4e0", "#34211e"),
-    ("dl_on_error_container", "#8b3c34", "#f69c90"),
-    ("dl_live", "#844500", "#f1a366"),
-    ("dl_live_text", "#844500", "#f1a366"),
-    ("dl_live_container", "#fee6d5", "#322318"),
-    ("dl_on_live_container", "#844500", "#f1a366"),
-    ("dl_error_fill", "#a8372e", "#e88f84"),
-    ("dl_on_error", "#ffffff", "#241310"),
-    ("dl_tint_blue", "#cdeefc", "#10323f"),
-    ("dl_tint_blue_fg", "#00566e", "#85d0ee"),
-    ("dl_tint_pink", "#ffdfe3", "#412429"),
-    ("dl_tint_pink_fg", "#753644", "#f5adba"),
-    ("dl_tint_green", "#daefd6", "#21331d"),
-    ("dl_tint_green_fg", "#305927", "#a7d29e"),
-    ("dl_tint_amber", "#f5e6ca", "#392b11"),
-    ("dl_tint_amber_fg", "#644701", "#e0bf84"),
-    ("dl_tint_purple", "#f6dff7", "#39263a"),
-    ("dl_tint_purple_fg", "#653a68", "#e1b2e3"),
-    ("dl_tint_grey", "#ede7df", "#322d28"),
-    ("dl_tint_grey_fg", "#453b32", "#ddd7cd"),
-    ("dl_av_0", "#34662f", "#34662f"),
-    ("dl_av_1", "#246075", "#246075"),
-    ("dl_av_2", "#82414e", "#82414e"),
-    ("dl_av_3", "#6f4871", "#6f4871"),
-    ("dl_av_4", "#7b4c00", "#7b4c00"),
-    ("dl_av_5", "#60564d", "#60564d"),
-    (
-        "dl_panel_hi",
-        "rgba(255,255,255,0.8)",
-        "rgba(255,236,210,0.09)",
-    ),
-    (
-        "dl_card_glow",
-        "rgba(255,196,128,0.14)",
-        "rgba(255,190,110,0.05)",
-    ),
-    (
-        "dl_panel_shadow",
-        "rgba(150,90,30,0.30)",
-        "rgba(0,0,0,0.70)",
-    ),
+    ("dl_bg", "#f6f4f0", "#0a0c11"),
+    ("dl_sidebar", "#f6f4f0", "#0a0c11"),
+    ("dl_surface", "#fcfbf8", "#161920"),
+    ("dl_surface_2", "#ece8e1", "#1f232b"),
+    ("dl_sidebar_2", "#f1eee9", "#0d0f15"),
+    ("dl_panel", "#f6f4f0", "#0a0c11"),
+    ("dl_panel_fill", "transparent", "transparent"),
+    ("dl_panel_edge", "transparent", "transparent"),
+    ("dl_window_tint", "#f8f6f2", "#0e1119"),
+    ("dl_window_tint_2", "#f2efe9", "#090b0f"),
+    ("dl_text", "#15181f", "#f1f3f8"),
+    ("dl_text_dim", "#5a6173", "#a2a9bb"),
+    ("dl_hint", "#5c6374", "#8f97ac"),
+    ("dl_text_faint", "#99a0b0", "#69718a"),
+    ("dl_outline", "#858c9d", "#6b7389"),
+    ("dl_inverse", "#232733", "#e7eaf2"),
+    ("dl_on_inverse", "#f4f5f8", "#10131a"),
+    ("dl_on_fill", "#ffffff", "#071230"),
+    ("dl_success", "#0d6e4c", "#5fe0b0"),
+    ("dl_success_text", "#0d6e4c", "#5fe0b0"),
+    ("dl_success_container", "#dcefe8", "#10261f"),
+    ("dl_on_success_container", "#0d6e4c", "#5fe0b0"),
+    ("dl_warn", "#845200", "#ffc16b"),
+    ("dl_warn_text", "#845200", "#ffc16b"),
+    ("dl_warn_container", "#f5e8d0", "#2a2111"),
+    ("dl_on_warn_container", "#845200", "#ffc16b"),
+    ("dl_error", "#a82f2f", "#ff8585"),
+    ("dl_error_text", "#a82f2f", "#ff8585"),
+    ("dl_error_container", "#f8e0e0", "#2e1a1b"),
+    ("dl_on_error_container", "#a82f2f", "#ff8585"),
+    ("dl_live", "#964600", "#ffa56b"),
+    ("dl_live_text", "#964600", "#ffa56b"),
+    ("dl_live_container", "#f8e6d6", "#2a1c12"),
+    ("dl_on_live_container", "#964600", "#ffa56b"),
+    ("dl_error_fill", "#b63a3a", "#ff8585"),
+    ("dl_on_error", "#ffffff", "#2a1010"),
+    // Icon tiles: the hue at 11 % over the ground, the glyph 82 % hue.
+    ("dl_tint_blue", "#dee6f6", "#11192a"),
+    ("dl_tint_blue_fg", "#2f55b8", "#6c9af7"),
+    ("dl_tint_pink", "#f6dfe6", "#21141d"),
+    ("dl_tint_pink_fg", "#a42f5b", "#e36e91"),
+    ("dl_tint_green", "#d9eee9", "#0c1d1f"),
+    ("dl_tint_green_fg", "#0d6652", "#40b69f"),
+    ("dl_tint_amber", "#f4e6d0", "#221b14"),
+    ("dl_tint_amber_fg", "#845200", "#e3a650"),
+    ("dl_tint_purple", "#e6e0f7", "#18172a"),
+    ("dl_tint_purple_fg", "#5b3fc0", "#9d84f1"),
+    ("dl_tint_grey", "#e6e4e1", "#181b22"),
+    ("dl_tint_grey_fg", "#3a3f4c", "#c9cfdc"),
+    ("dl_av_0", "#1f6b4c", "#1f6b4c"),
+    ("dl_av_1", "#2f5aa8", "#2f5aa8"),
+    ("dl_av_2", "#8a3f63", "#8a3f63"),
+    ("dl_av_3", "#5f48a8", "#5f48a8"),
+    ("dl_av_4", "#80510f", "#80510f"),
+    ("dl_av_5", "#4f5668", "#4f5668"),
+    ("dl_panel_hi", "rgba(255,255,255,0)", "rgba(255,255,255,0)"),
+    ("dl_card_glow", "transparent", "transparent"),
+    ("dl_panel_shadow", "rgba(40,44,60,0)", "rgba(0,0,0,0)"),
     (
         "dl_hairline",
-        "rgba(110,70,20,0.13)",
-        "rgba(255,236,210,0.07)",
+        "rgba(24,28,40,0.09)",
+        "rgba(255,255,255,0.09)",
     ),
     (
         "dl_hairline_strong",
-        "rgba(110,70,20,0.22)",
-        "rgba(255,236,210,0.13)",
+        "rgba(24,28,40,0.16)",
+        "rgba(255,255,255,0.15)",
     ),
-    ("dl_edge", "rgba(110,70,20,0.13)", "rgba(255,236,210,0.07)"),
+    ("dl_edge", "rgba(24,28,40,0.09)", "rgba(255,255,255,0.09)"),
     (
         "dl_live_edge",
-        "rgba(168,67,0,0.25)",
-        "rgba(236,165,111,0.28)",
+        "rgba(150,70,0,0.25)",
+        "rgba(255,165,107,0.28)",
+    ),
+    // The page glow, fixed behind everything (`window.dl-shell`): the accent
+    // top left, teal on the right, violet bottom left. None elsewhere.
+    (
+        "dl_glow_a",
+        "alpha(@dl_accent, 0.20)",
+        "alpha(@dl_accent, 0.30)",
+    ),
+    (
+        "dl_glow_b",
+        "rgba(40,170,150,0.12)",
+        "rgba(80,210,190,0.16)",
+    ),
+    (
+        "dl_glow_c",
+        "rgba(139,108,240,0.07)",
+        "rgba(139,108,240,0.12)",
     ),
 ];
 
@@ -480,6 +490,18 @@ const SHELL_TINT: &[(&str, &str, &str)] = &[
         "alpha(@dl_accent, 0.08)",
         "alpha(@dl_accent, 0.10)",
     ),
+    // The panel's fill (Ink makes it transparent: the page sits on the ground).
+    (
+        "dl_panel_fill",
+        "mix(#ffffff, @dl_accent, 0.01)",
+        "mix(#1c1d20, @dl_accent, 0.03)",
+    ),
+    // The panel's edge: a hairline, none in Ink (the page sits on the ground).
+    ("dl_panel_edge", "@dl_hairline", "@dl_hairline"),
+    // The page glow: Ink only (see `MANGO`).
+    ("dl_glow_a", "transparent", "transparent"),
+    ("dl_glow_b", "transparent", "transparent"),
+    ("dl_glow_c", "transparent", "transparent"),
 ];
 
 /// `SHELL_TINT` as `@define-color` for one style.
@@ -666,10 +688,14 @@ pub(crate) fn value_th(
         // The expression over the accent, or the plain ground in high contrast
         // (and, matching the system, the plain surfaces: the window is `dl_bg`,
         // the panel `dl_surface`).
-        if matches!(name, "dl_card_glow") && (contrast || matched) {
+        if (name == "dl_card_glow" && (contrast || matched)) || name.starts_with("dl_glow_") {
             return Some("transparent");
         }
-        return if contrast || (matched && name != "dl_panel") {
+        if name == "dl_panel_edge" {
+            return Some(pick(entry));
+        }
+        let panel = matches!(name, "dl_panel" | "dl_panel_fill");
+        return if contrast || (matched && !panel) {
             value_th(theme, choice, "dl_bg", dark, contrast)
         } else if matched {
             TOKENS.iter().find(|(n, _, _)| *n == "dl_surface").map(pick)
@@ -1273,7 +1299,7 @@ mod tests {
         }
     }
 
-    /// A fresh config is Mango, style System, accent System; the old
+    /// A fresh config is Ink, style System, accent Blue; the old
     /// "match the system look" becomes the System look, an earlier appearance
     /// choice keeps Classic, a stored theme wins.
     #[test]
@@ -1282,7 +1308,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("desklink-theme-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(accent::load_theme_from(&dir), Theme::Mango);
-        assert_eq!(accent::load_from(&dir), "system", "accent");
+        assert_eq!(accent::load_from(&dir), "blue", "accent");
         assert!(!accent::load_match_from(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("appearance"), "dark").unwrap();

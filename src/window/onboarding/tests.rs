@@ -831,7 +831,7 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
         }
         // The four themes, the three styles and the accent row are there.
         for name in [
-            "Mango",
+            "Ink",
             "Classic",
             "Neutral",
             "System look",

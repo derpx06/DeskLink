@@ -8,11 +8,11 @@ grounds, surfaces, text, lines, status colours, tile tints and the shell wash; t
 theme. Style (System / Light / Dark) picks the column.
 
 Settings > This device > Appearance: Style, Theme (four thumbnail cards), Accent.
-Defaults on a fresh config: Theme **Mango**, Style **System**, Accent **System**
+Defaults on a fresh config: Theme **Ink**, Style **System**, Accent **Blue**
 (pinned by `a_fresh_config_is_mango_and_old_choices_migrate`). The theme is the local
 preference `appearance-theme` (never synced). Migration: nothing stored and "match the
 system look" on -> System look; nothing stored and an earlier appearance/accent choice
--> Classic; otherwise Mango; the migrated value is stored.
+-> Classic; otherwise Ink; the migrated value is stored.
 
 ## Rules
 
@@ -27,45 +27,23 @@ system look" on -> System look; nothing stored and an earlier appearance/accent 
 
 | Theme | Idea |
 |---|---|
-| Mango | Warm and rich. Dark: espresso-cocoa grounds (hue ~55, chroma 0.011-0.014, L 0.17-0.29) with an amber glow from the top left; light: ripe-mango cream (ivory with an apricot cast), ink-brown text, soft apricot shadows. Leaf green, honey, papaya, mango-skin status colours. |
+| Ink (id `mango`, the default) | The phone's design contract on the desk. Dark: ink ground `#0a0c11`, neutral glass surfaces, hairlines, one accent; light: warm paper `#f6f4f0`. A soft accent glow from the top left, teal on the right and violet bottom left sit fixed behind everything (`dl_glow_a/b/c`, on `window.dl-shell`); the page has no panel box (`dl_panel_fill`, `dl_panel_edge` are transparent). Gradients only on the app mark, the primary controls and the glow. Icon tiles are lightly hue-tinted (`dl_tint_*`: tile 11 % hue, glyph 82 % hue). High contrast and the other themes have transparent glow tokens: no glow. |
 | Classic | The earlier look: the shell wash and the surfaces are the neutral greys with a share of the accent mixed in (window 5-8 %, panel 1-3 %, cards 2-7 %), so everything follows the accent. |
 | Neutral | True neutral greys, no tint: charcoal (dark) and clean light greys (light); the accent is the only colour. |
 | System look | libadwaita's plain surfaces (the neutral base, flat window, no wash) and the system's own accent; the swatches are disabled ("Following your system"). |
 
 
-## Mango
+## Ink
 
-| Token | Light | Dark | Dark text pair | Light ratio | Dark ratio |
-|---|---|---|---|---|---|
-| `dl_bg` | `#f8f3e9` | `#191410` |  |  |  |
-| `dl_sidebar` | `#f2e8da` | `#130e0b` |  |  |  |
-| `dl_sidebar_2` | `#f7efe3` | `#16100d` |  |  |  |
-| `dl_surface` | `#fdfaf3` | `#251f1a` |  |  |  |
-| `dl_surface_2` | `#f4ecde` | `#312a24` |  |  |  |
-| `dl_panel` | `#fdfaf3` | `#1f1915` |  |  |  |
-| `dl_window_tint` | `#fdf2df` | `#302416` |  |  |  |
-| `dl_window_tint_2` | `#fbe1cc` | `#0f0a08` |  |  |  |
-| `dl_text` | `#30241a` | `#ece5d9` | on `dl_surface` | 14.46 | 13.01 |
-| `dl_text_dim` | `#5d5045` | `#b8b0a3` | on `dl_surface` | 7.46 | 7.58 |
-| `dl_hint` | `#685b4f` | `#999186` | on `dl_surface` | 6.30 | 5.23 |
-| `dl_text_faint` | `#8e8479` | `#807971` |  |  |  |
-| `dl_outline` | `#887e74` | `#807971` | on `dl_surface` | 3.81 | 3.79 |
-| `dl_hairline` | `rgba(110,70,20,0.13)` | `rgba(255,236,210,0.07)` |  |  |  |
-| `dl_hairline_strong` | `rgba(110,70,20,0.22)` | `rgba(255,236,210,0.13)` |  |  |  |
-| `dl_success` | `#34662f` | `#93c88c` | on `dl_surface` | 6.52 | 8.44 |
-| `dl_success_container` | `#dff2dc` | `#1e2a1d` |  |  |  |
-| `dl_warn` | `#775300` | `#dcaf61` | on `dl_surface` | 6.67 | 8.02 |
-| `dl_warn_container` | `#f8e9d2` | `#2e2515` |  |  |  |
-| `dl_error` | `#8b3c34` | `#f69c90` | on `dl_surface` | 7.21 | 7.81 |
-| `dl_error_fill` | `#a8372e` | `#e88f84` |  |  |  |
-| `dl_error_container` | `#fee4e0` | `#34211e` |  |  |  |
-| `dl_live` | `#844500` | `#f1a366` | on `dl_surface` | 7.11 | 7.89 |
-| `dl_live_container` | `#fee6d5` | `#322318` |  |  |  |
-| `dl_inverse` | `#362c24` | `#e4ddd1` |  |  |  |
-| `dl_on_inverse` | `#f2eee6` | `#1d1713` | on `dl_inverse` | 11.76 | 13.14 |
-| `dl_card_glow` | `rgba(255,196,128,0.20)` | `rgba(255,190,110,0.05)` |  |  |  |
-| `dl_panel_hi` | `rgba(255,255,255,0.8)` | `rgba(255,236,210,0.09)` |  |  |  |
-| `dl_panel_shadow` | `rgba(150,90,30,0.30)` | `rgba(0,0,0,0.70)` |  |  |  |
+Values live in `tokens.rs` (`MANGO`, kept under that identifier so a stored
+`appearance-theme=mango` still loads). Dark: `dl_bg` `#0a0c11`, `dl_surface`
+`#161920`, `dl_surface_2` `#1f232b`, text `#f1f3f8`, dim `#a2a9bb`, status
+`#5fe0b0` / `#ffc16b` / `#ff8585`. Light: `dl_bg` `#f6f4f0`, `dl_surface`
+`#fcfbf8`, text `#15181f`. `every_theme_resolves_every_token_and_keeps_its_contrast`
+measures every text pair on every ground in both styles.
+
+New tokens: `dl_glow_a` (the accent at 30 % dark / 20 % light), `dl_glow_b`
+(teal), `dl_glow_c` (violet), `dl_panel_fill`, `dl_panel_edge`.
 
 ## Classic
 
@@ -169,7 +147,7 @@ system look" on -> System look; nothing stored and an earlier appearance/accent 
 Ratios are the token on `dl_surface` (`dl_on_inverse` on `dl_inverse`); status tokens are
 also measured on their containers and on the window grounds by the test. Tile tints
 (`dl_tint_*`, fill and glyph), avatars (`dl_av_*`), terminal and viewer chrome, and the
-rest of the set are in `tokens.rs`; Mango's warm-leaning tints are in the `MANGO` table.
+rest of the set are in `tokens.rs`; Ink's tints are in the `MANGO` table.
 
 ## Files (one row, one tile)
 

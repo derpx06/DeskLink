@@ -436,10 +436,13 @@ fn path(dir: &std::path::Path) -> std::path::PathBuf {
     dir.join("appearance-accent")
 }
 
-/// The stored choice in `dir` (DeskLink's config directory); "system" when
-/// there is none or it is not a swatch.
+/// The stored choice in `dir` (DeskLink's config directory); "blue" when
+/// there is none, "system" when it is not a swatch.
 pub(crate) fn load_from(dir: &std::path::Path) -> String {
-    let text = std::fs::read_to_string(path(dir)).unwrap_or_default();
+    // Nothing stored (a fresh config): Blue, the phone's accent.
+    let Ok(text) = std::fs::read_to_string(path(dir)) else {
+        return "blue".into();
+    };
     let id = text.trim();
     if SWATCHES.iter().any(|s| s.id == id) || (id == CUSTOM && load_custom_from(dir).is_some()) {
         id.to_string()
@@ -725,7 +728,7 @@ mod tests {
     fn the_choice_is_kept_and_a_bad_file_means_system() {
         let dir = std::env::temp_dir().join(format!("desklink-accent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(load_from(&dir), "system", "nothing stored");
+        assert_eq!(load_from(&dir), "blue", "nothing stored");
         for swatch in SWATCHES {
             save_to(&dir, swatch.id).unwrap();
             assert_eq!(load_from(&dir), swatch.id);

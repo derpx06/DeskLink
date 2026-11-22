@@ -665,7 +665,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         .build();
     let line = heading(
         "Theme",
-        "Mango, the earlier Classic, plain Neutral greys, or your system's own",
+        "Ink, the earlier Classic, plain Neutral greys, or your system's own",
         None,
     );
     line.add_css_class("dl-match-row");

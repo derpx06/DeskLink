@@ -73,15 +73,27 @@ window.unfocused .skeleton { animation: none; }
  * rounded panel inset in it: 10 px from the top, right and bottom, 0 against
  * the sidebar, a 1 px soft edge and a very light shadow (none in high contrast,
  * `HIGH_CONTRAST_RULES`). Collapsed (<= 860sp) it is the whole window. */
-window.dl-shell { background: linear-gradient(160deg, @dl_window_tint, @dl_window_tint_2); }
+/* Ink: the page glow (accent top left, teal right, violet bottom left) is fixed
+ * behind everything, the rail included; the other themes' glow tokens are
+ * transparent, so they keep the plain wash. Three flat gradients, no blur. */
+window.dl-shell {
+  background-color: @dl_bg;
+  background-image:
+    radial-gradient(ellipse at 0% 0%, @dl_glow_a, transparent 62%),
+    radial-gradient(ellipse at 100% 30%, @dl_glow_b, transparent 55%),
+    radial-gradient(ellipse at 0% 100%, @dl_glow_c, transparent 55%),
+    linear-gradient(160deg, @dl_window_tint, @dl_window_tint_2);
+}
 window.dl-shell navigation-split-view > widget,
 window.dl-shell navigation-split-view > widget > .sidebar-pane { background: none; box-shadow: none; border: none; }
 .dl-panel {
   margin: 10px 10px 10px 0;
   border-radius: 22px;
-  border: 1px solid @dl_hairline;
-  background-color: @dl_panel;
-  box-shadow: inset 1px 1px 0 @dl_panel_hi, 0 10px 30px -20px @dl_panel_shadow;
+  border: 1px solid @dl_panel_edge;
+  background-color: @dl_panel_fill;
+  /* No blurred outer shadow: a 30 px blur under a window-sized panel was
+   * repainted on every resize and scroll for nothing. */
+  box-shadow: inset 1px 1px 0 @dl_panel_hi;
 }
 window.dl-collapsed .dl-panel { margin: 0; border-radius: 0; border: none; box-shadow: none; }
 headerbar.dl-side-header { background: none; box-shadow: none; }
