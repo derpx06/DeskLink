@@ -1129,7 +1129,7 @@ fn a_peer_that_reads_meta_differently_cannot_start_an_endless_exchange() {
     let id = create_in_shelf(&mut x, "same").unwrap();
     exchange(&mut x, &xid, &mut y, &yid);
     set_meta(&mut y, &id, "icon", json!("x"));
-    let item = |shelf: &Shelf| item_values(shelf, Kind::Notes, &[id.clone()], true);
+    let item = |shelf: &Shelf| item_values(shelf, Kind::Notes, std::slice::from_ref(&id), true);
     let mut packet = NetworkPacket::new(PACKET_TYPE_NOTES);
     packet.set("op", "items");
     packet.set("items", item(&y));

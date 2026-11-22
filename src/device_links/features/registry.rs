@@ -394,6 +394,7 @@ mod tests {
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.request",
                 "desklink.ping",
@@ -428,6 +429,7 @@ mod tests {
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.action",
                 "desklink.notification.reply",
@@ -478,6 +480,7 @@ mod tests {
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.action",
                 "desklink.notification.reply",
@@ -520,7 +523,7 @@ mod tests {
         assert!(webrtc_capabilities(&advertised).is_empty());
         assert_eq!(
             WEBRTC_PROFILE.len(),
-            33,
+            34,
             "Android's WebRtcFeatureProfile.enabled"
         );
     }
@@ -587,6 +590,7 @@ mod tests {
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.request",
                 "desklink.ping",
@@ -617,6 +621,7 @@ mod tests {
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.action",
                 "desklink.notification.reply",

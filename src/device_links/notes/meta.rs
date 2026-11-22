@@ -25,6 +25,8 @@ pub(crate) const AUDIO_MAX_MS: i64 = 20 * 60 * 1000;
 pub(crate) const FILE_MAX_BYTES: i64 = 50 * MIB;
 pub(crate) const NOTE_MAX_ATTACHMENTS: usize = 20;
 pub(crate) const NOTE_MAX_BYTES: i64 = 300 * MIB;
+// ponytail: Phase 3 attachments use it; tests pin it now.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const STORE_CAP_BYTES: i64 = 2048 * MIB;
 // UI-only on the wire: the pick limit and the drawing tool's own PNG limit.
 #[allow(dead_code)]
@@ -48,10 +50,14 @@ pub(crate) fn within_kind_limits(m: &str, s: i64, d: Option<i64>) -> bool {
 }
 
 /// Whether attachments of these sizes fit one note.
+// ponytail: Phase 3 attachments use it; tests pin it now.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn within_note_limits(sizes: &[i64]) -> bool {
     sizes.len() <= NOTE_MAX_ATTACHMENTS && sizes.iter().sum::<i64>() <= NOTE_MAX_BYTES
 }
 
+// ponytail: Phase 3 attachments use it; tests pin it now.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum StoreVerdict {
     Ok,
@@ -61,6 +67,8 @@ pub(crate) enum StoreVerdict {
 }
 
 /// What adding `add` bytes to a store holding `used` does.
+// ponytail: Phase 3 attachments use it; tests pin it now.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn store_verdict(used: i64, add: i64) -> StoreVerdict {
     let total = used.saturating_add(add);
     if total > STORE_CAP_BYTES {
@@ -73,6 +81,8 @@ pub(crate) fn store_verdict(used: i64, add: i64) -> StoreVerdict {
 }
 
 /// The reasons of `attnone`; anything else is ignored.
+// ponytail: Phase 3 attachments use it; tests pin it now.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn valid_attnone_reason(reason: &str) -> bool {
     matches!(reason, "gone" | "full" | "toolarge")
 }
