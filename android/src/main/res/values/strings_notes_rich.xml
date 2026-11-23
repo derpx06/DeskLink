@@ -65,4 +65,24 @@
     <string name="nr_toggle_empty">Toggle</string>
     <string name="nr_code_plain">Plain text</string>
     <string name="nr_code_language">Language: %1$s</string>
+
+    <!-- Page options -->
+    <string name="nr_page_options">Page options</string>
+    <string name="nr_page_icon">Page icon</string>
+    <string name="nr_icon_none">No icon</string>
+    <string name="nr_page_cover">Cover</string>
+    <string name="nr_cover_none">No cover</string>
+    <string name="nr_cover_accent">Accent</string>
+    <string name="nr_cover_sky">Sky</string>
+    <string name="nr_cover_teal">Teal</string>
+    <string name="nr_cover_leaf">Leaf</string>
+    <string name="nr_cover_sand">Sand</string>
+    <string name="nr_cover_rose">Rose</string>
+    <string name="nr_cover_violet">Violet</string>
+    <string name="nr_page_font">Font</string>
+    <string name="nr_font_sans">Sans</string>
+    <string name="nr_font_serif">Serif</string>
+    <string name="nr_font_mono">Mono</string>
+    <string name="nr_page_small">Small text</string>
+    <string name="nr_page_full">Full width</string>
 </resources>

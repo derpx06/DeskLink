@@ -68,6 +68,10 @@ import org.desklink.mobile.plugins.notes.editor.BlockEditor
 import org.desklink.mobile.plugins.notes.editor.EditorController
 import org.desklink.mobile.plugins.notes.editor.FormatSheetHost
 import org.desklink.mobile.plugins.notes.editor.LinkPromptHost
+import org.desklink.mobile.plugins.notes.editor.CoverBanner
+import org.desklink.mobile.plugins.notes.editor.LocalPageLook
+import org.desklink.mobile.plugins.notes.editor.PageLook
+import org.desklink.mobile.plugins.notes.editor.PageOptionsSheet
 import org.desklink.mobile.plugins.notes.editor.PickerHost
 import org.desklink.mobile.plugins.notes.editor.EditorHeader
 import org.desklink.mobile.plugins.notes.editor.EditorState
@@ -112,6 +116,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     var trashed by remember { mutableStateOf(first?.isTrashed == true) }
     var archived by remember { mutableStateOf(first?.isArchived == true) }
     var refused by remember { mutableStateOf(false) }
+    // The page look (icon, cover, font, width, small text) is the note's meta; a note not saved yet keeps it here until it has an id.
+    fun lookOf(n: Note?) = PageLook.of(n?.icon, n?.cover, n?.font, n?.width, n?.small == true)
+    var look by remember { mutableStateOf(lookOf(first)) }
+    var showPage by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf(EditorState.fromBody(body, Shelf::syncable)) }
 
     fun save() {
@@ -124,6 +132,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         if (current == null) {
             if (title.isBlank() && body.isBlank()) return
             id = NotesStore.newNote(context, title, body) ?: return DeskToast.show(context, R.string.notes_full)
+            id?.let { made -> look.changes().forEach { (field, v) -> NotesStore.editMeta(context, made, field, v) } }
         } else {
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
             // landed in between, which the next save would then type over without a word.
@@ -161,12 +170,18 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         if (stored == null) return@LaunchedEffect onDone() // deleted on the desk
         trashed = stored.isTrashed
         archived = stored.isArchived
+        look = lookOf(stored)
         if (stored.modified != shown && !dirty) {
             title = stored.title
             if (stored.body != body) { body = stored.body; state = EditorState.fromBody(body, Shelf::syncable) }
             pinned = stored.pinned
             shown = stored.modified
         }
+    }
+
+    fun setLook(field: String, value: Any) {
+        look = look.with(field, value)
+        id?.let { NotesStore.editMeta(context, it, field, value) }
     }
 
     val tooLong = !Shelf.syncable(body)
@@ -229,7 +244,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         source = on
     }
 
+    if (showPage) PageOptionsSheet(look, ::setLook) { showPage = false }
     // The keyboard's inset as the parent left it (the tab shell takes the bar off it), and a reading column of 720 dp, centred.
+    androidx.compose.runtime.CompositionLocalProvider(LocalPageLook provides look) {
     Box(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.background(t.bg)), contentAlignment = Alignment.TopCenter) {
         if (!embedded) org.desklink.mobile.ui.compose.Atmosphere()
         val pane = if (inPane) Modifier.glass(RoundedCornerShape(28.dp)).padding(24.dp) else Modifier
@@ -237,7 +254,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             if (!readOnly && !source) EditorToolbar(c.tools(), Modifier.padding(horizontal = if (inPane) 0.dp else 8.dp, vertical = 6.dp))
         }
         Column(
-            Modifier.fillMaxSize().widthIn(max = 720.dp).then(if (inPane) Modifier else Modifier.screenTopPadding()).imePadding().then(pane).onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().widthIn(max = if (look.full) androidx.compose.ui.unit.Dp.Infinity else 720.dp).then(if (inPane) Modifier else Modifier.screenTopPadding()).imePadding().then(pane).onPreviewKeyEvent { e ->
                 // Hardware keyboard: Ctrl+S saves now, Ctrl+P pins, Esc closes (as the back arrow does; a slash menu takes it first).
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
@@ -263,6 +280,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_restore)) }, onClick = { close(); id?.let { if (NotesStore.restore(context, it)) { trashed = false; DeskToast.show(context, R.string.ne_restored) } } })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_delete_forever)) }, onClick = { close(); deleteNote() })
                 } else {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_page_options)) }, onClick = { close(); showPage = true })
                     DropdownMenuItem(text = { Text(stringResource(if (archived) R.string.ne_unarchive else R.string.ne_archive)) }, onClick = { close(); archive() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_trash)) }, onClick = { close(); trash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_duplicate)) }, onClick = { close(); duplicate() })
@@ -309,13 +327,21 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             val tags = remember(c.version, st) { st.tags() }
             val side = PaddingValues(horizontal = if (inPane) 0.dp else 12.dp)
             val titleField: @Composable () -> Unit = {
-                Box(Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                if (look.icon.isNotEmpty()) {
+                    val iconLabel = stringResource(R.string.nr_page_icon)
+                    Box(
+                        Modifier.size(48.dp).clickable(enabled = !readOnly, role = Role.Button, onClickLabel = iconLabel) { showPage = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(look.icon, style = DeskLinkType.editorH2) }
+                }
+                Box(Modifier.weight(1f).padding(horizontal = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                     if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle, color = t.textDim)
                     BasicTextField(
                         value = title,
                         onValueChange = { title = it.replace("\n", "").take(Shelf.MAX_NOTE_TITLE_CHARS); dirty = true },
                         readOnly = readOnly,
-                        textStyle = DeskLinkType.editorTitle.copy(color = t.text),
+                        textStyle = look.style(DeskLinkType.editorTitle).copy(color = t.text),
                         cursorBrush = SolidColor(t.accent),
                         // Next goes on to the body instead of inserting a line break the title does not allow.
                         singleLine = true,
@@ -326,6 +352,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = titleHint },
                     )
                 }
+              }
             }
             if (source) {
                 val srcHint = stringResource(R.string.ne_source_hint)
@@ -343,6 +370,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 }
             } else {
                 BlockEditor(c, Modifier.weight(1f).fillMaxWidth(), contentPadding = side) {
+                    if (look.cover != PageLook.NONE && PageLook.coverColour(look.cover, t) != null) item(key = "cover") { CoverBanner(look.cover, Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
                     item(key = "title") { titleField() }
                     item(key = "meta") {
                         Column {
@@ -355,5 +383,6 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             if (!inPane) toolbar()
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
+    }
     }
 }

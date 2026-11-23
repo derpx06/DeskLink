@@ -177,7 +177,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
         b is Quote -> t.textDim
         else -> t.text
     }
-    val style = base.copy(color = ink, textDecoration = if (checked) TextDecoration.LineThrough else null)
+    val style = LocalPageLook.current.style(base, raw).copy(color = ink, textDecoration = if (checked) TextDecoration.LineThrough else null)
     val barColour = t.accent
     val shape = RoundedCornerShape(12.dp)
     val container: Modifier = when {
