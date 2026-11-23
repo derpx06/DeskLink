@@ -39,7 +39,11 @@ pub(crate) fn file_thumb(path: &std::path::Path, name: &str, dir: bool) -> gtk::
     }
     let kind = crate::thumbnails::kind_of(path);
     let key = std::fs::metadata(path).ok().and_then(|m| {
-        Some(crate::thumbnails::cache_key(path, m.modified().ok()?, m.len()))
+        Some(crate::thumbnails::cache_key(
+            path,
+            m.modified().ok()?,
+            m.len(),
+        ))
     });
     crate::window::transfers::fill_preview(&tile, key.as_deref(), path, name, kind);
     tile.upcast()
@@ -95,6 +99,8 @@ pub(crate) fn file_row(
         .child(&line)
         .css_classes(["home-row"])
         .build();
-    open.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {detail}"))]);
+    open.update_property(&[gtk::accessible::Property::Label(&format!(
+        "{name}, {detail}"
+    ))]);
     open
 }
