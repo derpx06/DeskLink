@@ -114,7 +114,7 @@ class NoteBlockEditorTest {
         val id = note("hi")
         open(id)
         focused(0).performTextInputSelection(TextRange(1, 3)) // field offsets: the invisible sentinel is 0
-        compose.onNodeWithContentDescription("Bold").performClick()
+        compose.onAllNodesWithContentDescription("Bold")[0].performClick() // the toolbar and the floating selection bar both offer it
         waitBody(id, "**hi**")
         compose.onNodeWithContentDescription("Heading 2").performClick()
         waitBody(id, "## **hi**")
