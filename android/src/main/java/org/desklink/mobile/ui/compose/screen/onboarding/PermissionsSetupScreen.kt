@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.DeskTextButton
@@ -228,12 +229,13 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     val missing = finishSetupRows(rows)
     // The number is the rows listed, so it never reads "5 left" over 6 rows.
     val left = missing.size
-    val shape = org.desklink.mobile.ui.compose.DeskLinkShape.group
+    // The same glass card and 20 dp corner as the other Home banners ("Background keeps stopping"), so stacked they read as one family.
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
     // At a large font the title and its sentence need the whole width: the Open button goes under them.
     val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
     // A quiet card: a hairline, amber only on the glyph. It names the first permission missing, as the desktop's Settings dot does.
-    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)) {
+    Column(Modifier.fillMaxWidth().clip(shape).glass(shape)) {
         Row(
             Modifier
                 .fillMaxWidth()
