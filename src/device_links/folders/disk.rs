@@ -102,19 +102,17 @@ pub(super) fn unchanged(path: &Path, entry: Option<&Entry>) -> bool {
     }
 }
 
-/// F8b: where a phone's Bucket goes: `~/DeskLink Bucket` for the first,
-/// `~/DeskLink Bucket (<phone>)` for each further one — siblings in `home`,
-/// never inside another folder that syncs.
-pub(super) fn bucket_root(home: &Path, phone: &str, taken: &[PathBuf]) -> PathBuf {
-    let free = |path: &Path| {
-        !taken
-            .iter()
-            .any(|root| root.starts_with(path) || path.starts_with(root))
-    };
-    let first = home.join("DeskLink Bucket");
-    if free(&first) {
-        return first;
-    }
+const BUCKET_DIR: &str = "DeskLink Bucket";
+/// The name a Bucket folder waits under while its parent is made (resumed from the journal after a crash).
+pub(super) const BUCKET_DIR_HOLD: &str = "DeskLink Bucket.moving-";
+
+/// The one folder every phone's Bucket lives in (a folder per phone inside it).
+pub(super) fn bucket_parent(home: &Path) -> PathBuf {
+    home.join(BUCKET_DIR)
+}
+
+/// A phone's name as a folder name: no separators or control characters, at most 40 characters.
+fn folder_name(phone: &str) -> String {
     let phone: String = phone
         .chars()
         .map(|c| {
@@ -127,14 +125,125 @@ pub(super) fn bucket_root(home: &Path, phone: &str, taken: &[PathBuf]) -> PathBu
         .take(40)
         .collect();
     let phone = phone.trim();
-    let phone = if phone.is_empty() { "phone" } else { phone };
+    if phone.is_empty() { "phone" } else { phone }.to_string()
+}
+
+/// `name`, `name 2`, `name 3` … the first not in `used`.
+pub(super) fn numbered(name: &str, used: &HashSet<String>) -> String {
+    (1..1000)
+        .map(|n| {
+            if n == 1 {
+                name.to_string()
+            } else {
+                format!("{name} {n}")
+            }
+        })
+        .find(|candidate| !used.contains(candidate))
+        .unwrap_or_else(|| format!("{name} {}", uuid::Uuid::new_v4().simple()))
+}
+
+/// Where a phone's Bucket goes: `~/DeskLink Bucket/<phone>`, one folder per
+/// phone inside the one DeskLink folder (the parent itself syncs nothing).
+/// While a Bucket still sits in the old place (the parent itself, or a
+/// sibling) a new phone gets an old-style sibling, so it never lands inside
+/// another phone's synced folder; the move to the new layout comes when the
+/// phones link.
+pub(super) fn bucket_root(home: &Path, phone: &str, taken: &[PathBuf]) -> PathBuf {
+    let parent = bucket_parent(home);
+    let free = |path: &Path| {
+        !taken
+            .iter()
+            .any(|root| root.starts_with(path) || path.starts_with(root))
+    };
+    let name = folder_name(phone);
+    if !taken.iter().any(|root| parent.starts_with(root)) {
+        let used: HashSet<String> = (1..1000)
+            .map(|n| {
+                if n == 1 {
+                    name.clone()
+                } else {
+                    format!("{name} {n}")
+                }
+            })
+            .filter(|candidate| !free(&parent.join(candidate)))
+            .collect();
+        return parent.join(numbered(&name, &used));
+    }
     (1..100)
         .map(|number| match number {
-            1 => home.join(format!("DeskLink Bucket ({phone})")),
-            n => home.join(format!("DeskLink Bucket ({phone} {n})")),
+            1 => home.join(format!("{BUCKET_DIR} ({name})")),
+            n => home.join(format!("{BUCKET_DIR} ({name} {n})")),
         })
         .find(|path| free(path))
-        .unwrap_or_else(|| home.join(format!("DeskLink Bucket {}", uuid::Uuid::new_v4().simple())))
+        .unwrap_or_else(|| home.join(format!("{BUCKET_DIR} {}", uuid::Uuid::new_v4().simple())))
+}
+
+/// A Bucket root of the old layout: a folder of its own in `home`, named
+/// "DeskLink Bucket" or "DeskLink Bucket (<phone>)".
+pub(super) fn is_legacy_root(home: &Path, root: &Path) -> bool {
+    root.parent() == Some(home)
+        && root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name == BUCKET_DIR || name.starts_with("DeskLink Bucket "))
+}
+
+/// The phone an old sibling folder was made for: "DeskLink Bucket (Pixel 9)" gives "Pixel 9".
+pub(super) fn legacy_phone(root: &Path) -> Option<String> {
+    let name = root.file_name()?.to_str()?;
+    Some(
+        name.strip_prefix("DeskLink Bucket (")?
+            .strip_suffix(')')?
+            .to_string(),
+    )
+}
+
+/// The folder name for a phone's Bucket: its name, unique among `used`.
+pub(super) fn phone_folder(phone: &str, used: &HashSet<String>) -> String {
+    numbered(&folder_name(phone), used)
+}
+
+/// Renames in order, each remembered in `journal` first, so a crash resumes
+/// them (a folder is only ever whole at its old place or its new one, never
+/// half-filled). A step whose source is gone was done already; a step whose
+/// target exists is refused. `false` when it did not all happen.
+pub(super) fn run_moves(journal: &Path, moves: Vec<(PathBuf, PathBuf)>) -> bool {
+    let write = |rest: &[(PathBuf, PathBuf)]| {
+        if rest.is_empty() {
+            let _ = fs::remove_file(journal);
+        } else {
+            let _ = fs::write(journal, serde_json::to_vec(rest).unwrap_or_default());
+        }
+    };
+    let mut rest = moves;
+    write(&rest);
+    while let Some((from, to)) = rest.first().cloned() {
+        if from.exists() {
+            if to.exists() {
+                let _ = fs::remove_file(journal);
+                return false;
+            }
+            if let Some(parent) = to.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if fs::rename(&from, &to).is_err() {
+                return false;
+            }
+        }
+        rest.remove(0);
+        write(&rest);
+    }
+    true
+}
+
+/// Finishes the renames a crash left in `journal`.
+pub(super) fn resume_moves(journal: &Path) {
+    if let Some(moves) = fs::read(journal)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Vec<(PathBuf, PathBuf)>>(&bytes).ok())
+    {
+        run_moves(journal, moves);
+    }
 }
 
 /// `name` in `dir`, or `name (2)`, `name (3)` … before the extension when

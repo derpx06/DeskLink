@@ -1781,21 +1781,103 @@ fn the_workers_refusals_say_what_is_wrong_not_full() {
 }
 
 #[test]
-fn each_phone_gets_a_sibling_bucket_never_nested() {
+fn each_phone_gets_a_folder_inside_the_one_bucket_folder() {
     let home = Path::new("/home/me");
+    let parent = home.join("DeskLink Bucket");
     let first = bucket_root(home, "Pixel 9", &[]);
-    assert_eq!(first, home.join("DeskLink Bucket"));
+    assert_eq!(first, parent.join("Pixel 9"));
     let second = bucket_root(home, "realme/14", std::slice::from_ref(&first));
-    assert_eq!(second, home.join("DeskLink Bucket (realme 14)"));
+    assert_eq!(second, parent.join("realme 14"));
     let third = bucket_root(home, "realme/14", &[first.clone(), second.clone()]);
-    assert_eq!(third, home.join("DeskLink Bucket (realme 14 2)"));
-    // A pair inside it, or around it, makes it taken too.
-    let around = bucket_root(home, "P", &[home.to_path_buf()]);
-    assert_ne!(around, home.join("DeskLink Bucket"));
+    assert_eq!(third, parent.join("realme 14 2"));
+    // A Bucket still in the old place (the parent itself): the new phone gets an old-style sibling, never a folder inside it.
+    let legacy = bucket_root(home, "Pad", std::slice::from_ref(&parent));
+    assert_eq!(legacy, home.join("DeskLink Bucket (Pad)"));
     assert_eq!(
         unique_in(Path::new("/nonexistent"), "a.txt"),
         Path::new("/nonexistent/a.txt")
     );
+}
+
+#[test]
+fn old_buckets_move_into_the_one_folder_whole_and_a_crash_resumes() {
+    let base = scratch("bucket-migrate");
+    TEST_HOME.with(|home| home.replace(Some(base.clone())));
+    TEST_BOOKMARKS.with(|path| path.replace(Some(base.join("bookmarks"))));
+    let (a, b) = ("phone-mig-a", "phone-mig-b");
+    crate::device_links::connection_log::remember_name(a, "Pixel 9");
+    let plain = base.join("DeskLink Bucket");
+    let sibling = base.join("DeskLink Bucket (Pad 7)");
+    fs::create_dir_all(plain.join("books")).unwrap();
+    fs::write(plain.join("books").join("one.txt"), "one").unwrap();
+    fs::create_dir_all(&sibling).unwrap();
+    fs::write(sibling.join("two.txt"), "two").unwrap();
+    let mut worker = bucket_worker_for(&base, &plain, a);
+    let mut pad = worker.pairs[0].pair.clone();
+    pad.device = b.into();
+    pad.root = sibling.clone();
+    worker.pairs.push(Live::new(pad, Book::default()));
+    // The second phone's name is only in its folder's name: that is enough.
+    worker.migrate_buckets(a);
+    let parent = base.join("DeskLink Bucket");
+    assert_eq!(worker.pairs[0].pair.root, parent.join("Pixel 9"));
+    assert_eq!(worker.pairs[1].pair.root, parent.join("Pad 7"));
+    assert_eq!(
+        fs::read_to_string(parent.join("Pixel 9/books/one.txt")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        fs::read_to_string(parent.join("Pad 7/two.txt")).unwrap(),
+        "two"
+    );
+    assert!(!sibling.exists());
+    assert!(
+        !worker.dir.join("bucket-move.json").exists(),
+        "the journal is done"
+    );
+    let on_disk = fs::read_dir(&base)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().contains("Bucket"))
+        .count();
+    assert_eq!(
+        on_disk, 1,
+        "one DeskLink folder in Home, nothing left beside it"
+    );
+    // Nothing more to move: a second run changes nothing.
+    worker.migrate_buckets(a);
+    assert_eq!(worker.pairs[0].pair.root, parent.join("Pixel 9"));
+
+    // A crash after the first rename: the journal finishes the move.
+    let hold = base.join("held");
+    let target = base.join("target-dir");
+    fs::create_dir_all(&hold).unwrap();
+    fs::write(hold.join("f.txt"), "f").unwrap();
+    let journal = base.join("journal.json");
+    fs::write(
+        &journal,
+        serde_json::to_vec(&vec![
+            (base.join("gone"), hold.clone()),
+            (hold.clone(), target.clone()),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    resume_moves(&journal);
+    assert_eq!(fs::read_to_string(target.join("f.txt")).unwrap(), "f");
+    assert!(!journal.exists());
+    // A target that already exists is refused: nothing is merged or overwritten.
+    fs::create_dir_all(base.join("src")).unwrap();
+    fs::create_dir_all(base.join("dst")).unwrap();
+    assert!(!run_moves(
+        &journal,
+        vec![(base.join("src"), base.join("dst"))]
+    ));
+    assert!(base.join("src").exists());
+
+    TEST_HOME.with(|home| home.replace(None));
+    TEST_BOOKMARKS.with(|path| path.replace(None));
+    let _ = fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -1835,6 +1917,13 @@ fn turning_the_bucket_on_makes_its_folder_and_old_pairs_are_dropped() {
     });
     assert!(base.join("DeskLink Bucket").is_dir());
     assert_eq!(worker.dropped, 0, "the note goes once a Bucket is on");
+    assert!(
+        worker
+            .asked
+            .values()
+            .all(|(root, _, _)| root.parent() == Some(base.join("DeskLink Bucket").as_path())),
+        "a folder per phone inside the one folder"
+    );
     assert!(fs::read_to_string(base.join("bookmarks"))
         .unwrap()
         .contains("DeskLink%20Bucket"));

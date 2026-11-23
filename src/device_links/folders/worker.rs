@@ -108,6 +108,7 @@ pub(super) fn keep_buckets(dir: &Path, stored: Pairs) -> (Vec<Pair>, u32, bool) 
 fn run(context: &gtk::glib::MainContext, dir: PathBuf, messages: &Receiver<Message>) {
     let _ = fs::create_dir_all(&dir);
     space::load(&dir);
+    resume_moves(&dir.join("bucket-move.json"));
     let stored: Pairs = load(&dir, PAIRS_FILE, PAIRS_AAD);
     let mut worker = Worker {
         pairs: Vec::new(),
@@ -368,6 +369,7 @@ impl Worker {
         match message {
             Message::Link(device, ready) => {
                 if ready {
+                    self.migrate_buckets(&device);
                     self.ready.insert(device.clone());
                     let ids: Vec<String> = self
                         .pairs
