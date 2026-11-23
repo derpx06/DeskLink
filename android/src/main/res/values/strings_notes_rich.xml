@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Slash menu: sections and the advanced items -->
+    <string name="nr_group_basic">Basic blocks</string>
+    <string name="nr_group_advanced">Advanced</string>
+    <string name="nr_group_media">Media</string>
+    <string name="nr_slash_callout_tip">Tip callout</string>
+    <string name="nr_slash_callout_tip_hint">A helpful hint</string>
+    <string name="nr_slash_callout_warning">Warning callout</string>
+    <string name="nr_slash_callout_warning_hint">Something to watch out for</string>
+    <string name="nr_slash_callout_danger">Danger callout</string>
+    <string name="nr_slash_callout_danger_hint">Something that must not be missed</string>
+    <string name="nr_slash_linknote">Link to note</string>
+    <string name="nr_slash_linknote_hint">Mention another note</string>
+    <string name="nr_slash_date">Today\'s date</string>
+    <string name="nr_slash_date_hint">Insert the date</string>
+    <string name="nr_slash_datepick">Pick a date</string>
+    <string name="nr_slash_datepick_hint">Choose a day from the calendar</string>
+
+    <!-- Pickers -->
+    <string name="nr_link_title">Link to note</string>
+    <string name="nr_link_search">Search notes</string>
+    <string name="nr_link_none">No matching notes</string>
+    <string name="nr_find_clear">Clear search</string>
+    <string name="nr_date_title">Pick a date</string>
+    <string name="nr_date_insert">Insert</string>
+</resources>

@@ -44,6 +44,14 @@ import androidx.compose.ui.zIndex
 import org.desklink.mobile.plugins.notes.editor.Block.Divider
 import org.desklink.mobile.ui.compose.LocalReducedMotion
 
+/** A modal choice opened from the slash menu; [q] is the `/filter` it replaces. */
+sealed interface Picker {
+    val key: Long
+    val q: SlashQuery
+    data class NoteLink(override val key: Long, override val q: SlashQuery) : Picker
+    data class Day(override val key: Long, override val q: SlashQuery) : Picker
+}
+
 /**
  * Everything the block editor does with the engine ([state]): typing, Enter and Backspace, the slash menu, toolbar actions,
  * focus. UI-side state only (which block has focus, the slash selection, reorder mode); the note's content is [state].
@@ -64,6 +72,21 @@ class EditorController(
     var slashIndex by mutableIntStateOf(0)
     private var slashOff by mutableStateOf<Pair<Long, Int>?>(null)
     var reorder by mutableStateOf(false)
+
+    /** A modal choice a slash item or a shortcut opened (note link, date); null when none. */
+    var picker by mutableStateOf<Picker?>(null)
+
+    /** Titles for the "Link to note" picker (the notes screen fills it; empty for a bare editor). */
+    var noteTitles: () -> List<String> = { emptyList() }
+
+    /** Today's date as the text a date mention inserts (ISO, readable on any peer). */
+    var today: () -> String = { java.time.LocalDate.now().toString() }
+
+    /** Toggle blocks the person folded, by block key (kept for this editing session only, never in the note). */
+    val folded = androidx.compose.runtime.mutableStateListOf<Long>()
+
+    /** Called for Ctrl+F; the note screen opens its find bar. */
+    var onFind: () -> Unit = {}
 
     /** Counts every change, so a view that depends on undo state or counts can follow. */
     var version by mutableIntStateOf(0)
@@ -138,13 +161,28 @@ class EditorController(
         return q.takeIf { SlashMenu.filter(it.filter).isNotEmpty() }
     }
 
-    fun slashItems(key: Long, q: SlashQuery = state.slashQuery(key) ?: SlashQuery(0, 0, "")): List<SlashItem> = SlashMenu.filter(q.filter)
+    fun slashItems(key: Long, q: SlashQuery = state.slashQuery(key) ?: SlashQuery(0, 0, "")): List<SlashItem> =
+        SlashMenu.grouped(SlashMenu.filter(q.filter)).flatMap { it.second }
 
     fun pick(key: Long, item: SlashItem) {
         val q = state.slashQuery(key) ?: return
         if (!item.enabled) return
         slashIndex = 0
-        apply(state.applySlash(key, q, item))
+        when (item.id) {
+            "date" -> apply(state.insertAtSlash(key, q, today()))
+            "linknote" -> { slashOff = key to q.start; picker = Picker.NoteLink(key, q) }
+            "datepick" -> { slashOff = key to q.start; picker = Picker.Day(key, q) }
+            else -> apply(state.applySlash(key, q, item)).let { r ->
+                // A new toggle starts open: folding is the person's choice.
+                if (item.type == BlockType.TOGGLE && r is EditResult.Focus) folded.remove(r.key)
+            }
+        }
+    }
+
+    /** Finishes a [Picker] with [text] (the note link or the date) in place of the `/filter` it came from. */
+    fun finish(p: Picker, text: String?) {
+        picker = null
+        if (text != null) apply(state.insertAtSlash(p.key, p.q, text)) else focusTarget = p.key
     }
 
     /** True while a slash menu is open for the focused block (Esc closes it instead of the note). */

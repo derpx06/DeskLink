@@ -134,6 +134,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     val c = remember(st, trashed) {
         EditorController(st, readOnly = trashed, onEdited = { body = st.toBody(); dirty = true; refused = false }, onRefused = { refused = true })
     }
+    // The "Link to note" picker lists the other live notes' titles, read when it opens.
+    c.noteTitles = { NotesStore.notes(context).filter { it.id != id && !it.isTrashed }.map { it.title.ifBlank { it.label } } }
+    PickerHost(c)
 
     // Autosave half a second after the last keystroke, and on leaving.
     LaunchedEffect(title, body, pinned) {

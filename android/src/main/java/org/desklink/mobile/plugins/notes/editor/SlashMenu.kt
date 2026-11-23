@@ -19,13 +19,35 @@ object SlashMenu {
         SlashItem("quote", BlockType.QUOTE, true, listOf("blockquote", "cite")),
         SlashItem("code", BlockType.CODE, true, listOf("snippet", "fence")),
         SlashItem("divider", BlockType.DIVIDER, true, listOf("line", "rule", "hr", "separator")),
-        SlashItem("callout", BlockType.CALLOUT, true, listOf("note", "tip", "warning", "info", "admonition")),
+        SlashItem("callout", BlockType.CALLOUT, true, listOf("note", "info", "admonition", "box")),
+        SlashItem("callout_tip", BlockType.CALLOUT, true, listOf("callout", "hint", "idea")),
+        SlashItem("callout_warning", BlockType.CALLOUT, true, listOf("callout", "caution", "alert")),
+        SlashItem("callout_danger", BlockType.CALLOUT, true, listOf("callout", "error", "important", "critical")),
         SlashItem("table", BlockType.TABLE, true, listOf("grid")),
         SlashItem("toggle", BlockType.TOGGLE, true, listOf("collapse", "details", "fold", "accordion")),
+        SlashItem("linknote", null, true, listOf("link", "page", "mention", "wiki", "backlink")),
+        SlashItem("date", null, true, listOf("today", "now", "mention", "time")),
+        SlashItem("datepick", null, true, listOf("calendar", "date", "pick", "day")),
         // ponytail: disabled until attachments (Phase 3); flip `enabled` then.
         SlashItem("image", null, false, listOf("photo", "picture")),
         SlashItem("file", null, false, listOf("attachment", "document")),
     )
+
+    /** The sections of the menu, in order: [groupOf] sorts an item into one (ids stay unique across them). */
+    val GROUPS = listOf("basic", "advanced", "media")
+    private val BASIC = setOf("heading1", "heading2", "heading3", "bullet", "numbered", "todo", "quote", "code", "divider")
+    private val MEDIA = setOf("image", "file")
+
+    fun groupOf(item: SlashItem): String = when (item.id) { in BASIC -> "basic"; in MEDIA -> "media"; else -> "advanced" }
+
+    /** The callout kind a `callout*` item makes (`note` for the plain one), else null. */
+    fun calloutKind(item: SlashItem): String? = when (item.id) {
+        "callout" -> "note"; "callout_tip" -> "tip"; "callout_warning" -> "warning"; "callout_danger" -> "danger"; else -> null
+    }
+
+    /** [items] ordered by section (stable inside one), so a search result still reads as grouped sections. */
+    fun grouped(items: List<SlashItem>): List<Pair<String, List<SlashItem>>> =
+        GROUPS.mapNotNull { g -> items.filter { groupOf(it) == g }.takeIf { it.isNotEmpty() }?.let { g to it } }
 
     /**
      * The query a `/` opens at the caret: a `/` at the start of the text or after whitespace, with no whitespace

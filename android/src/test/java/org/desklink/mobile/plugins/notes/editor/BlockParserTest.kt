@@ -14,7 +14,7 @@ class BlockParserTest {
         "-  two spaces", "* a\n- b", "1. one", "1. a\n2. b\n3. c", "   1. sub", "  1. two-space sub", "01. zero", "9999999999. big", "1.x", "1. ",
         "- [ ] todo", "- [x] done", "- [X] big x", "  - [ ] nested todo", "- [ ]", "- [ ] ",
         "> quote", ">tight", ">", "> ", "> > nested", "> >", "> a\n> b", "> [!note] hello", "> [!tip] t", "> [!warning] w", "> [!important] i",
-        "> [!note]", "> [!note] ", "> [!NOTE] upper", "> [!danger] unknown",
+        "> [!note]", "> [!note] ", "> [!NOTE] upper", "> [!bogus] unknown", "> [!danger] d",
         "```", "```kotlin\nfun x() {}\n```", "```\nunterminated", "```\n", "```kotlin\n# not a heading\n- not a bullet\n```\nafter", "```\n```", "``` x`y", "````",
         "---", "***", "___", "----", "--- ", "a\n---\nb",
         "| a | b |\n|---|---|\n| 1 | 2 |", "| a | b |\n| --- | :-: |\n| 1 | 2 |\ntext", "| a |\n| b |", "| a | b |\n|---|\n", "|a|b|\n|:--|--:|\n|x\\|y|z|", "|",
@@ -90,7 +90,7 @@ class BlockParserTest {
         assertEquals(Quote("q"), one("> q"))
         assertEquals(Callout("note", "hi"), one("> [!note] hi"))
         assertEquals(Callout("warning", ""), one("> [!warning]"))
-        assertEquals(Quote("[!danger] x"), one("> [!danger] x"))
+        assertEquals(Quote("[!bogus] x"), one("> [!bogus] x"))
         assertEquals(Quote("[!NOTE] x"), one("> [!NOTE] x"))
         assertEquals(Raw(listOf("> > nested")), one("> > nested"))
         assertEquals(Paragraph(">tight"), one(">tight"))
