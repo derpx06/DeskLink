@@ -222,7 +222,7 @@ internal val LocalSettingsList = androidx.compose.runtime.compositionLocalOf { f
 internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<PageScroll?> { null }
 
 @Composable
-internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, flat: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: String? = null, flat: Boolean = false, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val t = tokens
     // Centred and capped so a 600-840 dp window is not a stretched phone column; side cutouts and the keyboard are kept clear.
     // No page colour of its own: the glow of the shell (or the activity's background) shows through, as on every page of the design.
@@ -236,7 +236,7 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
     }
     val gap = if (inList) org.desklink.mobile.ui.compose.components.pageGap(true) else 32.dp
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = if (inList) 720.dp else 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
+    Column(Modifier.widthIn(max = if (wide) 900.dp else if (inList) 720.dp else 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
         // A pushed page: back arrow and title on one row (the design's sub-page bar).
         if (onBack != null) ScreenHeader(onBack, title = title)
         val scroll = rememberScrollState()
