@@ -135,8 +135,39 @@ class NotesActivity : AppCompatActivity() {
         editing.value = id
     }
 
+    /** Pictures and files shared in from another app (notes-att-v1): asked first, then stored in a new note. */
+    private val pendingStreams = mutableStateOf<List<android.net.Uri>?>(null)
+
+    @Suppress("DEPRECATION")
+    private fun sharedStreams(intent: Intent): List<android.net.Uri> = when (intent.action) {
+        Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+        Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
+        else -> emptyList()
+    }
+
+    private fun saveStreams(uris: List<android.net.Uri>) {
+        val id = NotesStore.newNote(this) ?: return DeskToast.show(this, R.string.notes_full)
+        org.desklink.mobile.helpers.ThreadHelper.execute {
+            val lines = mutableListOf<String>()
+            var refused: String? = null
+            for (u in uris.take(org.desklink.mobile.plugins.notes.att.AttLimitsUi.PICK_AT_ONCE)) {
+                val picked = org.desklink.mobile.plugins.notes.att.Attachments.describe(this, u)
+                when (val r = org.desklink.mobile.plugins.notes.att.Attachments.add(this, id, picked)) {
+                    is org.desklink.mobile.plugins.notes.att.AttImport.Result.Added -> lines += org.desklink.mobile.plugins.notes.att.AttRef.forEntry(r.hash, r.entry).line()
+                    is org.desklink.mobile.plugins.notes.att.AttImport.Result.Refused -> refused = org.desklink.mobile.plugins.notes.att.AttMessages.refusal(this, r)
+                }
+            }
+            if (lines.isNotEmpty()) NotesStore.editNote(this, id) { it.copy(body = lines.joinToString("\n")) }
+            runOnUiThread {
+                refused?.let { DeskToast.show(this, it, true) }
+                editing.value = id
+            }
+        }
+    }
+
     private fun handle(intent: Intent) {
         when {
+            sharedStreams(intent).isNotEmpty() -> pendingStreams.value = sharedStreams(intent)
             intent.action == Intent.ACTION_SEND -> {
                 // Any app can send this intent: asked first (see Root), saved only on a yes.
                 pendingShare.value = org.desklink.mobile.plugins.share.ShareIntake.forNotes(intent) ?: return
@@ -162,10 +193,19 @@ class NotesActivity : AppCompatActivity() {
                 dismiss = DialogAction(stringResource(R.string.cancel)) { pendingShare.value = null },
             )
         }
+        pendingStreams.value?.let { uris ->
+            DeskDialog(
+                onDismissRequest = { pendingStreams.value = null },
+                title = stringResource(R.string.att_share_title),
+                text = { androidx.compose.material3.Text(androidx.compose.ui.res.pluralStringResource(R.plurals.att_share_body, uris.size, uris.size)) },
+                confirm = DialogAction(stringResource(R.string.notes_confirm_save)) { pendingStreams.value = null; saveStreams(uris) },
+                dismiss = DialogAction(stringResource(R.string.cancel)) { pendingStreams.value = null },
+            )
+        }
         val id = editing.value
         // Nothing to edit, or the editor closed (and no share question open): the Notes tab, which is where the notes are listed.
-        LaunchedEffect(id, pendingShare.value) {
-            if (id == null && pendingShare.value == null) {
+        LaunchedEffect(id, pendingShare.value, pendingStreams.value) {
+            if (id == null && pendingShare.value == null && pendingStreams.value == null) {
                 startActivity(org.desklink.mobile.ui.MainActivity.notesIntent(this@NotesActivity, snippets))
                 finish()
             }

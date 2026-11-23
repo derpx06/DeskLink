@@ -66,4 +66,9 @@
     <string name="att_gallery_empty">No attachments in this note.</string>
     <string name="att_free_space">Free up %1$s</string>
     <string name="att_freed">Freed %1$s</string>
+    <string name="att_share_title">Add to a new note?</string>
+    <plurals name="att_share_body">
+        <item quantity="one">%1$d file will be saved as an attachment of a new note.</item>
+        <item quantity="other">%1$d files will be saved as attachments of a new note.</item>
+    </plurals>
 </resources>
