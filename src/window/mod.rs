@@ -57,6 +57,7 @@ mod notes_clipboard;
 mod notes_editor;
 mod notes_local;
 mod notes_md;
+mod notes_page;
 mod notes_reminder;
 mod notes_reminder_ui;
 pub(crate) mod notifications;

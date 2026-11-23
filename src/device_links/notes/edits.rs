@@ -300,7 +300,6 @@ impl Note {
         self.field(name).and_then(Value::as_bool).unwrap_or(false)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // page options (next commit)
     pub(crate) fn field_str(&self, name: &str) -> &str {
         self.field(name).and_then(Value::as_str).unwrap_or("")
     }

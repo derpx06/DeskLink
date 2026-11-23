@@ -1221,6 +1221,8 @@ impl Inner {
                 // Deleted on the phone.
                 None if !typing => self.editor.load(None),
                 Some(note) if note.modified != modified && !typing => self.editor.load(Some(&note)),
+                // Only its meta moved (archive, trash, page options: the phone's).
+                Some(note) => self.editor.sync_meta(Some(&note)),
                 _ => {}
             }
         }

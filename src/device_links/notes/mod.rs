@@ -37,7 +37,6 @@ use wire::*;
 // The crate-facing surface (everything else stays inside).
 #[cfg(test)]
 pub(crate) use edits::new_note_refusal;
-#[cfg(test)]
 pub(crate) use edits::set_field;
 pub(crate) use edits::{
     add_snippet, archive, delete_forever, delete_snippet, duplicate, duplicate_copies_preview,
@@ -45,6 +44,14 @@ pub(crate) use edits::{
     remove_duplicate_copies, restore, snippets, trash, trash_days_left, trashed_notes,
 };
 pub(crate) use model::{Note, Snippet};
+
+/// Writes a meta field on a bare note, for the window's tests.
+#[cfg(test)]
+pub(crate) fn set_field_in_test(note: &mut Note, name: &str, value: Value) {
+    let mut meta = note.meta.take().unwrap_or_default();
+    meta.set(name, value, 1);
+    note.meta = Some(meta);
+}
 
 /// An empty meta, for the window's tests.
 #[cfg(test)]
