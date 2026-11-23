@@ -140,7 +140,11 @@ const INDEX_LIMIT: usize = 400_000;
 
 /// marks and its bold, italic and code marks left out.
 pub(in crate::window) fn plain_words(line: &str) -> String {
-    md::plain_line(line)
+    // An attachment's line is its name, not the reference's text.
+    match crate::device_links::notes::parse_ref(line) {
+        Some(reference) => reference.name,
+        None => md::plain_line(line),
+    }
 }
 
 fn body_lines(note: &Note) -> impl Iterator<Item = &str> {

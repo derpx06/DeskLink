@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 
+mod att;
+
 use super::notes_md::{self as md, Block, Edit, LineKind, Style};
 use super::notes_page::{self as page, Options};
 use super::notes_reminder as reminder;
@@ -137,6 +139,8 @@ pub(super) struct Editor {
     /// The dots drawn at the bullet lines.
     dots: RefCell<Vec<gtk::Label>>,
     checks_timer: RefCell<Option<glib::SourceId>>,
+    /// The attachment cards, the status line and what keeps them current.
+    att: att::State,
 }
 
 #[derive(Debug)]
@@ -346,6 +350,8 @@ impl Editor {
             .build();
         more.update_property(&[gtk::accessible::Property::Label("More actions")]);
         let chips = gtk::Box::builder().spacing(6).build();
+        let att = att::State::new();
+        let att_row = att.row.clone();
         let meta_count = gtk::Label::builder()
             .css_classes(["dl-secondary", "dl-when"])
             .xalign(0.0)
@@ -544,6 +550,7 @@ impl Editor {
         top.append(&title_row);
         top.append(&meta_count);
         top.append(&chips);
+        top.append(&att_row);
         let clamp = adw::Clamp::builder()
             .maximum_size(TEXT_WIDTH)
             .tightening_threshold(TEXT_WIDTH)
@@ -630,6 +637,7 @@ impl Editor {
             syncing: Cell::new(false),
             dots: RefCell::new(Vec::new()),
             checks_timer: RefCell::new(None),
+            att,
         });
         editor.build_toolbar(&toolbar);
         editor.connect_options();
@@ -640,6 +648,7 @@ impl Editor {
         editor.connect_text();
         editor.connect_keys();
         editor.connect_look();
+        editor.connect_atts();
         editor
     }
 
@@ -800,11 +809,13 @@ impl Editor {
                 self.pin.set_active(note.pinned);
                 self.sync_meta(Some(note));
                 self.open.replace(Some((note.id.clone(), note.modified)));
+                att::set_entries(Some(note));
                 self.stack.set_visible_child_name("editor");
             }
             None => {
                 self.sync_meta(None);
                 self.open.replace(None);
+                att::set_entries(None);
                 self.stack.set_visible_child_name("none");
             }
         }
@@ -817,6 +828,7 @@ impl Editor {
         self.find.matches.borrow_mut().clear();
         self.refresh_chips();
         self.sync_share();
+        self.refresh_atts();
     }
 
     /// What the note's meta shows: the trash banner, the page options.
@@ -940,7 +952,7 @@ impl Editor {
 
     /// The note as text to copy: its title, a blank line, its words.
     pub(super) fn words(&self) -> String {
-        note_text(&self.title.text(), &self.text())
+        note_text(&self.title.text(), &att::without_refs(&self.text()))
     }
 
     pub(super) fn text(&self) -> String {
@@ -952,7 +964,7 @@ impl Editor {
 
     /// Copy is for a note with words; the count follows.
     pub(super) fn sync_share(&self) {
-        let (words, chars) = md::counts(&self.text());
+        let (words, chars) = md::counts(&att::without_refs(&self.text()));
         self.count.set_label(&format!(
             "{words} {} \u{b7} {chars} {}",
             if words == 1 { "word" } else { "words" },
@@ -984,9 +996,16 @@ impl Editor {
         let title = self.title.text().to_string();
         let pinned = self.pin.is_active();
         match notes::edit_note_from(&id, Some(loaded), |note| {
+            // Attachments whose last reference the edit removed are removed
+            // from the manifest (the blob stays for its 7-day grace); ones whose
+            // reference came back (an undo, a paste) are brought back.
+            let (gone, back) = notes::body_changes(&note.body, &body);
+            let now = notes::now_for_edits();
             note.title = title;
             note.body = body;
             note.pinned = pinned;
+            notes::tombstone_in(note, &gone, now);
+            notes::revive_in(note, &back, now);
         }) {
             // The version this save left, read in the same step as the save: one
             // read afterwards could be a phone's edit that landed in between.
@@ -1262,6 +1281,7 @@ impl Editor {
             self.sigs.borrow_mut().clear();
             self.snapshot.replace(None);
             self.clear_checks();
+            self.hide_atts();
             return;
         }
         if self.plain.replace(false) {
@@ -1271,7 +1291,7 @@ impl Editor {
         let new: Vec<u64> = text
             .split('\n')
             .zip(&kinds)
-            .map(|(line, kind)| hash_of(line, *kind))
+            .map(|(line, kind)| hash_of(line, *kind) ^ att::state_key(line))
             .collect();
         let (from, to) = {
             let old = self.sigs.borrow();
@@ -1394,6 +1414,7 @@ impl Editor {
     fn sync_checks(self: &Rc<Self>) {
         self.clear_checks();
         if self.plain.get() {
+            self.hide_atts();
             return;
         }
         let snapshot = self.snapshot.borrow();
@@ -1478,6 +1499,8 @@ impl Editor {
                 dots += 1;
             }
         }
+        drop(snapshot);
+        self.sync_atts();
     }
 
     #[cfg(test)]
@@ -1703,6 +1726,13 @@ impl Editor {
             .build();
         insert.update_property(&[gtk::accessible::Property::Label("Insert block")]);
         add(insert.upcast_ref());
+        // Attach: pictures and files, several at once (also dropped, or pasted).
+        let attach = tool(
+            "desklink-upload-file-symbolic",
+            "Attach pictures or files (or drop them here, or paste)",
+        );
+        wire(&attach, self, |e| e.choose_attachments());
+        add(attach.upcast_ref());
     }
 
     /// Puts quick-insert block `id` at the caret.
@@ -1910,6 +1940,9 @@ impl Editor {
                 _ => {}
             }
         }
+        if self.att_key(key, state) {
+            return true;
+        }
         if key == gdk::Key::Escape {
             if self.find.bar.reveals_child() {
                 self.close_find();
@@ -1927,6 +1960,8 @@ impl Editor {
                 (gdk::Key::x, true) => self.wrap("~~", "~~"),
                 (gdk::Key::h, true) => self.wrap("==", "=="),
                 (gdk::Key::y, false) => self.body.buffer().redo(),
+                // Files or a picture on the clipboard are attached; text pastes as ever.
+                (gdk::Key::v, false) => return self.paste_attachment(),
                 (gdk::Key::c | gdk::Key::x, false) => {
                     let (a, b) = self.selection();
                     if a == b {
@@ -1966,6 +2001,13 @@ impl Editor {
             return false;
         }
         let (here, collapsed) = (self.selection(), self.selection().0 == self.selection().1);
+        // A card is removed as a unit, never half-deleted.
+        if collapsed && matches!(key, gdk::Key::BackSpace | gdk::Key::Delete) {
+            if let Some(edit) = att::delete_edit(&self.text(), here.1, key == gdk::Key::Delete) {
+                self.apply(&edit);
+                return true;
+            }
+        }
         match key {
             gdk::Key::BackSpace if collapsed => {
                 if let Some(edit) = md::backspace(&self.text(), here.1) {
@@ -2180,11 +2222,28 @@ impl Editor {
         list.append(&self.copy);
         list.append(&self.duplicate);
         list.append(&self.archive);
+        let free = popover_item("Free attachment space");
+        free.set_tooltip_text(Some(
+            "Delete attachments no note uses any more, now instead of after 7 days",
+        ));
+        let weak = Rc::downgrade(self);
+        free.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.free_attachment_space();
+            }
+        });
+        list.append(&free);
         list.append(&self.delete);
         popover.set_child(Some(&list));
         self.more.set_popover(Some(&popover));
         // Each item closes the menu.
-        for item in [&self.copy, &self.duplicate, &self.archive, &self.delete] {
+        for item in [
+            &self.copy,
+            &self.duplicate,
+            &self.archive,
+            &free,
+            &self.delete,
+        ] {
             let popover = popover.clone();
             item.connect_clicked(move |_| popover.popdown());
         }
@@ -2258,6 +2317,10 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
         return;
     };
     buffer.remove_all_tags(&start, &end);
+    // An attachment's line is drawn as a card over the text: hidden here.
+    if mode == Mode::Live && att::style(buffer, number, line) {
+        return;
+    }
     let block = match kind {
         LineKind::Heading(level) => Some(format!("h{level}")),
         LineKind::Quote => Some("quote".to_string()),

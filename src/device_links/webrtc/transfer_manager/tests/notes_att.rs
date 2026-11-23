@@ -236,3 +236,73 @@ fn a_full_store_answers_storage_full() {
     assert_eq!(error.code.as_deref(), Some("storage-full"), "{error:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A cut attachment is offered again under a new id (the phone does, after a
+/// rebuilt link): the receiver carries on from the blocks it verified, the
+/// file engine's own resume, keyed by (folder, path, content hash).
+#[test]
+fn a_cut_attachment_resumes_from_its_verified_blocks_and_completes() {
+    let _shelf = notes::tests::ONE_SHELF
+        .lock()
+        .unwrap_or_else(|p| p.into_inner());
+    let blocks = 4u64;
+    let total = blocks * BLOCK_BYTES + 99;
+    let bytes = payload(total as usize, 55);
+    let hashes: Vec<[u8; 32]> = bytes
+        .chunks(BLOCK_BYTES as usize)
+        .map(openssl::sha::sha256)
+        .collect();
+    let (dir, held) = phone_note_with(&[(&bytes, "application/octet-stream")]);
+    let hash = &held[0];
+    let hand = Hand::new("att-resume");
+    hand.send(att_offer(&hand, id(1), hash, hash, total));
+    eventually("the accept", || hand.reply(FileAction::Accept));
+    let cut_at = 2u64;
+    for index in 0..cut_at {
+        for frame in block_frames(id(1), 0, &bytes, index, false) {
+            hand.manager.on_frame(frame);
+        }
+    }
+    eventually("the acks", || {
+        (hand.link.sent(FileAction::BlockAck).len() as u64 == cut_at).then_some(())
+    });
+    // The link drops and comes back; the phone offers it again.
+    hand.manager.detach();
+    hand.settle();
+    hand.manager
+        .attach(wire_of("beta", PEER), hand.link.clone());
+    let mut again = att_offer(&hand, id(2), hash, hash, total);
+    again.transfer_token = "token1".into();
+    hand.send(again);
+    let accept = eventually("the new accept", || {
+        hand.link
+            .sent(FileAction::Accept)
+            .into_iter()
+            .find(|accept| accept.transfer_id == id(2))
+    });
+    let resume = accept.resume_block.expect("a resume block");
+    assert!(
+        resume >= cut_at - 1,
+        "carried on from block {resume}, not from the start"
+    );
+    for index in resume..=blocks {
+        for frame in block_frames(id(2), 0, &bytes, index, false) {
+            hand.manager.on_frame(frame);
+        }
+    }
+    let mut done = FileControl::new(&wire_of("alpha", "beta"), FileAction::Done, id(2), "token1");
+    done.file_hash = Some(hex(&hash_of_hashes(&hashes)));
+    done.blocks = Some(blocks + 1);
+    done.total_size = Some(total);
+    hand.send(done);
+    eventually("the complete", || {
+        hand.link
+            .sent(FileAction::Complete)
+            .into_iter()
+            .find(|complete| complete.transfer_id == id(2))
+    });
+    let store = notes::att_blobs().unwrap();
+    eventually("the blob", || store.has(hash).then_some(()));
+    assert_eq!(store.size(hash), Some(total));
+    let _ = std::fs::remove_dir_all(dir);
+}

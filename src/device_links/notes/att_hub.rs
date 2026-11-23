@@ -94,6 +94,8 @@ fn send_dir(notes: &std::path::Path) -> PathBuf {
 fn clear_send_copies(notes: &std::path::Path) {
     let dir = send_dir(notes);
     let now = std::time::SystemTime::now();
+    // The first look in a run: no transfer survives a restart, so every copy goes.
+    let at_start = !SWEPT_ONCE.swap(true, Ordering::Relaxed);
     for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
         let stale = entry
             .metadata()
@@ -101,8 +103,7 @@ fn clear_send_copies(notes: &std::path::Path) {
             .ok()
             .and_then(|at| now.duration_since(at).ok())
             .is_none_or(|age| age.as_secs() >= 24 * 3600);
-        // At start (the first call) everything goes: no transfer survives it.
-        if stale || !SWEPT_ONCE.swap(true, Ordering::Relaxed) {
+        if stale || at_start {
             let _ = std::fs::remove_file(entry.path());
         }
     }
