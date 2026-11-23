@@ -62,8 +62,8 @@ fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) 
     }
 }
 
-/** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, felt heavy). */
-internal const val GLOW_STRENGTH = 0.7f
+/** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, then 0.7: both read as a wash; 0.4 is a faint mood). */
+internal const val GLOW_STRENGTH = 0.4f
 
 /**
  * The page glow: a blue radial from the top left, a teal one on the right, a faint violet at the bottom left, drifting slowly
