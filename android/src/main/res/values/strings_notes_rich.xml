@@ -49,4 +49,20 @@
     <string name="nr_link_apply">Apply</string>
     <string name="nr_link_remove">Remove link</string>
     <string name="nr_link_hint">https://</string>
+
+    <!-- Block operations -->
+    <string name="nr_turn_into">Turn into</string>
+    <string name="nr_type_text">Text</string>
+    <string name="nr_duplicate_block">Duplicate block</string>
+    <string name="nr_indent">Indent</string>
+    <string name="nr_outdent">Outdent</string>
+    <string name="nr_table_add_row">Add row below</string>
+    <string name="nr_table_add_column">Add column after</string>
+    <string name="nr_table_remove_row">Remove row</string>
+    <string name="nr_table_remove_column">Remove column</string>
+    <string name="nr_toggle_expand">Expand toggle</string>
+    <string name="nr_toggle_collapse">Collapse toggle</string>
+    <string name="nr_toggle_empty">Toggle</string>
+    <string name="nr_code_plain">Plain text</string>
+    <string name="nr_code_language">Language: %1$s</string>
 </resources>

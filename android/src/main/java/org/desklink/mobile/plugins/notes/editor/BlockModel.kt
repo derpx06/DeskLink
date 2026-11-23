@@ -103,6 +103,11 @@ sealed class Block {
         override fun lines(): List<String> =
             listOf("<details>", "<summary>$summary</summary>") + children.flatMap { it.lines() } + "</details>"
         override fun withText(t: String) = BlockParser.reparse(t, this)
+
+        companion object {
+            /** Where the summary text starts in [text]: just behind `<details>` and `<summary>`. */
+            const val SUMMARY_AT = "<details>\n<summary>".length
+        }
     }
 
     /** Anything unrecognised (HTML, footnotes, nested quotes, ...): the original lines, never rewritten. */

@@ -509,7 +509,7 @@ class EditorState(
             return if (type == BlockType.DIVIDER) trailingParagraph(l, idx + 1) else EditResult.Focus(ns.key)
         }
         val nb = make(type, text, lv)
-        l[idx] = BlockState(st.key, nb, TextFieldValue(nb.text, TextRange(if (nb is Toggle) nb.text.length else 0)))
+        l[idx] = BlockState(st.key, nb, TextFieldValue(nb.text, TextRange(if (nb is Toggle) Toggle.SUMMARY_AT + nb.summary.length else 0)))
         return if (nb is Divider) trailingParagraph(l, idx) else EditResult.Focus(st.key, l[idx].value.selection)
     }
 }

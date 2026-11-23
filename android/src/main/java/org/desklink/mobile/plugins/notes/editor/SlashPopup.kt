@@ -79,7 +79,7 @@ private fun slashFace(id: String): Pair<Int?, String> = when (id) {
     "bullet" -> null to "•"; "numbered" -> null to "1."; "quote" -> null to "“"; "divider" -> null to "—"
     "todo" -> R.drawable.sym_check_circle to ""; "code" -> R.drawable.sym_terminal to ""; "callout" -> R.drawable.sym_info to ""
     "table" -> R.drawable.sym_description to ""; "toggle" -> R.drawable.sym_expand_more to ""
-    "callout_tip" -> R.drawable.sym_check_circle to ""; "callout_warning" -> R.drawable.sym_warning to ""; "callout_danger" -> R.drawable.sym_notifications_active to ""
+    "callout_tip" -> R.drawable.sym_check_circle to ""; "callout_warning" -> R.drawable.sym_warning to ""; "callout_danger" -> R.drawable.sym_stop_circle to ""
     "linknote" -> null to "[[ ]]"; "date" -> null to "📅"; "datepick" -> null to "📅"
     "image" -> R.drawable.sym_image to ""; else -> R.drawable.sym_upload_file to ""
 }

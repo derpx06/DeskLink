@@ -5,6 +5,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.stateDescription
+import org.desklink.mobile.plugins.notes.editor.Block.Toggle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,9 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,11 +96,20 @@ internal fun rememberInlineColours(): InlineColours {
     }
 }
 
-private fun calloutIcon(kind: String) = when (kind) {
+internal fun calloutIcon(kind: String) = when (kind) {
     "tip" -> R.drawable.sym_check_circle
     "warning" -> R.drawable.sym_warning
     "important" -> R.drawable.sym_notifications_active
+    "danger" -> R.drawable.sym_stop_circle
     else -> R.drawable.sym_info
+}
+
+/** A callout's tone from the theme tokens: its panel colour and its icon colour (note = the accent, tip = mint, warning = amber, danger/important = coral). */
+private fun calloutTone(t: org.desklink.mobile.ui.compose.DeskLinkColors, kind: String): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> = when (kind) {
+    "tip" -> t.mint.copy(alpha = if (t.isDark) 0.22f else 0.30f) to t.mintText
+    "warning" -> t.amber.copy(alpha = if (t.isDark) 0.22f else 0.30f) to t.amber
+    "danger", "important" -> t.coralContainer to t.coralText
+    else -> t.accentContainer.copy(alpha = if (t.isDark) 0.35f else 0.55f) to t.accentText
 }
 
 /** One editor row: gutter marker (bullet, number, checkbox, quote bar, callout icon), the field, and the block handle. */
@@ -113,6 +126,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     LaunchedEffect(c.focusTarget) {
         if (c.focusTarget == s.key) {
             c.focusTarget = null
+            c.folded.remove(s.key)
             repeat(3) { n -> if (runCatching { req.requestFocus() }.getOrDefault(false)) return@LaunchedEffect else if (n < 2) withFrameNanos { } }
         }
     }
@@ -168,7 +182,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     val shape = RoundedCornerShape(12.dp)
     val container: Modifier = when {
         b is Code -> Modifier.background(t.terminalBg, shape).padding(start = 12.dp)
-        b is Callout -> Modifier.background(t.accentContainer.copy(alpha = if (t.isDark) 0.35f else 0.55f), shape)
+        b is Callout -> Modifier.background(calloutTone(t, b.kind).first, shape)
         raw -> Modifier.background(t.surface2, shape).padding(start = 12.dp)
         b is Quote -> Modifier.drawBehind {
             val w = 3.dp.toPx()
@@ -217,13 +231,34 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                     ) { if (checked) Icon(painterResource(R.drawable.sym_check_circle), null, tint = t.onAccent, modifier = Modifier.size(22.dp)) }
                 }
             }
+            is Toggle -> {
+                val folded = s.key in c.folded
+                val name = stringResource(if (folded) R.string.nr_toggle_expand else R.string.nr_toggle_collapse)
+                Box(
+                    Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = name) { if (folded) c.folded.remove(s.key) else c.folded.add(s.key) }
+                        .semantics { contentDescription = name; stateDescription = name },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(if (folded) R.drawable.sym_chevron_right else R.drawable.sym_expand_more), null, tint = t.textDim, modifier = Modifier.size(22.dp)) }
+            }
             is Quote -> Box(Modifier.width(14.dp))
             is Callout -> Box(Modifier.width(44.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(calloutIcon(b.kind)), null, tint = t.accentText, modifier = Modifier.size(22.dp))
+                Icon(painterResource(calloutIcon(b.kind)), null, tint = calloutTone(t, b.kind).second, modifier = Modifier.size(22.dp))
             }
             else -> Unit
         }
         Box(Modifier.weight(1f)) {
+            val foldedToggle = b is Toggle && s.key in c.folded
+            if (foldedToggle) {
+                // A folded toggle shows its summary only; a tap opens it (and puts the caret in it).
+                val open = stringResource(R.string.nr_toggle_expand)
+                Text(
+                    (b as Toggle).summary.ifBlank { stringResource(R.string.nr_toggle_empty) },
+                    style = DeskLinkType.editorText.copy(color = if (b.summary.isBlank()) t.textDim else t.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = open) { c.folded.remove(s.key) }.padding(vertical = 12.dp),
+                )
+            }
+            Column(if (foldedToggle) Modifier.size(0.dp) else Modifier) {
+            if (b is Code) LanguageChip(c, s.key, b.language)
             CompositionLocalProvider(LocalClipboardManager provides cleanClipboard) {
             BasicTextField(
                 value = shown,
@@ -254,6 +289,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                     },
             )
             }
+            }
             if (slash != null) SlashPopup(c, s.key, slash, layout)
             if (hasFocus && !raw && !c.readOnly && !s.value.selection.collapsed && s.value.composition == null && slash == null) SelectionBar(c, s.value.selection, layout)
         }
@@ -283,7 +319,41 @@ private fun CopyButton(text: String) {
     ) { Icon(painterResource(R.drawable.sym_content_copy), contentDescription = label, tint = t.terminalFg, modifier = Modifier.size(20.dp)) }
 }
 
-/** The 48 dp trailing slot: '+' on an empty focused paragraph, otherwise the drag handle with its menu (move, reorder mode, delete). */
+private val CODE_LANGUAGES = listOf("kotlin", "java", "python", "javascript", "typescript", "rust", "go", "c", "cpp", "csharp", "bash", "json", "yaml", "html", "css", "sql", "markdown")
+
+/** The language label of a code block (a tappable chip above the code): plain text, or one of [CODE_LANGUAGES]; a label typed on the desktop is shown as it is. */
+@Composable
+private fun LanguageChip(c: EditorController, key: Long, language: String) {
+    val t = tokens
+    var open by remember { mutableStateOf(false) }
+    val plain = stringResource(R.string.nr_code_plain)
+    val label = language.ifBlank { plain }
+    val desc = stringResource(R.string.nr_code_language, label)
+    Box {
+        Row(
+            Modifier.heightIn(min = 48.dp).clickable(enabled = !c.readOnly, role = Role.Button, onClickLabel = desc) { open = true }.semantics { contentDescription = desc },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = DeskLinkType.chip, color = t.terminalFg.copy(alpha = 0.8f), maxLines = 1)
+            if (!c.readOnly) Icon(painterResource(R.drawable.sym_expand_more), null, tint = t.terminalFg.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(plain) }, onClick = { open = false; c.apply(c.state.setCodeLanguage(key, "")) })
+            CODE_LANGUAGES.forEach { l -> DropdownMenuItem(text = { Text(l) }, onClick = { open = false; c.apply(c.state.setCodeLanguage(key, l)) }) }
+        }
+    }
+}
+
+private class Turn(val id: String, val type: BlockType, val kind: String? = null)
+
+private val TURN_INTO = listOf(
+    Turn("text", BlockType.PARAGRAPH), Turn("heading1", BlockType.H1), Turn("heading2", BlockType.H2), Turn("heading3", BlockType.H3),
+    Turn("bullet", BlockType.BULLET), Turn("numbered", BlockType.NUMBERED), Turn("todo", BlockType.TODO), Turn("quote", BlockType.QUOTE),
+    Turn("callout", BlockType.CALLOUT, "note"), Turn("callout_tip", BlockType.CALLOUT, "tip"), Turn("callout_warning", BlockType.CALLOUT, "warning"),
+    Turn("callout_danger", BlockType.CALLOUT, "danger"), Turn("code", BlockType.CODE),
+)
+
+/** The 48 dp trailing slot: '+' on an empty focused paragraph, otherwise the drag handle with its menu (turn into, duplicate, indent, table, move, reorder mode, delete). */
 @Composable
 private fun Handle(c: EditorController, s: BlockState, index: Int, count: Int, visible: Boolean, dragHandle: Modifier, emptyParagraph: Boolean) {
     val t = tokens
@@ -295,13 +365,40 @@ private fun Handle(c: EditorController, s: BlockState, index: Int, count: Int, v
             return@Box
         }
         var open by remember { mutableStateOf(false) }
+        var page by remember { mutableIntStateOf(0) }
         val name = stringResource(R.string.ne_block_options)
-        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).then(dragHandle).semantics { contentDescription = name }) {
+        IconButton(onClick = { page = 0; open = true }, modifier = Modifier.size(48.dp).then(dragHandle).semantics { contentDescription = name }) {
             Icon(painterResource(R.drawable.sym_swap_vert), null, tint = t.textDim)
         }
+        val b = s.current
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (page == 1) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_turn_into)) }, leadingIcon = { Icon(painterResource(R.drawable.sym_arrow_back), null) }, onClick = { page = 0 })
+                for (turn in TURN_INTO) {
+                    val here = b.type == turn.type && (turn.kind == null || (b as? Block.Callout)?.kind == turn.kind)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (turn.id == "text") R.string.nr_type_text else slashName(turn.id))) },
+                        enabled = !here && !(b.isMultiLine && turn.type != BlockType.PARAGRAPH),
+                        onClick = { open = false; c.apply(c.state.turnInto(s.key, turn.type, turn.kind)) },
+                    )
+                }
+                return@DropdownMenu
+            }
+            if (!b.isMultiLine || b is Block.Code) DropdownMenuItem(text = { Text(stringResource(R.string.nr_turn_into)) }, trailingIcon = { Icon(painterResource(R.drawable.sym_chevron_right), null) }, onClick = { page = 1 })
             DropdownMenuItem(text = { Text(stringResource(R.string.ne_move_up)) }, enabled = index > 0, onClick = { open = false; c.apply(c.state.moveUp(s.key)) })
             DropdownMenuItem(text = { Text(stringResource(R.string.ne_move_down)) }, enabled = index < count - 1, onClick = { open = false; c.apply(c.state.moveDown(s.key)) })
+            if (b.isListItem) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_indent)) }, onClick = { open = false; c.apply(c.state.indent(s.key)) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_outdent)) }, enabled = b.listLevel > 0, onClick = { open = false; c.apply(c.state.outdent(s.key)) })
+            }
+            if (b is Block.Table) {
+                val at = s.value.selection.start
+                for ((op, label) in listOf(
+                    TableOp.ADD_ROW to R.string.nr_table_add_row, TableOp.ADD_COLUMN to R.string.nr_table_add_column,
+                    TableOp.REMOVE_ROW to R.string.nr_table_remove_row, TableOp.REMOVE_COLUMN to R.string.nr_table_remove_column,
+                )) DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { open = false; c.apply(c.state.tableOp(s.key, op, at)) })
+            }
+            DropdownMenuItem(text = { Text(stringResource(R.string.nr_duplicate_block)) }, onClick = { open = false; c.apply(c.state.duplicateBlock(s.key)) })
             DropdownMenuItem(
                 text = { Text(stringResource(if (c.reorder) R.string.ne_reorder_off else R.string.ne_reorder_on)) },
                 onClick = { open = false; c.reorder = !c.reorder },

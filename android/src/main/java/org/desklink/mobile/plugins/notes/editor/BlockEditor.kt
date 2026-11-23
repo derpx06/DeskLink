@@ -44,6 +44,9 @@ import androidx.compose.ui.zIndex
 import org.desklink.mobile.plugins.notes.editor.Block.Divider
 import org.desklink.mobile.ui.compose.LocalReducedMotion
 
+private val HEADING_KEYS = mapOf(Key.Zero to BlockType.PARAGRAPH, Key.One to BlockType.H1, Key.Two to BlockType.H2, Key.Three to BlockType.H3)
+private val LIST_KEYS = mapOf(Key.Seven to BlockType.NUMBERED, Key.Eight to BlockType.BULLET, Key.Nine to BlockType.TODO)
+
 /** The link prompt of block [key]; [url] is the address of the link the selection is in, null for a new one. */
 data class LinkPrompt(val key: Long, val url: String?)
 
@@ -360,6 +363,9 @@ class EditorController(
             ctrl && e.key == Key.U -> { mark(Mark.Underline); true }
             ctrl && e.isShiftPressed && e.key == Key.X -> { mark(Mark.Strike); true }
             ctrl && e.isShiftPressed && e.key == Key.H -> { mark(Mark.Highlight); true }
+            ctrl && e.isAltPressed && e.key in HEADING_KEYS -> { type(HEADING_KEYS.getValue(e.key)); true }
+            ctrl && e.isShiftPressed && e.key in LIST_KEYS -> { type(LIST_KEYS.getValue(e.key)); true }
+            ctrl && !e.isShiftPressed && !e.isAltPressed && e.key == Key.F -> { onFind(); true }
             ctrl && e.key == Key.K -> { openLink(); true }
             ctrl && e.isShiftPressed && e.key == Key.S -> { mark(Mark.Strike); true }
             ctrl && e.key == Key.Z -> { apply(if (e.isShiftPressed) state.redo() else state.undo()); true }
