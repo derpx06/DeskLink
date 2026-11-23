@@ -31,6 +31,8 @@ enum class AccentTheme(val key: String, val dark: Color, val darkText: Color, va
     /** The swatch shown in the picker (the same in both themes). */
     val swatch: Color get() = dark
 
+    val palette: AccentPalette get() = AccentPalette(dark, darkText, light, lightText, glowDark, glowLight)
+
     companion object {
         const val PREF_KEY = "accent_theme"
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: BLUE
@@ -76,7 +78,9 @@ internal fun ensureContrast(c: Color, on: Color, min: Double, toward: Color): Co
 val DeskLinkColors.isHighContrast: Boolean get() = glow == Color.Transparent
 
 /** These tokens with every accent-derived colour recomputed from [a]. High-contrast palettes come back unchanged. */
-fun DeskLinkColors.withAccent(a: AccentTheme): DeskLinkColors {
+fun DeskLinkColors.withAccent(a: AccentTheme): DeskLinkColors = withAccent(a.palette)
+
+fun DeskLinkColors.withAccent(a: AccentPalette): DeskLinkColors {
     if (isHighContrast) return this
     val ink = Color(0xFF0A0F1E)
     return if (isDark) {
@@ -111,3 +115,123 @@ fun DeskLinkColors.withDynamic(scheme: androidx.compose.material3.ColorScheme): 
         primaryContainer = scheme.primaryContainer, onPrimaryContainer = scheme.onPrimaryContainer,
         glow = scheme.primary.copy(alpha = if (isDark) 0.35f else 0.28f),
     )
+
+/** The six colours an accent supplies (the design's `ACC` row): a preset's own, or [deriveAccent] from one custom colour. */
+data class AccentPalette(val dark: Color, val darkText: Color, val light: Color, val lightText: Color, val glowDark: Color, val glowLight: Color)
+
+/** The stored choice: one of the presets, or ([preset] == null) the person's own colour [custom] (opaque ARGB). */
+data class AccentChoice(val preset: AccentTheme?, val custom: Int = DEFAULT_CUSTOM) {
+    val palette: AccentPalette get() = preset?.palette ?: deriveAccent(custom)
+    /** The disc shown for it in the picker. */
+    val swatch: Color get() = preset?.swatch ?: Color(custom)
+
+    companion object {
+        const val CUSTOM_KEY = "custom"
+        const val PREF_CUSTOM = "accent_custom"
+        /** Where the picker starts when nothing custom was chosen before (the blue preset's dark colour). */
+        val DEFAULT_CUSTOM: Int = 0xFF6F9BFF.toInt()
+
+        fun get(context: Context): AccentChoice {
+            val p = PreferenceManager.getDefaultSharedPreferences(context)
+            val custom = p.getInt(PREF_CUSTOM, DEFAULT_CUSTOM) or OPAQUE
+            return if (p.getString(AccentTheme.PREF_KEY, null) == CUSTOM_KEY) AccentChoice(null, custom) else AccentChoice(AccentTheme.get(context), custom)
+        }
+
+        fun set(context: Context, choice: AccentChoice) {
+            val e = PreferenceManager.getDefaultSharedPreferences(context).edit()
+            if (choice.preset == null) e.putString(AccentTheme.PREF_KEY, CUSTOM_KEY).putInt(PREF_CUSTOM, choice.custom or OPAQUE)
+            else e.putString(AccentTheme.PREF_KEY, choice.preset.key) // the saved custom colour stays for next time
+            e.apply()
+        }
+    }
+}
+
+private val OPAQUE = 0xFF000000.toInt()
+
+/** The stored choice, live: changes when [AccentChoice.set] or [AccentTheme.set] is called anywhere. */
+@Composable
+fun rememberAccentChoice(context: Context): AccentChoice {
+    var choice by remember(context) { mutableStateOf(AccentChoice.get(context)) }
+    DisposableEffect(context) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == AccentTheme.PREF_KEY || key == AccentChoice.PREF_CUSTOM) choice = AccentChoice.get(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(l)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(l) }
+    }
+    return choice
+}
+
+/** "#RRGGBB" (the "#" optional, also "RGB"); alpha is never read. Null when it is not a colour. */
+fun parseAccentHex(text: String): Int? {
+    val h = text.trim().removePrefix("#")
+    val full = if (h.length == 3 && h.all { it.isHex() }) h.map { "$it$it" }.joinToString("") else h
+    if (full.length != 6 || !full.all { it.isHex() }) return null
+    return OPAQUE or full.toInt(16)
+}
+
+private fun Char.isHex() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+fun accentHex(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
+
+/** [argb] as hue 0..360, saturation and value 0..1 (the picker's square). */
+fun accentToHsv(argb: Int): FloatArray {
+    val r = (argb shr 16 and 255) / 255f; val g = (argb shr 8 and 255) / 255f; val b = (argb and 255) / 255f
+    val mx = maxOf(r, g, b); val mn = minOf(r, g, b); val d = mx - mn
+    val h = when {
+        d == 0f -> 0f
+        mx == r -> 60f * (((g - b) / d) % 6f)
+        mx == g -> 60f * ((b - r) / d + 2f)
+        else -> 60f * ((r - g) / d + 4f)
+    }
+    return floatArrayOf(if (h < 0) h + 360f else h, if (mx == 0f) 0f else d / mx, mx)
+}
+
+fun accentFromHsv(h: Float, s: Float, v: Float): Int {
+    val c = Color.hsv(h.coerceIn(0f, 360f).let { if (it >= 360f) 0f else it }, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))
+    return OPAQUE or ((c.red * 255f + 0.5f).toInt() shl 16) or ((c.green * 255f + 0.5f).toInt() shl 8) or (c.blue * 255f + 0.5f).toInt()
+}
+
+/**
+ * The accent palette for one picked colour, as the desktop does (`accent.rs`: derive_dark / derive_light): the hue and a capped chroma
+ * are kept, the lightness is set per theme in OKLCH so the result reads on ink (dark, text) and on paper (light, text).
+ * Any input is fine: greys stay grey, black and white come out as a mid grey accent, alpha is ignored.
+ */
+fun deriveAccent(argb: Int): AccentPalette {
+    val c = Color(OPAQUE or (argb and 0xFFFFFF))
+    val (_, a, b) = toOklab(c)
+    val chroma = minOf(kotlin.math.sqrt(a * a + b * b), 0.17f)
+    val hue = kotlin.math.atan2(b, a)
+    fun at(l: Float) = fromOklch(l, chroma, hue)
+    val dark = at(0.78f); val light = at(0.50f)
+    return AccentPalette(dark, at(0.85f), light, at(0.57f), dark.copy(alpha = 0.34f), light.copy(alpha = 0.26f))
+}
+
+private fun lin(x: Float) = if (x <= 0.04045f) x / 12.92f else Math.pow(((x + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+private fun gam(x: Float) = if (x <= 0.0031308f) 12.92f * x else (1.055 * Math.pow(x.toDouble(), 1 / 2.4) - 0.055).toFloat()
+
+private fun toOklab(c: Color): Triple<Float, Float, Float> {
+    val r = lin(c.red); val g = lin(c.green); val b = lin(c.blue)
+    val l = Math.cbrt((0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b).toDouble()).toFloat()
+    val m = Math.cbrt((0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b).toDouble()).toFloat()
+    val s = Math.cbrt((0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b).toDouble()).toFloat()
+    return Triple(0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s, 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s, 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s)
+}
+
+/** The colour at lightness [l], chroma [chroma] (reduced until it fits the sRGB gamut) and hue [h] (radians). */
+private fun fromOklch(l: Float, chroma: Float, h: Float): Color {
+    fun rgb(cc: Float): FloatArray {
+        val a = cc * kotlin.math.cos(h); val b = cc * kotlin.math.sin(h)
+        val l_ = l + 0.3963377774f * a + 0.2158037573f * b
+        val m_ = l - 0.1055613458f * a - 0.0638541728f * b
+        val s_ = l - 0.0894841775f * a - 1.2914855480f * b
+        val x = l_ * l_ * l_; val y = m_ * m_ * m_; val z = s_ * s_ * s_
+        return floatArrayOf(4.0767416621f * x - 3.3077115913f * y + 0.2309699292f * z, -1.2684380046f * x + 2.6097574011f * y - 0.3413193965f * z, -0.0041960863f * x - 0.7034186147f * y + 1.7076147010f * z)
+    }
+    fun fits(v: FloatArray) = v.all { it in -0.0005f..1.0005f }
+    var lo = 0f; var hi = chroma
+    if (!fits(rgb(hi))) { repeat(18) { val mid = (lo + hi) / 2; if (fits(rgb(mid))) lo = mid else hi = mid }; hi = lo }
+    val v = rgb(hi)
+    return Color(gam(v[0].coerceIn(0f, 1f)), gam(v[1].coerceIn(0f, 1f)), gam(v[2].coerceIn(0f, 1f)))
+}

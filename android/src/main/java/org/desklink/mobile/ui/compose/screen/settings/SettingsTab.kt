@@ -235,7 +235,7 @@ private fun SettingsRoute(
         route == null -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
         route == SettingsPage.NETWORK -> NetworkScreen(onBack ?: {})
         route == SettingsPage.PERMISSIONS -> SettingsColumn(stringResource(R.string.settings_permissions), onBack, flat = true) { PermissionsSection(desk) }
-        route == SettingsPage.APPEARANCE -> SettingsColumn(stringResource(R.string.sg_appearance), onBack, subtitle = stringResource(R.string.appearance_subtitle), flat = true) { AppearancePage(actions) }
+        route == SettingsPage.APPEARANCE -> SettingsColumn(stringResource(R.string.sg_appearance), onBack, subtitle = stringResource(R.string.appearance_subtitle), flat = true, wide = true) { AppearancePage(actions) }
         route == SettingsPage.ABOUT -> androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.components.LocalFlatRows provides true) { about() }
         group != null -> SettingsGroupPage(group, SettingsPage.anchorOf(route), linkCount, desk, actions, onOpen, onBack, updates)
         else -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
@@ -1139,12 +1139,12 @@ private fun AppearanceGroup(actions: SettingsActions, prefs: android.content.Sha
     val themeValues = stringArrayResource(R.array.theme_list_values)
     val themeNames = stringArrayResource(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) R.array.theme_list_v28 else R.array.theme_list)
     val theme = prefs.getString(KEY_APP_THEME, ThemeUtil.DEFAULT_MODE) ?: ThemeUtil.DEFAULT_MODE
-    val accent = org.desklink.mobile.ui.compose.rememberAccentTheme(LocalContext.current)
+    val accent = org.desklink.mobile.ui.compose.rememberAccentChoice(LocalContext.current)
     RowGroup {
         // Style opens the Appearance page: theme, accent colour, wallpaper colours and reduce motion, with the choice said in the row.
         GroupRow(
             stringResource(R.string.settings_theme), icon = R.drawable.sym_dark_mode,
-            subtitle = stringResource(R.string.settings_style_summary, themeNames.getOrNull(themeValues.indexOf(theme)) ?: "", stringResource(accent.label())),
+            subtitle = stringResource(R.string.settings_style_summary, themeNames.getOrNull(themeValues.indexOf(theme)) ?: "", accent.name()),
             onClick = { onOpen(SettingsPage.APPEARANCE) },
         ) { Chevron() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

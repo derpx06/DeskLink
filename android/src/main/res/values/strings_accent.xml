@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accent_custom">Custom</string>
+    <string name="accent_custom_pick">Custom accent colour</string>
+    <string name="accent_custom_chosen">Custom accent colour %1$s</string>
+    <string name="accent_custom_summary">%1$s · derived from your colour so it stays readable</string>
+    <string name="accent_picker_title">Custom accent</string>
+    <string name="accent_picker_hint">Pick any colour. DeskLink adjusts its lightness for the dark and light themes so text stays readable.</string>
+    <string name="accent_picker_square">Saturation and brightness</string>
+    <string name="accent_picker_square_state">Saturation %1$d percent, brightness %2$d percent</string>
+    <string name="accent_picker_more_sat">More saturated</string>
+    <string name="accent_picker_less_sat">Less saturated</string>
+    <string name="accent_picker_brighter">Brighter</string>
+    <string name="accent_picker_darker">Darker</string>
+    <string name="accent_picker_hue">Hue</string>
+    <string name="accent_picker_hue_state">%1$d degrees</string>
+    <string name="accent_picker_hex">Hex colour</string>
+    <string name="accent_picker_hex_error">Use six hex digits, like #3A7BFF</string>
+    <string name="accent_picker_apply">Apply</string>
+    <string name="accent_picker_cancel">Cancel</string>
+    <string name="accent_preview_title">Preview</string>
+    <string name="accent_preview_summary">How the app looks now, in the current theme and accent</string>
+    <string name="accent_preview_description">Preview of the app in the %1$s theme with this accent colour</string>
+    <string name="accent_preview_dark">Dark</string>
+    <string name="accent_preview_light">Light</string>
+    <string name="accent_preview_app">DeskLink</string>
+    <string name="accent_preview_link">Connected to your computer</string>
+    <string name="accent_preview_button">Send file</string>
+    <string name="accent_preview_chip">Clipboard</string>
+</resources>

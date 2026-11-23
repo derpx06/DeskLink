@@ -26,3 +26,13 @@ fun haloBrush(color: Color, size: androidx.compose.ui.geometry.Size): Brush =
 
 /** The sheen at the top of a frosted bar: [sheen] fades to nothing downwards, so the glass has a lit edge instead of a hard line. */
 fun frostSheenBrush(sheen: Color): Brush = Brush.verticalGradient(listOf(sheen, sheen.copy(alpha = 0f)))
+
+/** The picker's hue strip: every hue at full saturation, left to right. */
+fun hueStripBrush(): Brush = Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })
+
+/** The picker's square at [hue]: [satBrush] (white to the pure hue, left to right) with [valueBrush] (clear to black, downwards) drawn over it. */
+fun satBrush(hue: Float): Brush = Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f)))
+fun valueBrush(): Brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black))
+
+/** The "Custom" swatch before a colour is chosen: all the hues around a disc. */
+fun rainbowSweepBrush(): Brush = Brush.sweepGradient((0..6).map { Color.hsv(it * 60f % 360f, 0.75f, 1f) })

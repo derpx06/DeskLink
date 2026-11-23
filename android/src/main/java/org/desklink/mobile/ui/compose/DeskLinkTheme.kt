@@ -678,7 +678,7 @@ fun dynamicColorsActive(context: Context): Boolean =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(ThemeUtil.KEY_DYNAMIC_COLORS, false)
 
 /** The Material scheme for [dark]: the wallpaper's when it is on, else DeskLink's tokens with the chosen accent. */
-fun deskLinkColorScheme(context: Context, dark: Boolean, accent: AccentTheme = AccentTheme.get(context)): ColorScheme = when {
+fun deskLinkColorScheme(context: Context, dark: Boolean, accent: AccentPalette = AccentChoice.get(context).palette): ColorScheme = when {
     dynamicColorsActive(context) && dark -> dynamicDarkColorScheme(context)
     dynamicColorsActive(context) -> dynamicLightColorScheme(context)
     else -> schemeOf((if (dark) DarkTokens else LightTokens).withAccent(accent))
@@ -694,11 +694,11 @@ fun DeskLinkFixedTheme(context: Context, dark: Boolean, content: @Composable () 
 /** Light or dark with an explicit [accent] (null = the stored choice, or the wallpaper's when that is on). */
 @Composable
 fun DeskLinkAccentTheme(context: Context, dark: Boolean, accent: AccentTheme?, content: @Composable () -> Unit) {
-    val stored = rememberAccentTheme(context)
+    val stored = rememberAccentChoice(context).palette
     val base = if (dark) DarkTokens else LightTokens
     val dynamic = accent == null && dynamicColorsActive(context)
     val scheme = if (dynamic) deskLinkColorScheme(context, dark) else null
-    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent ?: stored)
+    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent?.palette ?: stored)
     DeskLinkMaterialTheme(target, scheme, content)
 }
 
