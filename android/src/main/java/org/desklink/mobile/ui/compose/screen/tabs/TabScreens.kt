@@ -139,6 +139,8 @@ fun FilesTab(
     val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
     // On a wide window a tap on a file picks it for the detail pane; the pane's Open is the system viewer, as on a phone.
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The tablet's preview pane put away with its close button (nothing open until a row is tapped again).
+    var previewClosed by rememberSaveable { mutableStateOf(false) }
     // A removal waits five seconds behind "Undo" before it is made (the row is hidden meanwhile); leaving the tab makes it final.
     var pending by remember { mutableStateOf<TransferRecord?>(null) }
     val commit = { pending?.let { actions.onRemove(it) }; pending = null }
@@ -147,7 +149,7 @@ fun FilesTab(
     val paneActions = remember(actions, wide) {
         TransferActions(
             actions.onBack, actions.onSendFiles, actions.onCancelLive,
-            onOpen = if (wide) ({ selectedId = it.id }) else actions.onOpen, onShare = actions.onShare, onOpenWith = actions.onOpenWith,
+            onOpen = if (wide) ({ selectedId = it.id; previewClosed = false }) else actions.onOpen, onShare = actions.onShare, onOpenWith = actions.onOpenWith,
             onRemove = { if (it.id == selectedId) selectedId = null; commit(); pending = it },
         )
     }
@@ -159,10 +161,12 @@ fun FilesTab(
     val animateIn = !entered
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); entered = true }
     val gap = org.desklink.mobile.ui.compose.components.pageGap(wide)
+    // Preview closed on a wide window: the files as a grid of cards across the whole width; a tap opens the preview pane again.
+    val grid = wide && previewClosed
     val listPane: @Composable () -> Unit = {
     Box(Modifier.fillMaxSize().screenTopPadding(), contentAlignment = Alignment.TopCenter) {
     // One column on a phone and in the list pane; a single column of 720 dp when the window is wide but not split.
-    Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
+    Box(Modifier.fillMaxSize().widthIn(max = if (grid) 1200.dp else 720.dp)) {
         // At the largest text the live card and the notices would fill the screen before the first file: they fold into one line
         // (what is moving, how many files need you) and open on a tap.
         val attention = sendAgain.size + unsaved.size
@@ -231,12 +235,18 @@ fun FilesTab(
                     }
                     loading -> item(key = "files-loading") { Box(Modifier.padding(top = gap)) { org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton() } }
                     else -> recentTransfers(
-                        deskName, live, shownRecords, revision, paneActions, selectedId = if (wide) selectedId else null,
+                        deskName, live, shownRecords, revision, paneActions, selectedId = if (wide && !previewClosed) selectedId else null,
                         filter = FileFilter.entries[filter], onFilter = { filter = it.ordinal; showAll = false },
-                        view = view, limit = limit, onShowAll = { showAll = true }, animateIn = animateIn, gap = gap,
+                        view = view, limit = limit, onShowAll = { showAll = true }, animateIn = animateIn, gap = gap, grid = grid,
                     )
                 }
             },
+        )
+        // The same floating button as Notes' New note: sending is the screen's main action, one tap from anywhere in the list.
+        // With no files the empty state has its own Send files button, so the floating one waits for the first.
+        if (pending == null && shownRecords.isNotEmpty()) org.desklink.mobile.ui.compose.DeskExtendedFab(
+            stringResource(R.string.home_send_files), R.drawable.sym_upload_file, actions.onSendFiles,
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
         )
         pending?.let { r ->
             org.desklink.mobile.ui.compose.screen.transfers.UndoBar(
@@ -248,10 +258,15 @@ fun FilesTab(
     }
     }
     }
-    if (!wide) { listPane(); return }
+    if (!wide || previewClosed) { listPane(); return }
     org.desklink.mobile.ui.compose.components.TwoPane(
         list = listPane,
-        detail = { org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(shownRecords.firstOrNull { it.id == selectedId } ?: shownRecords.firstOrNull(), deskName, revision, detailActions) },
+        detail = {
+            org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(
+                if (previewClosed) null else shownRecords.firstOrNull { it.id == selectedId } ?: shownRecords.firstOrNull(),
+                deskName, revision, detailActions, onClose = { previewClosed = true },
+            )
+        },
         listWidth = 440.dp, divider = false, listFraction = 0.41f,
     )
 }

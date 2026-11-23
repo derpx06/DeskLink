@@ -55,7 +55,7 @@ import org.desklink.mobile.ui.compose.tokens
  * the file itself (a PDF scrolls page by page), and Open / Share / Open with / Remove from list. A different file cross-fades.
  */
 @Composable
-fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, actions: TransferActions, modifier: Modifier = Modifier) {
+fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, actions: TransferActions, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     Box(modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
         androidx.compose.animation.Crossfade(record, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.components.rememberReducedMotion()) 90 else 220), label = "file-pane") { r ->
             if (r == null) {
@@ -65,14 +65,14 @@ fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, ac
                     }
                 }
             } else {
-                PaneBody(r, deskName, revision, actions)
+                PaneBody(r, deskName, revision, actions, onClose)
             }
         }
     }
 }
 
 @Composable
-private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, actions: TransferActions) {
+private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, actions: TransferActions, onClose: (() -> Unit)?) {
     val t = tokens
     val kind = previewKind(record.mime, record.name)
     val preview by rememberFilePreview(record, 1200, revision)
@@ -81,7 +81,8 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
     val whenText = DateUtils.formatDateTime(LocalContext.current, record.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
     val unavailable = preview.missing || preview.notAllowed
     DetailPane(Modifier.fillMaxSize()) {
-        Column {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
             Text(record.name, style = DeskLinkType.paneTitle, color = t.text, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
             Text(
                 when {
@@ -91,6 +92,11 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
                 },
                 style = DeskLinkType.paneMeta.copy(fontFeatureSettings = "tnum"), color = if (unavailable) t.red else t.textDim,
             )
+        }
+        // The pane can be put away: the list then has no file open, and a tap on a row opens one again.
+        onClose?.let { close ->
+            org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_close, stringResource(R.string.files_preview_close), close)
+        }
         }
         // `.pages`: the --bg2 well, 16 dp radius, the pages 14 in from its edge.
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.bg2), contentAlignment = Alignment.Center) {

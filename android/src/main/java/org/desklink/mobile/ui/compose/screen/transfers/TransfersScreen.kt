@@ -161,6 +161,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     animateIn: Boolean = false,
     /** The page's gap between blocks (32 on a phone). */
     gap: androidx.compose.ui.unit.Dp = 32.dp,
+    /** Cards in a grid instead of rows (the wide window with its preview pane closed). */
+    grid: Boolean = false,
 ) {
     if (records.isEmpty()) {
         if (live == null) item(key = "recent-empty") { Box(Modifier.padding(top = gap)) { Empty(actions.onSendFiles) } }
@@ -181,7 +183,15 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
             val context = LocalContext.current
             org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), top = if (base == 0) gap + 14.dp else 14.dp)
         }
-        itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
+        if (grid) item(key = "grid$day") {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items.forEach { record -> FileGridCard(record, deskName, revision, actions, Modifier.width(200.dp)) }
+            }
+        } else itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
             Box(Modifier.animateItem()) {
                 // Decided once, when the row first composes: a row scrolled back into view does not enter again.
                 val enters = remember { animateIn }

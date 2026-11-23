@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -67,6 +69,7 @@ import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.LightTokens
 import org.desklink.mobile.ui.compose.accentFromHsv
+import org.desklink.mobile.ui.compose.ACCENT_PALETTE
 import org.desklink.mobile.ui.compose.accentHex
 import org.desklink.mobile.ui.compose.accentToHsv
 import org.desklink.mobile.ui.compose.components.DeskBottomSheet
@@ -134,6 +137,10 @@ internal fun AccentPickerContent(initial: Int, onApply: (Int) -> Unit, onDismiss
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.accent_picker_title), style = DeskLinkType.rowTitle, color = tokens.text)
             Text(stringResource(R.string.accent_picker_hint), style = DeskLinkType.rowSummary, color = tokens.textDim)
+            AccentSwatches(hex) { c ->
+                accentToHsv(c).let { h -> hue = h[0]; sat = h[1]; value = h[2] }
+                hex = accentHex(c)
+            }
             val dark = stringResource(R.string.accent_preview_dark)
             val light = stringResource(R.string.accent_preview_light)
             // Side by side, one under the other when the text is very large.
@@ -168,6 +175,37 @@ internal fun AccentPickerContent(initial: Int, onApply: (Int) -> Unit, onDismiss
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton(stringResource(R.string.accent_picker_cancel), onDismiss, Modifier.weight(1f), kind = PillKind.GLASS)
                 PillButton(stringResource(R.string.accent_picker_apply), { if (parsed != null) onApply(parsed) }, Modifier.weight(1f), enabled = parsed != null)
+            }
+        }
+    }
+}
+
+/** The ready-made colours ([ACCENT_PALETTE]): families across, shades down; the one matching [hex] shows a ring. */
+@Composable
+private fun AccentSwatches(hex: String, onPick: (Int) -> Unit) {
+    val families = listOf(
+        R.string.accent_family_blue, R.string.accent_family_green, R.string.accent_family_yellow, R.string.accent_family_orange,
+        R.string.accent_family_red, R.string.accent_family_purple, R.string.accent_family_brown,
+    ).map { stringResource(it) }
+    val label = stringResource(R.string.accent_palette_label)
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ACCENT_PALETTE.forEachIndexed { shade, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEachIndexed { family, argb ->
+                    val on = accentHex(argb).equals(hex, ignoreCase = true)
+                    val name = stringResource(R.string.accent_swatch, families[family], shade + 1)
+                    // A 48 dp target around a 34 dp disc; the chosen one has a ring in the text colour.
+                    Box(
+                        Modifier.size(48.dp).selectable(selected = on, role = Role.RadioButton, onClick = { onPick(argb) })
+                            .semantics { contentDescription = name },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(Color(argb))
+                                .then(if (on) Modifier.border(3.dp, tokens.text, CircleShape) else Modifier.border(1.dp, tokens.hairline, CircleShape)),
+                        )
+                    }
+                }
             }
         }
     }

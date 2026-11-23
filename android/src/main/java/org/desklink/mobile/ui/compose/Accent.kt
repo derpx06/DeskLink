@@ -173,6 +173,17 @@ fun parseAccentHex(text: String): Int? {
 
 private fun Char.isHex() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
+/**
+ * The colours the custom picker offers ready-made, as the desktop's colour dialog does (the GNOME palette): seven families across
+ * (blue, green, yellow, orange, red, purple, brown), three shades down. Any of them can still be fine-tuned; [deriveAccent] adjusts the
+ * lightness per theme, so even the pale and the dark ones stay readable.
+ */
+val ACCENT_PALETTE: List<List<Int>> = listOf(
+    listOf(0x62A0EA, 0x57E389, 0xF8E45C, 0xFFA348, 0xED333B, 0xC061CB, 0xB5835A),
+    listOf(0x3584E4, 0x33D17A, 0xF6D32D, 0xFF7800, 0xE01B24, 0x9141AC, 0x986A44),
+    listOf(0x1A5FB4, 0x26A269, 0xE5A50A, 0xC64600, 0xA51D2D, 0x613583, 0x63452C),
+).map { row -> row.map { OPAQUE or it } }
+
 fun accentHex(argb: Int): String = "#%06X".format(argb and 0xFFFFFF)
 
 /** [argb] as hue 0..360, saturation and value 0..1 (the picker's square). */

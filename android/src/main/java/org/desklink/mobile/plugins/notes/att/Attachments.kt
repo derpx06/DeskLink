@@ -19,7 +19,10 @@ object Attachments {
     @Volatile internal var override: AttBlobStore? = null
 
     fun store(context: Context): AttBlobStore = override ?: store ?: synchronized(this) {
-        store ?: AttBlobStore(File(context.applicationContext.filesDir, "notes/att")) { NotesStore.blobKey() }.also { it.clearTemp(); store = it }
+        store ?: File(context.applicationContext.filesDir, "notes/att").let { dir ->
+            val dataKey by lazy { AttKey.load(File(dir, "key.sealed")) { NotesStore.blobKey() } }
+            AttBlobStore(dir) { dataKey }
+        }.also { it.clearTemp(); store = it }
     }
 
     private fun dir(context: Context) = File(context.applicationContext.filesDir, "notes/att").apply { mkdirs() }

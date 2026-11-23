@@ -6,6 +6,15 @@
     <string name="accent_custom_summary">%1$s · derived from your colour so it stays readable</string>
     <string name="accent_picker_title">Custom accent</string>
     <string name="accent_picker_hint">Pick any colour. DeskLink adjusts its lightness for the dark and light themes so text stays readable.</string>
+    <string name="accent_palette_label">Ready-made colours</string>
+    <string name="accent_swatch">%1$s, shade %2$d of 3</string>
+    <string name="accent_family_blue">Blue</string>
+    <string name="accent_family_green">Green</string>
+    <string name="accent_family_yellow">Yellow</string>
+    <string name="accent_family_orange">Orange</string>
+    <string name="accent_family_red">Red</string>
+    <string name="accent_family_purple">Purple</string>
+    <string name="accent_family_brown">Brown</string>
     <string name="accent_picker_square">Saturation and brightness</string>
     <string name="accent_picker_square_state">Saturation %1$d percent, brightness %2$d percent</string>
     <string name="accent_picker_more_sat">More saturated</string>
