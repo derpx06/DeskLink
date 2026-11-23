@@ -37,11 +37,20 @@ use wire::*;
 // The crate-facing surface (everything else stays inside).
 #[cfg(test)]
 pub(crate) use edits::new_note_refusal;
+#[cfg(test)]
+pub(crate) use edits::set_field;
 pub(crate) use edits::{
-    add_snippet, delete_snippet, duplicate_copies_preview, edit_note, edit_note_from, new_note,
-    note, notes, remove_duplicate_copies, snippets,
+    add_snippet, archive, delete_forever, delete_snippet, duplicate, duplicate_copies_preview,
+    edit_note, edit_note_from, empty_trash, new_note, note, notes, purge_expired,
+    remove_duplicate_copies, restore, snippets, trash, trash_days_left, trashed_notes,
 };
 pub(crate) use model::{Note, Snippet};
+
+/// An empty meta, for the window's tests.
+#[cfg(test)]
+pub(crate) fn meta_for_test() -> meta::Meta {
+    meta::Meta::default()
+}
 
 /// The note keys older builds know (everything else is meta or `extra`).
 const NOTE_KEYS: [&str; 9] = [

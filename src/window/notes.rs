@@ -29,19 +29,48 @@ const REMIND_EVERY: u32 = 15;
 enum View {
     All,
     Pinned,
-    Reminders,
+    Recent,
     Tasks,
+    Reminders,
+    Archive,
+    Trash,
 }
 
+/// "Recent": changed within a week.
+const RECENT_MS: i64 = 7 * 24 * 3600 * 1000;
+
 impl View {
-    const ALL: [View; 4] = [View::All, View::Pinned, View::Reminders, View::Tasks];
+    const ALL: [View; 7] = [
+        View::All,
+        View::Pinned,
+        View::Recent,
+        View::Tasks,
+        View::Reminders,
+        View::Archive,
+        View::Trash,
+    ];
+
+    /// Whether `note` (a trashed one only in [`View::Trash`], whose list is
+    /// the trash) belongs to this view at `now` (ms).
+    fn includes(self, note: &Note, now: i64) -> bool {
+        match self {
+            Self::Trash => true,
+            Self::Archive => note.is_archived(),
+            Self::All | Self::Tasks | Self::Reminders => !note.is_archived(),
+            Self::Pinned => note.pinned && !note.is_archived(),
+            Self::Recent => !note.is_archived() && now - note.modified < RECENT_MS,
+        }
+    }
 
     fn title(self) -> &'static str {
         match self {
             Self::All => "All notes",
             Self::Pinned => "Pinned",
             Self::Reminders => "Reminders",
-            Self::Tasks => "Tasks",
+            Self::Tasks => "To-dos",
+            Self::Recent => "Recent",
+            Self::Archive => "Archive",
+            Self::Trash => "Trash",
         }
     }
 
@@ -52,6 +81,9 @@ impl View {
             Self::Pinned => "pinned",
             Self::Reminders => "reminders",
             Self::Tasks => "tasks",
+            Self::Recent => "recent",
+            Self::Archive => "archive",
+            Self::Trash => "trash",
         }
     }
 
@@ -76,7 +108,16 @@ impl View {
                 "No reminders",
                 "Use the bell in a note to be reminded on this computer.",
             ),
-            Self::Tasks => ("No tasks", "Checklist items in a note appear here."),
+            Self::Tasks => ("No to-dos", "Checklist items in a note appear here."),
+            Self::Recent => ("Nothing recent", "Notes changed this week appear here."),
+            Self::Archive => (
+                "Nothing archived",
+                "Archive a note from its menu to tuck it away. It stays in search.",
+            ),
+            Self::Trash => (
+                "The trash is empty",
+                "Deleted notes stay here for 30 days, then go for good.",
+            ),
             _ => ("No matching notes", "Try other words."),
         }
     }
@@ -164,6 +205,10 @@ struct Inner {
     search: gtk::SearchEntry,
     editor: Rc<Editor>,
     tidy: gtk::Button,
+    empty_trash: gtk::Button,
+    tag_row: gtk::FlowBox,
+    /// The `#tag` the list is narrowed to.
+    tag: RefCell<Option<String>>,
     tasks_bar: gtk::Box,
     title_label: gtk::Label,
     count: gtk::Label,
@@ -306,7 +351,7 @@ impl Inner {
     }
 
     /// A note's card in the list beside the editor.
-    fn card(&self, note: &Note, local: &local::Local) -> gtk::ListBoxRow {
+    fn card(&self, note: &Note, local: &local::Local, terms: &[String]) -> gtk::ListBoxRow {
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(4)
@@ -315,6 +360,9 @@ impl Inner {
         let title = super::ellipsized(&note.label(), &["dl-note-title"]);
         title.set_xalign(0.0);
         title.set_hexpand(true);
+        if !terms.is_empty() {
+            title.set_markup(&md::highlight_markup(&note.label(), terms));
+        }
         head.append(&title);
         if note.pinned {
             head.append(&pin_mark());
@@ -322,17 +370,19 @@ impl Inner {
         column.append(&head);
         let preview = card_preview(note);
         if !preview.is_empty() {
-            column.append(
-                &gtk::Label::builder()
-                    .label(&preview)
-                    .xalign(0.0)
-                    .wrap(true)
-                    .wrap_mode(gtk::pango::WrapMode::WordChar)
-                    .lines(3)
-                    .ellipsize(gtk::pango::EllipsizeMode::End)
-                    .css_classes(["dl-secondary", "dl-note-preview"])
-                    .build(),
-            );
+            let label = gtk::Label::builder()
+                .label(&preview)
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .lines(3)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["dl-secondary", "dl-note-preview"])
+                .build();
+            if !terms.is_empty() {
+                label.set_markup(&md::highlight_markup(&preview, terms));
+            }
+            column.append(&label);
         }
         let (foot, chip) = Self::foot(note, local);
         column.append(&foot);
@@ -354,7 +404,13 @@ impl Inner {
     /// footer with the pin mark and the time. On hover and keyboard focus
     /// Preview, Pin and a menu take the footer's right end over the time, so
     /// nothing moves. Returns the card and the height it is dealt by.
-    fn grid_card(self: &Rc<Self>, note: &Note, local: &local::Local) -> (gtk::Box, i32) {
+    fn grid_card(
+        self: &Rc<Self>,
+        note: &Note,
+        local: &local::Local,
+        terms: &[String],
+    ) -> (gtk::Box, i32) {
+        let view = self.view.get();
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
@@ -364,6 +420,9 @@ impl Inner {
         let title = super::ellipsized(&note.label(), &["dl-note-title"]);
         title.set_xalign(0.0);
         title.set_hexpand(true);
+        if !terms.is_empty() {
+            title.set_markup(&md::highlight_markup(&note.label(), terms));
+        }
         column.append(&title);
 
         let (preview, more) = grid_preview(note);
@@ -386,6 +445,9 @@ impl Inner {
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .css_classes(["dl-gcard-preview"])
                 .build();
+            if !terms.is_empty() {
+                label.set_markup(&md::highlight_markup(&preview, terms));
+            }
             let overlay = gtk::Overlay::builder().child(&label).build();
             if more {
                 overlay.add_overlay(
@@ -440,6 +502,7 @@ impl Inner {
             .valign(gtk::Align::Center)
             .css_classes(["dl-gcard-acts"])
             .build();
+        pin.set_visible(view != View::Trash);
         for button in [
             peek.upcast_ref::<gtk::Widget>(),
             pin.upcast_ref(),
@@ -527,40 +590,44 @@ impl Inner {
         }
         let popover = gtk::Popover::new();
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        let entries: [(&str, u8); 5] = [
-            ("Preview", 0),
-            ("Open", 1),
-            (
-                if note.pinned {
-                    "Unpin"
-                } else {
-                    "Pin to the top"
-                },
-                2,
-            ),
-            ("Reminder\u{2026}", 3),
-            ("Copy note", 4),
-        ];
+        let pin_words = if note.pinned {
+            "Unpin"
+        } else {
+            "Pin to the top"
+        };
+        let entries: Vec<(&str, CardAction)> = if view == View::Trash {
+            vec![
+                ("Preview", CardAction::Preview),
+                ("Restore", CardAction::Restore),
+                ("Delete forever", CardAction::DeleteForever),
+            ]
+        } else {
+            vec![
+                ("Preview", CardAction::Preview),
+                ("Open", CardAction::Open),
+                (pin_words, CardAction::Pin),
+                ("Reminder\u{2026}", CardAction::Remind),
+                ("Copy note", CardAction::Copy),
+                ("Duplicate", CardAction::Duplicate),
+                (
+                    if note.is_archived() {
+                        "Unarchive"
+                    } else {
+                        "Archive"
+                    },
+                    CardAction::Archive,
+                ),
+                ("Move to trash", CardAction::Trash),
+            ]
+        };
         for (label, action) in entries {
             let item = menu_item(label);
             let (weak, id, popover, column) =
                 (weak.clone(), id.clone(), popover.clone(), column.clone());
             item.connect_clicked(move |_| {
                 popover.popdown();
-                let Some(inner) = weak.upgrade() else { return };
-                match action {
-                    0 => inner.peek(&id, column.upcast_ref()),
-                    1 => inner.open_note(&id, None),
-                    2 => inner.toggle_pin(&id),
-                    3 => inner.edit_reminder(&id, column.upcast_ref()),
-                    _ => {
-                        if let Some(note) = notes::note(&id) {
-                            column
-                                .clipboard()
-                                .set_text(&ed::note_text(&note.title, &note.body));
-                            toast_from(&column, "Note copied");
-                        }
-                    }
+                if let Some(inner) = weak.upgrade() {
+                    inner.card_action(&id, action, column.upcast_ref());
                 }
             });
             list.append(&item);
@@ -877,10 +944,11 @@ impl Inner {
         }
         self.grid.clear();
         self.tasks_bar.set_visible(view == View::Tasks);
+        self.tag_row.set_visible(false);
         let mut shown = 0;
         let mut listed = Vec::new();
         if view == View::Tasks {
-            for note in &all {
+            for note in all.iter().filter(|n| !n.is_archived()) {
                 for task in &self.index_of(note).tasks {
                     let wanted = match self.task_show.get() {
                         TaskShow::Open => !task.done,
@@ -910,12 +978,26 @@ impl Inner {
                 shown += 1;
             }
         } else {
-            for note in all.iter().filter(|n| view != View::Pinned || n.pinned) {
+            let trash = view == View::Trash;
+            let source = if trash {
+                notes::trashed_notes()
+            } else {
+                all.clone()
+            };
+            let now_ms = now_secs() * 1000;
+            let in_view: Vec<&Note> = source.iter().filter(|n| view.includes(n, now_ms)).collect();
+            self.refresh_tags(&in_view);
+            let tag = self.tag.borrow().clone();
+            let terms = self.query.borrow().terms.clone();
+            for note in in_view
+                .into_iter()
+                .filter(|n| tag.as_ref().is_none_or(|t| md::tags(&n.body).contains(t)))
+            {
                 if grid {
-                    let (card, height) = self.grid_card(note, &local);
+                    let (card, height) = self.grid_card(note, &local, &terms);
                     self.grid.append(&card, height);
                 } else {
-                    let row = self.card(note, &local);
+                    let row = self.card(note, &local, &terms);
                     self.list.append(&row);
                     if open.as_ref().is_some_and(|(id, _)| *id == note.id) {
                         self.list.select_row(Some(&row));
@@ -935,13 +1017,147 @@ impl Inner {
             shown.to_string()
         });
         let (removable, kept) = notes::duplicate_copies_preview();
-        self.tidy.set_visible(removable + kept > 0);
+        self.tidy
+            .set_visible(removable + kept > 0 && view != View::Trash);
+        self.empty_trash
+            .set_visible(view == View::Trash && shown > 0);
         self.shell
             .set_visible_child_name(if all.is_empty() { "blank" } else { "notes" });
         for (v, chip) in &self.filters {
             chip.set_active(*v == view);
         }
         self.sync_stack();
+    }
+
+    /// The tag chips: the `#tags` of the notes the view lists (most used
+    /// first), one of which narrows the list. A tag nobody has any more is
+    /// let go.
+    fn refresh_tags(self: &Rc<Self>, listed: &[&Note]) {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for note in listed {
+            for tag in md::tags(&note.body) {
+                *counts.entry(tag).or_default() += 1;
+            }
+        }
+        let mut tags: Vec<(String, usize)> = counts.into_iter().collect();
+        tags.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        tags.truncate(24);
+        if self
+            .tag
+            .borrow()
+            .as_ref()
+            .is_some_and(|t| !tags.iter().any(|(name, _)| name == t))
+        {
+            self.tag.replace(None);
+        }
+        while let Some(child) = self.tag_row.first_child() {
+            self.tag_row.remove(&child);
+        }
+        let current = self.tag.borrow().clone();
+        for (name, _) in &tags {
+            let chip = ui_kit::chip(
+                &format!("#{name}"),
+                None,
+                current.as_deref() == Some(name.as_str()),
+            );
+            let (weak, name) = (Rc::downgrade(self), name.clone());
+            chip.connect_clicked(move |_| {
+                let (weak, name) = (weak.clone(), name.clone());
+                glib::idle_add_local_once(move || {
+                    if let Some(inner) = weak.upgrade() {
+                        let same = inner.tag.borrow().as_deref() == Some(name.as_str());
+                        inner.tag.replace(if same { None } else { Some(name) });
+                        inner.rebuild();
+                    }
+                });
+            });
+            self.tag_row.append(&chip);
+            if let Some(cell) = chip.parent() {
+                cell.set_focusable(false);
+            }
+        }
+        self.tag_row.set_visible(!tags.is_empty());
+    }
+
+    /// What a card's menu does to note `id`.
+    fn card_action(self: &Rc<Self>, id: &str, action: CardAction, anchor: &gtk::Widget) {
+        let was_open = self
+            .editor
+            .open
+            .borrow()
+            .as_ref()
+            .is_some_and(|(open, _)| open == id);
+        // What is typed in this note goes first: the change is made on what is stored.
+        self.editor.save();
+        let note = notes::note(id);
+        let done = match action {
+            CardAction::Preview => return self.peek(id, anchor),
+            CardAction::Open => return self.open_note(id, None),
+            CardAction::Pin => return self.toggle_pin(id),
+            CardAction::Remind => return self.edit_reminder(id, anchor),
+            CardAction::Copy => {
+                if let Some(note) = note {
+                    anchor
+                        .clipboard()
+                        .set_text(&ed::note_text(&note.title, &note.body));
+                    toast_from(anchor, "Note copied");
+                }
+                return;
+            }
+            CardAction::Duplicate => notes::duplicate(id)
+                .map(|_| "Note duplicated")
+                .ok_or_else(|| "Could not duplicate this note".to_string()),
+            CardAction::Archive => {
+                let on = note.as_ref().is_none_or(|n| !n.is_archived());
+                notes::archive(id, on).map(|()| if on { "Archived" } else { "Unarchived" })
+            }
+            CardAction::Trash => notes::trash(id).map(|()| "Moved to trash"),
+            CardAction::Restore => notes::restore(id).map(|()| "Restored"),
+            CardAction::DeleteForever => {
+                let weak = Rc::downgrade(self);
+                let id = id.to_string();
+                confirm(
+                    anchor,
+                    "Delete this note for good?",
+                    "It is deleted here and on your phone, and cannot be restored.",
+                    "_Delete",
+                    move || {
+                        if let Some(inner) = weak.upgrade() {
+                            let _ = notes::delete_forever(&id);
+                            inner.after_removal(&id);
+                        }
+                    },
+                );
+                return;
+            }
+        };
+        match done {
+            Ok(words) => toast_from(anchor, words),
+            Err(error) => toast_from(anchor, &error),
+        }
+        // A note that leaves the list leaves the editor too.
+        let gone = matches!(action, CardAction::Trash | CardAction::Restore);
+        if was_open && gone {
+            self.after_removal(id);
+        } else {
+            self.refresh_now();
+        }
+    }
+
+    /// The editor lets go of note `id` if it shows it; the list redraws.
+    fn after_removal(self: &Rc<Self>, id: &str) {
+        let open = self
+            .editor
+            .open
+            .borrow()
+            .as_ref()
+            .is_some_and(|(open, _)| open == id);
+        if open {
+            self.editor.cancel_save();
+            self.editor.load(None);
+            self.split.set_show_content(false);
+        }
+        self.refresh_now();
     }
 
     /// Which of the page's lists shows: the cards, the list, the items, or
@@ -1235,6 +1451,42 @@ impl Inner {
     }
 }
 
+/// What a note card's menu can do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CardAction {
+    Preview,
+    Open,
+    Pin,
+    Remind,
+    Copy,
+    Duplicate,
+    Archive,
+    Trash,
+    Restore,
+    DeleteForever,
+}
+
+/// A question before something that cannot be undone; `yes` runs on the
+/// destructive answer.
+fn confirm(
+    anchor: &impl IsA<gtk::Widget>,
+    heading: &str,
+    body: &str,
+    verb: &str,
+    yes: impl Fn() + 'static,
+) {
+    let Some(window) = anchor.root().and_downcast::<DesklinkWindow>() else {
+        return;
+    };
+    let dialog = crate::window::ui_kit::alert(Some(heading), Some(body));
+    dialog.add_responses(&[("cancel", "_Cancel"), ("yes", verb)]);
+    dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(Some("yes"), move |_, _| yes());
+    dialog.present(Some(&window));
+}
+
 fn confirm_remove_duplicates(button: &gtk::Button) {
     let (removable, kept) = notes::duplicate_copies_preview();
     let Some(window) = button.root().and_downcast::<DesklinkWindow>() else {
@@ -1422,6 +1674,26 @@ impl Page {
         tidy.set_margin_bottom(6);
         tidy.set_visible(false);
         tidy.connect_clicked(confirm_remove_duplicates);
+        let empty_trash = ui_kit::button(ButtonKind::Text, "Empty trash", None);
+        empty_trash.set_tooltip_text(Some("Deletes every note in the trash for good"));
+        empty_trash.set_margin_start(12);
+        empty_trash.set_margin_end(12);
+        empty_trash.set_margin_bottom(6);
+        empty_trash.set_visible(false);
+        let tag_row = gtk::FlowBox::builder()
+            .halign(gtk::Align::Start)
+            .selection_mode(gtk::SelectionMode::None)
+            .min_children_per_line(1)
+            .max_children_per_line(8)
+            .column_spacing(6)
+            .row_spacing(6)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(8)
+            .visible(false)
+            .build();
+        tag_row.set_widget_name("notes-tags");
+        tag_row.update_property(&[gtk::accessible::Property::Label("Tags")]);
         let tasks_bar_inner = gtk::Box::builder()
             .margin_start(12)
             .margin_end(12)
@@ -1454,7 +1726,9 @@ impl Page {
             top.upcast_ref::<gtk::Widget>(),
             search_row.upcast_ref(),
             chip_row.upcast_ref(),
+            tag_row.upcast_ref(),
             tidy.upcast_ref(),
+            empty_trash.upcast_ref(),
             tasks_bar.upcast_ref(),
             list_stack.upcast_ref(),
         ] {
@@ -1509,6 +1783,9 @@ impl Page {
             search,
             editor,
             tidy,
+            empty_trash,
+            tag_row,
+            tag: RefCell::new(None),
             tasks_bar,
             title_label,
             count,
@@ -1599,15 +1876,87 @@ impl Page {
         let w = weak(inner);
         editor.delete.connect_clicked(move |button| {
             let Some(inner) = w.upgrade() else { return };
-            if let Some((id, _)) = inner.editor.open.borrow().clone() {
-                inner.editor.cancel_save();
-                let _ = notes::edit_note(&id, |note| note.deleted = true);
-                toast_from(button, "Note deleted");
+            let open = inner.editor.open.borrow().clone();
+            if let Some((id, _)) = open {
+                inner.editor.save();
+                let _ = notes::trash(&id);
+                toast_from(button, "Moved to trash");
             }
             inner.editor.load(None);
             inner.split.set_show_content(false);
             inner.refresh_now();
         });
+        // The trash banner of a trashed note.
+        let w = weak(inner);
+        editor.restore.connect_clicked(move |button| {
+            let Some(inner) = w.upgrade() else { return };
+            let open = inner.editor.open.borrow().clone();
+            if let Some((id, _)) = open {
+                let _ = notes::restore(&id);
+                toast_from(button, "Restored");
+                if let Some(note) = notes::note(&id) {
+                    inner.editor.load(Some(&note));
+                }
+            }
+            inner.refresh_now();
+        });
+        let w = weak(inner);
+        editor.forever.connect_clicked(move |button| {
+            let open = w
+                .upgrade()
+                .and_then(|inner| inner.editor.open.borrow().clone());
+            let Some((id, _)) = open else { return };
+            let w = w.clone();
+            confirm(
+                button,
+                "Delete this note for good?",
+                "It is deleted here and on your phone, and cannot be restored.",
+                "_Delete",
+                move || {
+                    if let Some(inner) = w.upgrade() {
+                        let _ = notes::delete_forever(&id);
+                        inner.after_removal(&id);
+                    }
+                },
+            );
+        });
+        let w = weak(inner);
+        inner.empty_trash.connect_clicked(move |button| {
+            let n = notes::trashed_notes().len();
+            let w = w.clone();
+            confirm(
+                button,
+                "Empty the trash?",
+                &format!(
+                    "{n} {} deleted for good, here and on your phone.",
+                    if n == 1 { "note is" } else { "notes are" }
+                ),
+                "_Empty trash",
+                move || {
+                    if let Some(inner) = w.upgrade() {
+                        notes::empty_trash();
+                        inner.editor.load(None);
+                        inner.refresh_now();
+                    }
+                },
+            );
+        });
+        for (item, action) in [
+            (&editor.duplicate, CardAction::Duplicate),
+            (&editor.archive, CardAction::Archive),
+        ] {
+            let w = weak(inner);
+            item.connect_clicked(move |button| {
+                let Some(inner) = w.upgrade() else { return };
+                let open = inner.editor.open.borrow().clone();
+                if let Some((id, _)) = open {
+                    inner.card_action(&id, action, button.upcast_ref());
+                    if let Some(note) = notes::note(&id) {
+                        inner.editor.set_trashed(Some(&note));
+                    }
+                }
+            });
+        }
         let w = weak(inner);
         editor.copy.connect_clicked(move |button| {
             if let Some(inner) = w.upgrade() {
@@ -1641,10 +1990,8 @@ impl Page {
         inner.search.connect_search_changed(move |entry| {
             if let Some(inner) = w.upgrade() {
                 inner.query.replace(md::parse_query(&entry.text()));
-                inner.list.invalidate_filter();
-                inner.grid.invalidate_filter();
-                inner.items.invalidate_filter();
-                inner.sync_stack();
+                // Redrawn: the cards show what matched.
+                inner.refresh_now();
             }
         });
         let w = weak(inner);
@@ -1759,6 +2106,10 @@ impl Page {
         glib::timeout_add_seconds_local(REMIND_EVERY, move || match w.upgrade() {
             Some(inner) => {
                 inner.remind();
+                // Every device deletes what has been in the trash long enough.
+                if notes::purge_expired(now_secs() * 1000) > 0 {
+                    inner.refresh_now();
+                }
                 glib::ControlFlow::Continue
             }
             None => glib::ControlFlow::Break,
@@ -1868,6 +2219,30 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_smart_views_pick_their_notes() {
+        let now = 100 * RECENT_MS;
+        let mut n = Note {
+            modified: now - 1,
+            ..Default::default()
+        };
+        assert!(View::All.includes(&n, now) && View::Recent.includes(&n, now));
+        assert!(!View::Pinned.includes(&n, now) && !View::Archive.includes(&n, now));
+        n.pinned = true;
+        assert!(View::Pinned.includes(&n, now));
+        n.modified = now - RECENT_MS;
+        assert!(
+            !View::Recent.includes(&n, now),
+            "a week is no longer recent"
+        );
+        let mut meta = crate::device_links::notes::meta_for_test();
+        meta.set("archived", serde_json::json!(true), 1);
+        n.meta = Some(meta);
+        assert!(View::Archive.includes(&n, now));
+        assert!(!View::All.includes(&n, now) && !View::Pinned.includes(&n, now));
+        assert_eq!(View::from_key("trash"), Some(View::Trash));
+    }
 
     /// The list shows a note's words, not its marks.
     #[test]

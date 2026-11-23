@@ -1171,6 +1171,70 @@ pub(super) fn copy_text(text: &str, sel: (usize, usize)) -> String {
 
 // ── Search, switcher ───────────────────────────────────────────────────────
 
+/// The `#tags` of a note body, lower-cased, in order of first appearance
+/// (the rule of [`inline_spans`], skipping fenced code; the phone's `Tags.kt`
+/// follows the same rule).
+pub(super) fn tags(body: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut fenced = false;
+    for line in body.split('\n') {
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced || !line.contains('#') {
+            continue;
+        }
+        for span in inline_spans(line, 0) {
+            if let (Style::Tag, Some(name)) = (span.style, span.data) {
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `text` as Pango markup with every case-insensitive occurrence of a search
+/// term bold and underlined (a search highlight). Escapes the rest.
+pub(super) fn highlight_markup(text: &str, terms: &[String]) -> String {
+    let escape = |part: &str| {
+        part.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let lower = text.to_lowercase();
+    // Lower-casing that changes the length would shift the offsets.
+    if lower.len() != text.len() || terms.iter().all(|t| t.is_empty()) {
+        return escape(text);
+    }
+    let mut marks: Vec<(usize, usize)> = Vec::new();
+    for term in terms.iter().filter(|t| !t.is_empty()) {
+        let mut from = 0;
+        while let Some(found) = lower[from..].find(term.as_str()) {
+            let start = from + found;
+            marks.push((start, start + term.len()));
+            from = start + term.len();
+        }
+    }
+    marks.sort();
+    let mut out = String::new();
+    let mut at = 0;
+    for (start, end) in marks {
+        if start < at {
+            continue;
+        }
+        out.push_str(&escape(&text[at..start]));
+        out.push_str("<span weight=\"bold\" underline=\"single\">");
+        out.push_str(&escape(&text[start..end]));
+        out.push_str("</span>");
+        at = end;
+    }
+    out.push_str(&escape(&text[at..]));
+    out
+}
+
 /// A search: words that must all appear.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Query {
@@ -1731,5 +1795,19 @@ mod tests {
         );
         assert_eq!(doc[0].1, LineKind::Heading(1));
         assert_eq!(doc[4].2, 5);
+    }
+
+    #[test]
+    fn tags_follow_the_rule_and_skip_code_and_headings() {
+        let body = "# Title\nbuy #Milk and #todo, not #123 or `#code`\n```\n#fenced\n```\n## sub\n(#paren) a#b [[#wiki]] #a/b-";
+        assert_eq!(tags(body), vec!["milk", "todo", "paren", "a/b"]);
+    }
+
+    #[test]
+    fn a_search_highlight_marks_every_term_and_escapes() {
+        let m = highlight_markup("Tom & <Jerry> tom", &["tom".into()]);
+        assert_eq!(m.matches("<span").count(), 2);
+        assert!(m.contains("&amp;") && m.contains("&lt;Jerry&gt;"));
+        assert_eq!(highlight_markup("a<b", &[]), "a&lt;b");
     }
 }

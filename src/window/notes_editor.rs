@@ -65,6 +65,15 @@ pub(super) struct Editor {
     pub(super) pin: gtk::ToggleButton,
     pub(super) delete: gtk::Button,
     pub(super) copy: gtk::Button,
+    pub(super) duplicate: gtk::Button,
+    pub(super) archive: gtk::Button,
+    /// The banner of a note in the trash, with its two answers.
+    trash_bar: gtk::Box,
+    trash_words: gtk::Label,
+    pub(super) restore: gtk::Button,
+    pub(super) forever: gtk::Button,
+    /// The formatting toolbar (off while the note cannot be edited).
+    tools: gtk::FlowBox,
     /// "Saving…", "Saved": where the autosave stands.
     pub(super) saved: gtk::Label,
     pub(super) stack: gtk::Stack,
@@ -251,7 +260,29 @@ impl Editor {
             .build();
         pin.update_property(&[gtk::accessible::Property::Label("Pin to the top")]);
         let copy = popover_item("Copy note");
-        let delete = popover_item("Delete note");
+        let delete = popover_item("Move to trash");
+        let duplicate = popover_item("Duplicate");
+        let archive = popover_item("Archive");
+        let trash_words = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .wrap(true)
+            .css_classes(["dl-secondary"])
+            .build();
+        let restore = ui_kit::button(ui_kit::ButtonKind::Text, "Restore", None);
+        let forever = ui_kit::button(ui_kit::ButtonKind::Text, "Delete forever", None);
+        let trash_bar = gtk::Box::builder()
+            .spacing(8)
+            .visible(false)
+            .css_classes(["dl-trash-bar"])
+            .build();
+        for widget in [
+            trash_words.upcast_ref::<gtk::Widget>(),
+            restore.upcast_ref(),
+            forever.upcast_ref(),
+        ] {
+            trash_bar.append(widget);
+        }
         delete.add_css_class("destructive-action");
         let back = ui_kit::icon_button("desklink-arrow-back-symbolic", "Back to notes");
         back.set_valign(gtk::Align::Center);
@@ -429,6 +460,7 @@ impl Editor {
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
             .build();
+        top.append(&trash_bar);
         top.append(&toolbar);
         top.append(&find_bar);
         top.append(&title);
@@ -460,6 +492,13 @@ impl Editor {
             pin,
             delete,
             copy,
+            duplicate,
+            archive,
+            trash_bar,
+            trash_words,
+            restore,
+            forever,
+            tools: toolbar.clone(),
             saved,
             stack,
             back,
@@ -656,10 +695,12 @@ impl Editor {
                 buffer.end_irreversible_action();
                 buffer.place_cursor(&buffer.start_iter());
                 self.pin.set_active(note.pinned);
+                self.set_trashed(Some(note));
                 self.open.replace(Some((note.id.clone(), note.modified)));
                 self.stack.set_visible_child_name("editor");
             }
             None => {
+                self.set_trashed(None);
                 self.open.replace(None);
                 self.stack.set_visible_child_name("none");
             }
@@ -673,6 +714,34 @@ impl Editor {
         self.find.matches.borrow_mut().clear();
         self.refresh_chips();
         self.sync_share();
+    }
+
+    /// A note in the trash is shown read-only with its banner; any other is
+    /// editable. Also the archive item's words.
+    pub(super) fn set_trashed(&self, note: Option<&Note>) {
+        let trashed = note.is_some_and(Note::is_trashed);
+        self.trash_bar.set_visible(trashed);
+        if let Some(note) = note.filter(|n| n.is_trashed()) {
+            let left = notes::trash_days_left(note, glib::real_time() / 1000);
+            self.trash_words.set_label(&format!(
+                "In the trash. It is deleted for good in {left} {}.",
+                if left == 1 { "day" } else { "days" }
+            ));
+        }
+        self.title.set_editable(!trashed);
+        self.body.set_editable(!trashed);
+        self.tools.set_sensitive(!trashed);
+        self.pin.set_sensitive(!trashed);
+        self.reminder_button.set_sensitive(!trashed);
+        self.delete.set_visible(!trashed);
+        self.archive.set_visible(!trashed);
+        self.duplicate.set_visible(!trashed);
+        self.archive
+            .set_label(if note.is_some_and(Note::is_archived) {
+                "Unarchive"
+            } else {
+                "Archive"
+            });
     }
 
     /// The note as text to copy: its title, a blank line, its words.
@@ -1763,11 +1832,13 @@ impl Editor {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
         list.set_width_request(200);
         list.append(&self.copy);
+        list.append(&self.duplicate);
+        list.append(&self.archive);
         list.append(&self.delete);
         popover.set_child(Some(&list));
         self.more.set_popover(Some(&popover));
         // Each item closes the menu.
-        for item in [&self.copy, &self.delete] {
+        for item in [&self.copy, &self.duplicate, &self.archive, &self.delete] {
             let popover = popover.clone();
             item.connect_clicked(move |_| popover.popdown());
         }
@@ -1971,6 +2042,25 @@ mod tests {
         let buffer = editor.body.buffer();
         buffer.place_cursor(&buffer.iter_at_offset(offset));
         editor.refresh_caret();
+    }
+
+    /// A trashed note is read-only under its banner; restoring it (a later
+    /// load) makes it editable again.
+    #[test]
+    fn a_trashed_note_is_read_only_with_a_banner() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            let mut trashed = note("text");
+            let mut meta = notes::meta_for_test();
+            meta.set("trashed", serde_json::json!(1_000), 1_000);
+            trashed.meta = Some(meta);
+            editor.load(Some(&trashed));
+            assert!(editor.trash_bar.property::<bool>("visible") && !editor.body.is_editable());
+            assert!(!editor.title.is_editable() && !editor.delete.property::<bool>("visible"));
+            editor.load(Some(&note("text")));
+            assert!(!editor.trash_bar.property::<bool>("visible") && editor.body.is_editable());
+            assert!(editor.delete.property::<bool>("visible"));
+        });
     }
 
     /// No mark is ever drawn, on the caret's line either; the stored text is

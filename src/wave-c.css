@@ -258,6 +258,7 @@ textview.note-body, textview.note-body text { background: none; color: @dl_text;
 .dl-md-p-code-bg { color: @dl_surface_2; }
 .dl-md-p-quote-bg { color: alpha(@dl_text, 0.06); }
 .dl-md-p-find-bg { color: @dl_accent_container; }
+.dl-trash-bar { padding: 6px 10px; border-radius: 8px; background: @dl_warn_container; color: @dl_on_warn_container; }
 
 /* ── Settings look (ui2): title, underlined tabs, cards, style and accent ── */
 .dl-settings-title { font-size: 1.6em; font-weight: 650; }
