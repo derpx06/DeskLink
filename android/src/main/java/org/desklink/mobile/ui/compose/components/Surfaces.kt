@@ -151,7 +151,8 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = t.surface2,
         shape = DeskLinkShape.sheet,
-        modifier = Modifier.border(1.dp, t.hairline, DeskLinkShape.sheet),
+        // No border modifier here: ModalBottomSheet applies it before the sheet slides into place, so the outline was drawn a second time at
+        // the sheet's starting place, at the top of the screen (a ghost frame over the page).
         scrimColor = Color.Black.copy(alpha = 0.40f),
         dragHandle = { BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
         content = content,
