@@ -741,6 +741,66 @@ pub(super) fn insert_link(text: &str, sel: (usize, usize)) -> Edit {
     }
 }
 
+/// The marks open at byte `at` of `line`, for a line break there: where the
+/// break goes (a caret inside a marker, or touching the content's edge, moves
+/// out of the mark), the markers that close them (inner first) and the ones
+/// that open them again on the next line (outer first). Without it Enter
+/// inside `**bold**` leaves `**bo` and `ld**`, both raw.
+fn marks_at(line: &str, mut at: usize) -> (usize, String, String) {
+    let spans = inline_spans(line, 0);
+    let marks: Vec<&Span> = spans
+        .iter()
+        .filter(|s| {
+            matches!(
+                s.style,
+                Style::Bold
+                    | Style::Italic
+                    | Style::Strike
+                    | Style::Code
+                    | Style::Highlight
+                    | Style::Underline
+                    | Style::Colour(_)
+            )
+        })
+        .collect();
+    // Where the content of a mark starts and ends (its markers are `Mark` spans at its two ends).
+    let content = |s: &Span| -> Option<(usize, usize)> {
+        let open = spans
+            .iter()
+            .find(|m| m.style == Style::Mark && m.start == s.start)?
+            .end;
+        let close = spans
+            .iter()
+            .find(|m| m.style == Style::Mark && m.end == s.end)?
+            .start;
+        Some((open, close))
+    };
+    for s in &marks {
+        if let Some((open, close)) = content(s) {
+            if at > s.start && at <= open {
+                at = s.start;
+            } else if at >= close && at < s.end {
+                at = s.end;
+            }
+        }
+    }
+    let around: Vec<(&Span, usize, usize)> = marks
+        .iter()
+        .filter(|s| s.start < at && at < s.end)
+        .filter_map(|s| content(s).map(|(open, close)| (*s, open, close)))
+        .collect();
+    let closes = around
+        .iter()
+        .rev()
+        .map(|(s, _, close)| &line[*close..s.end])
+        .collect();
+    let opens = around
+        .iter()
+        .map(|(s, open, _)| &line[s.start..*open])
+        .collect();
+    (at, closes, opens)
+}
+
 /// What Enter does at `caret` in a list or quote: the next item (the next
 /// number, an open checkbox), or, on an empty item, the end of the list.
 /// `None`: Enter is a plain newline.
@@ -749,11 +809,27 @@ pub(super) fn on_enter(text: &str, caret: usize) -> Option<Edit> {
     let kinds = line_kinds(text);
     let at = doc.line_of(caret);
     let (line, kind) = (doc.lines[at], kinds[at]);
+    let column = caret - doc.starts[at];
+    let column_byte = line
+        .char_indices()
+        .nth(column)
+        .map_or(line.len(), |(byte, _)| byte);
+    let (moved, closes, opens) = marks_at(line, column_byte);
+    // Where the break goes, in characters of the whole text.
+    let break_at = doc.starts[at] + line[..moved].chars().count();
     if !(kind.is_list() || kind == LineKind::Quote) {
-        return None;
+        if closes.is_empty() && moved == column_byte {
+            return None;
+        }
+        let to = break_at + closes.chars().count() + 1 + opens.chars().count();
+        return Some(Edit {
+            start: break_at,
+            end: break_at,
+            text: format!("{closes}\n{opens}"),
+            select: (to, to),
+        });
     }
     let prefix = prefix_len(line, kind);
-    let column = caret - doc.starts[at];
     if column < line[..prefix].chars().count() {
         return None;
     }
@@ -784,11 +860,11 @@ pub(super) fn on_enter(text: &str, caret: usize) -> Option<Edit> {
         }
         _ => line[indent.len()..prefix].to_string(),
     };
-    let insert = format!("\n{indent}{marker}");
-    let to = caret + insert.chars().count();
+    let insert = format!("{closes}\n{indent}{marker}{opens}");
+    let to = break_at + insert.chars().count();
     Some(Edit {
-        start: caret,
-        end: caret,
+        start: break_at,
+        end: break_at,
         text: insert,
         select: (to, to),
     })
@@ -1888,6 +1964,37 @@ mod tests {
         assert_eq!(go("- ", 2), Some((String::new(), (0, 0))));
         assert_eq!(go("> ", 2), Some((String::new(), (0, 0))));
         assert_eq!(go("## head", 7), None);
+    }
+
+    /// Enter inside a mark closes it on the first line and opens it on the
+    /// next, so neither line keeps a stray marker.
+    #[test]
+    fn enter_inside_a_mark_keeps_both_lines_whole() {
+        let go = |t: &str, c: usize| on_enter(t, c).map(|e| (apply(t, &e), e.select));
+        assert_eq!(
+            go("**jhello**", 5),
+            Some(("**jhe**\n**llo**".into(), (10, 10)))
+        );
+        // In a list the next item is made too, with the mark open again.
+        assert_eq!(
+            go("- **ab**", 5),
+            Some(("- **a**\n- **b**".into(), (12, 12)))
+        );
+        // Outside a mark: as before (a plain newline is the editor's own).
+        assert_eq!(go("hi **bold**", 3), None);
+        // In the marker, or at the content's edge: out of the mark, no stray stars.
+        assert_eq!(go("**bold**", 1), Some(("\n**bold**".into(), (1, 1))));
+        assert_eq!(
+            go("**bold** after", 7),
+            Some(("**bold**\n after".into(), (9, 9)))
+        );
+        // Nested marks of different kinds: inner closes first, opens last.
+        assert_eq!(
+            go("**a~~bc~~d**", 6),
+            Some(("**a~~b~~**\n**~~c~~d**".into(), (15, 15)))
+        );
+        // Code spans too.
+        assert_eq!(go("`abcd`", 3), Some(("`ab`\n`cd`".into(), (6, 6))));
     }
 
     /// A copy is the words as seen.
