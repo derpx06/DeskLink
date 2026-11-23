@@ -554,7 +554,25 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         } else {
             gtk::Orientation::Vertical
         });
-        if let Some(card) = top.last_child() {
+        if let Some(card) = named_widgets(root.upcast_ref(), "home-w-notifications")
+            .into_iter()
+            .next()
+        {
+            // Beside the hero the card is in the first row; stacked it moves
+            // under the actions (the dock and a running transfer), above the
+            // rows of cards, so the actions come first.
+            let in_top = card.parent().as_ref() == Some(top.upcast_ref::<gtk::Widget>());
+            if side && !in_top {
+                root.remove(&card);
+                top.append(&card);
+            } else if !side && in_top {
+                top.remove(&card);
+                let before = named_widgets(root.upcast_ref(), "home-row2")
+                    .into_iter()
+                    .next()
+                    .and_then(|row| row.prev_sibling());
+                root.insert_child_after(&card, before.as_ref());
+            }
             // 380 px, up to 440 on a wide window, but never more than what is
             // left beside a hero of about 640 px (a card that wants more
             // would push the window wider than it is).
@@ -565,6 +583,11 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
             });
             card.set_halign(gtk::Align::Fill);
             card.set_hexpand(!side);
+            card.set_valign(if side {
+                gtk::Align::Fill
+            } else {
+                gtk::Align::Start
+            });
         }
     }
     if let Some(grid) = named_widgets(root.upcast_ref(), "home-row2")

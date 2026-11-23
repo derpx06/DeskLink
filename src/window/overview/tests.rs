@@ -1024,6 +1024,47 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
     });
 }
 
+/// Stacked (under the width where the notifications sit beside the hero) the
+/// action dock comes before the Notifications card; beside the hero the card is
+/// in the first row again. (Needs a display.)
+#[test]
+fn stacked_home_puts_the_actions_above_the_notifications() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        let imp = window.imp();
+        imp.compact.set(false);
+        imp.wide.set(true);
+        window.show_page("home");
+        window.refresh_devices();
+        spin();
+        spin();
+        let root = shown(&window, "home-studio")
+            .and_downcast::<gtk::Box>()
+            .expect("Home's body");
+        let index_of = |is: &dyn Fn(&gtk::Widget) -> bool| {
+            std::iter::successors(root.first_child(), |c| c.next_sibling())
+                .position(|child| is(&child))
+        };
+        let dock = |w: &gtk::Widget| w.is::<gtk::FlowBox>();
+        let card = |w: &gtk::Widget| w.has_css_class("home-card-notifications");
+        studio::relayout(&root, 900, false);
+        spin();
+        let (dock_at, card_at) = (index_of(&dock), index_of(&card));
+        assert!(
+            dock_at.is_some() && card_at.is_some() && dock_at < card_at,
+            "stacked: dock {dock_at:?} before the notifications {card_at:?}"
+        );
+        studio::relayout(&root, 1440, false);
+        spin();
+        assert!(
+            index_of(&card).is_none(),
+            "beside the hero: not a row of its own"
+        );
+        window.close();
+    });
+}
+
 /// Two phones, the second selected: Home's transfer card takes its progress
 /// from the second phone's transfer, never from the first phone's, on every
 /// tick. (Needs a display.)
