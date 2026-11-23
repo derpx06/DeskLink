@@ -634,5 +634,100 @@
     "B discards the blob, keeps h in its need list, retries at most 3 times per connection"
    ]
   }
- ]
+ ],
+ "refs": [
+  {
+   "name": "image line",
+   "line": "![holiday.jpg](desklink-attachment:abababababababababababababababababababababababababababababababab)",
+   "parse": {
+    "image": true,
+    "name": "holiday.jpg",
+    "hash": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "name": "file line",
+   "line": "[report.pdf](desklink-attachment:abababababababababababababababababababababababababababababababab)",
+   "parse": {
+    "image": false,
+    "name": "report.pdf",
+    "hash": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "name": "escaped brackets",
+   "line": "[a \\[1\\].txt](desklink-attachment:abababababababababababababababababababababababababababababababab)",
+   "parse": {
+    "image": false,
+    "name": "a [1].txt",
+    "hash": "abababababababababababababababababababababababababababababababab"
+   }
+  },
+  {
+   "name": "uppercase hash stays a paragraph",
+   "line": "[x](desklink-attachment:ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB)",
+   "parse": null
+  },
+  {
+   "name": "short hash stays a paragraph",
+   "line": "[x](desklink-attachment:abc)",
+   "parse": null
+  },
+  {
+   "name": "extra text stays a paragraph",
+   "line": "see [x](desklink-attachment:abababababababababababababababababababababababababababababababab) here",
+   "parse": null
+  }
+ ],
+ "tombstone": {
+  "fieldPrefix": "rm_",
+  "hashChars": 29,
+  "cases": [
+   {
+    "name": "removed",
+    "f": {
+     "rm_ababababababababababababababa": [
+      1,
+      5
+     ]
+    },
+    "hash": "abababababababababababababababababababababababababababababababab",
+    "live": false
+   },
+   {
+    "name": "re-added",
+    "f": {
+     "rm_ababababababababababababababa": [
+      0,
+      6
+     ]
+    },
+    "hash": "abababababababababababababababababababababababababababababababab",
+    "live": true
+   },
+   {
+    "name": "no field",
+    "f": {},
+    "hash": "abababababababababababababababababababababababababababababababab",
+    "live": true
+   }
+  ]
+ },
+ "offer": {
+  "folder": "notes-att",
+  "relpath": "<sha256>",
+  "filename": "<sha256>",
+  "contentSha256": "<sha256>",
+  "totalSize": "<s>",
+  "mtime": 0
+ },
+ "blob": {
+  "magic": "DLAB",
+  "version": 1,
+  "headerBytes": 33,
+  "chunkBytes": 1048576,
+  "tagBytes": 16,
+  "gcGraceMs": 604800000,
+  "maxTries": 3
+ }
 }
