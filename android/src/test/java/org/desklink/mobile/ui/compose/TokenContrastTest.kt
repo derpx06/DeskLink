@@ -119,6 +119,15 @@ class TokenContrastTest {
         )
     }
 
+    /** Small text in the faint colour (a hint, a time) is read as text: 4.5:1 on the card and on the page, not only the 3:1 of a glyph. */
+    @Test
+    fun faintTextMeetsTheTextRatio() {
+        for (t in listOf(LightTokens, DarkTokens)) {
+            assertTrue("faint on surface ${ratio(t.textFaint, t.surface)}", ratio(t.textFaint, t.surface) >= 4.5)
+            assertTrue("faint on the page ${ratio(t.textFaint, t.bg)}", ratio(t.textFaint, t.bg) >= 4.5)
+        }
+    }
+
     /** The layers step in tone: bg, card, raised, sheet are four different colours in every palette but the strict ones may tie raised and sheet. */
     @Test
     fun layersAreDistinctInTheSoftPalettes() {
