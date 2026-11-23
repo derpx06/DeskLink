@@ -500,7 +500,7 @@ fn theme_path(dir: &std::path::Path) -> std::path::PathBuf {
 /// The stored theme in `dir`. Migration, when none is stored: "match the
 /// system look" on is the System look; a person who had changed an
 /// appearance setting (style, accent) keeps the earlier look, Classic;
-/// everyone else (a fresh config) gets Mango.
+/// everyone else (a fresh config) gets Neutral.
 pub(crate) fn load_theme_from(dir: &std::path::Path) -> super::tokens::Theme {
     use super::tokens::Theme;
     if let Some(theme) = std::fs::read_to_string(theme_path(dir))
@@ -521,7 +521,7 @@ pub(crate) fn load_theme_from(dir: &std::path::Path) -> super::tokens::Theme {
     {
         Theme::Classic
     } else {
-        Theme::Mango
+        Theme::Neutral
     }
 }
 
@@ -537,7 +537,7 @@ pub(crate) fn save_theme_to(
 /// change of style or accent cannot turn it into another one.
 pub(crate) fn load_theme() -> super::tokens::Theme {
     let Some(dir) = config_dir() else {
-        return super::tokens::Theme::Mango;
+        return super::tokens::Theme::Neutral;
     };
     let theme = load_theme_from(&dir);
     if !theme_path(&dir).exists() {

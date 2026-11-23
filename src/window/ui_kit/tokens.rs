@@ -153,11 +153,11 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
 /// (a swatch, Custom or System) and works on any of them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Theme {
-    /// The default: warm espresso and ripe-mango cream (`MANGO`).
+    /// Warm espresso and ripe-mango cream (`MANGO`).
     Mango,
     /// The earlier look: a gradient wash and surfaces tinted by the accent.
     Classic,
-    /// Plain greys, no tint at all: the accent is the only colour.
+    /// The default: plain greys, no tint at all: the accent is the only colour.
     Neutral,
     /// libadwaita's plain surfaces and the system's own accent.
     System,
@@ -190,16 +190,19 @@ impl Theme {
     }
 }
 
+/// Where `Theme::Neutral` sits in `Theme::ALL`: the theme before one is chosen.
+const NEUTRAL_AT: u8 = 2;
+
 #[cfg(not(test))]
-static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(NEUTRAL_AT);
 
 // Tests run in parallel: each test thread keeps its own theme.
 #[cfg(test)]
 thread_local! {
-    static THEME: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    static THEME: std::cell::Cell<u8> = const { std::cell::Cell::new(NEUTRAL_AT) };
 }
 
-/// The theme in force (Mango until one is chosen or loaded).
+/// The theme in force (Neutral until one is chosen or loaded).
 pub(crate) fn theme() -> Theme {
     #[cfg(not(test))]
     let at = THEME.load(std::sync::atomic::Ordering::Relaxed);
@@ -536,7 +539,7 @@ pub(crate) fn set_match_system(on: bool) {
     set_theme(if on {
         Theme::System
     } else if theme() == Theme::System {
-        Theme::Mango
+        Theme::Neutral
     } else {
         theme()
     });
@@ -1273,15 +1276,15 @@ mod tests {
         }
     }
 
-    /// A fresh config is Mango, style System, accent System; the old
+    /// A fresh config is Neutral, style System, accent System; the old
     /// "match the system look" becomes the System look, an earlier appearance
     /// choice keeps Classic, a stored theme wins.
     #[test]
-    fn a_fresh_config_is_mango_and_old_choices_migrate() {
+    fn a_fresh_config_is_neutral_and_old_choices_migrate() {
         use super::super::accent;
         let dir = std::env::temp_dir().join(format!("desklink-theme-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(accent::load_theme_from(&dir), Theme::Mango);
+        assert_eq!(accent::load_theme_from(&dir), Theme::Neutral);
         assert_eq!(accent::load_from(&dir), "system", "accent");
         assert!(!accent::load_match_from(&dir));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1289,8 +1292,8 @@ mod tests {
         assert_eq!(accent::load_theme_from(&dir), Theme::Classic);
         accent::save_match_to(&dir, true).unwrap();
         assert_eq!(accent::load_theme_from(&dir), Theme::System);
-        accent::save_theme_to(&dir, Theme::Neutral).unwrap();
-        assert_eq!(accent::load_theme_from(&dir), Theme::Neutral);
+        accent::save_theme_to(&dir, Theme::Mango).unwrap();
+        assert_eq!(accent::load_theme_from(&dir), Theme::Mango);
         std::fs::write(dir.join("appearance-theme"), "plaid").unwrap();
         assert_eq!(
             accent::load_theme_from(&dir),
@@ -1298,7 +1301,7 @@ mod tests {
             "a bad file migrates"
         );
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(theme(), Theme::Mango, "the process default");
+        assert_eq!(theme(), Theme::Neutral, "the process default");
     }
 
     /// The stylesheets name no fixed blue or green for an accent: what the

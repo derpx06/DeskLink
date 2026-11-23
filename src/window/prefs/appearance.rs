@@ -34,7 +34,7 @@ thread_local! {
 /// Turns "Match the system look" as a click does (the debug `systemlook` verb).
 #[cfg(debug_assertions)]
 pub(in crate::window) fn choose_system_look(on: bool) {
-    choose_theme(if on { "system" } else { "mango" });
+    choose_theme(if on { "system" } else { "neutral" });
 }
 
 /// Chooses a theme as a click on its card does (the debug `theme` verb).
@@ -655,7 +655,7 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     }
 }
 
-/// "Theme": Mango (the default) or the system look, two thumbnail cards.
+/// "Theme": Neutral (the default), Mango or the system look, two thumbnail cards.
 /// The system look is the plain neutral surfaces and the system's own accent
 /// (the swatches show disabled while it is on); the choice is the local
 /// `appearance-match-system` preference, as the switch it replaced.
