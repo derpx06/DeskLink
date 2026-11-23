@@ -48,6 +48,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     daemon::pairing_commands::forget_proven(device_id);
     daemon::packet_handler::forget_links(device_id);
     daemon::state::forget_error_time(device_id);
+    daemon::state::forget_art_requests(device_id);
     sync::forget_device(device_id);
     session_lock::forget_unlock(device_id);
     crate::device_links::gallery::forget(device_id);
@@ -73,6 +74,7 @@ mod tests {
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
             "device_links/sync.rs:STATE",
+            "device_links/daemon/state.rs:ASKED",
             "device_links/mpris.rs:ART_SENT",
             "device_links/mpris.rs:LATEST",
             "device_links/webrtc/transfer_manager/store.rs:CANCELLED",

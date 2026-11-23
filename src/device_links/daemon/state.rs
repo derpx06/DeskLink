@@ -582,13 +582,24 @@ pub(super) fn update_media_from_packet(
     None
 }
 
+/// The cover each phone was last asked for, and when.
+static ASKED: Mutex<Option<HashMap<String, (String, std::time::Instant)>>> = Mutex::new(None);
+
+/// Drops what was asked of `device_id` (an unpair or a new certificate).
+pub(crate) fn forget_art_requests(device_id: &str) {
+    if let Ok(mut asked) = ASKED.lock() {
+        if let Some(asked) = asked.as_mut() {
+            asked.remove(device_id);
+        }
+    }
+}
+
 /// How long a cover asked for is not asked for again.
 const ART_REQUEST_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Whether `url` for `device_id` was not asked for within [`ART_REQUEST_EVERY`]
 /// (and notes that it is now).
 fn art_request_due(device_id: &str, url: &str, now: std::time::Instant) -> bool {
-    static ASKED: Mutex<Option<HashMap<String, (String, std::time::Instant)>>> = Mutex::new(None);
     let Ok(mut asked) = ASKED.lock() else {
         return false;
     };
