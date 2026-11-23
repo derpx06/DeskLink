@@ -22,8 +22,8 @@ class InlineColours(
 )
 
 /**
- * One block's inline marks as styles over the raw text. [hide] (a block that is not focused) cuts the markers out of what is
- * shown, with an [OffsetMapping] for the caret; a focused block keeps every marker (dimmed) so the mapping is the identity.
+ * One block's inline marks as styles over the raw text. [hide] cuts the markers out of what is shown (the focused block too: the text looks
+ * finished while it is typed), with an [OffsetMapping] for the caret.
  */
 class InlineTransformation(private val hide: Boolean, private val c: InlineColours) : VisualTransformation {
     private class Cut(val start: Int, val end: Int)

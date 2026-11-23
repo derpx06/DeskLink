@@ -118,7 +118,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     }
     val colours = rememberInlineColours()
     val raw = b.isMultiLine || b is Divider
-    val inner = if (raw) VisualTransformation.None else remember(hasFocus, c.readOnly, colours) { InlineTransformation(!hasFocus || c.readOnly, colours) }
+    val inner = if (raw) VisualTransformation.None else remember(colours) { InlineTransformation(true, colours) }
     val vt = remember(inner) { SentinelTransformation(inner) }
     // Bumped when the engine refused or ignored a field change, so the field is shown the engine's value again.
     var tick by remember { mutableIntStateOf(0) }

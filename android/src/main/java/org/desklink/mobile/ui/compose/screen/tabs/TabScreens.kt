@@ -356,7 +356,8 @@ fun NotesTab(
     var searchHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (wide) runCatching { paneFocus.requestFocus() } }
     LaunchedEffect(editing) { if (editing == null) list.focus = false }
-    val railShown = threeColumns && segment == 0 && list.railOpen
+    // No separate rail column: the views are always the chip row at the top of the list.
+    val railShown = false
     val listPane: @Composable () -> Unit = {
     Box(
         Modifier.fillMaxSize().screenTopPadding()
@@ -375,7 +376,6 @@ fun NotesTab(
         org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.notes_title), sub, Modifier.padding(top = 10.dp)) {
             // The same height with or without the buttons, so the segments below do not jump when the view changes.
             if (segment == 0) {
-                if (threeColumns) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_sidebar, stringResource(if (list.railOpen) R.string.notes_rail_hide else R.string.notes_rail_show), { list.toggleRail() })
                 if (wide && editing != null) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_aspect_ratio, stringResource(R.string.notes_focus_enter), { list.focus = true })
                 org.desklink.mobile.plugins.notes.NotesSortButton(list)
             } else Spacer(Modifier.height(48.dp))
