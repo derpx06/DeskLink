@@ -289,14 +289,6 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 onRedo = { c.run("redo") },
                 readOnly = readOnly,
             ) { close ->
-                if (!source) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_find)) }, onClick = { close(); c.findOpen = true })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_outline)) }, onClick = { close(); showOutline = true })
-                }
-                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_md)) }, onClick = { close(); runCatching { NoteShare.shareMarkdown(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
-                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_text)) }, onClick = { close(); runCatching { NoteShare.sharePlain(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
-                DropdownMenuItem(text = { Text(stringResource(R.string.nr_copy_md)) }, onClick = { close(); NoteShare.copyMarkdown(context, title, body); DeskToast.show(context, R.string.nr_copied_md) })
-                DropdownMenuItem(text = { Text(stringResource(R.string.nr_print)) }, onClick = { close(); runCatching { NoteShare.print(context, title, body, look) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
                 if (readOnly) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_restore)) }, onClick = { close(); id?.let { if (NotesStore.restore(context, it)) { trashed = false; DeskToast.show(context, R.string.ne_restored) } } })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_delete_forever)) }, onClick = { close(); deleteNote() })
@@ -308,6 +300,14 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     DropdownMenuItem(text = { Text(stringResource(if (source) R.string.ne_source_off else R.string.ne_source_on)) }, onClick = { close(); showSource(!source) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete)) }, onClick = { close(); deleteNote() })
                 }
+                if (!source) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_find)) }, onClick = { close(); c.findOpen = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_outline)) }, onClick = { close(); showOutline = true })
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_md)) }, onClick = { close(); runCatching { NoteShare.shareMarkdown(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_text)) }, onClick = { close(); runCatching { NoteShare.sharePlain(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_copy_md)) }, onClick = { close(); NoteShare.copyMarkdown(context, title, body); DeskToast.show(context, R.string.nr_copied_md) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_print)) }, onClick = { close(); runCatching { NoteShare.print(context, title, body, look) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
             }
             if (c.findOpen && !source) FindBar(c, onStep = { c.findCurrent()?.let { scrollToBlock(it.block) } }, onClose = { c.findOpen = false })
             if (inPane) toolbar()
