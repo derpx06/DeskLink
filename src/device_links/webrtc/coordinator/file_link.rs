@@ -260,6 +260,12 @@ pub(super) fn new_transfer_manager(
             completed.transfer_id,
             completed.path.display()
         );
+        // A notes attachment (a hash for a name) went across: its temp copy goes.
+        if !completed.incoming {
+            if let Some(name) = completed.path.to_str() {
+                crate::device_links::notes::att_sent(name);
+            }
+        }
         if let Some(capture_id) = completed
             .capture_id
             .as_deref()

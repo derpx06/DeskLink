@@ -336,6 +336,8 @@ pub(crate) fn on_feature_ready(device_id: &str) {
         // Folder sync (F8): runs only while connected. Without this the
         // Bucket's worker never counts the phone as ready and nothing syncs.
         super::folders::link(&device_id, true);
+        // Notes attachments (notes-att-v1): only with a phone that has the capability.
+        super::notes::att_open(&device_id);
         match super::sync::begin_wait(&device_id) {
             // Their `have` came before our ready: send now.
             None => send_initial_snapshots(&device_id),

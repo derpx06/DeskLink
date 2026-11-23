@@ -74,6 +74,7 @@ mod tests {
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
             "device_links/sync.rs:STATE",
+            "device_links/notes/att_hub.rs:HUB",
             "device_links/daemon/state.rs:ASKED",
             "device_links/mpris.rs:ART_SENT",
             "device_links/mpris.rs:LATEST",
@@ -124,6 +125,15 @@ mod tests {
             // Notes' colours, reminders and saved searches: keyed by note id,
             // not by phone; they go when their note does (`Local::prune`).
             "window/notes_local.rs:LOCAL",
+            // Notes attachments, keyed by content hash (not by phone): what a
+            // blob's transfer shows, the plaintext copies a send reads (removed
+            // when it is acknowledged, when the link ends, or a day on), and the
+            // open note's manifest, sizes and pictures. The sessions, which are
+            // per phone, are forgotten (`notes::forget_peer` closes them).
+            "device_links/notes/att_hub.rs:COPIES",
+            "device_links/notes/att_hub.rs:STATUS",
+            "window/notes_editor/att.rs:DIMS",
+            "window/notes_editor/att.rs:ENTRIES",
             "remote_control.rs:OPEN_WINDOWS",
             "shell_dbus/model.rs:LIVE_SINCE",
             // The device card preview's last drawn battery level and link

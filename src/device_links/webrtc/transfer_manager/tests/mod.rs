@@ -35,6 +35,7 @@ mod file_thread;
 mod frames;
 mod lane;
 mod names;
+mod notes_att;
 mod phone_offer;
 mod placing;
 mod reconnect;

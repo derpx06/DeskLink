@@ -208,7 +208,7 @@ fn the_attachment_manifest_as_written() {
 }
 
 #[test]
-fn the_capability_constants_are_mirrored_and_only_meta_is_advertised() {
+fn the_capability_constants_are_mirrored_and_both_markers_are_advertised() {
     use crate::device_links::packet::{PACKET_TYPE_NOTES_ATT_V1, PACKET_TYPE_NOTES_META_V1};
     assert_eq!(PACKET_TYPE_NOTES_META_V1, "desklink.notes.meta.v1");
     assert_eq!(PACKET_TYPE_NOTES_ATT_V1, "desklink.notes.att.v1");
@@ -226,11 +226,12 @@ fn the_capability_constants_are_mirrored_and_only_meta_is_advertised() {
     assert!(has(&types["packetTypes"], PACKET_TYPE_NOTES_ATT_V1));
     for side in ["desk", "phone"] {
         assert!(has(&profile[side], PACKET_TYPE_NOTES_META_V1), "{side}");
-        assert!(!has(&profile[side], PACKET_TYPE_NOTES_ATT_V1), "{side}");
+        // Advertised since the handlers exist (attneed/attack/attnone and the notes-att transfer).
+        assert!(has(&profile[side], PACKET_TYPE_NOTES_ATT_V1), "{side}");
     }
     let ours = crate::device_links::features::webrtc_profile();
     assert!(ours.contains(&PACKET_TYPE_NOTES_META_V1));
-    assert!(!ours.contains(&PACKET_TYPE_NOTES_ATT_V1));
+    assert!(ours.contains(&PACKET_TYPE_NOTES_ATT_V1));
 }
 
 #[test]

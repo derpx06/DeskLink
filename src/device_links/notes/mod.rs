@@ -22,9 +22,10 @@ use serde_json::{json, Value};
 
 use super::packet::{NetworkPacket, PACKET_TYPE_NOTES, PACKET_TYPE_SNIPPETS};
 
-// ponytail: the reference and removal rules only; storage, ops and UI are Phase 3 work (not done).
-#[allow(dead_code)]
 mod att;
+mod att_hub;
+mod att_store;
+mod att_sync;
 mod edits;
 mod merge;
 mod meta;
@@ -47,6 +48,36 @@ pub(crate) use edits::{
     remove_duplicate_copies, restore, snippets, trash, trash_days_left, trashed_notes,
 };
 pub(crate) use model::{Note, Snippet};
+// Attachments (notes-att-v1): the editor's and the transfer manager's surface.
+pub(crate) use att::{
+    add as add_attachment, body_changes, clean_name, entries_of, format_ref, guess_mime, is_image,
+    parse_ref, revive_in, status_for, tombstone_in, Added, AttRef, NoteStatus, Refusal,
+};
+pub(crate) use att_hub::{
+    arrived as att_arrived, blobs as att_blobs, close as att_close, connected as att_connected,
+    freeable as att_freeable, offer_verdict as att_offer_verdict, open as att_open,
+    receive_ended as att_receive_ended, retry as att_retry, sent as att_sent,
+    status_of as att_status_of, sweep as att_sweep, FOLDER as ATT_FOLDER,
+};
+pub(crate) use att_sync::{Progress as AttProgress, Verdict as AttVerdict};
+pub(crate) use meta::PHOTO_PICK_MAX_BYTES;
+
+/// The clock the editor's saves use (ms).
+pub(crate) fn now_for_edits() -> i64 {
+    now_ms()
+}
+
+/// Forgets the attachment sessions and statuses (tests that install a new shelf).
+#[cfg(test)]
+pub(crate) fn att_reset_for_test() {
+    att_hub::reset_for_test();
+}
+
+/// Makes the attachment store's cap small (tests); `None` restores 2 GiB.
+#[cfg(test)]
+pub(crate) fn att_set_cap_for_test(cap: Option<i64>) {
+    att_hub::CAP_FOR_TEST.store(cap.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+}
 
 /// Writes a meta field on a bare note, for the window's tests.
 #[cfg(test)]
@@ -129,6 +160,9 @@ pub(crate) fn install(dir: PathBuf) {
         *store = Some(Store { dir, shelf });
     }
     GENERATION.fetch_add(1, Ordering::Relaxed);
+    // Blobs nobody refers to go 7 days after the last reference (section 7).
+    #[cfg(not(test))]
+    att_hub::start_sweeper();
 }
 
 /// "Try Again" after the shelf could not be read: reads the file again; if
@@ -222,6 +256,12 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) -> Vec<NetworkP
         super::limits::log_limited("notes-rate", "Too many note packets from a phone; dropped");
         return Vec::new();
     }
+    // The attachment ops (notes-att-v1) are not the shelf's: a phone without
+    // the capability that sends one is ignored.
+    if att_sync::is_att_op(packet) {
+        att_hub::on_op(device_id, packet);
+        return Vec::new();
+    }
     let before = GENERATION.load(Ordering::Relaxed);
     let answers =
         with_shelf(|shelf| handle_from(shelf, kind, packet, device_id)).unwrap_or_default();
@@ -245,6 +285,10 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) -> Vec<NetworkP
                 }
             });
         }
+    }
+    // A note landed: the blobs it names may be missing here.
+    if packet.get_str("op") == Some("items") && kind == Kind::Notes {
+        att_hub::note_merged(device_id);
     }
     debug_log!(
         "[Notes] {} {} from {device_id}: {} answers",
@@ -300,6 +344,7 @@ fn mark_relayed(others: &[String], packet: &NetworkPacket) {
 
 /// A phone was unpaired: what the notes remembered of it goes (the notes stay).
 pub(crate) fn forget_peer(device_id: &str) {
+    att_hub::close(device_id);
     with_shelf(|shelf| {
         shelf.forget_phone(device_id);
         ((), false)
@@ -396,6 +441,8 @@ fn fits_one_packet(item: &impl Serialize) -> bool {
     serde_json::to_string(item).is_ok_and(|json| json.len() < MAX_PACKET_BYTES - PACKET_OVERHEAD)
 }
 
+#[cfg(test)]
+mod att_tests;
 #[cfg(test)]
 mod meta_tests;
 #[cfg(test)]

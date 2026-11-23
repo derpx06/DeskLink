@@ -29,7 +29,6 @@ pub(crate) const NOTE_MAX_BYTES: i64 = 300 * MIB;
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const STORE_CAP_BYTES: i64 = 2048 * MIB;
 // UI-only on the wire: the pick limit and the drawing tool's own PNG limit.
-#[allow(dead_code)]
 pub(crate) const PHOTO_PICK_MAX_BYTES: i64 = 30 * MIB;
 #[allow(dead_code)]
 pub(crate) const DRAWING_MAX_BYTES: i64 = 6 * MIB;
@@ -70,10 +69,15 @@ pub(crate) enum StoreVerdict {
 // ponytail: Phase 3 attachments use it; tests pin it now.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn store_verdict(used: i64, add: i64) -> StoreVerdict {
+    store_verdict_in(used, add, STORE_CAP_BYTES)
+}
+
+/// [`store_verdict`] for a store of `cap` bytes.
+pub(crate) fn store_verdict_in(used: i64, add: i64, cap: i64) -> StoreVerdict {
     let total = used.saturating_add(add);
-    if total > STORE_CAP_BYTES {
+    if total > cap {
         StoreVerdict::Refuse
-    } else if total.saturating_mul(5) >= STORE_CAP_BYTES * 4 {
+    } else if total.saturating_mul(5) >= cap.saturating_mul(4) {
         StoreVerdict::Warn
     } else {
         StoreVerdict::Ok

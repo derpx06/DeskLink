@@ -166,6 +166,8 @@ pub fn note_ready(device_id: &str, ready: bool) {
     });
     if news && !ready {
         crate::device_links::folders::link(device_id, false);
+        // The attachment session (tries are per connection) ends with the link.
+        crate::device_links::notes::att_close(device_id);
     }
     if news {
         record(

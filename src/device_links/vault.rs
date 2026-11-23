@@ -46,6 +46,12 @@ fn key(dir: &Path) -> Result<[u8; 32], String> {
     Ok(key)
 }
 
+/// `dir`'s key, for files of another layout sealed under it (the attachment
+/// blobs, which must not be less protected than the notes naming them).
+pub(crate) fn key_of(dir: &Path) -> Result<[u8; 32], String> {
+    key(dir)
+}
+
 fn create_private_dir(dir: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
