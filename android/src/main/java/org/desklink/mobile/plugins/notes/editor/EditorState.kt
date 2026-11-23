@@ -364,6 +364,7 @@ class EditorState(
         val end = at + lines.size
         if (end >= l.size || !l[end].current.let { it is Paragraph && it.text.isEmpty() }) l.add(end, mk(Paragraph("")))
         EditResult.Focus(l[end].key)
+    }
 
     /** `/filter` replaced by [text] (a note link, a date): the caret goes after it. Refused as too long like typing. */
     fun insertAtSlash(key: Long, q: SlashQuery, text: String): EditResult = insertText(key, q.start, q.end, text)
