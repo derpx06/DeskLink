@@ -102,12 +102,13 @@ class NoteBlockEditorTest {
         waitBody(id, "> ")
     }
 
-    @Test fun attachmentsInTheSlashMenuAreDisabledAndSaySoon() {
+    @Test fun attachmentsInTheSlashMenuAreOfferedNotComingSoon() {
         val id = note("")
         open(id)
         focused(0).performTextReplacement("/ima")
         compose.onNodeWithText("Image").assertExists()
-        compose.onNodeWithText("Coming soon").assertExists()
+        compose.onNodeWithText("Coming soon").assertDoesNotExist()
+        compose.onNodeWithText("A photo from your phone").assertExists()
     }
 
     @Test fun theToolbarWrapsASelectionInBoldAndShowsActiveHeadings() {

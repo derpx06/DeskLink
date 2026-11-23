@@ -56,7 +56,7 @@ internal fun slashName(id: String): Int = when (id) {
     "bullet" -> R.string.ne_slash_bullet; "numbered" -> R.string.ne_slash_numbered; "todo" -> R.string.ne_slash_todo
     "quote" -> R.string.ne_slash_quote; "code" -> R.string.ne_slash_code; "divider" -> R.string.ne_slash_divider
     "callout" -> R.string.ne_slash_callout; "table" -> R.string.ne_slash_table; "toggle" -> R.string.ne_slash_toggle
-    "image" -> R.string.ne_slash_image; else -> R.string.ne_slash_file
+    "image" -> R.string.ne_slash_image; "camera" -> R.string.att_slash_camera; else -> R.string.ne_slash_file
 }
 
 @StringRes
@@ -65,7 +65,7 @@ internal fun slashHint(id: String): Int = when (id) {
     "bullet" -> R.string.ne_slash_bullet_hint; "numbered" -> R.string.ne_slash_numbered_hint; "todo" -> R.string.ne_slash_todo_hint
     "quote" -> R.string.ne_slash_quote_hint; "code" -> R.string.ne_slash_code_hint; "divider" -> R.string.ne_slash_divider_hint
     "callout" -> R.string.ne_slash_callout_hint; "table" -> R.string.ne_slash_table_hint; "toggle" -> R.string.ne_slash_toggle_hint
-    "image" -> R.string.ne_slash_image_hint; else -> R.string.ne_slash_file_hint
+    "image" -> R.string.ne_slash_image_hint; "camera" -> R.string.att_slash_camera_hint; else -> R.string.ne_slash_file_hint
 }
 
 /** A drawable for the item or, without one, the letters that stand for it. */
@@ -74,7 +74,7 @@ private fun slashFace(id: String): Pair<Int?, String> = when (id) {
     "bullet" -> null to "•"; "numbered" -> null to "1."; "quote" -> null to "“"; "divider" -> null to "—"
     "todo" -> R.drawable.sym_check_circle to ""; "code" -> R.drawable.sym_terminal to ""; "callout" -> R.drawable.sym_info to ""
     "table" -> R.drawable.sym_description to ""; "toggle" -> R.drawable.sym_expand_more to ""
-    "image" -> R.drawable.sym_image to ""; else -> R.drawable.sym_upload_file to ""
+    "image" -> R.drawable.sym_image to ""; "camera" -> R.drawable.ic_stroke_camera to ""; else -> R.drawable.sym_upload_file to ""
 }
 
 private val RowHeight = 48.dp

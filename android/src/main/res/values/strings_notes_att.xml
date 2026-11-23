@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notes attachments (notes-att-v1): the attach menu, the cards in a note, the viewer, the gallery and the sync line. -->
+    <string name="att_tool_attach">Attach</string>
+    <string name="att_tip_attach">Attach a photo, video or file</string>
+    <string name="att_menu_photo">Photo or video</string>
+    <string name="att_menu_file">File</string>
+    <string name="att_menu_camera">Camera</string>
+    <string name="att_menu_paste">Paste image</string>
+    <string name="att_slash_camera">Camera</string>
+    <string name="att_slash_camera_hint">Take a photo</string>
+
+    <string name="att_err_photo_pick">That photo is over 30 MB. Pick a smaller one.</string>
+    <string name="att_err_photo">Too large: photos can be up to 10 MB.</string>
+    <string name="att_err_video">Too large: videos can be up to 50 MB.</string>
+    <string name="att_err_file">Too large: files can be up to 50 MB.</string>
+    <string name="att_err_audio">Too large: voice notes can be up to 25 MB or 20 minutes.</string>
+    <string name="att_err_note_full">A note can hold 20 attachments and 300 MB.</string>
+    <string name="att_err_store_full">Attachment storage is full (2 GB). Remove old attachments to free space.</string>
+    <string name="att_err_meta_full">This note\'s attachment list is full. Copy the note to add more.</string>
+    <string name="att_err_unreadable">Couldn\'t read that file.</string>
+    <string name="att_err_no_camera">No camera app is available.</string>
+    <string name="att_err_no_note">The note could not be saved, so nothing was attached.</string>
+    <string name="att_warn_store">Attachment storage is 80% full.</string>
+
+    <string name="att_unavailable">Attachment unavailable</string>
+    <string name="att_state_waiting">Waiting to sync</string>
+    <string name="att_state_receiving">Syncing %1$d%%</string>
+    <string name="att_state_failed">Couldn\'t sync</string>
+    <string name="att_retry">Retry</string>
+    <string name="att_sync_progress">Syncing %1$d of %2$d files</string>
+    <plurals name="att_sync_waiting">
+        <item quantity="one">%1$d file is waiting for a computer</item>
+        <item quantity="other">%1$d files are waiting for a computer</item>
+    </plurals>
+    <plurals name="att_sync_failed">
+        <item quantity="one">%1$d file couldn\'t sync</item>
+        <item quantity="other">%1$d files couldn\'t sync</item>
+    </plurals>
+
+    <string name="att_cd_image">Image: %1$s</string>
+    <string name="att_cd_video">Video: %1$s, %2$s</string>
+    <string name="att_cd_audio">Voice: %1$s, %2$s</string>
+    <string name="att_cd_file">File: %1$s, %2$s</string>
+    <string name="att_play">Play</string>
+    <string name="att_pause">Pause</string>
+
+    <string name="att_open">Open</string>
+    <string name="att_share">Share</string>
+    <string name="att_save">Save to…</string>
+    <string name="att_rename">Rename</string>
+    <string name="att_replace">Replace</string>
+    <string name="att_remove">Remove</string>
+    <string name="att_more">More actions</string>
+    <string name="att_close">Close</string>
+    <string name="att_removed">Attachment removed. It stays on this phone for 7 days.</string>
+    <string name="att_saved">Saved</string>
+    <string name="att_no_app">No app can open this file.</string>
+    <string name="att_rename_title">Rename attachment</string>
+    <string name="att_rename_hint">Name</string>
+    <string name="att_cancel">Cancel</string>
+    <string name="att_ok">Save</string>
+
+    <string name="att_gallery">Attachments</string>
+    <string name="att_gallery_title">Attachments (%1$d)</string>
+    <string name="att_gallery_empty">No attachments in this note.</string>
+    <string name="att_free_space">Free up %1$s</string>
+    <string name="att_freed">Freed %1$s</string>
+</resources>

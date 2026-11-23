@@ -31,6 +31,12 @@ object AttHub {
 
     @Synchronized fun session(deviceId: String): AttSync? = sessions[deviceId]
 
+    /** Whether a desk with the capability is connected (so a missing blob is on its way rather than waiting). */
+    @Synchronized fun connected(): Boolean = connectedForTest ?: sessions.isNotEmpty()
+
+    /** Tests (screenshots) say whether a desk is connected. */
+    @Volatile internal var connectedForTest: Boolean? = null
+
     @Synchronized fun sending(): Set<String> = sends.toSet()
 
     /** A desk with the capability is ready: its session starts clean (tries are per connection) and asks for what is missing. */
