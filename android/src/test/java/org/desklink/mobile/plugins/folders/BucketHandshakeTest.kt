@@ -60,7 +60,7 @@ class BucketRescanTest {
 
     @Test
     fun withTheScreenOffOnlyTheBackstopRuns() {
-        assertEquals(15 * 60_000L, BucketRescan.every(screenOn = false, quietScans = 0))
-        assertEquals(15 * 60_000L, BucketRescan.every(screenOn = false, quietScans = 9))
+        assertEquals(2 * 60_000L, BucketRescan.every(screenOn = false, quietScans = 0))
+        assertEquals(2 * 60_000L, BucketRescan.every(screenOn = false, quietScans = 9))
     }
 }
