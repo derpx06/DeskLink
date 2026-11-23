@@ -62,6 +62,9 @@ fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) 
     }
 }
 
+/** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, felt heavy). */
+internal const val GLOW_STRENGTH = 0.7f
+
 /**
  * The page glow: a blue radial from the top left, a teal one on the right, a faint violet at the bottom left, drifting slowly
  * (14 s, only while the window has focus and motion is not reduced). The colour crossfades 300 ms when [tone] changes. Draws
@@ -93,8 +96,8 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         val d = drift?.value ?: 0f
         val dy = -scroll()
         // An eased falloff (no straight line to transparent, which shows as a visible rim) and a longer reach.
-        // An eased falloff (no straight line to transparent, which shows as a visible rim) and a longer reach.
-        fun glow(c: Color, cx: Float, cy: Float, r: Float) =
+        fun glow(tint: Color, cx: Float, cy: Float, r: Float) {
+            val c = tint.copy(alpha = tint.alpha * GLOW_STRENGTH)
             drawRect(
                 Brush.radialGradient(
                     0f to c, 0.2f to c.copy(alpha = c.alpha * 0.78f), 0.4f to c.copy(alpha = c.alpha * 0.46f),
@@ -103,6 +106,7 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
                 ),
                 topLeft = Offset(0f, 0f), size = size,
             )
+        }
         val reach = maxOf(w, size.height * 0.62f)
         glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f)
         glow(teal, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f)
