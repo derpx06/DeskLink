@@ -22,6 +22,9 @@ use serde_json::{json, Value};
 
 use super::packet::{NetworkPacket, PACKET_TYPE_NOTES, PACKET_TYPE_SNIPPETS};
 
+// ponytail: the reference and removal rules only; storage, ops and UI are Phase 3 work (not done).
+#[allow(dead_code)]
+mod att;
 mod edits;
 mod merge;
 mod meta;
