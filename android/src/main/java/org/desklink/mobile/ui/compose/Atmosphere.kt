@@ -142,9 +142,13 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         // The whole page leans very slightly to the accent, so the glows sit in a tinted ground and not on grey-black.
         drawRect(blue.copy(alpha = if (t.isDark) 0.012f else 0.02f))
         val reach = maxOf(w, size.height * 0.62f)
-        glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f)
-        glow(cool, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f, GLOW_HINT)
-        glow(warm, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f, GLOW_HINT)
+        // Connecting (amber) and can't reach (red) are one clear glow: the neighbours of an amber go brown on a dark page.
+        val calm = tone == AtmosphereTone.CALM
+        glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f, if (calm) GLOW_STRENGTH else GLOW_STRENGTH * 0.8f)
+        if (calm) {
+            glow(cool, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f, GLOW_HINT)
+            glow(warm, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f, GLOW_HINT)
+        }
         drawRect(dither)
     }
 }
