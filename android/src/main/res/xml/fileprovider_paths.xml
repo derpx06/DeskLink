@@ -17,4 +17,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <cache-path name="capture" path="capture/" />
     <!-- F8b: a photo taken for the Bucket, deleted once copied in. -->
     <cache-path name="bucket_photo" path="bucket-photo/" />
+    <!-- Notes attachments: a photo taken for a note (deleted once stored) and a blob opened or shared in another app (swept after ten minutes). -->
+    <cache-path name="notes_photo" path="notes-photo/" />
+    <cache-path name="notes_open" path="notes-open/" />
 </paths>

@@ -60,7 +60,7 @@ object DeskLinkProtocol {
     /** notes-meta-v1: a marker, never a packet: notes carry `meta`/`mh` toward a peer that lists it both ways. */
     const val PACKET_TYPE_NOTES_META_V1 = "desklink.notes.meta.v1"
 
-    /** notes-meta-v1 attachments: a marker; declared in Phase 0, NOT advertised until both sides handle attneed/attack/attnone. */
+    /** notes-att-v1: a marker, never a packet: attachments are exchanged only with a peer that lists it both ways (phone: advertised since Phase 3). */
     const val PACKET_TYPE_NOTES_ATT_V1 = "desklink.notes.att.v1"
     const val PACKET_TYPE_WEBRTC_SIGNAL_V1 = "desklink.webrtc.signal.v1"
     const val PACKET_TYPE_SHARE_INPUT_DEVICES = "desklink.shareinputdevices"

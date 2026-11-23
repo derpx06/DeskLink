@@ -135,6 +135,17 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     val showHandle = !c.readOnly && (hasFocus || hovered || c.reorder)
     val focusMod = Modifier.focusRequester(req).onFocusChanged { hasFocus = it.isFocused || it.hasFocus; if (hasFocus) c.focused = s.key }
 
+    // An attachment line (notes-att-v1) is drawn as a card; its text stays an ordinary paragraph line, so nothing is lost on a peer that does not know it.
+    val attRef = if (b is Paragraph) org.desklink.mobile.plugins.notes.att.AttRef.parse(b.text) else null
+    val attEnv = c.att
+    if (attRef != null && attEnv != null) {
+        Row(modifier.fillMaxWidth().hoverable(hover), verticalAlignment = Alignment.CenterVertically) {
+            org.desklink.mobile.plugins.notes.att.AttachmentRow(attEnv, attRef, c.readOnly, Modifier.weight(1f), actions)
+            Handle(c, s, index, count, showHandle, dragHandle, emptyParagraph = false)
+        }
+        return
+    }
+
     if (b is Divider) {
         val label = stringResource(R.string.ne_slash_divider)
         Row(

@@ -22,9 +22,10 @@ object SlashMenu {
         SlashItem("callout", BlockType.CALLOUT, true, listOf("note", "tip", "warning", "info", "admonition")),
         SlashItem("table", BlockType.TABLE, true, listOf("grid")),
         SlashItem("toggle", BlockType.TOGGLE, true, listOf("collapse", "details", "fold", "accordion")),
-        // ponytail: disabled until attachments (Phase 3); flip `enabled` then.
-        SlashItem("image", null, false, listOf("photo", "picture")),
-        SlashItem("file", null, false, listOf("attachment", "document")),
+        // Attachments (notes-att-v1): not block types, the controller opens a picker for them.
+        SlashItem("image", null, true, listOf("photo", "picture", "video")),
+        SlashItem("file", null, true, listOf("attachment", "document")),
+        SlashItem("camera", null, true, listOf("photo", "take", "picture")),
     )
 
     /**

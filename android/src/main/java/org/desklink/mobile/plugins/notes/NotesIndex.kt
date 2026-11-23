@@ -171,7 +171,7 @@ class NotesIndex(private val tagExtractor: TagExtractor = DefaultTagExtractor) {
         return NoteSummary(
             id = n.id, modified = n.modified, created = n.created, pinned = n.pinned, archived = n.isArchived, trashedAt = n.trashedAt,
             tags = tagExtractor.tags(body), openTasks = tasks.count { !it.done }, doneTasks = tasks.count { it.done },
-            hasAttachment = ATTACHMENT in body || n.meta.att.isNotEmpty(),
+            hasAttachment = ATTACHMENT in body || org.desklink.mobile.plugins.notes.att.AttManifest.live(n.meta).isNotEmpty(),
             words = countWords(body), chars = body.codePointCount(0, body.length),
             links = WIKI.findAll(body).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.distinct().toList(),
             sortKey = fold(n.label).text,

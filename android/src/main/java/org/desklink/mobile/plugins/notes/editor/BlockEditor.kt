@@ -65,6 +65,9 @@ class EditorController(
     private var slashOff by mutableStateOf<Pair<Long, Int>?>(null)
     var reorder by mutableStateOf(false)
 
+    /** The attachment UI of the open note (photos, files, the attach menu); null where there is none. */
+    var att: org.desklink.mobile.plugins.notes.att.AttEnv? = null
+
     /** Counts every change, so a view that depends on undo state or counts can follow. */
     var version by mutableIntStateOf(0)
         private set
@@ -144,6 +147,14 @@ class EditorController(
         val q = state.slashQuery(key) ?: return
         if (!item.enabled) return
         slashIndex = 0
+        if (item.type == null) {
+            // Image, File, Camera: the `/word` goes and the picker opens (the result is inserted at the focused block).
+            val a = att ?: return
+            val s = state.blocks.getOrNull(idx(key)) ?: return
+            apply(state.update(key, TextFieldValue(s.value.text.removeRange(q.start, q.end), TextRange(q.start))))
+            a.launch(item.id)
+            return
+        }
         apply(state.applySlash(key, q, item))
     }
 
@@ -183,6 +194,7 @@ class EditorController(
             "underline" -> mark(Mark.Underline); "highlight" -> mark(Mark.Highlight)
             "undo" -> apply(state.undo()); "redo" -> apply(state.redo())
             "add" -> plus()
+            "attach" -> att?.let { it.menu = true }
         }
     }
 
@@ -205,7 +217,8 @@ class EditorController(
         val off = buildSet {
             if (!state.history.canUndo) add("undo")
             if (!state.history.canRedo) add("redo")
-            if (readOnly) addAll(EditorTools.ids + listOf("underline", "highlight", "add"))
+            if (readOnly) addAll(EditorTools.ids + listOf("underline", "highlight", "add", "attach"))
+            if (att == null) add("attach")
         }
         val base = EditorTools.of(sel, off) { run(it) }
         val extra = { id: String, icon: Int?, glyph: String, name: Int, tip: Int ->
@@ -213,6 +226,7 @@ class EditorController(
         }
         val out = ArrayList<EditorTool>()
         out += extra("add", org.desklink.mobile.R.drawable.sym_add, "", org.desklink.mobile.R.string.ne_tool_add, org.desklink.mobile.R.string.ne_tip_add)
+        out += extra("attach", org.desklink.mobile.R.drawable.sym_photo_library, "", org.desklink.mobile.R.string.att_tool_attach, org.desklink.mobile.R.string.att_tip_attach)
         for (t in base) {
             out += t
             if (t.id == "strike") {

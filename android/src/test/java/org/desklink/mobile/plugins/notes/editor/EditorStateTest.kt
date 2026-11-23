@@ -195,14 +195,29 @@ class EditorStateTest {
         assertEquals("heading1", SlashMenu.filter("h1").first().id)
         assertEquals(listOf("numbered"), SlashMenu.filter("numb").map { it.id })
         assertTrue(SlashMenu.filter("zzzz").isEmpty())
-        assertTrue(SlashMenu.ITEMS.filter { !it.enabled }.map { it.id }.containsAll(listOf("image", "file")))
+        assertTrue("attachments are slash entries that are not block types", SlashMenu.ITEMS.filter { it.type == null }.map { it.id }.containsAll(listOf("image", "file", "camera")))
+        assertTrue(SlashMenu.ITEMS.filter { it.type == null }.all { it.enabled })
+    }
+
+    @Test fun insertLinesPutsAttachmentLinesAfterTheBlockOrInPlaceOfAnEmptyOne() {
+        val h = "ab".repeat(32)
+        val l1 = "![a](desklink-attachment:$h)"
+        val l2 = "[b.pdf](desklink-attachment:${"cd".repeat(32)})"
+        val s = st("")
+        s.insertLines(s.key(0), listOf(l1, l2))
+        assertEquals("$l1\n$l2\n", s.toBody())
+        val t = st("hello")
+        t.insertLines(t.key(0), listOf(l1))
+        assertEquals("hello\n$l1\n", t.toBody())
+        assertEquals(EditResult.NoOp, t.insertLines(t.key(0), emptyList()))
+        assertEquals(BlockType.PARAGRAPH, t.types().last())
     }
 
     @Test fun applySlash() {
         val s = st("")
         s.update(s.key(0), v("ab /todo"))
         val q = s.slashQuery(s.key(0))!!
-        assertEquals(EditResult.NoOp, s.applySlash(s.key(0), q, SlashMenu.ITEMS.first { it.id == "image" }))
+        assertEquals("not a block type: the controller opens a picker", EditResult.NoOp, s.applySlash(s.key(0), q, SlashMenu.ITEMS.first { it.id == "image" }))
         s.applySlash(s.key(0), q, SlashMenu.filter("todo").first())
         assertEquals("- [ ] ab ", s.toBody())
         val e = st(""); e.update(e.key(0), v("/")); val eq = e.slashQuery(e.key(0))!!

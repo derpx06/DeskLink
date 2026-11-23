@@ -414,6 +414,14 @@ class Shelf {
         return true
     }
 
+    /** A local meta edit by [change] (the attachment manifest and its removals): saved when it returns a different meta; false otherwise. */
+    fun applyMetaChange(id: String, change: (NoteMeta) -> NoteMeta?): Boolean {
+        val note = notes[id]?.takeIf { !it.deleted } ?: return false
+        val meta = change(note.meta)?.takeIf { it != note.meta } ?: return false
+        notes[id] = note.copy(meta = meta)
+        return true
+    }
+
     // ---- duplicate conflicted copies -----------------------------------------------------------------------
 
     /**

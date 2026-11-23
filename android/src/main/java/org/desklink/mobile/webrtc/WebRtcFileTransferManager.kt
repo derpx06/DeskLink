@@ -9,6 +9,7 @@ import android.util.Log
 import org.desklink.mobile.Device
 import org.desklink.mobile.NetworkPacket
 import org.desklink.mobile.plugins.folders.BucketEngine
+import org.desklink.mobile.plugins.notes.att.AttHub
 import org.desklink.mobile.plugins.folders.FolderRef
 import org.desklink.mobile.plugins.share.TransferHistory
 import org.desklink.mobile.plugins.share.TransferProgress
@@ -227,6 +228,11 @@ class WebRtcFileTransferManager(
                 throw interrupted
             }
         }
+    }
+
+    /** A synced-file receive that did not happen: the Bucket asks for its path again later, the notes asks for its blob again. */
+    private fun folderEnded(deviceId: String, ref: FolderRef) {
+        if (ref.folder == AttHub.FOLDER) AttHub.receiveEnded(deviceId, ref.relpath) else BucketEngine.receiveEnded(deviceId, ref.relpath)
     }
 
     private fun bucketSendKey(meta: Map<String, String>): Triple<String, String, String>? {
@@ -481,7 +487,11 @@ class WebRtcFileTransferManager(
         var ref: FolderRef? = null
         if (message.folder != null) {
             ref = FolderRef(message.folder, requireNotNull(message.relpath), message.mtime)
-            if (!BucketEngine.accepts(wire.peerDeviceId, ref, requireNotNull(message.contentSha256), totalSize)) {
+            val taken = if (ref.folder == AttHub.FOLDER) {
+                // A notes attachment (notes-att-v1): the hash is its path and its content hash; taken only when asked for.
+                ref.relpath == message.contentSha256 && AttHub.accepts(wire.peerDeviceId, ref.relpath, totalSize)
+            } else BucketEngine.accepts(wire.peerDeviceId, ref, requireNotNull(message.contentSha256), totalSize)
+            if (!taken) {
                 link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.REFUSED, message = "folder-refused"))
                 return // answered once: nothing was requested, nothing is stored
             }
@@ -510,17 +520,17 @@ class WebRtcFileTransferManager(
         // A new file bigger than the free space (less the reserve) cannot fit: refused now, not filled to the last byte and paused.
         if (stored == null && freeSpace() < totalSize + FileReceiver.MIN_FREE_BYTES) {
             link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.STORAGE_FULL, message = "Not enough space on the phone."))
-            if (ref != null) BucketEngine.receiveEnded(wire.peerDeviceId, ref.relpath)
+            if (ref != null) folderEnded(wire.peerDeviceId, ref)
             return
         }
         if (receives.size >= FileV2.ACTIVE_PER_DIRECTION) {
             link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.BUSY, message = "The phone is receiving other files."))
             // A Bucket file that was refused is asked for again later, not waited on for ever.
-            if (ref != null) BucketEngine.receiveEnded(wire.peerDeviceId, ref.relpath)
+            if (ref != null) folderEnded(wire.peerDeviceId, ref)
             return
         }
         val receiver = FileReceiver(wire, store, link, clock, freeSpace, receiverListener, message, { task -> runner.post(Runnable(task)) }, lanes)
-        if (ref != null) { folderOffers[id] = ref; BucketEngine.receiveStarted(wire.peerDeviceId, ref.relpath) }
+        if (ref != null) { folderOffers[id] = ref; if (ref.folder != AttHub.FOLDER) BucketEngine.receiveStarted(wire.peerDeviceId, ref.relpath) }
         if (message.clipboard == true && message.mimeType == org.desklink.mobile.plugins.clipboard.ClipboardImages.MIME &&
             totalSize <= org.desklink.mobile.plugins.clipboard.ClipboardImages.MAX_BYTES
         ) clipboardOffers.add(id)
@@ -552,7 +562,8 @@ class WebRtcFileTransferManager(
         override fun progress(receiver: FileReceiver, bytesDone: Long) {
             val ref = folderOffers[receiver.id]
             if (ref != null) {
-                BucketEngine.progress(receiver.wire.peerDeviceId, ref.relpath, bytesDone, receiver.totalSize, sending = false)
+                if (ref.folder == AttHub.FOLDER) AttHub.progress(receiver.wire.peerDeviceId, ref.relpath, bytesDone, receiver.totalSize)
+                else BucketEngine.progress(receiver.wire.peerDeviceId, ref.relpath, bytesDone, receiver.totalSize, sending = false)
             } else {
                 // A received share shows on Home and keeps the phone awake while it moves.
                 val percent = if (receiver.totalSize == 0L) 100 else (bytesDone * 100 / receiver.totalSize).toInt().coerceIn(0, 100)
@@ -573,6 +584,8 @@ class WebRtcFileTransferManager(
         override fun deliver(receiver: FileReceiver, partial: File, fileHash: String) {
             val offer = receiver.offer
             folderOffers.remove(receiver.id)?.let { ref ->
+                // A notes attachment is verified and sealed into the notes store; it is never a share. Throws when it is refused.
+                if (ref.folder == AttHub.FOLDER) return AttHub.arrived(receiver.wire.peerDeviceId, ref.relpath, partial)
                 // F8: placed into the synced folder (the engine takes the file), never a share. Throws if it cannot be taken.
                 BucketEngine.arrived(receiver.wire.peerDeviceId, ref, partial, requireNotNull(offer.contentSha256), receiver.totalSize)
                 return
@@ -632,7 +645,7 @@ class WebRtcFileTransferManager(
             // A Bucket file that did not arrive (the delivered one was taken out of the map when it was handed over).
             folderOffers.remove(receiver.id)?.let { ref ->
                 if (outcome != FileReceiver.Outcome.DELIVERED && outcome != FileReceiver.Outcome.SUSPENDED) {
-                    BucketEngine.receiveEnded(receiver.wire.peerDeviceId, ref.relpath)
+                    folderEnded(receiver.wire.peerDeviceId, ref)
                 }
             }
             clipboardOffers.remove(receiver.id)

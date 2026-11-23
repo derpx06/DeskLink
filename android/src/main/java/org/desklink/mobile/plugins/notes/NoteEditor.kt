@@ -161,6 +161,17 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         }
     }
 
+    // Attachments (notes-att-v1): the note's manifest follows the store; a new note is saved first so the blob has a note to belong to.
+    val attScope = androidx.compose.runtime.rememberCoroutineScope()
+    val att = remember(c) {
+        org.desklink.mobile.plugins.notes.att.AttEnv(context, attScope, { id }, {
+            id ?: NotesStore.newNote(context, title, body)?.also { made -> id = made; dirty = false; shown = NotesStore.note(context, made)?.modified ?: shown }
+        }, c)
+    }
+    att.meta = remember(revision, id) { id?.let { NotesStore.note(context, it)?.meta } ?: NoteMeta.EMPTY }
+    c.att = att
+    org.desklink.mobile.plugins.notes.att.rememberAttPickers(att)
+
     val tooLong = !Shelf.syncable(body)
     fun leave() { if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() } }
     val readOnly = trashed
@@ -226,7 +237,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         if (!embedded) org.desklink.mobile.ui.compose.Atmosphere()
         val pane = if (inPane) Modifier.glass(RoundedCornerShape(28.dp)).padding(24.dp) else Modifier
         val toolbar: @Composable () -> Unit = {
-            if (!readOnly && !source) EditorToolbar(c.tools(), Modifier.padding(horizontal = if (inPane) 0.dp else 8.dp, vertical = 6.dp))
+            if (!readOnly && !source) Box {
+                EditorToolbar(c.tools(), Modifier.padding(horizontal = if (inPane) 0.dp else 8.dp, vertical = 6.dp))
+                org.desklink.mobile.plugins.notes.att.AttachMenu(att)
+            }
         }
         Column(
             Modifier.fillMaxSize().widthIn(max = 720.dp).then(if (inPane) Modifier else Modifier.screenTopPadding()).imePadding().then(pane).onPreviewKeyEvent { e ->
@@ -254,7 +268,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 if (readOnly) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_restore)) }, onClick = { close(); id?.let { if (NotesStore.restore(context, it)) { trashed = false; DeskToast.show(context, R.string.ne_restored) } } })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_delete_forever)) }, onClick = { close(); deleteNote() })
+                    if (att.meta.att.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.att_gallery_title, org.desklink.mobile.plugins.notes.att.AttManifest.live(att.meta).size)) }, onClick = { close(); att.gallery = true })
                 } else {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.att_gallery_title, org.desklink.mobile.plugins.notes.att.AttManifest.live(att.meta).size)) }, onClick = { close(); att.gallery = true })
                     DropdownMenuItem(text = { Text(stringResource(if (archived) R.string.ne_unarchive else R.string.ne_archive)) }, onClick = { close(); archive() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_trash)) }, onClick = { close(); trash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_duplicate)) }, onClick = { close(); duplicate() })
@@ -340,6 +356,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                         Column {
                             MetaLine(shown.takeIf { id != null }, counts.first, counts.second, Modifier.padding(horizontal = 4.dp))
                             TagsRow(tags, onTagClick, Modifier.padding(horizontal = 4.dp))
+                            org.desklink.mobile.plugins.notes.att.AttSyncLine(att, Modifier.padding(horizontal = 4.dp))
                         }
                     }
                 }
@@ -347,5 +364,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             if (!inPane) toolbar()
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
+        att.viewing?.let { org.desklink.mobile.plugins.notes.att.AttViewer(att, it, readOnly) }
+        if (att.gallery) org.desklink.mobile.plugins.notes.att.AttGallery(att, readOnly)
+        org.desklink.mobile.plugins.notes.att.AttRenameDialog(att)
     }
 }

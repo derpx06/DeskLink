@@ -348,6 +348,22 @@ class EditorState(
         }
     }
 
+    /**
+     * Puts whole-line [lines] (attachment references) after block [key], or in its place when it is an empty paragraph, with an empty
+     * paragraph after them to type in; focus goes there.
+     */
+    fun insertLines(key: Long, lines: List<String>): EditResult = commit(true) { l ->
+        if (lines.isEmpty()) return@commit null
+        val idx = l.indexOfFirst { it.key == key }.let { if (it < 0) l.lastIndex else it }
+        val empty = l[idx].current.let { it is Paragraph && it.text.isEmpty() }
+        val at = if (empty) idx else idx + 1
+        if (empty) l.removeAt(idx)
+        l.addAll(at, lines.map { mk(Paragraph(it)) })
+        val end = at + lines.size
+        if (end >= l.size || !l[end].current.let { it is Paragraph && it.text.isEmpty() }) l.add(end, mk(Paragraph("")))
+        EditResult.Focus(l[end].key)
+    }
+
     // ---- history ------------------------------------------------------------------------------------------------
 
     fun undo(): EditResult = history.undo()?.let { restore(it) } ?: EditResult.NoOp
