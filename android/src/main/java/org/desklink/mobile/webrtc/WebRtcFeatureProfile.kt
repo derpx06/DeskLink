@@ -55,6 +55,8 @@ object WebRtcFeatureProfile {
         DeskLinkProtocol.PACKET_TYPE_FILELANE_V1,
         // Notes meta v1: a marker both sides must list for meta and `mh` to be sent.
         DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1,
+        // Notes attachments v1: a marker; the peer must list it both ways before any attneed/attack/attnone or notes-att offer.
+        DeskLinkProtocol.PACKET_TYPE_NOTES_ATT_V1,
         DeskLinkProtocol.PACKET_TYPE_SHARE_REQUEST,
         // Glide (F4): the desk's pointer enters, and the phone hands it back.
         DeskLinkProtocol.PACKET_TYPE_SHARE_INPUT_DEVICES,

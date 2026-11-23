@@ -11,6 +11,9 @@ import org.desklink.mobile.helpers.RateLimiter
 import org.desklink.mobile.helpers.ThreadHelper
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
+import org.desklink.mobile.plugins.notes.att.AttHub
+import org.desklink.mobile.plugins.notes.att.Attachments
+import org.desklink.mobile.plugins.notes.att.NotesAttOps
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.webrtc.SyncDigest
 import org.desklink.mobile.webrtc.WebRtcFeatureProfile
@@ -39,7 +42,17 @@ class NotesPlugin : Plugin() {
                 val feature = if (type == DeskLinkProtocol.PACKET_TYPE_NOTES) SyncDigest.NOTES else SyncDigest.SNIPPETS
                 device.sendSnapshot(feature, indexRev(packets), packets)
             }
+            // Attachments (notes-att-v1): only with a desk that lists the capability both ways; the session asks for missing blobs.
+            if (peerHasAtt(device.deviceId)) AttHub.open(context, device.deviceId)
         }
+    }
+
+    override fun onFeatureLost() = AttHub.close(device.deviceId)
+
+    override fun onCreate(): Boolean {
+        // The 7-day blob grace is checked once a day, off the main thread.
+        ThreadHelper.execute { runCatching { Attachments.sweepIfDue(context) } }
+        return true
     }
 
     /** A desk's index, fetches and pushes: a busy sync is a few packets a second, a flood is dropped. */
@@ -48,7 +61,16 @@ class NotesPlugin : Plugin() {
     override fun onPacketReceived(np: NetworkPacket): Boolean {
         if (ShelfKind.of(np.type) == null) return false
         if (!limiter.allow(np.type)) return true
-        ThreadHelper.execute { NotesStore.onPacket(context, np, device.deviceId, peerHasMeta(device.deviceId)).forEach(device::sendPacket) }
+        if (NotesAttOps.isAttOp(np)) {
+            // From a desk without the capability an att op is not ours to answer (nothing att-specific is ever sent to it).
+            if (peerHasAtt(device.deviceId)) ThreadHelper.execute { AttHub.session(device.deviceId)?.onPacket(np) }
+            return true
+        }
+        ThreadHelper.execute {
+            NotesStore.onPacket(context, np, device.deviceId, peerHasMeta(device.deviceId)).forEach(device::sendPacket)
+            // A note landed: the blobs its manifest names may be missing here.
+            if (peerHasAtt(device.deviceId) && np.getStringOrNull("op") == "items") AttHub.noteChanged(device.deviceId)
+        }
         return true
     }
 
@@ -60,6 +82,11 @@ class NotesPlugin : Plugin() {
         /** Whether [deviceId] confirmed `desklink.notes.meta.v1` both ways in its handover (as the fast lane is checked). */
         fun peerHasMeta(deviceId: String): Boolean = DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1.let { type ->
             WebRtcFeatureProfile.peer(deviceId)?.let { type in it.incoming && type in it.outgoing } == true
+        }
+
+        /** Whether [deviceId] confirmed `desklink.notes.att.v1` (and meta v1) both ways: only then is anything att-specific sent. */
+        fun peerHasAtt(deviceId: String): Boolean = DeskLinkProtocol.PACKET_TYPE_NOTES_ATT_V1.let { type ->
+            peerHasMeta(deviceId) && WebRtcFeatureProfile.peer(deviceId)?.let { type in it.incoming && type in it.outgoing } == true
         }
 
         fun indexRev(packets: List<NetworkPacket>): String = SyncDigest.rev(

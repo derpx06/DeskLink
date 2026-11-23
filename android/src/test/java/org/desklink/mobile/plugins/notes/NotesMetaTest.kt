@@ -375,11 +375,11 @@ class NotesMetaTest {
     // ---- capabilities ------------------------------------------------------------------------------------------
 
     @Test
-    fun capabilityConstantsAreMirroredAndOnlyMetaIsAdvertised() {
+    fun capabilityConstantsAreMirroredAndAdvertised() {
         assertEquals("desklink.notes.meta.v1", DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1)
         assertEquals("desklink.notes.att.v1", DeskLinkProtocol.PACKET_TYPE_NOTES_ATT_V1)
         assertTrue(WebRtcFeatureProfile.allows(DeskLinkProtocol.PACKET_TYPE_NOTES_META_V1))
-        assertFalse("attachments are declared, not advertised, in Phase 0", WebRtcFeatureProfile.allows(DeskLinkProtocol.PACKET_TYPE_NOTES_ATT_V1))
+        assertTrue("attachments are advertised since Phase 3 (the handlers exist)", WebRtcFeatureProfile.allows(DeskLinkProtocol.PACKET_TYPE_NOTES_ATT_V1))
         assertFalse(NotesPlugin.peerHasMeta("nobody"))
         WebRtcFeatureProfile.recordPeer("p1", listOf("desklink.notes", "desklink.notes.meta.v1"), listOf("desklink.notes", "desklink.notes.meta.v1"))
         WebRtcFeatureProfile.recordPeer("p2", listOf("desklink.notes", "desklink.notes.meta.v1"), listOf("desklink.notes"))

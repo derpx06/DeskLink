@@ -340,6 +340,21 @@ object NotesStore {
         return done
     }
 
+    /** A meta edit made by [change] (attachments): saved and pushed like [editMeta]. False when nothing changed. */
+    fun editMetaWith(context: Context, id: String, change: (NoteMeta) -> NoteMeta?): Boolean {
+        val done = with(context) { s -> s.applyMetaChange(id, change).let { it to it } }
+        if (done) pushNoteSoon(context, id)
+        return done
+    }
+
+    /** The shelf's Keystore key, for the attachment blobs (made on first use). */
+    internal fun blobKey(): SecretKey = synchronized(this) { cachedKey ?: key(create = true).also { cachedKey = it } }
+
+    private var cachedKey: SecretKey? = null
+
+    /** Pushes [id] to the desks now (an attachment changed what they need to see). */
+    internal fun pushNow(context: Context, id: String) = worker.execute { push(context.applicationContext, ShelfKind.NOTES, listOf(id)) }
+
     // ---- archive, trash, duplicate (notes meta; see NotesMeta.kt) ---------------------------------------------------
 
     fun setArchived(context: Context, id: String, archived: Boolean): Boolean = editMeta(context, id, "archived", archived)
