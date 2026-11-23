@@ -922,15 +922,17 @@ class BucketUi(
             }
             // The caption has the tile's whole width: the menu is on the picture's corner, not beside the name.
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                Text(item.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.name), overflow = TextOverflow.MiddleEllipsis)
-                Text(listOfNotNull(size, origin).joinToString(" · "), style = DeskLinkType.metaSmall.merge(org.desklink.mobile.ui.compose.DeskLinkType.tabular), color = t.textDim)
-                if (progressLine != null) {
-                    Text(progressLine, style = DeskLinkType.metaSmall, color = t.accentText)
-                } else if (item.restored) {
-                    Text(stringResource(R.string.bucket_restored_note, desk), style = DeskLinkType.metaSmall, color = t.textDim)
-                } else if (tile.state == BucketItem.State.WAITING || tile.state == BucketItem.State.CONFLICT) {
-                    Text(state, style = DeskLinkType.metaSmall, color = if (tile.state == BucketItem.State.CONFLICT) t.coralText else t.textDim)
+                // Every tile's caption is the same size, so a row of tiles stays level: the name always has two lines (a short one
+                // leaves the second empty, a long one is cut in the middle) and the line under it says one thing, the most urgent.
+                Text(item.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), minLines = 2, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                val second = when {
+                    progressLine != null -> progressLine to t.accentText
+                    item.restored -> stringResource(R.string.bucket_restored_note, desk) to t.textDim
+                    tile.state == BucketItem.State.WAITING || tile.state == BucketItem.State.CONFLICT ->
+                        state to (if (tile.state == BucketItem.State.CONFLICT) t.coralText else t.textDim)
+                    else -> listOfNotNull(size, origin).joinToString(" · ") to t.textDim
                 }
+                Text(second.first, style = DeskLinkType.metaSmall.merge(org.desklink.mobile.ui.compose.DeskLinkType.tabular), color = second.second, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

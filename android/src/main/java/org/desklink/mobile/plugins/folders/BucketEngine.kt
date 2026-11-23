@@ -386,7 +386,7 @@ object BucketEngine {
             done++
         }
         live.adding = null
-        live.dirtyAt = SystemClock.elapsedRealtime()
+        touched(live)
         publish()
         return AddResult(added, admitted.tooLarge, admitted.bucketFull, admitted.overAddLimit, extraTooDeep, failed, cancelled)
     }
@@ -402,7 +402,7 @@ object BucketEngine {
         val (name, bytes) = FolderSync.textItem(text, System.currentTimeMillis()) ?: return@execute onDone(false)
         if (tree == null || FolderSync.admit(listOf(bytes.size.toLong()), bucketBytes(live), bucketItems(live)).accepted.isEmpty()) return@execute onDone(false)
         val placed = tree.place(uniquePath(tree, join(into, name)), bytes.inputStream(), null)
-        if (placed != null) live.dirtyAt = SystemClock.elapsedRealtime()
+        if (placed != null) touched(live)
         onDone(placed != null)
     }
 
@@ -442,7 +442,7 @@ object BucketEngine {
         val to = join(path.substringBeforeLast('/', ""), target)
         val ok = item != null && FolderSync.skipReason(to, item.dir) == null && !FolderSync.ignored(to, false) &&
             tree.find(to) == null && tree.rename(item, target)
-        if (ok) live?.dirtyAt = SystemClock.elapsedRealtime()
+        if (ok) touched(live)
         onDone(ok)
     }
 
@@ -453,7 +453,7 @@ object BucketEngine {
         val clean = safeName(name)
         val path = join(parent, clean)
         val ok = tree != null && FolderSync.skipReason(path, true) == null && tree.find(path) == null && bucketItems(live) < FolderSync.MAX_BUCKET_ITEMS && tree.mkdirs(path) != null
-        if (ok) live?.dirtyAt = SystemClock.elapsedRealtime()
+        if (ok) touched(live)
         onDone(ok)
     }
 
@@ -492,7 +492,7 @@ object BucketEngine {
             if (tree.find(path)?.let(tree::delete) != false) removed++
             live.conflicts.removeAll { it == path || it.startsWith("$path/") }
         }
-        live.dirtyAt = SystemClock.elapsedRealtime()
+        touched(live)
         publish()
         onDone(removed)
     }
@@ -511,7 +511,7 @@ object BucketEngine {
             val to = FolderSync.moveInto(target, path, dir, descendants)
             if (to == null || tree.find(to) != null || !tree.move(path, to)) refused++ else moved++
         }
-        live.dirtyAt = SystemClock.elapsedRealtime()
+        touched(live)
         onDone(moved, refused)
     }
 
@@ -552,7 +552,7 @@ object BucketEngine {
             }
         }
         live.conflicts -= copy
-        live.dirtyAt = SystemClock.elapsedRealtime()
+        touched(live)
         publish()
     }
 
@@ -1176,12 +1176,21 @@ object BucketEngine {
         return SafTree(app.contentResolver, uri, live.computer?.let(SafTree::folderName))
     }
 
+    /** Something the person just did in the Bucket (our own, finished writes): looked at now, not at the next 5 s tick, and sent on. */
+    private fun touched(live: Live?) {
+        live ?: return
+        live.dirtyAt = SystemClock.elapsedRealtime() - SETTLE_MS
+        worker.execute { tick() }
+    }
+
     private fun watch(live: Live) {
         if (live.observer != null) return
         val uri = Uri.parse(live.treeUri)
         val observer = object : ContentObserver(null) {
             override fun onChange(selfChange: Boolean) {
                 worker.execute { buckets[live.deviceId]?.dirtyAt = SystemClock.elapsedRealtime() }
+                // Looked at when the folder has been quiet for the settle time, not at the next 5 s tick.
+                worker.schedule({ tick() }, SETTLE_MS, TimeUnit.MILLISECONDS)
             }
         }
         runCatching {
