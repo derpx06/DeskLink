@@ -63,7 +63,10 @@ fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) 
 }
 
 /** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, then 0.7: both read as a wash; 0.4 is a faint mood). */
-internal const val GLOW_STRENGTH = 0.4f
+internal const val GLOW_STRENGTH = 0.6f
+
+/** The teal and violet glows sit softly beside the accent one: the page reads as one colour with a hint of depth, not three blobs. */
+internal const val GLOW_HINT = 0.3f
 
 /**
  * The page glow: a blue radial from the top left, a teal one on the right, a faint violet at the bottom left, drifting slowly
@@ -96,8 +99,8 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         val d = drift?.value ?: 0f
         val dy = -scroll()
         // An eased falloff (no straight line to transparent, which shows as a visible rim) and a longer reach.
-        fun glow(tint: Color, cx: Float, cy: Float, r: Float) {
-            val c = tint.copy(alpha = tint.alpha * GLOW_STRENGTH)
+        fun glow(tint: Color, cx: Float, cy: Float, r: Float, strength: Float = GLOW_STRENGTH) {
+            val c = tint.copy(alpha = tint.alpha * strength)
             drawRect(
                 Brush.radialGradient(
                     0f to c, 0.2f to c.copy(alpha = c.alpha * 0.78f), 0.4f to c.copy(alpha = c.alpha * 0.46f),
@@ -109,7 +112,12 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         }
         val reach = maxOf(w, size.height * 0.62f)
         glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f)
-        glow(teal, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f)
-        glow(violet, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f)
+        glow(teal, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f, GLOW_HINT)
+        glow(violet, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f, GLOW_HINT)
+        if (t.isDark) {
+            // Depth: a touch of light at the very top and a slight darkening toward the bottom, so the page is a gradient and not flat navy.
+            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.035f), 0.45f to Color.Transparent))
+            drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)))
+        }
     }
 }
