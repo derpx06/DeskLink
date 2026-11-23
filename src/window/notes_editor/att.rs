@@ -1278,14 +1278,19 @@ fn save_as(widget: &impl IsA<gtk::Widget>, hash: &str, name: &str) {
         let Some(path) = result.ok().and_then(|file| file.path()) else {
             return;
         };
+        // Written beside the target and renamed over it only when whole: a blob that cannot be read must not cost the person the file they chose.
+        let mut part = path.clone().into_os_string();
+        part.push(".desklink-part");
+        let part = std::path::PathBuf::from(part);
         let saved = notes::att_blobs().is_some_and(|store| {
-            std::fs::File::create(&path)
+            std::fs::File::create(&part)
                 .map_err(|_| ())
                 .and_then(|mut file| store.read_to(&hash, 0, &mut file).map_err(|_| ()))
+                .and_then(|()| std::fs::rename(&part, &path).map_err(|_| ()))
                 .is_ok()
         });
         if !saved {
-            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(&part);
             super::toast_from(&anchor, "That file could not be saved.");
         }
     });
