@@ -173,6 +173,7 @@ fun PaletteScreen(
     val bar = if (all || isWide()) 0.dp else TabBarHeight
     // A pushed route is one centred column (720 dp at most), never stretched across a tablet; the page colour fills the window.
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+        org.desklink.mobile.ui.compose.Atmosphere()
     Column(
         Modifier
             .widthIn(max = if (all) 640.dp else 720.dp)
