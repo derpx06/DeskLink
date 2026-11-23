@@ -107,6 +107,7 @@ pub(super) fn keep_buckets(dir: &Path, stored: Pairs) -> (Vec<Pair>, u32, bool) 
 
 fn run(context: &gtk::glib::MainContext, dir: PathBuf, messages: &Receiver<Message>) {
     let _ = fs::create_dir_all(&dir);
+    space::load(&dir);
     let stored: Pairs = load(&dir, PAIRS_FILE, PAIRS_AAD);
     let mut worker = Worker {
         pairs: Vec::new(),
@@ -325,6 +326,13 @@ impl Worker {
                 .iter()
                 .map(|(offer, _)| offer.clone())
                 .collect();
+            // Nothing the window shows changed: leave the generation, so its
+            // pages are not torn down and redrawn (the flicker).
+            let print = format!("{:?}", (&shown.pairs, &shown.offers, shown.dropped));
+            if print == shown.fingerprint {
+                return;
+            }
+            shown.fingerprint = print;
         }
         GENERATION.fetch_add(1, Ordering::Relaxed);
     }
@@ -536,9 +544,12 @@ impl Worker {
             Message::Touched(device) => self.touched(&device),
             Message::SendFailed { device, path } => {
                 if let Some(index) = self.index_of(&device, BUCKET_ID) {
-                    self.pairs[index].failed.insert(path.clone());
+                    // Not sent for now (not connected, no room on the phone):
+                    // a wait, not a failure. It is tried again by itself.
+                    // ponytail: a permanent error retries every tick (log is
+                    // rate-limited); add a retry cap if one ever shows up.
                     self.pairs[index].flight.remove(&path);
-                    self.pump_sends(index, &[]);
+                    self.pairs[index].send_queue.push_front(path);
                 }
             }
             Message::RetryFailed(device) => self.retry_failed(&device),
@@ -611,6 +622,14 @@ impl Worker {
             if due {
                 self.rescan(index);
                 changed = true;
+            }
+        }
+        // Files held for room (the limit, the disk) go on by themselves.
+        if space::recheck_due() {
+            for index in 0..self.pairs.len() {
+                if space::held(&self.pairs[index].pair.device).is_some() {
+                    self.request_more(index);
+                }
             }
         }
         if changed {

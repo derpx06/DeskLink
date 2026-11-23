@@ -73,6 +73,7 @@ mod tests {
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
             "device_links/sync.rs:STATE",
+            "device_links/folders/space.rs:HELD",
             "device_links/mpris.rs:ART_SENT",
             "device_links/mpris.rs:LATEST",
             "device_links/webrtc/transfer_manager/store.rs:CANCELLED",

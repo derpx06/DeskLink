@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- The Bucket has an Add folder button beside Add files, a storage limit you choose (1 to 100 GiB in the ⋯ menu, 10 GiB until you do; the page shows "2.9 MiB of 10 GiB"), and when the limit, this computer's disk or the phone's storage is full it pauses with a notice, deletes nothing and goes on by itself once there is room.
 - Calmer colour everywhere: icon tiles, count badges, links, secondary buttons, the selected Settings row and the About version pill are neutral (colour is kept for status and the one primary action), cards, lists and dialogs are flat surfaces with no hue gradient, and only the Home hero keeps a very soft glow; every theme and accent follows through the tokens.
 - The sidebar is refined: the phone card shows its glyph, battery (with a bolt while charging) and a plain status line ("Connected · Wi-Fi", "Can't reach · 21:55"); page rows have counts or a quiet dot, tooltips with their shortcut and a clearer hover; a small status above Send files shows sending, receiving, syncing or waiting for the phone, and Send files is quiet when no phone can take files; the narrow rail puts counts on the icons and rings the phone's tile with its battery.
 - Terminals keep running when DeskLink quits or updates

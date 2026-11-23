@@ -48,6 +48,7 @@ mod import;
 mod model;
 mod report;
 mod scan;
+mod space;
 mod state;
 mod store;
 mod wire;
@@ -72,6 +73,7 @@ pub(crate) use report::take_report;
 #[cfg(test)]
 pub(crate) use scan::drop_case_clashes_for_tests;
 pub(crate) use scan::{recreate_root, FOLDER_MISSING};
+pub(crate) use space::{held, limit, limit_words, set_limit, warn_at, Held, LIMIT_CHOICES_GIB};
 pub(crate) use state::{rollup, totals, Conflict, Item, ItemState, Offer, Pair, PairView, Phase};
 pub(crate) use worker::start;
 
@@ -131,10 +133,12 @@ const QUEUE: usize = 512;
 pub(crate) const BUCKET_ID: &str = "bucket";
 /// Items in one Bucket (the scan lists no more).
 pub(crate) const MAX_BUCKET_ITEMS: usize = 10_000;
-/// A Bucket larger than this shows a warning (8 GiB)...
-pub(crate) const BUCKET_WARN_BYTES: u64 = 8 << 30;
-/// ...and takes no more additions past this (10 GiB).
-pub(crate) const BUCKET_FULL_BYTES: u64 = 10 << 30;
+/// The default limit of a Bucket (10 GiB; the user can change it, see
+/// [`limit`]); it warns from four fifths of it and takes no more past it.
+#[cfg(test)]
+pub(crate) const BUCKET_FULL_BYTES: u64 = space::DEFAULT_LIMIT;
+#[cfg(test)]
+pub(crate) const BUCKET_WARN_BYTES: u64 = BUCKET_FULL_BYTES / 5 * 4;
 /// A pasted text or link item.
 pub(crate) const MAX_TEXT_ITEM_BYTES: usize = 1024 * 1024;
 /// Packets accepted per phone per minute (a full manifest is ≤ 256).
@@ -145,12 +149,16 @@ struct Shown {
     pairs: Vec<PairView>,
     offers: Vec<Offer>,
     dropped: u32,
+    /// What was last published, so a publish that changed nothing does not
+    /// bump `GENERATION` (every bump redraws the Bucket and Home pages).
+    fingerprint: String,
 }
 
 static SHOWN: Mutex<Shown> = Mutex::new(Shown {
     pairs: Vec::new(),
     offers: Vec::new(),
     dropped: 0,
+    fingerprint: String::new(),
 });
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -349,6 +357,7 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) {
 /// and requested-file records are forgotten. The files in its Bucket folder
 /// are kept (a phone paired again starts a fresh Bucket over the same folder).
 pub(crate) fn forget_device(device_id: &str) {
+    space::set_held(device_id, None);
     if let Ok(mut wanted) = WANTED.lock() {
         wanted.retain(|(owner, _, _), _| owner != device_id);
     }

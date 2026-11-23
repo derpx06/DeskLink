@@ -280,7 +280,11 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     };
     let (status, ages) = sync_status(connected, &device.name, &view.phase, &counts);
     let parts = vec![status];
-    let size = crate::bucket_progress::size_words(view.bytes).to_string();
+    let size = format!(
+        "{} of {}",
+        crate::bucket_progress::size_words(view.bytes),
+        folders::limit_words(folders::limit())
+    );
     // "Last synced 2 min ago" changes by itself: worked out again on each
     // tick, so the page is not rebuilt (and its menus closed) every minute.
     let last_sync = view.last_sync;
@@ -561,6 +565,25 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
         });
     }
     menu.append(&add_folder);
+    menu.append(&text("Storage limit", &["dl-secondary"]));
+    for gib in folders::LIMIT_CHOICES_GIB {
+        let bytes = gib << 30;
+        let mark = if folders::limit() == bytes {
+            "\u{2713} "
+        } else {
+            "    "
+        };
+        let item = menu_item(&format!("{mark}{gib} GiB"));
+        let pop = popover.downgrade();
+        item.connect_clicked(move |button| {
+            folders::set_limit(bytes);
+            if let Some(pop) = pop.upgrade() {
+                pop.popdown();
+            }
+            toast_from(button, &format!("Bucket limit: {gib} GiB"));
+        });
+        menu.append(&item);
+    }
     let off = menu_item("Turn off the Bucket…");
     mark_danger(&off);
     let (id, name, root) = (
@@ -602,16 +625,18 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
 /// What the Bucket's size says: a warning from 8 GiB, "full" at 10 GiB, where
 /// adding more is refused.
 pub(super) fn size_notice(bytes: u64) -> Option<(String, String)> {
-    if bytes >= folders::BUCKET_FULL_BYTES {
+    let limit = folders::limit();
+    let words = folders::limit_words(limit);
+    if bytes >= limit {
         Some((
-            "The Bucket is full (10 GiB)".to_string(),
-            "Nothing more can be added until you remove something.".to_string(),
+            format!("The Bucket is full ({words})"),
+            "Nothing more can be added until you remove something or raise the limit (\u{22EF} menu).".to_string(),
         ))
-    } else if bytes > folders::BUCKET_WARN_BYTES {
+    } else if bytes > folders::warn_at(limit) {
         Some((
             "The Bucket is getting big".to_string(),
             format!(
-                "{} of 10 GiB — the phone keeps a copy of everything in it.",
+                "{} of {words} — the phone keeps a copy of everything in it.",
                 crate::bucket_progress::size_words(bytes)
             ),
         ))
@@ -644,6 +669,31 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
             "desklink-warning-symbolic",
             "Not set up on the phone".to_string(),
             "Turn on the Bucket in DeskLink on the phone.".to_string(),
+            false,
+        ),
+        _ if folders::held(&view.pair.device).is_some() => {
+            let (headline, detail) = match folders::held(&view.pair.device) {
+                Some(folders::Held::Disk) => (
+                    "Syncing is paused: this computer is low on disk space",
+                    "Free some space and it goes on by itself.",
+                ),
+                _ => (
+                    "Syncing is paused: the Bucket is full",
+                    "Remove something or raise the limit (\u{22EF} menu) and it goes on by itself.",
+                ),
+            };
+            (
+                "desklink-warning-symbolic",
+                headline.to_string(),
+                detail.to_string(),
+                false,
+            )
+        }
+        _ if crate::device_links::webrtc::transfer_board::waiting_for_space(&view.pair.device) => (
+            "desklink-warning-symbolic",
+            "The phone has no space".to_string(),
+            "Syncing waits and goes on by itself once the phone has room. Nothing is deleted."
+                .to_string(),
             false,
         ),
         _ if size_notice(view.bytes).is_some() => {

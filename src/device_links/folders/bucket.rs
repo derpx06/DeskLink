@@ -141,7 +141,7 @@ impl Worker {
             report.refused = Some("That name cannot be used".into());
         } else if used_items >= MAX_BUCKET_ITEMS {
             report.over_items = 1;
-        } else if used_bytes + bytes.len() as u64 > BUCKET_FULL_BYTES {
+        } else if used_bytes + bytes.len() as u64 > space::limit() {
             report.full = true;
         }
         if report != Report::default() {

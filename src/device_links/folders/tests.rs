@@ -782,6 +782,39 @@ fn a_send_that_could_not_start_frees_its_slot() {
         path: "a.txt".into(),
     });
     assert!(worker.pairs[0].flight.is_empty());
+    // A wait, not a failure: back at the front, tried again by itself.
+    assert!(!worker.pairs[0].failed.contains("a.txt"));
+    assert_eq!(
+        worker.pairs[0].send_queue.front().map(String::as_str),
+        Some("a.txt")
+    );
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_file_that_does_not_fit_waits_and_goes_on_once_there_is_room() {
+    let (base, _root, mut worker) = scratch_bucket("bucket-heldroom");
+    let big = Entry {
+        size: 11 << 30,
+        ..entry("big", (1, 0))
+    };
+    worker.pairs[0].receiving.insert("big.bin".into(), big);
+    worker.pairs[0].to_request = VecDeque::from(["big.bin".to_string()]);
+    worker.request_more(0);
+    // Held: nothing asked, nothing failed, nothing dropped.
+    assert!(worker.pairs[0].outstanding.is_empty());
+    assert_eq!(
+        worker.pairs[0].to_request.front().map(String::as_str),
+        Some("big.bin")
+    );
+    assert!(worker.pairs[0].failed.is_empty());
+    // Room again (the file is smaller now): the next look asks for it.
+    worker.pairs[0].receiving.get_mut("big.bin").unwrap().size = 5;
+    worker.request_more(0);
+    assert_eq!(
+        worker.pairs[0].outstanding.front().map(String::as_str),
+        Some("big.bin")
+    );
     let _ = fs::remove_dir_all(&base);
 }
 
@@ -1652,6 +1685,7 @@ fn what_an_add_left_out_is_said_plainly() {
         too_deep: 4,
         bad_names: 1,
         full: true,
+        disk_full: true,
         over_items: 5,
         over_bytes: 1,
         not_moved: 2,
@@ -1668,6 +1702,7 @@ fn what_an_add_left_out_is_said_plainly() {
         "Some items were more than 2 folders deep and were left out (4)",
         "Some names can't sync, so they were left out (1)",
         "The Bucket is full (10 GiB)",
+        "This computer is low on disk space",
         "Only 500 items can be added at once; 5 were left out",
         "Only 5 GiB can be added at once; 1 were left out",
         "2 items couldn't be moved",

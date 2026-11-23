@@ -147,6 +147,16 @@ fn toolbar(device: &DeviceView) -> gtk::Box {
     let id = device.id.clone();
     add.connect_clicked(move |button| choose(button, &id));
     left.append(&add);
+    let folder = ui_kit::button(
+        ButtonKind::Tonal,
+        "Add folder",
+        Some("desklink-folder-symbolic"),
+    );
+    folder.set_valign(gtk::Align::Center);
+    folder.set_tooltip_text(Some(ADD_FOLDER_TIP));
+    let id = device.id.clone();
+    folder.connect_clicked(move |button| choose_folder(button, &id));
+    left.append(&folder);
     if current_depth() < folders::MAX_BUCKET_DEPTH {
         let new = ui_kit::button(
             ButtonKind::Tonal,

@@ -514,6 +514,7 @@ impl Worker {
     pub(super) fn request_more(&mut self, index: usize) {
         let live = &mut self.pairs[index];
         let mut batch = Vec::new();
+        let mut held = None;
         // And one data-channel message: paths may be 1 KiB each.
         let mut bytes = 0;
         while live.outstanding.len() < MAX_IN_FLIGHT
@@ -523,6 +524,22 @@ impl Worker {
             let Some(path) = live.to_request.pop_front() else {
                 break;
             };
+            // No room (the limit, or the disk): held, not failed. It stays
+            // first in line and goes on by itself once there is room.
+            let size = live.receiving.get(&path).map_or(0, |entry| entry.size);
+            let used: u64 = live
+                .book
+                .manifest
+                .values()
+                .filter(|entry| !entry.deleted)
+                .map(|entry| entry.size)
+                .sum();
+            let free = space::free_on(&live.pair.root);
+            if let Some(why) = space::refusal(space::limit(), used, free, size) {
+                live.to_request.push_front(path);
+                held = Some(why);
+                break;
+            }
             bytes += path.len() * 2 + 3;
             live.outstanding.push_back(path.clone());
             batch.push(path);
@@ -532,6 +549,12 @@ impl Worker {
                 &live.pair.device,
                 &folders_packet("request", json!({"id": live.pair.id, "paths": batch})),
             );
+        }
+        let device = live.pair.device.clone();
+        let changed = held != space::held(&device);
+        space::set_held(&device, held);
+        if changed {
+            self.publish();
         }
     }
 
