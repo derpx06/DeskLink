@@ -93,6 +93,22 @@ object Attachments {
     fun remove(context: Context, noteId: String, hash: String, now: Long = System.currentTimeMillis()): Boolean =
         NotesStore.editMetaWith(context, noteId) { AttManifest.remove(it, hash, now) }
 
+    /**
+     * Keeps the manifest in step with the body after any edit (Undo bringing a line back, a block deleted with its handle): references that
+     * left the body are tombstoned, references that came back are revived. The 7-day grace of the blob then holds for every way of removing.
+     */
+    fun reconcile(context: Context, noteId: String, before: String, after: String, now: Long = System.currentTimeMillis()) {
+        val was = AttRef.all(before).map { it.hash }.toSet()
+        val has = AttRef.all(after).map { it.hash }.toSet()
+        if (was.isEmpty() && has.isEmpty()) return
+        NotesStore.editMetaWith(context, noteId) { m ->
+            var r = m
+            for (h in has) { val e = r.att[h]; if (e != null && !AttManifest.isLive(r, h)) AttManifest.add(r, h, e, now)?.let { r = it } }
+            for (h in was - has) AttManifest.remove(r, h, now)?.let { r = it }
+            if (r === m) null else r
+        }
+    }
+
     // ---- gc ----------------------------------------------------------------------------------------------------
 
     private fun orphans(context: Context): Map<String, Long> = runCatching {

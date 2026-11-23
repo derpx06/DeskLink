@@ -6,6 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttKeyTest {
@@ -30,5 +31,15 @@ class AttKeyTest {
         assertArrayEquals(second.encoded, AttKey.load(f) { other }.encoded)
         f.writeBytes(byteArrayOf(1, 2, 3))
         assertEquals(32, AttKey.load(f) { wrap }.encoded.size)
+    }
+
+    @Test fun aTransientFailureNeverReplacesTheKey() {
+        val f = file()
+        val first = AttKey.load(f) { wrap }
+        val before = f.readBytes()
+        val failed = runCatching { AttKey.load(f) { throw java.security.KeyStoreException("not ready yet") } }
+        assertTrue(failed.isFailure)
+        assertArrayEquals("the sealed key is untouched", before, f.readBytes())
+        assertArrayEquals(first.encoded, AttKey.load(f) { wrap }.encoded)
     }
 }

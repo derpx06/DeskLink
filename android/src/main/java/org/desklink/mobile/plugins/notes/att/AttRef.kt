@@ -70,4 +70,11 @@ object AttManifest {
 
     /** [meta] with [hash] removed; null when it was not live or the field does not fit. */
     fun remove(meta: NoteMeta, hash: String, now: Long): NoteMeta? = if (!isLive(meta, hash)) null else meta.with(tombField(hash), 1L, now)
+
+    /** [to] with every live entry of [from] added (a copy of a note shares the blobs: they are named by their hash). Stops at the note's limits. */
+    fun carry(from: NoteMeta, to: NoteMeta): NoteMeta {
+        var m = to
+        for ((h, e) in live(from)) m = m.withAttachment(h, e) ?: break
+        return m
+    }
 }

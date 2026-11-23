@@ -40,13 +40,14 @@ fun Shelf.deleteForever(id: String, now: Long): Boolean = applyEdit(id, null, no
 fun Shelf.purgeExpired(now: Long): List<String> =
     notes.values.filter { n -> !n.deleted && n.trashedAt?.let { now - it > TRASH_KEEP_MS } == true }.map { it.id }.filter { deleteForever(it, now) }
 
-/** A copy with the body, "<title> (copy)" and only the look fields: not pinned, not archived or trashed, no reminder or attachments. New id, or null at the cap. */
+/** A copy with the body, "<title> (copy)" and the look fields and the attachments (the blobs are shared, named by hash): not pinned, not archived or trashed, no reminder. New id, or null at the cap. */
 fun Shelf.duplicate(id: String, now: Long, copySuffix: String, newId: String = UUID.randomUUID().toString()): String? {
     val src = notes[id]?.takeIf { !it.deleted } ?: return null
     if (notes.values.count { !it.deleted } >= Shelf.MAX_NOTES) return null
     val base = trimNote(src.title).ifEmpty { src.label }
     var meta = NoteMeta.EMPTY
     for (k in LOOK_FIELDS) src.meta.f[k]?.let { (v, _) -> meta = meta.with(k, v, now) ?: meta }
+    meta = org.desklink.mobile.plugins.notes.att.AttManifest.carry(src.meta, meta)
     notes[newId] = Note(newId, "$base $copySuffix".takeCodePoints(Shelf.MAX_NOTE_TITLE_CHARS), src.body, created = now, modified = now, meta = meta)
     return newId
 }

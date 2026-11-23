@@ -139,7 +139,11 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         } else {
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
             // landed in between, which the next save would then type over without a word.
-            NotesStore.editNote(context, current, loaded = shown) { it.copy(title = title, body = body, pinned = pinned) }?.let { shown = it }
+            var before = ""
+            NotesStore.editNote(context, current, loaded = shown) { before = it.body; it.copy(title = title, body = body, pinned = pinned) }?.let {
+                shown = it
+                org.desklink.mobile.plugins.notes.att.Attachments.reconcile(context, current, before, body)
+            }
             return
         }
         shown = id?.let { NotesStore.note(context, it)?.modified } ?: shown
@@ -242,6 +246,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     /** The old Delete: gone for good, with an Undo that makes the note again. Kept for the trash's "Delete forever" and the menu. */
     fun deleteNote() {
         val (oldTitle, oldBody, oldPinned) = Triple(title, body, pinned)
+        val oldMeta = id?.let { NotesStore.note(context, it)?.meta }
         val gone = id?.let { NotesStore.deleteNote(context, it, loaded = shown) } ?: true
         NoteDrafts.clear(NoteDrafts.key(id))
         dirty = false
@@ -252,7 +257,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             // Undo makes the note again (a new one, same words and pin); the desk gets it as a new note. The message
             // names the note, so with two deletions in a row it is clear which one the Undo brings back.
             undo(host.getString(R.string.notes_deleted_named, NotesModel.undoName(oldTitle, oldBody))) {
-                NotesStore.newNote(host, oldTitle, oldBody)?.let { back -> if (oldPinned) NotesStore.editNote(host, back) { it.copy(pinned = true) } }
+                NotesStore.newNote(host, oldTitle, oldBody)?.let { back -> if (oldPinned) NotesStore.editNote(host, back) { it.copy(pinned = true) }
+                    // The attachments the body points at come back with it (their blobs wait out the grace period).
+                    if (oldMeta != null) NotesStore.editMetaWith(host, back) { m -> org.desklink.mobile.plugins.notes.att.AttManifest.carry(oldMeta, m).takeIf { it !== m } }
+                }
             }
         } else {
             DeskToast.show(context, if (gone) R.string.notes_deleted else R.string.notes_delete_kept)

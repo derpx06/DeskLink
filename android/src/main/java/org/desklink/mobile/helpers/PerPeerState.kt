@@ -49,6 +49,7 @@ object PerPeerState {
         "app_database" to "the notification app filter: the phone's choice of apps, not per computer",
         "desklink_terminal_view" to "the terminal font size: a display choice",
         "session_gate" to "the app lock: the phone's",
+        "notes_att" to "when the attachment sweep last ran: the phone's housekeeping, nothing about a computer",
         // Deliberately kept across an unpair: it IS the record of the unpair, and is paid and cleared by the next link or a re-pair.
         OwedPairFalse.PREFS to "owed pair:false notes: kept across an unpair on purpose, cleared once told or on a re-pair",
     )

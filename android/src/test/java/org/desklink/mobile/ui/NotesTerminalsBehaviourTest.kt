@@ -111,6 +111,8 @@ class NotesTerminalsBehaviourTest {
             Unit to true
         }
         notes()
+        // The list loads its snapshot off the main thread: 2,000 notes take a moment.
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Too many notes (2,000 at most)").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Too many notes (2,000 at most)").assertExists()
         clear()
     }

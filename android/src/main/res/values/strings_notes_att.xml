@@ -27,7 +27,7 @@
     <string name="att_state_waiting">Waiting to sync</string>
     <string name="att_state_receiving">Syncing %1$d%%</string>
     <string name="att_state_failed">Couldn\'t sync</string>
-    <string name="att_retry">Retry</string>
+    <string name="att_retry">Try again</string>
     <string name="att_sync_progress">Syncing %1$d of %2$d files</string>
     <plurals name="att_sync_waiting">
         <item quantity="one">%1$d file is waiting for a computer</item>
