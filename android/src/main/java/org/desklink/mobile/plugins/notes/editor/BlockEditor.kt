@@ -44,6 +44,9 @@ import androidx.compose.ui.zIndex
 import org.desklink.mobile.plugins.notes.editor.Block.Divider
 import org.desklink.mobile.ui.compose.LocalReducedMotion
 
+/** The link prompt of block [key]; [url] is the address of the link the selection is in, null for a new one. */
+data class LinkPrompt(val key: Long, val url: String?)
+
 /** A modal choice opened from the slash menu; [q] is the `/filter` it replaces. */
 sealed interface Picker {
     val key: Long
@@ -85,6 +88,15 @@ class EditorController(
     /** Toggle blocks the person folded, by block key (kept for this editing session only, never in the note). */
     val folded = androidx.compose.runtime.mutableStateListOf<Long>()
 
+    /** Marks copied by the format painter, waiting for a selection to be painted; null when it is not armed. */
+    var painter by mutableStateOf<List<Mark>?>(null)
+
+    /** The link prompt: the block it edits and the address already there (null for a new link). */
+    var linkPrompt by mutableStateOf<LinkPrompt?>(null)
+
+    /** The format sheet (the same panel as the floating one, for a toolbar without a selection to hover over). */
+    var formatSheet by mutableStateOf(false)
+
     /** Called for Ctrl+F; the note screen opens its find bar. */
     var onFind: () -> Unit = {}
 
@@ -120,6 +132,10 @@ class EditorController(
         if (new.text.length == old.text.length + 1 && new.selection.collapsed && new.selection.start > 0) {
             val at = new.selection.start - 1
             if (new.text[at] == '\n' && new.text.removeRange(at, at + 1) == old.text) { enter(key, at); return }
+        }
+        // A web address pasted over selected text makes it a link.
+        if (!state.blocks[idx(key)].current.isMultiLine) InlineMarks.pasteOverSelection(old, new)?.let { r ->
+            apply(state.update(key, TextFieldValue(r.text, r.selection))); return
         }
         // Pasted lines (a block holds one line, so a '\n' in it can only be a paste): split into blocks, one undo step.
         val b = state.blocks[idx(key)].current
@@ -201,7 +217,61 @@ class EditorController(
 
     // ---- toolbar ----------------------------------------------------------------------------------------------
 
-    private fun mark(m: Mark) {
+    /** A text block's field value when the formatting tools may act on it (not code, table, divider, nor while the IME composes). */
+    private fun formattable(): BlockState? =
+        target()?.takeIf { !it.current.isMultiLine && it.current !is Divider && it.value.composition == null }
+
+    /** Colour [name] on the selection (recolours an existing one); null removes the colour. */
+    fun colour(name: String?) {
+        val s = formattable() ?: return
+        val have = InlineMarks.activeMarks(s.value.text, s.value.selection).firstOrNull { it is Mark.Colour }
+        if (name == null) { if (have != null) mark(have) } else mark(Mark.Colour(name))
+    }
+
+    /** Removes every mark and link on the selection (the whole block for a caret). */
+    fun clearFormat() {
+        val s = formattable() ?: return
+        val r = InlineMarks.clearFormatting(s.value.text, s.value.selection)
+        if (r.text != s.value.text) apply(state.update(s.key, TextFieldValue(r.text, r.selection)))
+    }
+
+    /** The format painter: the first press copies the marks at the selection, the next one with a selection paints them. */
+    fun paint() {
+        val s = formattable() ?: return
+        val copied = painter
+        if (copied == null) { painter = InlineMarks.formatOf(s.value.text, s.value.selection); return }
+        painter = null
+        val r = InlineMarks.paintFormat(s.value.text, s.value.selection, copied)
+        if (r.text != s.value.text) apply(state.update(s.key, TextFieldValue(r.text, r.selection)))
+    }
+
+    /** Opens the link prompt on the focused block (the address already under the selection is offered for editing). */
+    fun openLink() {
+        val s = formattable() ?: return
+        linkPrompt = LinkPrompt(s.key, InlineMarks.linkAt(s.value.text, s.value.selection)?.url)
+    }
+
+    /** Applies the prompt: [url] blank removes an existing link. */
+    fun finishLink(p: LinkPrompt, url: String?) {
+        linkPrompt = null
+        val s = state.blocks.firstOrNull { it.key == p.key }
+        if (url == null || s == null) { focusTarget = p.key; return }
+        val sel = s.value.selection
+        val r = if (p.url != null) InlineMarks.editLink(s.value.text, sel, url)
+        else if (url.isBlank()) null
+        else InlineMarks.insertLink(s.value.text, sel, url)
+        if (r != null) apply(state.update(p.key, TextFieldValue(r.text, r.selection)))
+        focusTarget = p.key
+    }
+
+    /** The marks and colour the focused selection has (for the panel's pressed states). */
+    fun activeMarks(): Set<Mark> {
+        version
+        val s = formattable() ?: return emptySet()
+        return InlineMarks.activeMarks(s.value.text, s.value.selection)
+    }
+
+    fun mark(m: Mark) {
         val s = target() ?: return
         val b = s.current
         if (b.isMultiLine || b is Divider || s.value.composition != null) return
@@ -218,7 +288,8 @@ class EditorController(
             "h1" -> type(BlockType.H1); "h2" -> type(BlockType.H2); "h3" -> type(BlockType.H3)
             "todo" -> type(BlockType.TODO); "bullets" -> type(BlockType.BULLET); "numbers" -> type(BlockType.NUMBERED)
             "bold" -> mark(Mark.Bold); "italic" -> mark(Mark.Italic); "strike" -> mark(Mark.Strike)
-            "underline" -> mark(Mark.Underline); "highlight" -> mark(Mark.Highlight)
+            "underline" -> mark(Mark.Underline); "highlight" -> mark(Mark.Highlight); "code" -> mark(Mark.Code)
+            "link" -> openLink(); "format" -> formatSheet = true; "clear" -> clearFormat(); "painter" -> paint()
             "undo" -> apply(state.undo()); "redo" -> apply(state.redo())
             "add" -> plus()
         }
@@ -243,7 +314,7 @@ class EditorController(
         val off = buildSet {
             if (!state.history.canUndo) add("undo")
             if (!state.history.canRedo) add("redo")
-            if (readOnly) addAll(EditorTools.ids + listOf("underline", "highlight", "add"))
+            if (readOnly) addAll(EditorTools.ids + listOf("underline", "highlight", "add", "link", "format"))
         }
         val base = EditorTools.of(sel, off) { run(it) }
         val extra = { id: String, icon: Int?, glyph: String, name: Int, tip: Int ->
@@ -256,6 +327,8 @@ class EditorController(
             if (t.id == "strike") {
                 out += extra("underline", null, "U", org.desklink.mobile.R.string.ne_tool_underline, org.desklink.mobile.R.string.ne_tip_underline)
                 out += extra("highlight", org.desklink.mobile.R.drawable.sym_palette, "", org.desklink.mobile.R.string.ne_tool_highlight, org.desklink.mobile.R.string.ne_tip_highlight)
+                out += extra("link", org.desklink.mobile.R.drawable.sym_link, "", org.desklink.mobile.R.string.nr_tool_link, org.desklink.mobile.R.string.nr_tip_link)
+                out += extra("format", null, "Aa", org.desklink.mobile.R.string.nr_tool_format, org.desklink.mobile.R.string.nr_tip_format)
             }
         }
         return out
@@ -287,7 +360,8 @@ class EditorController(
             ctrl && e.key == Key.U -> { mark(Mark.Underline); true }
             ctrl && e.isShiftPressed && e.key == Key.X -> { mark(Mark.Strike); true }
             ctrl && e.isShiftPressed && e.key == Key.H -> { mark(Mark.Highlight); true }
-            ctrl && e.key == Key.K -> true // ponytail: the link prompt arrives with Phase 2B; the key is taken so it does not type
+            ctrl && e.key == Key.K -> { openLink(); true }
+            ctrl && e.isShiftPressed && e.key == Key.S -> { mark(Mark.Strike); true }
             ctrl && e.key == Key.Z -> { apply(if (e.isShiftPressed) state.redo() else state.undo()); true }
             ctrl && e.key == Key.Y -> { apply(state.redo()); true }
             ctrl && (e.key == Key.Enter || e.key == Key.NumPadEnter) -> { apply(state.insertBlockAfter(key, BlockType.PARAGRAPH)); true }

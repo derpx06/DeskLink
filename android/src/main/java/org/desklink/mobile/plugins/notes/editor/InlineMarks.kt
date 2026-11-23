@@ -174,4 +174,83 @@ object InlineMarks {
         val ins = "[$label]($u)"
         return Result(text.substring(0, s) + ins + text.substring(e), TextRange(s + 1, s + 1 + label.length))
     }
+
+    // ---- links, clearing, the format painter --------------------------------------------------------------------
+
+    private val LINK = Regex("""\[([^\]\n]+)]\(([^)\s]*)\)""")
+    private val URL = Regex("""^https?://\S+$""", RegexOption.IGNORE_CASE)
+
+    /** A `[label](url)` in a text: its whole range, the label's range and the address as written. */
+    class LinkSpan(val start: Int, val end: Int, val labelStart: Int, val labelEnd: Int, val url: String)
+
+    fun isUrl(s: String) = URL.matches(s.trim())
+
+    /** The link the [sel] lies in (a caret on an edge counts), not a `[[note link]]`. */
+    fun linkAt(text: String, sel: TextRange): LinkSpan? = LINK.findAll(text).firstNotNullOfOrNull { m ->
+        if (m.range.first > 0 && text[m.range.first - 1] == '[') return@firstNotNullOfOrNull null
+        val label = m.groups[1]!!.range
+        if (sel.min >= m.range.first && sel.max <= m.range.last + 1) LinkSpan(m.range.first, m.range.last + 1, label.first, label.last + 1, m.groupValues[2]) else null
+    }
+
+    private fun escapeUrl(url: String) = url.trim().replace(" ", "%20").replace(")", "%29").replace("(", "%28")
+
+    /** The link under [sel] pointing at [url] (blank [url] removes it, keeping the label). Null when there is no link there. */
+    fun editLink(text: String, sel: TextRange, url: String): Result? {
+        val l = linkAt(text, sel) ?: return null
+        val label = text.substring(l.labelStart, l.labelEnd)
+        if (url.isBlank()) return Result(text.substring(0, l.start) + label + text.substring(l.end), TextRange(l.start, l.start + label.length))
+        return Result(text.substring(0, l.start) + "[$label](${escapeUrl(url)})" + text.substring(l.end), TextRange(l.start + 1, l.start + 1 + label.length))
+    }
+
+    /**
+     * A URL pasted over a selection makes the selection a link instead of replacing it: [old] is the field before the paste, [new] after
+     * (the caret right behind the pasted text). Null when this was anything else (typing, composing, a paste that is not one address).
+     */
+    fun pasteOverSelection(old: androidx.compose.ui.text.input.TextFieldValue, new: androidx.compose.ui.text.input.TextFieldValue): Result? {
+        if (old.selection.collapsed || new.composition != null || old.composition != null || !new.selection.collapsed) return null
+        val a = old.selection.min
+        val b = old.selection.max
+        val tail = old.text.substring(b)
+        if (new.text.length <= a + tail.length || !new.text.startsWith(old.text.substring(0, a)) || !new.text.endsWith(tail)) return null
+        val pasted = new.text.substring(a, new.text.length - tail.length)
+        if (new.selection.start != a + pasted.length || !isUrl(pasted) || pasted != pasted.trim()) return null
+        if (old.text.substring(a, b).isBlank()) return null
+        return insertLink(old.text, old.selection, pasted)
+    }
+
+    /**
+     * Removes every mark and link that touches [sel] (the whole text for a caret), keeping the words. The selection follows the text.
+     * A mark only partly inside is removed whole: the delimiters are the one thing that goes.
+     */
+    fun clearFormatting(text: String, sel: TextRange): Result {
+        val s = if (sel.collapsed) 0 else sel.min.coerceIn(0, text.length)
+        val e = if (sel.collapsed) text.length else sel.max.coerceIn(0, text.length)
+        val cuts = ArrayList<IntRange>()   // half-open as [first, last+1)
+        for (sp in spans(text)) if (sp.end > s && sp.open < e) { cuts += sp.open until sp.contentStart; cuts += sp.contentEnd until sp.end }
+        for (m in LINK.findAll(text)) {
+            if (m.range.first > 0 && text[m.range.first - 1] == '[') continue
+            if (m.range.last + 1 > s && m.range.first < e) { val l = m.groups[1]!!.range; cuts += m.range.first until l.first; cuts += (l.last + 1)..m.range.last }
+        }
+        val merged = ArrayList<IntRange>()
+        for (c in cuts.filter { !it.isEmpty() }.sortedBy { it.first }) {
+            val last = merged.lastOrNull()
+            if (last != null && c.first <= last.last + 1) merged[merged.lastIndex] = last.first..maxOf(last.last, c.last) else merged += c
+        }
+        if (merged.isEmpty()) return Result(text, sel)
+        val sb = StringBuilder(text)
+        for (c in merged.asReversed()) sb.delete(c.first, c.last + 1)
+        fun adj(p: Int): Int { var r = p; for (c in merged) { if (c.first >= p) break; r -= minOf(c.last + 1, p) - c.first }; return r }
+        return Result(sb.toString(), TextRange(adj(sel.min), adj(sel.max)))
+    }
+
+    /** The marks the whole [sel] has, as the format painter copies them (a link is not copied). */
+    fun formatOf(text: String, sel: TextRange): List<Mark> = activeMarks(text, sel).toList()
+
+    /** [marks] on [sel] in place of whatever it had: clear, then wrap once per mark. A caret does nothing. */
+    fun paintFormat(text: String, sel: TextRange, marks: List<Mark>): Result {
+        if (sel.collapsed) return Result(text, sel)
+        var r = clearFormatting(text, sel)
+        for (m in marks) r = toggleMark(r.text, r.selection, m)
+        return r
+    }
 }

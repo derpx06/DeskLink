@@ -66,6 +66,9 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.NEW
 import org.desklink.mobile.plugins.notes.editor.BlockEditor
 import org.desklink.mobile.plugins.notes.editor.EditorController
+import org.desklink.mobile.plugins.notes.editor.FormatSheetHost
+import org.desklink.mobile.plugins.notes.editor.LinkPromptHost
+import org.desklink.mobile.plugins.notes.editor.PickerHost
 import org.desklink.mobile.plugins.notes.editor.EditorHeader
 import org.desklink.mobile.plugins.notes.editor.EditorState
 import org.desklink.mobile.plugins.notes.editor.EditorToolbar
@@ -137,6 +140,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     // The "Link to note" picker lists the other live notes' titles, read when it opens.
     c.noteTitles = { NotesStore.notes(context).filter { it.id != id && !it.isTrashed }.map { it.title.ifBlank { it.label } } }
     PickerHost(c)
+    LinkPromptHost(c)
+    FormatSheetHost(c)
 
     // Autosave half a second after the last keystroke, and on leaving.
     LaunchedEffect(title, body, pinned) {

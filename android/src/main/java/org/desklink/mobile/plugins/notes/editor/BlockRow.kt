@@ -82,7 +82,7 @@ import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.tokens
 
 @Composable
-private fun rememberInlineColours(): InlineColours {
+internal fun rememberInlineColours(): InlineColours {
     val t = tokens
     return remember(t) {
         InlineColours(
@@ -255,6 +255,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
             )
             }
             if (slash != null) SlashPopup(c, s.key, slash, layout)
+            if (hasFocus && !raw && !c.readOnly && !s.value.selection.collapsed && s.value.composition == null && slash == null) SelectionBar(c, s.value.selection, layout)
         }
         if (b is Code) CopyButton(s.value.text)
         Handle(c, s, index, count, showHandle, dragHandle, emptyParagraph = b is Paragraph && s.value.text.isEmpty() && hasFocus)

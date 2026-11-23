@@ -25,4 +25,28 @@
     <string name="nr_find_clear">Clear search</string>
     <string name="nr_date_title">Pick a date</string>
     <string name="nr_date_insert">Insert</string>
+
+    <!-- Inline formatting -->
+    <string name="nr_tool_link">Link</string>
+    <string name="nr_tip_link">Link (Ctrl+K)</string>
+    <string name="nr_tool_format">Text format</string>
+    <string name="nr_tip_format">Colour, link and more</string>
+    <string name="nr_tool_code">Inline code</string>
+    <string name="nr_tip_code">Inline code</string>
+    <string name="nr_tool_clear">Clear formatting</string>
+    <string name="nr_tip_clear">Clear formatting</string>
+    <string name="nr_tool_painter">Format painter</string>
+    <string name="nr_tip_painter">Copy the format, then select text and tap again to paint it</string>
+    <string name="nr_colour_none">No colour</string>
+    <string name="nr_colour_red">Red</string>
+    <string name="nr_colour_orange">Orange</string>
+    <string name="nr_colour_yellow">Yellow</string>
+    <string name="nr_colour_green">Green</string>
+    <string name="nr_colour_blue">Blue</string>
+    <string name="nr_colour_purple">Purple</string>
+    <string name="nr_link_add_title">Add link</string>
+    <string name="nr_link_edit_title">Edit link</string>
+    <string name="nr_link_apply">Apply</string>
+    <string name="nr_link_remove">Remove link</string>
+    <string name="nr_link_hint">https://</string>
 </resources>
