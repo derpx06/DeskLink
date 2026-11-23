@@ -91,6 +91,7 @@ internal fun rememberInlineColours(): InlineColours {
     return remember(t) {
         InlineColours(
             faint = t.textFaint, accent = t.accentText, codeBg = t.surface2, highlight = t.amber.copy(alpha = 0.35f), mono = MonoFamily,
+            find = t.amber.copy(alpha = 0.40f), findCurrent = t.accent.copy(alpha = 0.60f),
             palette = mapOf("red" to t.red, "orange" to t.amber, "yellow" to t.hue.sand, "green" to t.mintText, "blue" to t.hue.sky, "purple" to t.hue.violet),
         )
     }
@@ -132,7 +133,11 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     }
     val colours = rememberInlineColours()
     val raw = b.isMultiLine || b is Divider
-    val inner = if (raw) VisualTransformation.None else remember(colours) { InlineTransformation(true, colours) }
+    // Find in note: this block's hits (and the current one) are drawn over its text, rendered or raw.
+    val finding = c.findOpen && c.findQuery.isNotBlank()
+    val hits = remember(finding, c.findQuery, s.value.text) { if (finding) FindInNote.inText(s.value.text, c.findQuery) else emptyList() }
+    val current = c.findCurrent()?.takeIf { finding && it.block == index }?.let { it.start until it.end }
+    val inner = if (raw && hits.isEmpty()) VisualTransformation.None else remember(colours, raw, hits, current) { InlineTransformation(!raw, colours, marks = !raw, find = hits, findCurrent = current) }
     val vt = remember(inner) { SentinelTransformation(inner) }
     // Bumped when the engine refused or ignored a field change, so the field is shown the engine's value again.
     var tick by remember { mutableIntStateOf(0) }

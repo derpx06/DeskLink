@@ -100,6 +100,23 @@ class EditorController(
     /** The format sheet (the same panel as the floating one, for a toolbar without a selection to hover over). */
     var formatSheet by mutableStateOf(false)
 
+    /** Find in note: the bar is open, what it searches for, and which match is current. */
+    var findOpen by mutableStateOf(false)
+    var findQuery by mutableStateOf("")
+    var findIndex by mutableIntStateOf(0)
+
+    /** Every match of the query in the blocks' text, in reading order (empty while the bar is closed or the query blank). */
+    fun findMatches(): List<FindInNote.Match> {
+        version
+        return if (findOpen && findQuery.isNotBlank()) FindInNote.matches(state.blocks.map { it.value.text }, findQuery) else emptyList()
+    }
+
+    /** The match the person is on, or null. */
+    fun findCurrent(): FindInNote.Match? = findMatches().let { it.getOrNull(findIndex.coerceIn(0, maxOf(0, it.lastIndex))) }
+
+    /** Moves to the next ([dir] = 1) or previous (-1) match, wrapping round. */
+    fun findStep(dir: Int) { findIndex = FindInNote.step(findIndex.coerceAtLeast(0), findMatches().size, dir) }
+
     /** Called for Ctrl+F; the note screen opens its find bar. */
     var onFind: () -> Unit = {}
 

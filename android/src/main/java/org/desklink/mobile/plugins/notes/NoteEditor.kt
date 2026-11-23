@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.NEW
 import org.desklink.mobile.plugins.notes.editor.BlockEditor
@@ -72,6 +73,8 @@ import org.desklink.mobile.plugins.notes.editor.CoverBanner
 import org.desklink.mobile.plugins.notes.editor.LocalPageLook
 import org.desklink.mobile.plugins.notes.editor.PageLook
 import org.desklink.mobile.plugins.notes.editor.PageOptionsSheet
+import org.desklink.mobile.plugins.notes.editor.FindBar
+import org.desklink.mobile.plugins.notes.editor.OutlineSheet
 import org.desklink.mobile.plugins.notes.editor.PickerHost
 import org.desklink.mobile.plugins.notes.editor.EditorHeader
 import org.desklink.mobile.plugins.notes.editor.EditorState
@@ -147,6 +150,13 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         EditorController(st, readOnly = trashed, onEdited = { body = st.toBody(); dirty = true; refused = false }, onRefused = { refused = true })
     }
     // The "Link to note" picker lists the other live notes' titles, read when it opens.
+    c.onFind = { c.findOpen = true }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var showOutline by remember { mutableStateOf(false) }
+    // Items in front of the blocks in the list: the cover (when there is one), the title and the meta line.
+    val headerItems = 2 + (if (look.cover != PageLook.NONE && PageLook.coverColour(look.cover, t) != null) 1 else 0)
+    fun scrollToBlock(index: Int) { scope.launch { listState.animateScrollToItem(headerItems + index.coerceAtLeast(0)) } }
     c.noteTitles = { NotesStore.notes(context).filter { it.id != id && !it.isTrashed }.map { it.title.ifBlank { it.label } } }
     PickerHost(c)
     LinkPromptHost(c)
@@ -244,6 +254,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         source = on
     }
 
+    if (showOutline) OutlineSheet(st.outline(), onPick = { h -> showOutline = false; scrollToBlock(st.blocks.indexOfFirst { it.key == h.key }) }) { showOutline = false }
     if (showPage) PageOptionsSheet(look, ::setLook) { showPage = false }
     // The keyboard's inset as the parent left it (the tab shell takes the bar off it), and a reading column of 720 dp, centred.
     androidx.compose.runtime.CompositionLocalProvider(LocalPageLook provides look) {
@@ -259,7 +270,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
                     e.isCtrlPressed && e.key == Key.S -> { save(); true }
+                    e.isCtrlPressed && e.key == Key.F && !source -> { c.findOpen = true; true }
                     e.isCtrlPressed && e.key == Key.P && !readOnly -> { pinned = !pinned; dirty = true; true }
+                    e.key == Key.Escape && c.findOpen -> { c.findOpen = false; true }
                     e.key == Key.Escape && !c.slashOpen() -> { leave(); true }
                     else -> false
                 }
@@ -276,6 +289,14 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 onRedo = { c.run("redo") },
                 readOnly = readOnly,
             ) { close ->
+                if (!source) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_find)) }, onClick = { close(); c.findOpen = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_outline)) }, onClick = { close(); showOutline = true })
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_md)) }, onClick = { close(); runCatching { NoteShare.shareMarkdown(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_text)) }, onClick = { close(); runCatching { NoteShare.sharePlain(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_copy_md)) }, onClick = { close(); NoteShare.copyMarkdown(context, title, body); DeskToast.show(context, R.string.nr_copied_md) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_print)) }, onClick = { close(); runCatching { NoteShare.print(context, title, body, look) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
                 if (readOnly) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_restore)) }, onClick = { close(); id?.let { if (NotesStore.restore(context, it)) { trashed = false; DeskToast.show(context, R.string.ne_restored) } } })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_delete_forever)) }, onClick = { close(); deleteNote() })
@@ -288,6 +309,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete)) }, onClick = { close(); deleteNote() })
                 }
             }
+            if (c.findOpen && !source) FindBar(c, onStep = { c.findCurrent()?.let { scrollToBlock(it.block) } }, onClose = { c.findOpen = false })
             if (inPane) toolbar()
             // Where the note is: "Saving…" while typing, then on the phone, and on both when a computer is connected.
             // Read from the live link every 2 s while the editor is open: a link that drops must stop saying "both".
@@ -369,7 +391,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 24.dp))
                 }
             } else {
-                BlockEditor(c, Modifier.weight(1f).fillMaxWidth(), contentPadding = side) {
+                BlockEditor(c, Modifier.weight(1f).fillMaxWidth(), listState = listState, contentPadding = side) {
                     if (look.cover != PageLook.NONE && PageLook.coverColour(look.cover, t) != null) item(key = "cover") { CoverBanner(look.cover, Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
                     item(key = "title") { titleField() }
                     item(key = "meta") {
