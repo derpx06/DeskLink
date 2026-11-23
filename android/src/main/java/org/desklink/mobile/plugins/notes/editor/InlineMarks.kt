@@ -97,6 +97,25 @@ object InlineMarks {
         return out
     }
 
+    /**
+     * [text] cut at [offset] for Enter: a mark open at the caret is closed at the end of the first half and opened again at the
+     * start of the second, so neither half is left with a stray `**` (the phone hides the markers; the desktop shows them).
+     * A caret inside a marker, or touching the content's edge, moves out of the mark: no empty pair is made.
+     */
+    fun splitAt(text: String, offset: Int): Pair<String, String> {
+        var off = offset.coerceIn(0, text.length)
+        val all = spans(text)
+        // Out of a marker, and off the edge of the content, so the cut is whole on both sides.
+        for (sp in all) {
+            if (off > sp.open && off <= sp.contentStart) off = sp.open
+            else if (off >= sp.contentEnd && off < sp.end) off = sp.end
+        }
+        val around = all.filter { it.open < off && off < it.end }.sortedBy { it.open }
+        val head = text.substring(0, off) + around.reversed().joinToString("") { text.substring(it.contentEnd, it.end) }
+        val tail = around.joinToString("") { text.substring(it.open, it.contentStart) } + text.substring(off)
+        return head to tail
+    }
+
     /** Marks that enclose the whole [sel] (a caret on an edge counts as inside). */
     fun activeMarks(text: String, sel: TextRange): Set<Mark> =
         spans(text).filter { sel.min >= it.contentStart && sel.max <= it.contentEnd }.map { it.mark }.toSet()

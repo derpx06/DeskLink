@@ -224,7 +224,8 @@ class EditorState(
                 EditResult.Focus(key)
             }
             else -> {
-                val tail = text.substring(off)
+                // A raw block (code, table) has no marks to keep whole; any other keeps the mark open at the caret on both sides.
+                val (headText, tail) = if (b is Code) text.substring(0, off) to text.substring(off) else InlineMarks.splitAt(text, off)
                 val nb: Block = when (b) {
                     is Bullet -> b.copy(text = tail)
                     is Numbered -> b.copy(number = b.number + 1, text = tail)
@@ -232,7 +233,7 @@ class EditorState(
                     is Quote -> Quote(tail)
                     else -> Paragraph(tail)
                 }
-                l[idx] = st.withText(text.substring(0, off), TextRange(off))
+                l[idx] = st.withText(headText, TextRange(headText.length))
                 val ns = mk(nb)
                 l.add(idx + 1, ns)
                 EditResult.Focus(ns.key)

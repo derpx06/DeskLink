@@ -316,4 +316,21 @@ class EditorStateTest {
         assertEquals(TextRange(0), Sentinel.strip(TextFieldValue("\u200Bab", TextRange(0))).selection)
         assertEquals("ab", Sentinel.strip(androidx.compose.ui.text.AnnotatedString("\u200Bab")).text)
     }
+
+    @Test fun enterInsideAMarkKeepsBothHalvesWhole() {
+        assertEquals("**jhe**" to "**llo**", InlineMarks.splitAt("**jhello**", 5))
+        // Outside the mark, or touching its edge: nothing is closed or opened.
+        assertEquals("hi " to "**bold**", InlineMarks.splitAt("hi **bold**", 3))
+        assertEquals("**bold**" to "", InlineMarks.splitAt("**bold**", 8))
+        assertEquals("**bold**" to " after", InlineMarks.splitAt("**bold** after", 8))
+        assertEquals("**bold**" to "", InlineMarks.splitAt("**bold**", 6))
+        // Inside a marker itself: out of the mark, no stray stars.
+        assertEquals("" to "**bold**", InlineMarks.splitAt("**bold**", 1))
+        // Nested marks of different kinds: the inner closes first and opens last.
+        assertEquals("**a~~b~~**" to "**~~c~~d**", InlineMarks.splitAt("**a~~bc~~d**", 6))
+        // Plain text is cut as before.
+        assertEquals("ab" to "cd", InlineMarks.splitAt("abcd", 2))
+        val s = st("**jhello**"); s.splitAt(s.key(0), 5)
+        assertEquals("**jhe**\n**llo**", s.toBody())
+    }
 }
