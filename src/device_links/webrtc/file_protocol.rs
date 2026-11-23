@@ -283,6 +283,14 @@ pub struct FolderRef {
     pub mtime: Option<i64>,
 }
 
+impl FolderRef {
+    /// A notes attachment (notes-att-v1), not a file of the Bucket: no
+    /// Transfers or Bucket row, two at a time rather than the Bucket's one.
+    pub fn is_notes_att(&self) -> bool {
+        self.folder == crate::device_links::notes::ATT_FOLDER
+    }
+}
+
 /// Segments of a synced path, and its length (F8 P2).
 const MAX_RELPATH_SEGMENTS: usize = 32;
 const MAX_RELPATH_BYTES: usize = 1024;

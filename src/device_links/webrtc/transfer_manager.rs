@@ -1088,6 +1088,7 @@ impl Engine {
                 .is_some_and(|incoming| incoming.token == token)
             {
                 if let Some(incoming) = self.incoming.remove(&key) {
+                    incoming.notes_att_ended();
                     incoming.discard(&self.store);
                 }
                 self.note_closed(key, "ended by the peer");
@@ -1123,6 +1124,7 @@ impl Engine {
             if let Some(incoming) = self.incoming.remove(&key) {
                 self.note_closed(key, "cancelled here");
                 tell(&self.net, &self.last_peer, &incoming.token);
+                incoming.notes_att_ended();
                 incoming.discard(&self.store);
                 board::finish(id, Outcome::Cancelled);
                 return Ok(());

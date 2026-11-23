@@ -68,8 +68,33 @@ pub(super) fn not_siblings(local: &Note, incoming: &Note) -> bool {
         || local.ancestors.contains(&incoming.modified)
 }
 
-/// N2: `incoming` came from phone `peer` (empty: unknown), which therefore holds it.
-pub(super) fn merge_note_from(shelf: &mut Shelf, incoming: Note, peer: &str) -> Merged {
+/// N2: `incoming` came from phone `peer` (empty: unknown), which therefore
+/// holds it. The content merges as ever; independently of its outcome the
+/// surviving id's meta becomes `merge(ours, theirs)` and its extra the union
+/// (section 3). A tombstone has neither, and a conflict copy keeps the
+/// loser's as it was.
+pub(super) fn merge_note_from(shelf: &mut Shelf, mut incoming: Note, peer: &str) -> Merged {
+    if incoming.deleted {
+        incoming.meta = None;
+        incoming.extra.clear();
+    }
+    let id = incoming.id.clone();
+    let local = shelf.notes.get(&id).cloned();
+    let (theirs_meta, theirs_extra) = (incoming.meta.clone(), incoming.extra.clone());
+    let merged = merge_content(shelf, incoming, peer);
+    if let (Some(local), Some(note)) = (local, shelf.notes.get_mut(&id)) {
+        if note.deleted {
+            note.meta = None;
+            note.extra.clear();
+        } else {
+            note.meta = meta::merge_opt(&local.meta, &theirs_meta);
+            note.extra = meta::merge_extra(&local.extra, &theirs_extra);
+        }
+    }
+    merged
+}
+
+fn merge_content(shelf: &mut Shelf, incoming: Note, peer: &str) -> Merged {
     let Some(local) = shelf.notes.get(&incoming.id).cloned() else {
         shelf.synced.insert(incoming.id.clone(), incoming.modified);
         shelf.record_held(&incoming.id, peer, incoming.modified);
@@ -330,8 +355,15 @@ pub(super) fn edit_from_in_shelf(
         *note = before;
         return Err(TOO_LONG.to_string());
     }
+    if note.deleted {
+        note.meta = None;
+        note.extra.clear();
+    }
     if note.same_content(&before) {
-        return Ok((false, None));
+        // A meta-only edit is saved and sent, but is no new version: it never
+        // moves `modified` or the chain.
+        let meta_changed = note.meta != before.meta || note.extra != before.extra;
+        return Ok((meta_changed, None));
     }
     if note.deleted {
         note.title.clear();

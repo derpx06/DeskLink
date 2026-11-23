@@ -48,6 +48,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     daemon::pairing_commands::forget_proven(device_id);
     daemon::packet_handler::forget_links(device_id);
     daemon::state::forget_error_time(device_id);
+    daemon::state::forget_art_requests(device_id);
     sync::forget_device(device_id);
     session_lock::forget_unlock(device_id);
     crate::device_links::gallery::forget(device_id);
@@ -74,6 +75,8 @@ mod tests {
         const FORGOTTEN: &[&str] = &[
             "device_links/sync.rs:STATE",
             "device_links/folders/space.rs:HELD",
+            "device_links/notes/att_hub.rs:HUB",
+            "device_links/daemon/state.rs:ASKED",
             "device_links/mpris.rs:ART_SENT",
             "device_links/mpris.rs:LATEST",
             "device_links/webrtc/transfer_manager/store.rs:CANCELLED",
@@ -123,6 +126,15 @@ mod tests {
             // Notes' colours, reminders and saved searches: keyed by note id,
             // not by phone; they go when their note does (`Local::prune`).
             "window/notes_local.rs:LOCAL",
+            // Notes attachments, keyed by content hash (not by phone): what a
+            // blob's transfer shows, the plaintext copies a send reads (removed
+            // when it is acknowledged, when the link ends, or a day on), and the
+            // open note's manifest, sizes and pictures. The sessions, which are
+            // per phone, are forgotten (`notes::forget_peer` closes them).
+            "device_links/notes/att_hub.rs:COPIES",
+            "device_links/notes/att_hub.rs:STATUS",
+            "window/notes_editor/att.rs:DIMS",
+            "window/notes_editor/att.rs:ENTRIES",
             "remote_control.rs:OPEN_WINDOWS",
             "shell_dbus/model.rs:LIVE_SINCE",
             // The device card preview's last drawn battery level and link

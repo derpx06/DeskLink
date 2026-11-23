@@ -35,7 +35,7 @@ impl Snippet {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Note {
     pub(crate) id: String,
     #[serde(default)]
@@ -59,6 +59,17 @@ pub(crate) struct Note {
     pub(crate) ancestors: Vec<i64>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) deleted: bool,
+    /// Notes meta v1: per-field last-writer-wins state that never touches
+    /// `modified` or the chain. Absent from (and never sent to) older builds.
+    #[serde(
+        default,
+        deserialize_with = "meta::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) meta: Option<Meta>,
+    /// Unknown top-level keys, kept verbatim and sent back to capable peers only.
+    #[serde(default, flatten)]
+    pub(crate) extra: BTreeMap<String, Value>,
 }
 
 /// What a conflicted copy's title ends with.
@@ -118,6 +129,15 @@ impl Note {
         label.chars().take(80).collect()
     }
 
+    /// What older builds know of this note: no meta, no unknown keys.
+    pub(super) fn legacy(&self) -> Note {
+        Note {
+            meta: None,
+            extra: BTreeMap::new(),
+            ..self.clone()
+        }
+    }
+
     pub(super) fn same_content(&self, other: &Note) -> bool {
         self.title == other.title
             && self.body == other.body
@@ -144,6 +164,9 @@ pub(super) struct Shelf {
     /// `held` one; the acknowledgement may have been lost).
     #[serde(default)]
     pub(super) sent: BTreeMap<String, BTreeMap<String, i64>>,
+    /// Per "phone NUL note": the merged meta last pushed back (memory only).
+    #[serde(skip)]
+    pub(super) meta_pushed: BTreeMap<String, String>,
 }
 
 /// Phones remembered per note; past it the one holding the oldest version goes.

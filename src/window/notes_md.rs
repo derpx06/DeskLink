@@ -28,6 +28,61 @@ pub(super) enum LineKind {
     /// A line inside a fenced block.
     Code,
     Table,
+    /// `> [!kind] text`: an index into [`CALLOUTS`].
+    Callout(u8),
+    /// The `<summary>..</summary>` line of a toggle.
+    Summary,
+    /// The `<details>` and `</details>` lines of a toggle.
+    DetailsEdge,
+}
+
+/// The inline colour names the phone writes (`<span data-c="red">`); the
+/// editor maps each to a theme token.
+pub(super) const COLOURS: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "purple"];
+
+/// The callout kinds (`> [!note]`), as the phone writes them.
+pub(super) const CALLOUTS: [&str; 5] = ["note", "tip", "warning", "important", "danger"];
+
+/// `> [!kind]` or `> [!kind] text` (strictly, at the line's start).
+fn callout_kind(line: &str) -> Option<u8> {
+    CALLOUTS
+        .iter()
+        .position(|kind| {
+            let tag = format!("> [!{kind}]");
+            line == tag || (line.starts_with(&format!("{tag} ")) && line.len() > tag.len() + 1)
+        })
+        .map(|i| i as u8)
+}
+
+fn is_summary(line: &str) -> bool {
+    line.len() >= "<summary></summary>".len()
+        && line.starts_with("<summary>")
+        && line.ends_with("</summary>")
+}
+
+/// Marks the lines of every well-formed toggle (`<details>`, a summary line,
+/// the body, `</details>`, each alone on its line, the phone's rule); any
+/// other `<details>` stays text.
+fn mark_toggles(lines: &[&str], kinds: &mut [LineKind]) {
+    let mut open: Vec<usize> = Vec::new();
+    for at in 0..lines.len() {
+        if kinds[at] != LineKind::Text {
+            continue;
+        }
+        match lines[at] {
+            "<details>" => open.push(at),
+            "</details>" => {
+                if let Some(first) = open.pop() {
+                    if first + 1 < at && is_summary(lines[first + 1]) {
+                        kinds[first] = LineKind::DetailsEdge;
+                        kinds[first + 1] = LineKind::Summary;
+                        kinds[at] = LineKind::DetailsEdge;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl LineKind {
@@ -39,7 +94,9 @@ impl LineKind {
 /// The kind of every line (fences make the lines between them code).
 pub(super) fn line_kinds(text: &str) -> Vec<LineKind> {
     let mut inside = false;
-    text.split('\n')
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut kinds: Vec<LineKind> = lines
+        .iter()
         .map(|line| {
             let trimmed = line.trim_start();
             if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
@@ -51,7 +108,9 @@ pub(super) fn line_kinds(text: &str) -> Vec<LineKind> {
                 classify(line)
             }
         })
-        .collect()
+        .collect();
+    mark_toggles(&lines, &mut kinds);
+    kinds
 }
 
 fn indent_of(line: &str) -> usize {
@@ -73,6 +132,9 @@ pub(super) fn classify(line: &str) -> LineKind {
         && compact.chars().all(|c| Some(c) == first)
     {
         return LineKind::Rule;
+    }
+    if let Some(kind) = callout_kind(line) {
+        return LineKind::Callout(kind);
     }
     if rest.starts_with('>') {
         return LineKind::Quote;
@@ -107,6 +169,8 @@ pub(super) fn prefix_len(line: &str, kind: LineKind) -> usize {
     match kind {
         LineKind::Heading(level) => level as usize + 1,
         LineKind::Quote => indent + 1 + usize::from(line[indent + 1..].starts_with(' ')),
+        LineKind::Callout(_) => 2,
+        LineKind::Summary => "<summary>".len(),
         LineKind::Bullet => indent + 2,
         LineKind::Task { .. } => {
             let after = indent + 2 + 3;
@@ -131,6 +195,9 @@ pub(super) enum Style {
     Strike,
     Code,
     Highlight,
+    Underline,
+    /// An index into [`COLOURS`].
+    Colour(u8),
     Link,
     Url,
     Wiki,
@@ -250,6 +317,12 @@ fn parse(line: &str, lo: usize, hi: usize, out: &mut Vec<Span>, depth: u8) {
                     }
                 }
             }
+            b'<' => {
+                if let Some(end) = html_mark(line, i, hi, out, depth) {
+                    i = end;
+                    continue;
+                }
+            }
             b'*' | b'_' | b'~' | b'=' => {
                 if let Some(end) = emphasis(line, i, hi, out, depth) {
                     i = end;
@@ -264,6 +337,40 @@ fn parse(line: &str, lo: usize, hi: usize, out: &mut Vec<Span>, depth: u8) {
         }
         i += step;
     }
+}
+
+/// `<u>..</u>` and `<span data-c="name">..</span>` (how the phone writes an
+/// underline and a colour); the tags are marks, the text between them styled.
+fn html_mark(line: &str, i: usize, hi: usize, out: &mut Vec<Span>, depth: u8) -> Option<usize> {
+    let rest = &line[i..hi];
+    let (open_len, close, style, name) = if rest.starts_with("<u>") {
+        (3, "</u>", Some(Style::Underline), None)
+    } else {
+        let after = rest.strip_prefix("<span data-c=\"")?;
+        let name: String = after.chars().take_while(char::is_ascii_lowercase).collect();
+        if name.is_empty() || !after[name.len()..].starts_with("\">") {
+            return None;
+        }
+        let known = COLOURS.iter().position(|c| *c == name);
+        (
+            "<span data-c=\"".len() + name.len() + 2,
+            "</span>",
+            known.map(|n| Style::Colour(n as u8)),
+            Some(name),
+        )
+    };
+    let inner = i + open_len;
+    let close_at = inner + line[inner..hi].find(close).filter(|n| *n > 0)?;
+    let end = close_at + close.len();
+    if let Some(style) = style {
+        let mut span = Span::new(i, end, style);
+        span.data = name;
+        out.push(span);
+    }
+    out.push(Span::new(i, inner, Style::Mark));
+    out.push(Span::new(close_at, end, Style::Mark));
+    parse(line, inner, close_at, out, depth + 1);
+    Some(end)
 }
 
 fn wiki_or_link(line: &str, i: usize, hi: usize, out: &mut Vec<Span>, depth: u8) -> Option<usize> {
@@ -857,8 +964,10 @@ pub(super) fn card_lines(body: &str, title: &str) -> Vec<String> {
     for (line, kind) in body.split('\n').zip(line_kinds(body)) {
         let line = line.trim_end();
         let words = match kind {
-            LineKind::Fence | LineKind::Rule => continue,
+            LineKind::Fence | LineKind::Rule | LineKind::DetailsEdge => continue,
             LineKind::Code | LineKind::Table => line.trim().to_string(),
+            LineKind::Summary => plain_inline(&line[prefix_len(line, kind)..line.len() - 10]),
+            LineKind::Callout(_) => plain_inline(&line[2..]),
             _ => plain_line(line.trim_start()),
         };
         if !words.chars().any(char::is_alphanumeric) || is_bare_number(&words) {
@@ -948,13 +1057,16 @@ pub(super) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(u
 pub(super) fn hidden_ranges(line: &str, kind: LineKind) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     match kind {
-        LineKind::Fence => return vec![(0, line.len())],
+        LineKind::Fence | LineKind::DetailsEdge => return vec![(0, line.len())],
         LineKind::Code | LineKind::Table | LineKind::Rule => return out,
         _ => {}
     }
     let prefix = prefix_len(line, kind);
     if prefix > 0 {
         out.push((0, prefix));
+    }
+    if kind == LineKind::Summary {
+        out.push((line.len() - "</summary>".len(), line.len()));
     }
     for span in inline_spans(line, prefix) {
         if span.style == Style::Mark {
@@ -993,7 +1105,12 @@ pub(super) fn fix_caret(line: &str, kind: LineKind, col: usize, left: bool) -> u
 /// after a block marker there is.
 pub(super) fn at_block_start(line: &str, kind: LineKind, col: usize) -> bool {
     let prefix = prefix_len(line, kind);
-    prefix > 0 && col <= prefix && !matches!(kind, LineKind::Fence | LineKind::Code)
+    prefix > 0
+        && col <= prefix
+        && !matches!(
+            kind,
+            LineKind::Fence | LineKind::Code | LineKind::Summary | LineKind::DetailsEdge
+        )
 }
 
 /// Whether the caret (byte `col`) is inside bold and inside italic text.
@@ -1169,7 +1286,250 @@ pub(super) fn copy_text(text: &str, sel: (usize, usize)) -> String {
     out.join("\n")
 }
 
+// ── Colour, quick insert ───────────────────────────────────────────────────
+
+/// Colours the selection `name` (a word of [`COLOURS`]): wrapped in
+/// `<span data-c="name">`, or recoloured when it is inside one already, or
+/// uncoloured when that one has the same name. Within one line.
+pub(super) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
+    let doc = Doc::new(text);
+    let (a, b) = (sel.0.min(sel.1), sel.0.max(sel.1));
+    let at = doc.line_of(a);
+    let line = doc.lines[at];
+    let base = doc.starts[at];
+    let byte = |chars: usize| {
+        line.char_indices()
+            .nth(chars)
+            .map_or(line.len(), |(byte, _)| byte)
+    };
+    let (la, lb) = (byte(a - base), byte(b.min(doc.end_of(at)) - base));
+    let open = format!("<span data-c=\"{name}\">");
+    let enclosing = inline_spans(line, 0)
+        .into_iter()
+        .filter(|span| matches!(span.style, Style::Colour(_)) && span.data.is_some())
+        .find(|span| {
+            let tag_len = "<span data-c=\"\">".len() + span.data.as_ref().map_or(0, String::len);
+            span.start + tag_len <= la && lb <= span.end - "</span>".len()
+        });
+    if let Some(span) = enclosing {
+        let old = span.data.as_deref().unwrap_or("");
+        let tag_len = "<span data-c=\"\">".len() + old.len();
+        let inner = &line[span.start + tag_len..span.end - "</span>".len()];
+        let new = if old == name || name.is_empty() {
+            inner.to_string()
+        } else {
+            format!("{open}{inner}</span>")
+        };
+        let start = base + line[..span.start].chars().count();
+        let end = base + line[..span.end].chars().count();
+        let len = new.chars().count();
+        return Edit {
+            start,
+            end,
+            text: new,
+            select: (start, start + len),
+        };
+    }
+    if name.is_empty() {
+        return Edit {
+            start: a,
+            end: a,
+            text: String::new(),
+            select: sel,
+        };
+    }
+    toggle_wrap(text, sel, &open, "</span>")
+}
+
+/// Puts block `id` of the quick-insert menu at `caret`: in place of the
+/// line when it is empty, else on a new line after it.
+pub(super) fn insert_block(text: &str, caret: usize, id: &str) -> Option<Edit> {
+    let (snippet, at) = slash_text(id)?;
+    let doc = Doc::new(text);
+    let line = doc.line_of(caret);
+    if doc.lines[line].trim().is_empty() {
+        let start = doc.starts[line];
+        return Some(Edit {
+            start,
+            end: doc.end_of(line),
+            text: snippet.to_string(),
+            select: (start + at, start + at),
+        });
+    }
+    let end = doc.end_of(line);
+    Some(Edit {
+        start: end,
+        end,
+        text: format!("\n{snippet}"),
+        select: (end + 1 + at, end + 1 + at),
+    })
+}
+
+/// The headings of a note: (line, level, words), for the outline.
+pub(super) fn outline(text: &str) -> Vec<(usize, u8, String)> {
+    line_kinds(text)
+        .into_iter()
+        .zip(text.split('\n'))
+        .enumerate()
+        .filter_map(|(at, (kind, line))| match kind {
+            LineKind::Heading(level) => {
+                let words = plain_inline(line[prefix_len(line, kind)..].trim());
+                (!words.is_empty()).then_some((at, level, words))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// (words, characters) of a note's text, as the count under the title.
+pub(super) fn counts(text: &str) -> (usize, usize) {
+    (text.split_whitespace().count(), text.chars().count())
+}
+
+/// The blocks the quick-insert menu offers: (id, title, search words).
+pub(super) const SLASH_ITEMS: [(&str, &str, &str); 12] = [
+    ("heading1", "Heading 1", "h1 title big"),
+    ("heading2", "Heading 2", "h2 subtitle"),
+    ("heading3", "Heading 3", "h3 small"),
+    ("bullet", "Bulleted list", "list unordered ul"),
+    ("numbered", "Numbered list", "ordered ol"),
+    ("todo", "To-do", "task checkbox checklist"),
+    ("quote", "Quote", "blockquote cite"),
+    ("code", "Code block", "snippet fence"),
+    ("divider", "Divider", "line rule hr separator"),
+    ("callout", "Callout", "note tip warning info"),
+    ("table", "Table", "grid"),
+    ("toggle", "Toggle", "collapse details fold accordion"),
+];
+
+/// The quick-insert items matching `filter`, best first (the id, then a
+/// word of it, then anywhere); all of them when it is empty.
+pub(super) fn slash_items(filter: &str) -> Vec<(&'static str, &'static str)> {
+    let q = filter.trim().to_lowercase();
+    let mut found: Vec<(u8, (&'static str, &'static str))> = SLASH_ITEMS
+        .iter()
+        .filter_map(|(id, title, words)| {
+            let rank = if q.is_empty() || id.starts_with(&q) {
+                0
+            } else if words.split(' ').any(|w| w.starts_with(&q)) {
+                1
+            } else if id.contains(&q) || words.contains(&q) || title.to_lowercase().contains(&q) {
+                2
+            } else {
+                return None;
+            };
+            Some((rank, (*id, *title)))
+        })
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    found.into_iter().map(|(_, item)| item).collect()
+}
+
+/// What replaces `/word` for item `id`: the text and where the caret goes in
+/// it (chars). The block syntax is the phone's.
+pub(super) fn slash_text(id: &str) -> Option<(&'static str, usize)> {
+    Some(match id {
+        "heading1" => ("# ", 2),
+        "heading2" => ("## ", 3),
+        "heading3" => ("### ", 4),
+        "bullet" => ("- ", 2),
+        "numbered" => ("1. ", 3),
+        "todo" => ("- [ ] ", 6),
+        "quote" => ("> ", 2),
+        "code" => ("```\n\n```", 4),
+        "divider" => ("---\n", 4),
+        "callout" => ("> [!note] ", 10),
+        "table" => ("| Column | Column |\n| --- | --- |\n|  |  |", 36),
+        "toggle" => ("<details>\n<summary>Toggle</summary>\n\n</details>", 36),
+        _ => return None,
+    })
+}
+
+/// While typing `/word` alone on a line: where the `/` is (char offset) and
+/// the word after it.
+pub(super) fn slash_query_at(text: &str, caret: usize) -> Option<(usize, String)> {
+    let doc = Doc::new(text);
+    let at = doc.line_of(caret);
+    let column = caret - doc.starts[at];
+    let head: String = doc.lines[at].chars().take(column).collect();
+    let trimmed = head.trim_start();
+    let word = trimmed.strip_prefix('/')?;
+    if word.contains(char::is_whitespace) || word.chars().count() > 20 {
+        return None;
+    }
+    // Only the slash's own line: nothing after the caret.
+    if !doc.lines[at].chars().skip(column).all(char::is_whitespace) {
+        return None;
+    }
+    let start = doc.starts[at] + head.chars().count() - trimmed.chars().count();
+    Some((start, word.to_string()))
+}
+
 // ── Search, switcher ───────────────────────────────────────────────────────
+
+/// The `#tags` of a note body, lower-cased, in order of first appearance
+/// (the rule of [`inline_spans`], skipping fenced code; the phone's `Tags.kt`
+/// follows the same rule).
+pub(super) fn tags(body: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut fenced = false;
+    for line in body.split('\n') {
+        if line.starts_with("```") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced || !line.contains('#') {
+            continue;
+        }
+        for span in inline_spans(line, 0) {
+            if let (Style::Tag, Some(name)) = (span.style, span.data) {
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `text` as Pango markup with every case-insensitive occurrence of a search
+/// term bold and underlined (a search highlight). Escapes the rest.
+pub(super) fn highlight_markup(text: &str, terms: &[String]) -> String {
+    let escape = |part: &str| {
+        part.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let lower = text.to_lowercase();
+    // Lower-casing that changes the length would shift the offsets.
+    if lower.len() != text.len() || terms.iter().all(|t| t.is_empty()) {
+        return escape(text);
+    }
+    let mut marks: Vec<(usize, usize)> = Vec::new();
+    for term in terms.iter().filter(|t| !t.is_empty()) {
+        let mut from = 0;
+        while let Some(found) = lower[from..].find(term.as_str()) {
+            let start = from + found;
+            marks.push((start, start + term.len()));
+            from = start + term.len();
+        }
+    }
+    marks.sort();
+    let mut out = String::new();
+    let mut at = 0;
+    for (start, end) in marks {
+        if start < at {
+            continue;
+        }
+        out.push_str(&escape(&text[at..start]));
+        out.push_str("<span weight=\"bold\" underline=\"single\">");
+        out.push_str(&escape(&text[start..end]));
+        out.push_str("</span>");
+        at = end;
+    }
+    out.push_str(&escape(&text[at..]));
+    out
+}
 
 /// A search: words that must all appear.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -1240,8 +1600,11 @@ pub(super) fn preview_doc(text: &str) -> Vec<(String, LineKind, usize)> {
     for (source, (line, kind)) in text.split('\n').zip(line_kinds(text)).enumerate() {
         let indent = &line[..indent_of(line).min(line.len())];
         let display = match kind {
-            LineKind::Fence => continue,
-            LineKind::Heading(_) | LineKind::Quote => line[prefix_len(line, kind)..].to_string(),
+            LineKind::Fence | LineKind::DetailsEdge => continue,
+            LineKind::Summary => line[prefix_len(line, kind)..line.len() - 10].to_string(),
+            LineKind::Heading(_) | LineKind::Quote | LineKind::Callout(_) => {
+                line[prefix_len(line, kind)..].to_string()
+            }
             LineKind::Bullet => format!("{indent}•  {}", &line[prefix_len(line, kind)..]),
             LineKind::Task { done } => format!(
                 "{indent}{}  {}",
@@ -1731,5 +2094,133 @@ mod tests {
         );
         assert_eq!(doc[0].1, LineKind::Heading(1));
         assert_eq!(doc[4].2, 5);
+    }
+
+    #[test]
+    fn tags_follow_the_rule_and_skip_code_and_headings() {
+        let body = "# Title\nbuy #Milk and #todo, not #123 or `#code`\n```\n#fenced\n```\n## sub\n(#paren) a#b [[#wiki]] #a/b-";
+        assert_eq!(tags(body), vec!["milk", "todo", "paren", "a/b"]);
+    }
+
+    #[test]
+    fn a_search_highlight_marks_every_term_and_escapes() {
+        let m = highlight_markup("Tom & <Jerry> tom", &["tom".into()]);
+        assert_eq!(m.matches("<span").count(), 2);
+        assert!(m.contains("&amp;") && m.contains("&lt;Jerry&gt;"));
+        assert_eq!(highlight_markup("a<b", &[]), "a&lt;b");
+    }
+
+    #[test]
+    fn underline_colour_and_callout_and_toggle_are_read_as_the_phone_writes_them() {
+        let spans = inline_spans(
+            "a <u>under</u> <span data-c=\"red\">r ==h==</span> <span data-c=\"x\">q</span>",
+            0,
+        );
+        let has = |style: Style| spans.iter().any(|s| s.style == style);
+        assert!(has(Style::Underline) && has(Style::Colour(0)) && has(Style::Highlight));
+        assert!(
+            !spans
+                .iter()
+                .any(|s| matches!(s.style, Style::Colour(n) if n > 0)),
+            "x is no colour"
+        );
+        // The tags are marks, so they are hidden.
+        let marks = spans.iter().filter(|s| s.style == Style::Mark).count();
+        assert_eq!(marks, 8);
+        assert_eq!(
+            plain_inline("a <u>b</u> <span data-c=\"red\">c</span>"),
+            "a b c"
+        );
+
+        assert_eq!(classify("> [!tip] text"), LineKind::Callout(1));
+        assert_eq!(classify("> [!note]"), LineKind::Callout(0));
+        assert_eq!(
+            classify("> [!note] "),
+            LineKind::Quote,
+            "no text after the space"
+        );
+        assert_eq!(classify("> [!bogus] x"), LineKind::Quote);
+        assert_eq!(
+            classify("  > [!note] x"),
+            LineKind::Quote,
+            "only at the line's start"
+        );
+        assert_eq!(prefix_len("> [!tip] text", LineKind::Callout(1)), 2);
+
+        let body = "<details>\n<summary>Why</summary>\nbecause\n</details>\n<details>\nno summary\n</details>\n<details>";
+        assert_eq!(
+            line_kinds(body),
+            vec![
+                LineKind::DetailsEdge,
+                LineKind::Summary,
+                LineKind::Text,
+                LineKind::DetailsEdge,
+                LineKind::Text,
+                LineKind::Text,
+                LineKind::Text,
+                LineKind::Text
+            ],
+            "a toggle needs its summary; anything else stays text"
+        );
+        assert_eq!(card_lines(body, "")[0], "Why");
+    }
+
+    #[test]
+    fn colouring_wraps_recolours_and_clears() {
+        let text = "a word b";
+        let e = set_colour(text, (2, 6), "red");
+        assert_eq!(apply(text, &e), "a <span data-c=\"red\">word</span> b");
+        let coloured = apply(text, &e);
+        // Inside it: another colour replaces, the same one clears.
+        let inside = (e.select.0 + 1, e.select.0 + 2);
+        let blue = set_colour(&coloured, inside, "blue");
+        assert_eq!(
+            apply(&coloured, &blue),
+            "a <span data-c=\"blue\">word</span> b"
+        );
+        let none = set_colour(&coloured, inside, "red");
+        assert_eq!(apply(&coloured, &none), text);
+    }
+
+    #[test]
+    fn the_quick_insert_filters_and_writes_the_phones_blocks() {
+        assert_eq!(slash_items("").len(), 12);
+        assert_eq!(slash_items("hea")[0].0, "heading1");
+        assert_eq!(slash_items("fold")[0].0, "toggle");
+        assert!(slash_items("zzz").is_empty());
+        for (id, _, _) in SLASH_ITEMS {
+            let (text, caret) = slash_text(id).unwrap();
+            assert!(caret <= text.chars().count(), "{id}");
+        }
+        // Every inserted block is read back as what it is.
+        assert_eq!(
+            classify(slash_text("callout").unwrap().0.trim_end()),
+            LineKind::Callout(0)
+        );
+        assert_eq!(
+            line_kinds(slash_text("toggle").unwrap().0)[1],
+            LineKind::Summary
+        );
+        assert_eq!(slash_query_at("a\n  /ta", 7), Some((4, "ta".into())));
+        assert_eq!(slash_query_at("a /x", 4), None, "not alone on its line");
+        assert_eq!(slash_query_at("/a b", 4), None);
+    }
+
+    #[test]
+    fn insert_outline_and_counts() {
+        let e = insert_block("a\n\nb", 2, "divider").unwrap();
+        assert_eq!(apply("a\n\nb", &e), "a\n---\n\nb");
+        let e = insert_block("a", 1, "callout").unwrap();
+        assert_eq!(apply("a", &e), "a\n> [!note] ");
+        assert_eq!(e.select, (12, 12));
+        assert!(insert_block("a", 0, "bogus").is_none());
+        let cleared = set_colour("<span data-c=\"red\">x</span>", (19, 20), "");
+        assert_eq!(apply("<span data-c=\"red\">x</span>", &cleared), "x");
+        let text = "# One\ntext\n```\n# not\n```\n## **Two** `x`";
+        assert_eq!(
+            outline(text),
+            vec![(0, 1, "One".to_string()), (5, 2, "Two x".to_string())]
+        );
+        assert_eq!(counts("a bc  d\ne"), (4, 9));
     }
 }

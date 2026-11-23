@@ -143,6 +143,13 @@ impl Incoming {
         }
     }
 
+    /// A notes attachment that ended without its file: asked for again later.
+    pub(super) fn notes_att_ended(&self) {
+        if let Some(folder) = self.folder.as_ref().filter(|folder| folder.is_notes_att()) {
+            crate::device_links::notes::att_receive_ended(&self.device_id, &folder.relpath);
+        }
+    }
+
     /// Forgets the transfer: partial file, sidecar, checkpoint.
     pub fn discard(&self, store: &Store) {
         if let Err(error) = store.remove_receive(&self.id) {
@@ -489,7 +496,28 @@ impl Engine {
         }
         let folder = message.folder_ref();
         // F8: only a file folder sync asked for, for this phone's pair.
-        if let Some(reference) = &folder {
+        if let Some(reference) = folder.as_ref().filter(|reference| reference.is_notes_att()) {
+            // Notes attachments (notes-att-v1 section 5): only a hash this desk
+            // asked for with `attneed`, at the manifest's size.
+            let content = message.content_sha256.clone().unwrap_or_default();
+            let verdict = crate::device_links::notes::att_offer_verdict(
+                &net.wire.peer_device_id,
+                &reference.relpath,
+                &content,
+                total,
+            );
+            match verdict {
+                crate::device_links::notes::AttVerdict::Accept => {}
+                crate::device_links::notes::AttVerdict::Full => {
+                    self.refused(&message, "the notes attachment store is full", None);
+                    return refuse(reason::STORAGE_FULL, Some("storage-full"));
+                }
+                crate::device_links::notes::AttVerdict::Refused => {
+                    self.refused(&message, "a notes attachment that was not asked for", None);
+                    return refuse(code::REFUSED, Some("folder-refused"));
+                }
+            }
+        } else if let Some(reference) = &folder {
             let content = message.content_sha256.clone().unwrap_or_default();
             if !crate::device_links::folders::accepts(
                 &net.wire.peer_device_id,
@@ -578,9 +606,10 @@ impl Engine {
                 // Another file of the Bucket; an older copy of this very path
                 // is being replaced by this offer, not competing with it.
                 incoming.folder.as_ref().is_some_and(|known| {
-                    folder
-                        .as_ref()
-                        .is_none_or(|reference| known.relpath != reference.relpath)
+                    !known.is_notes_att()
+                        && folder
+                            .as_ref()
+                            .is_none_or(|reference| known.relpath != reference.relpath)
                 })
             })
             .count();
@@ -591,7 +620,10 @@ impl Engine {
             && message.gallery != Some(true)
             && !board::has_room();
         if self.incoming.len() >= ACTIVE_PER_DIRECTION
-            || (folder.is_some() && bucket_active >= BUCKET_SLOTS_PER_DIRECTION)
+            || (folder
+                .as_ref()
+                .is_some_and(|reference| !reference.is_notes_att())
+                && bucket_active >= BUCKET_SLOTS_PER_DIRECTION)
             || unlisted
         {
             // Not a failure: the sender waits and offers again.
@@ -939,6 +971,8 @@ impl Engine {
             incoming.progress_bytes(),
         );
         match &incoming.folder {
+            // A notes attachment has no row anywhere (its name is a hash).
+            Some(folder) if folder.is_notes_att() => {}
             Some(folder) => board::begin_synced(super::TransferRow {
                 name: folder.relpath.clone(),
                 ..row
@@ -1138,6 +1172,17 @@ impl Engine {
             let stash = self.store.stash_path(id)?;
             std::fs::rename(self.store.part_path(id)?, &stash)
                 .map_err(|error| format!("Could not stash a synced file: {error}"))?;
+            if folder.is_notes_att() {
+                // Checked against its hash and size and sealed into the notes
+                // attachment store on a thread of its own; a bad copy is asked for again.
+                crate::device_links::notes::att_arrived(
+                    &incoming.device_id,
+                    &folder.relpath,
+                    incoming.total,
+                    stash.clone(),
+                );
+                return Ok(stash);
+            }
             crate::device_links::folders::arrived(
                 &incoming.device_id,
                 folder.clone(),
@@ -1235,6 +1280,7 @@ impl Engine {
             }
         }
         let id = incoming.id.clone();
+        incoming.notes_att_ended();
         incoming.discard(&self.store);
         board::finish(&id, Outcome::Failed(ending.words));
     }

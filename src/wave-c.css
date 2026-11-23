@@ -251,6 +251,19 @@ button.dl-menu-item.destructive-action { color: @dl_error_text; }
 .dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .dl-icon-btn.on { color: @dl_accent_text; }
 textview.note-body, textview.note-body text { background: none; color: @dl_text; font-size: 1.12em; }
+/* Page options of a note (meta): font, small text, cover band, icon. */
+textview.note-body.note-font-serif, textview.note-body.note-font-serif text { font-family: serif; }
+textview.note-body.note-font-mono, textview.note-body.note-font-mono text { font-family: monospace; }
+textview.note-body.note-small, textview.note-body.note-small text { font-size: 0.95em; }
+.dl-cover { min-height: 56px; margin: 0 16px; border-radius: 12px; background: alpha(@dl_text, 0.08); }
+.dl-cover-red { background: alpha(@dl_error_text, 0.30); }
+.dl-cover-orange { background: alpha(@dl_warn_text, 0.30); }
+.dl-cover-yellow { background: alpha(@dl_tint_amber_fg, 0.30); }
+.dl-cover-green { background: alpha(@dl_success_text, 0.30); }
+.dl-cover-blue { background: alpha(@dl_tint_blue_fg, 0.30); }
+.dl-cover-purple { background: alpha(@dl_tint_purple_fg, 0.30); }
+.dl-cover-grey { background: alpha(@dl_text, 0.18); }
+.note-icon { font-size: 1.6em; }
 /* The colours the editor's text styling reads (colour is the value). */
 .dl-md-probe { min-width: 0; min-height: 0; padding: 0; margin: 0; opacity: 0; }
 .dl-md-p-dim { color: @dl_hint; }
@@ -258,6 +271,14 @@ textview.note-body, textview.note-body text { background: none; color: @dl_text;
 .dl-md-p-code-bg { color: @dl_surface_2; }
 .dl-md-p-quote-bg { color: alpha(@dl_text, 0.06); }
 .dl-md-p-find-bg { color: @dl_accent_container; }
+.dl-md-p-hl { color: @dl_warn_container; }
+.dl-md-p-c-red { color: @dl_error_text; }
+.dl-md-p-c-orange { color: @dl_warn_text; }
+.dl-md-p-c-yellow { color: @dl_tint_amber_fg; }
+.dl-md-p-c-green { color: @dl_success_text; }
+.dl-md-p-c-blue { color: @dl_tint_blue_fg; }
+.dl-md-p-c-purple { color: @dl_tint_purple_fg; }
+.dl-trash-bar { padding: 6px 10px; border-radius: 8px; background: @dl_warn_container; color: @dl_on_warn_container; }
 
 /* ── Settings look (ui2): title, underlined tabs, cards, style and accent ── */
 .dl-settings-title { font-size: 1.6em; font-weight: 650; }
@@ -331,3 +352,11 @@ checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-gcard-empty { font-size: 0.93em; font-style: italic; color: @dl_text_dim; opacity: 0.6; }
 .dl-gcard-fade { background-image: linear-gradient(to bottom, alpha(@dl_surface, 0), @dl_surface); }
 flowbox.dl-overview-cards > flowboxchild { padding: 0; }
+
+/* ── Notes attachments (notes-att-v1): pictures and file chips in the note's text column ── */
+.dl-att-card { border-radius: 14px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-att-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-att-card.dl-att-image { background-color: @dl_surface; }
+.dl-att-card.dl-att-chip { padding: 0 14px; }
+.dl-att-card.dl-att-muted, .dl-att-card.dl-att-muted image, .dl-att-card.dl-att-muted label { color: @dl_text_dim; }
+textview.dl-att-drop { box-shadow: inset 0 0 0 2px @dl_accent_text; }

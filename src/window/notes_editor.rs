@@ -17,7 +17,10 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gdk, glib};
 
+mod att;
+
 use super::notes_md::{self as md, Block, Edit, LineKind, Style};
+use super::notes_page::{self as page, Options};
 use super::notes_reminder as reminder;
 use super::toast_from;
 use super::ui_kit;
@@ -65,6 +68,29 @@ pub(super) struct Editor {
     pub(super) pin: gtk::ToggleButton,
     pub(super) delete: gtk::Button,
     pub(super) copy: gtk::Button,
+    pub(super) duplicate: gtk::Button,
+    pub(super) archive: gtk::Button,
+    /// The banner of a note in the trash, with its two answers.
+    trash_bar: gtk::Box,
+    trash_words: gtk::Label,
+    pub(super) restore: gtk::Button,
+    pub(super) forever: gtk::Button,
+    /// The formatting toolbar (off while the note cannot be edited).
+    tools: gtk::FlowBox,
+    /// "12 words · 80 characters" under the title.
+    count: gtk::Label,
+    outline: gtk::MenuButton,
+    outline_list: gtk::Box,
+    options: Rc<Options>,
+    /// The column that gives the text its width, the icon before the title,
+    /// the cover band above it.
+    clamp: adw::Clamp,
+    icon_label: gtk::Label,
+    cover: gtk::Box,
+    /// The list shows the quick-insert items, not note links.
+    completing_slash: Cell<bool>,
+    /// The text column's width (a page option).
+    text_width: Cell<i32>,
     /// "Saving…", "Saved": where the autosave stands.
     pub(super) saved: gtk::Label,
     pub(super) stack: gtk::Stack,
@@ -113,6 +139,8 @@ pub(super) struct Editor {
     /// The dots drawn at the bullet lines.
     dots: RefCell<Vec<gtk::Label>>,
     checks_timer: RefCell<Option<glib::SourceId>>,
+    /// The attachment cards, the status line and what keeps them current.
+    att: att::State,
 }
 
 #[derive(Debug)]
@@ -135,6 +163,10 @@ struct Look {
     code_bg: gdk::RGBA,
     quote_bg: gdk::RGBA,
     find_bg: gdk::RGBA,
+    /// The `==highlight==` background.
+    hl_bg: gdk::RGBA,
+    /// The inline colours, in the order of [`md::COLOURS`].
+    colours: [gdk::RGBA; 6],
 }
 
 impl Default for Look {
@@ -146,6 +178,8 @@ impl Default for Look {
             code_bg: none,
             quote_bg: none,
             find_bg: none,
+            hl_bg: none,
+            colours: [none; 6],
         }
     }
 }
@@ -192,6 +226,22 @@ fn style_words(kind: LineKind) -> &'static str {
         LineKind::Heading(_) => "Subheading",
         _ => "Text",
     }
+}
+
+/// A toolbar button with a few styled letters (Pango markup) for its face.
+fn text_tool(markup: &str, name: &str) -> gtk::Button {
+    let face = gtk::Label::new(None);
+    face.set_markup(markup);
+    let button = gtk::Button::builder()
+        .child(&face)
+        .tooltip_text(name)
+        .focus_on_click(false)
+        .css_classes(["dl-fmt"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(
+        name.split(" (").next().unwrap_or(name),
+    )]);
+    button
 }
 
 /// A toolbar toggle: pressed while the caret is in what it applies.
@@ -251,7 +301,29 @@ impl Editor {
             .build();
         pin.update_property(&[gtk::accessible::Property::Label("Pin to the top")]);
         let copy = popover_item("Copy note");
-        let delete = popover_item("Delete note");
+        let delete = popover_item("Move to trash");
+        let duplicate = popover_item("Duplicate");
+        let archive = popover_item("Archive");
+        let trash_words = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .wrap(true)
+            .css_classes(["dl-secondary"])
+            .build();
+        let restore = ui_kit::button(ui_kit::ButtonKind::Text, "Restore", None);
+        let forever = ui_kit::button(ui_kit::ButtonKind::Text, "Delete forever", None);
+        let trash_bar = gtk::Box::builder()
+            .spacing(8)
+            .visible(false)
+            .css_classes(["dl-trash-bar"])
+            .build();
+        for widget in [
+            trash_words.upcast_ref::<gtk::Widget>(),
+            restore.upcast_ref(),
+            forever.upcast_ref(),
+        ] {
+            trash_bar.append(widget);
+        }
         delete.add_css_class("destructive-action");
         let back = ui_kit::icon_button("desklink-arrow-back-symbolic", "Back to notes");
         back.set_valign(gtk::Align::Center);
@@ -278,6 +350,37 @@ impl Editor {
             .build();
         more.update_property(&[gtk::accessible::Property::Label("More actions")]);
         let chips = gtk::Box::builder().spacing(6).build();
+        let att = att::State::new();
+        let att_row = att.row.clone();
+        let meta_count = gtk::Label::builder()
+            .css_classes(["dl-secondary", "dl-when"])
+            .xalign(0.0)
+            .margin_start(2)
+            .build();
+        let outline = gtk::MenuButton::builder()
+            .icon_name("desklink-view-list-symbolic")
+            .tooltip_text("Outline")
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-icon-btn"])
+            .build();
+        outline.update_property(&[gtk::accessible::Property::Label("Outline")]);
+        let outline_list = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .width_request(240)
+            .build();
+        let outline_pop = gtk::Popover::new();
+        outline_pop.set_child(Some(&outline_list));
+        outline.set_popover(Some(&outline_pop));
+        let options = Options::new();
+        let icon_label = gtk::Label::builder()
+            .css_classes(["note-icon"])
+            .visible(false)
+            .build();
+        let cover = gtk::Box::builder()
+            .visible(false)
+            .css_classes(["dl-cover"])
+            .build();
 
         // The toolbar wraps onto a second row rather than clip.
         let toolbar = gtk::FlowBox::builder()
@@ -404,6 +507,13 @@ impl Editor {
             "dl-md-p-code-bg",
             "dl-md-p-quote-bg",
             "dl-md-p-find-bg",
+            "dl-md-p-hl",
+            "dl-md-p-c-red",
+            "dl-md-p-c-orange",
+            "dl-md-p-c-yellow",
+            "dl-md-p-c-green",
+            "dl-md-p-c-blue",
+            "dl-md-p-c-purple",
         ] {
             probes.append(&probe(class));
         }
@@ -419,7 +529,9 @@ impl Editor {
         head.append(&back);
         head.append(&saved);
         for widget in [
-            reminder_button.upcast_ref::<gtk::Widget>(),
+            outline.upcast_ref::<gtk::Widget>(),
+            options.button.upcast_ref(),
+            reminder_button.upcast_ref(),
             pin.upcast_ref(),
             more.upcast_ref(),
         ] {
@@ -429,10 +541,16 @@ impl Editor {
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
             .build();
+        let title_row = gtk::Box::builder().spacing(8).build();
+        title_row.append(&icon_label);
+        title_row.append(&title);
+        top.append(&trash_bar);
         top.append(&toolbar);
         top.append(&find_bar);
-        top.append(&title);
+        top.append(&title_row);
+        top.append(&meta_count);
         top.append(&chips);
+        top.append(&att_row);
         let clamp = adw::Clamp::builder()
             .maximum_size(TEXT_WIDTH)
             .tightening_threshold(TEXT_WIDTH)
@@ -446,6 +564,7 @@ impl Editor {
             .hexpand(true)
             .build();
         column.append(&head);
+        column.append(&cover);
         column.append(&clamp);
         column.append(&edit_scroll);
         column.append(&probes);
@@ -460,6 +579,22 @@ impl Editor {
             pin,
             delete,
             copy,
+            duplicate,
+            archive,
+            trash_bar,
+            trash_words,
+            restore,
+            forever,
+            tools: toolbar.clone(),
+            count: meta_count,
+            outline,
+            outline_list,
+            options,
+            clamp,
+            icon_label,
+            cover,
+            completing_slash: Cell::new(false),
+            text_width: Cell::new(TEXT_WIDTH),
             saved,
             stack,
             back,
@@ -502,14 +637,18 @@ impl Editor {
             syncing: Cell::new(false),
             dots: RefCell::new(Vec::new()),
             checks_timer: RefCell::new(None),
+            att,
         });
         editor.build_toolbar(&toolbar);
+        editor.connect_options();
+        editor.connect_outline();
         editor.build_menus();
         editor.connect_reminder();
         editor.build_find(&prev, &next, &one, &all, &close);
         editor.connect_text();
         editor.connect_keys();
         editor.connect_look();
+        editor.connect_atts();
         editor
     }
 
@@ -569,6 +708,8 @@ impl Editor {
             code_bg: find("dl-md-p-code-bg"),
             quote_bg: find("dl-md-p-quote-bg"),
             find_bg: find("dl-md-p-find-bg"),
+            hl_bg: find("dl-md-p-hl"),
+            colours: md::COLOURS.map(|name| find(&format!("dl-md-p-c-{name}"))),
         };
         self.look.replace(look);
         self.ensure_tags(&self.body.buffer(), self.side.get());
@@ -636,6 +777,16 @@ impl Editor {
         tag("invisible").set_invisible(true);
         let found = tag("find");
         found.set_background_rgba(Some(&look.find_bg));
+        tag("underline").set_underline(gtk::pango::Underline::Single);
+        tag("hl").set_background_rgba(Some(&look.hl_bg));
+        for (name, colour) in md::COLOURS.iter().zip(look.colours) {
+            tag(&format!("c-{name}")).set_foreground_rgba(Some(&colour));
+        }
+        let callout = tag("callout");
+        callout.set_paragraph_background_rgba(Some(&look.quote_bg));
+        callout.set_left_margin(side + 14);
+        callout.set_pixels_above_lines(2);
+        tag("summary").set_weight(700);
     }
 
     // ── Loading and saving ─────────────────────────────────────────────────
@@ -656,11 +807,15 @@ impl Editor {
                 buffer.end_irreversible_action();
                 buffer.place_cursor(&buffer.start_iter());
                 self.pin.set_active(note.pinned);
+                self.sync_meta(Some(note));
                 self.open.replace(Some((note.id.clone(), note.modified)));
+                att::set_entries(Some(note));
                 self.stack.set_visible_child_name("editor");
             }
             None => {
+                self.sync_meta(None);
                 self.open.replace(None);
+                att::set_entries(None);
                 self.stack.set_visible_child_name("none");
             }
         }
@@ -673,11 +828,131 @@ impl Editor {
         self.find.matches.borrow_mut().clear();
         self.refresh_chips();
         self.sync_share();
+        self.refresh_atts();
+    }
+
+    /// What the note's meta shows: the trash banner, the page options.
+    pub(super) fn sync_meta(&self, note: Option<&Note>) {
+        self.set_trashed(note);
+        self.options.show(note);
+        let look = page::look_of(&note.cloned().unwrap_or_default());
+        self.icon_label.set_label(&look.icon);
+        self.icon_label.set_visible(!look.icon.is_empty());
+        for class in ["note-font-serif", "note-font-mono", "note-small"] {
+            self.body.remove_css_class(class);
+        }
+        if let Some(class) = look.font_class {
+            self.body.add_css_class(class);
+        }
+        if look.small {
+            self.body.add_css_class("note-small");
+        }
+        for name in page::COVERS {
+            self.cover.remove_css_class(&format!("dl-cover-{name}"));
+        }
+        self.cover.set_visible(look.cover.is_some());
+        if let Some(cover) = look.cover {
+            self.cover.add_css_class(&format!("dl-cover-{cover}"));
+        }
+        self.clamp.set_maximum_size(look.width);
+        self.clamp.set_tightening_threshold(look.width);
+        if self.text_width.replace(look.width) != look.width {
+            self.side.set(-1);
+            self.fit_margins(self.body.width());
+        }
+    }
+
+    /// The options write meta fields of the open note; they sync like any.
+    fn connect_options(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.options.connect(move |field, value| {
+            let Some(editor) = weak.upgrade() else { return };
+            let open = editor.open.borrow().clone();
+            let Some((id, _)) = open else { return };
+            match notes::set_field(&id, field, value) {
+                Ok(()) => {
+                    if let Some(note) = notes::note(&id) {
+                        editor.sync_meta(Some(&note));
+                    }
+                    editor.emit(Event::Changed);
+                }
+                Err(error) => toast_from(&editor.body, &error),
+            }
+        });
+    }
+
+    /// The outline lists the headings when it opens.
+    fn connect_outline(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.outline
+            .connect_notify_local(Some("active"), move |button, _| {
+                let Some(editor) = weak.upgrade() else { return };
+                if !button.is_active() {
+                    return;
+                }
+                while let Some(child) = editor.outline_list.first_child() {
+                    editor.outline_list.remove(&child);
+                }
+                let headings = md::outline(&editor.text());
+                if headings.is_empty() {
+                    editor.outline_list.append(
+                        &gtk::Label::builder()
+                            .label("No headings yet")
+                            .css_classes(["dl-secondary"])
+                            .margin_top(8)
+                            .margin_bottom(8)
+                            .build(),
+                    );
+                }
+                for (line, level, words) in headings {
+                    let item = popover_item(&words);
+                    item.set_margin_start(12 * (i32::from(level) - 1));
+                    let weak = Rc::downgrade(&editor);
+                    let pop = editor.outline.popover();
+                    item.connect_clicked(move |_| {
+                        if let Some(pop) = &pop {
+                            pop.popdown();
+                        }
+                        if let Some(editor) = weak.upgrade() {
+                            editor.goto_line(line);
+                        }
+                    });
+                    editor.outline_list.append(&item);
+                }
+            });
+    }
+
+    /// A note in the trash is shown read-only with its banner; any other is
+    /// editable. Also the archive item's words.
+    pub(super) fn set_trashed(&self, note: Option<&Note>) {
+        let trashed = note.is_some_and(Note::is_trashed);
+        self.trash_bar.set_visible(trashed);
+        if let Some(note) = note.filter(|n| n.is_trashed()) {
+            let left = notes::trash_days_left(note, glib::real_time() / 1000);
+            self.trash_words.set_label(&format!(
+                "In the trash. It is deleted for good in {left} {}.",
+                if left == 1 { "day" } else { "days" }
+            ));
+        }
+        self.title.set_editable(!trashed);
+        self.body.set_editable(!trashed);
+        self.tools.set_sensitive(!trashed);
+        self.pin.set_sensitive(!trashed);
+        self.reminder_button.set_sensitive(!trashed);
+        self.delete.set_visible(!trashed);
+        self.archive.set_visible(!trashed);
+        self.duplicate.set_visible(!trashed);
+        self.archive
+            .set_label(if note.is_some_and(Note::is_archived) {
+                "Unarchive"
+            } else {
+                "Archive"
+            });
     }
 
     /// The note as text to copy: its title, a blank line, its words.
     pub(super) fn words(&self) -> String {
-        note_text(&self.title.text(), &self.text())
+        note_text(&self.title.text(), &att::without_refs(&self.text()))
     }
 
     pub(super) fn text(&self) -> String {
@@ -687,8 +962,18 @@ impl Editor {
             .to_string()
     }
 
-    /// Copy is for a note with words.
+    /// Copy is for a note with words; the count follows.
     pub(super) fn sync_share(&self) {
+        let (words, chars) = md::counts(&att::without_refs(&self.text()));
+        self.count.set_label(&format!(
+            "{words} {} \u{b7} {chars} {}",
+            if words == 1 { "word" } else { "words" },
+            if chars == 1 {
+                "character"
+            } else {
+                "characters"
+            },
+        ));
         self.copy.set_sensitive(!self.words().is_empty());
     }
 
@@ -711,9 +996,16 @@ impl Editor {
         let title = self.title.text().to_string();
         let pinned = self.pin.is_active();
         match notes::edit_note_from(&id, Some(loaded), |note| {
+            // Attachments whose last reference the edit removed are removed
+            // from the manifest (the blob stays for its 7-day grace); ones whose
+            // reference came back (an undo, a paste) are brought back.
+            let (gone, back) = notes::body_changes(&note.body, &body);
+            let now = notes::now_for_edits();
             note.title = title;
             note.body = body;
             note.pinned = pinned;
+            notes::tombstone_in(note, &gone, now);
+            notes::revive_in(note, &back, now);
         }) {
             // The version this save left, read in the same step as the save: one
             // read afterwards could be a phone's edit that landed in between.
@@ -989,6 +1281,7 @@ impl Editor {
             self.sigs.borrow_mut().clear();
             self.snapshot.replace(None);
             self.clear_checks();
+            self.hide_atts();
             return;
         }
         if self.plain.replace(false) {
@@ -998,7 +1291,7 @@ impl Editor {
         let new: Vec<u64> = text
             .split('\n')
             .zip(&kinds)
-            .map(|(line, kind)| hash_of(line, *kind))
+            .map(|(line, kind)| hash_of(line, *kind) ^ att::state_key(line))
             .collect();
         let (from, to) = {
             let old = self.sigs.borrow();
@@ -1074,7 +1367,7 @@ impl Editor {
     /// clamp of the text width with 20 px beside it). A tag's margin replaces
     /// the view's, so the margins of the tags that indent follow it.
     fn fit_margins(&self, width: i32) {
-        let side = ((width - TEXT_WIDTH) / 2).max(20);
+        let side = ((width - self.text_width.get()) / 2).max(20);
         if side == self.side.replace(side) {
             return;
         }
@@ -1121,6 +1414,7 @@ impl Editor {
     fn sync_checks(self: &Rc<Self>) {
         self.clear_checks();
         if self.plain.get() {
+            self.hide_atts();
             return;
         }
         let snapshot = self.snapshot.borrow();
@@ -1205,6 +1499,8 @@ impl Editor {
                 dots += 1;
             }
         }
+        drop(snapshot);
+        self.sync_atts();
     }
 
     #[cfg(test)]
@@ -1349,6 +1645,103 @@ impl Editor {
         let link = tool("desklink-link-symbolic", "Link (Ctrl+K)");
         wire(&link, self, |e| e.edit_with(md::insert_link));
         add(link.upcast_ref());
+        // Underline, strikethrough and highlight: the marks the phone writes.
+        let marks: [(&str, &str, Action); 3] = [
+            (
+                "<u>U</u>",
+                "Underline (Ctrl+U)",
+                Box::new(|e| e.wrap("<u>", "</u>")),
+            ),
+            (
+                "<s>S</s>",
+                "Strikethrough (Ctrl+Shift+X)",
+                Box::new(|e| e.wrap("~~", "~~")),
+            ),
+            (
+                "H",
+                "Highlight (Ctrl+Shift+H)",
+                Box::new(|e| e.wrap("==", "==")),
+            ),
+        ];
+        for (markup, name, act) in marks {
+            let button = text_tool(markup, name);
+            wire(&button, self, act);
+            add(button.upcast_ref());
+        }
+        // Colour: the six names the phone has.
+        let colours = gtk::Popover::new();
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        for name in md::COLOURS.iter().copied().chain(["none"]) {
+            let words = if name == "none" {
+                "No colour".to_string()
+            } else {
+                let mut c = name.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().chain(c).collect())
+                    .unwrap_or_default()
+            };
+            let item = popover_item(&words);
+            let (weak, colours) = (Rc::downgrade(self), colours.clone());
+            item.connect_clicked(move |_| {
+                colours.popdown();
+                if let Some(editor) = weak.upgrade() {
+                    let name = if name == "none" { "" } else { name };
+                    editor.edit_with(|text, sel| md::set_colour(text, sel, name));
+                    editor.body.grab_focus();
+                }
+            });
+            list.append(&item);
+        }
+        colours.set_child(Some(&list));
+        let colour = gtk::MenuButton::builder()
+            .icon_name("desklink-palette-symbolic")
+            .tooltip_text("Text colour")
+            .focus_on_click(false)
+            .popover(&colours)
+            .css_classes(["dl-fmt"])
+            .build();
+        colour.update_property(&[gtk::accessible::Property::Label("Text colour")]);
+        add(colour.upcast_ref());
+        // Insert: every block the quick-insert menu (type "/" on an empty line) has.
+        let blocks = gtk::Popover::new();
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        for (id, title) in md::slash_items("") {
+            let item = popover_item(title);
+            let (weak, blocks) = (Rc::downgrade(self), blocks.clone());
+            item.connect_clicked(move |_| {
+                blocks.popdown();
+                if let Some(editor) = weak.upgrade() {
+                    editor.insert_block(id);
+                }
+            });
+            list.append(&item);
+        }
+        blocks.set_child(Some(&list));
+        let insert = gtk::MenuButton::builder()
+            .icon_name("desklink-add-symbolic")
+            .tooltip_text("Insert block (type / on an empty line)")
+            .focus_on_click(false)
+            .popover(&blocks)
+            .css_classes(["dl-fmt"])
+            .build();
+        insert.update_property(&[gtk::accessible::Property::Label("Insert block")]);
+        add(insert.upcast_ref());
+        // Attach: pictures and files, several at once (also dropped, or pasted).
+        let attach = tool(
+            "desklink-upload-file-symbolic",
+            "Attach pictures or files (or drop them here, or paste)",
+        );
+        wire(&attach, self, |e| e.choose_attachments());
+        add(attach.upcast_ref());
+    }
+
+    /// Puts quick-insert block `id` at the caret.
+    fn insert_block(self: &Rc<Self>, id: &str) {
+        let caret = self.selection().1;
+        if let Some(edit) = md::insert_block(&self.text(), caret, id) {
+            self.apply(&edit);
+        }
+        self.body.grab_focus();
     }
 
     // ── Wiki link autocomplete ─────────────────────────────────────────────
@@ -1357,9 +1750,10 @@ impl Editor {
         let text = self.text();
         let caret = self.selection().1;
         let Some((_, query)) = md::wiki_query_at(&text, caret) else {
-            self.complete_box.set_visible(false);
+            self.update_slash(&text, caret);
             return;
         };
+        self.completing_slash.set(false);
         let me = self.open.borrow().as_ref().map(|(id, _)| id.clone());
         let mut found: Vec<(u32, String)> = notes::notes()
             .into_iter()
@@ -1406,9 +1800,57 @@ impl Editor {
         );
     }
 
+    /// `/word` alone on a line lists the blocks that can be inserted.
+    fn update_slash(self: &Rc<Self>, text: &str, caret: usize) {
+        let items = md::slash_query_at(text, caret).map(|(_, word)| md::slash_items(&word));
+        while let Some(row) = self.complete.row_at_index(0) {
+            self.complete.remove(&row);
+        }
+        let Some(items) = items.filter(|items| !items.is_empty()) else {
+            self.completing_slash.set(false);
+            self.complete_box.set_visible(false);
+            return;
+        };
+        self.completing_slash.set(true);
+        for (id, title) in items {
+            let row = gtk::ListBoxRow::builder()
+                .child(&gtk::Label::builder().label(title).xalign(0.0).build())
+                .build();
+            row.set_widget_name(id);
+            row.update_property(&[gtk::accessible::Property::Label(title)]);
+            self.complete.append(&row);
+        }
+        self.complete
+            .select_row(self.complete.row_at_index(0).as_ref());
+        let buffer = self.body.buffer();
+        let iter = buffer.iter_at_mark(&buffer.get_insert());
+        let rect = self.body.iter_location(&iter);
+        self.complete_box.set_visible(true);
+        self.body.move_overlay(
+            &self.complete_box,
+            rect.x().max(0),
+            rect.y() + rect.height() + 4,
+        );
+    }
+
     fn accept_complete(&self, title: &str) {
         let text = self.text();
         let caret = self.selection().1;
+        if self.completing_slash.replace(false) {
+            if let (Some((start, _)), Some((snippet, at))) =
+                (md::slash_query_at(&text, caret), md::slash_text(title))
+            {
+                self.apply(&Edit {
+                    start,
+                    end: caret,
+                    text: snippet.to_string(),
+                    select: (start + at, start + at),
+                });
+            }
+            self.complete_box.set_visible(false);
+            self.body.grab_focus();
+            return;
+        }
         if let Some((start, _)) = md::wiki_query_at(&text, caret) {
             let insert = format!("{title}]]");
             let at = start + insert.chars().count();
@@ -1498,6 +1940,9 @@ impl Editor {
                 _ => {}
             }
         }
+        if self.att_key(key, state) {
+            return true;
+        }
         if key == gdk::Key::Escape {
             if self.find.bar.reveals_child() {
                 self.close_find();
@@ -1511,7 +1956,12 @@ impl Editor {
                 (gdk::Key::b, false) => self.wrap("**", "**"),
                 (gdk::Key::i, false) => self.wrap("*", "*"),
                 (gdk::Key::k, false) => self.edit_with(md::insert_link),
+                (gdk::Key::u, false) => self.wrap("<u>", "</u>"),
+                (gdk::Key::x, true) => self.wrap("~~", "~~"),
+                (gdk::Key::h, true) => self.wrap("==", "=="),
                 (gdk::Key::y, false) => self.body.buffer().redo(),
+                // Files or a picture on the clipboard are attached; text pastes as ever.
+                (gdk::Key::v, false) => return self.paste_attachment(),
                 (gdk::Key::c | gdk::Key::x, false) => {
                     let (a, b) = self.selection();
                     if a == b {
@@ -1551,6 +2001,13 @@ impl Editor {
             return false;
         }
         let (here, collapsed) = (self.selection(), self.selection().0 == self.selection().1);
+        // A card is removed as a unit, never half-deleted.
+        if collapsed && matches!(key, gdk::Key::BackSpace | gdk::Key::Delete) {
+            if let Some(edit) = att::delete_edit(&self.text(), here.1, key == gdk::Key::Delete) {
+                self.apply(&edit);
+                return true;
+            }
+        }
         match key {
             gdk::Key::BackSpace if collapsed => {
                 if let Some(edit) = md::backspace(&self.text(), here.1) {
@@ -1763,11 +2220,30 @@ impl Editor {
         let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
         list.set_width_request(200);
         list.append(&self.copy);
+        list.append(&self.duplicate);
+        list.append(&self.archive);
+        let free = popover_item("Free attachment space");
+        free.set_tooltip_text(Some(
+            "Delete attachments no note uses any more, now instead of after 7 days",
+        ));
+        let weak = Rc::downgrade(self);
+        free.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.free_attachment_space();
+            }
+        });
+        list.append(&free);
         list.append(&self.delete);
         popover.set_child(Some(&list));
         self.more.set_popover(Some(&popover));
         // Each item closes the menu.
-        for item in [&self.copy, &self.delete] {
+        for item in [
+            &self.copy,
+            &self.duplicate,
+            &self.archive,
+            &free,
+            &self.delete,
+        ] {
             let popover = popover.clone();
             item.connect_clicked(move |_| popover.popdown());
         }
@@ -1841,9 +2317,15 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
         return;
     };
     buffer.remove_all_tags(&start, &end);
+    // An attachment's line is drawn as a card over the text: hidden here.
+    if mode == Mode::Live && att::style(buffer, number, line) {
+        return;
+    }
     let block = match kind {
         LineKind::Heading(level) => Some(format!("h{level}")),
         LineKind::Quote => Some("quote".to_string()),
+        LineKind::Callout(_) => Some("callout".to_string()),
+        LineKind::Summary => Some("summary".to_string()),
         LineKind::Code | LineKind::Fence => Some("codeblock".to_string()),
         LineKind::Table => Some("table".to_string()),
         LineKind::Rule => Some("rule".to_string()),
@@ -1852,12 +2334,12 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
     if let Some(name) = block {
         buffer.apply_tag_by_name(&name, &start, &end);
     }
-    if kind == LineKind::Fence && mode == Mode::Live {
+    if matches!(kind, LineKind::Fence | LineKind::DetailsEdge) && mode == Mode::Live {
         buffer.apply_tag_by_name("invisible", &start, &end);
     }
     if matches!(
         kind,
-        LineKind::Code | LineKind::Fence | LineKind::Table | LineKind::Rule
+        LineKind::Code | LineKind::Fence | LineKind::Table | LineKind::Rule | LineKind::DetailsEdge
     ) {
         return;
     }
@@ -1882,7 +2364,13 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
             if prefix > 0 {
                 match kind {
                     // Rendered: the marker goes, the heading or quote stays.
-                    LineKind::Heading(_) | LineKind::Quote => tag(0, prefix, "invisible"),
+                    LineKind::Heading(_) | LineKind::Quote | LineKind::Callout(_) => {
+                        tag(0, prefix, "invisible")
+                    }
+                    LineKind::Summary => {
+                        tag(0, prefix, "invisible");
+                        tag(line.len() - 10, line.len(), "invisible");
+                    }
                     // A box, a dot or a number is drawn in the room the margin leaves.
                     LineKind::Bullet | LineKind::Task { .. } | LineKind::Numbered => {
                         tag(0, prefix, "invisible");
@@ -1892,6 +2380,13 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
                 }
             }
         }
+    }
+    // A callout's `[!kind]` word keeps its tone (the phone's tones, as theme colours).
+    if let (LineKind::Callout(n), Mode::Live) = (kind, mode) {
+        let word = md::CALLOUTS[n as usize];
+        let tone = ["blue", "green", "orange", "purple", "red"][n as usize];
+        tag(2, 2 + word.len() + 3, &format!("c-{tone}"));
+        tag(2, 2 + word.len() + 3, "bold");
     }
     let spans = md::inline_spans(line, if mode == Mode::Preview { 0 } else { prefix });
     for span in spans {
@@ -1904,8 +2399,18 @@ fn style_line(buffer: &gtk::TextBuffer, number: i32, line: &str, kind: LineKind,
             Style::Url => "url",
             Style::Wiki => "wiki",
             Style::Mark => "invisible",
-            // Tags and highlights have no look of their own.
-            Style::Tag | Style::Highlight => continue,
+            Style::Highlight => "hl",
+            Style::Underline => "underline",
+            Style::Colour(n) => {
+                tag(
+                    span.start,
+                    span.end,
+                    &format!("c-{}", md::COLOURS[n as usize]),
+                );
+                continue;
+            }
+            // Tags have no look of their own.
+            Style::Tag => continue,
         };
         tag(span.start, span.end, name);
     }
@@ -1971,6 +2476,91 @@ mod tests {
         let buffer = editor.body.buffer();
         buffer.place_cursor(&buffer.iter_at_offset(offset));
         editor.refresh_caret();
+    }
+
+    /// A trashed note is read-only under its banner; restoring it (a later
+    /// load) makes it editable again.
+    #[test]
+    fn a_trashed_note_is_read_only_with_a_banner() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            let mut trashed = note("text");
+            let mut meta = notes::meta_for_test();
+            meta.set("trashed", serde_json::json!(1_000), 1_000);
+            trashed.meta = Some(meta);
+            editor.load(Some(&trashed));
+            assert!(editor.trash_bar.property::<bool>("visible") && !editor.body.is_editable());
+            assert!(!editor.title.is_editable() && !editor.delete.property::<bool>("visible"));
+            editor.load(Some(&note("text")));
+            assert!(!editor.trash_bar.property::<bool>("visible") && editor.body.is_editable());
+            assert!(editor.delete.property::<bool>("visible"));
+        });
+    }
+
+    /// The phone's underline, colour, highlight, callout and toggle are drawn
+    /// (marks hidden), and the page options show.
+    #[test]
+    fn the_phones_constructs_are_drawn_and_page_options_show() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            let body = "<u>under</u> <span data-c=\"red\">red</span> ==hl==\n> [!tip] hint\n<details>\n<summary>Why</summary>\nbecause\n</details>";
+            let mut with_options = note(body);
+            for (field, value) in [
+                ("icon", serde_json::json!("🔥")),
+                ("font", serde_json::json!("mono")),
+                ("small", serde_json::json!(true)),
+                ("cover", serde_json::json!("green")),
+            ] {
+                notes::set_field_in_test(&mut with_options, field, value);
+            }
+            editor.load(Some(&with_options));
+            assert!(tagged(&editor, "underline", 5));
+            assert!(tagged(&editor, "invisible", 0), "the <u> tag");
+            assert!(tagged(&editor, "c-red", 33));
+            assert!(tagged(&editor, "hl", 45));
+            assert!(tagged(&editor, "callout", 60));
+            assert!(tagged(&editor, "c-green", 54), "the tip's tone");
+            assert!(tagged(&editor, "invisible", 66), "<details>");
+            assert!(tagged(&editor, "summary", 84));
+            assert_eq!(editor.text(), body, "the text is never rewritten");
+            assert_eq!(editor.icon_label.label(), "🔥");
+            assert!(editor.body.has_css_class("note-font-mono"));
+            assert!(editor.body.has_css_class("note-small"));
+            assert!(editor.cover.has_css_class("dl-cover-green"));
+            let (words, chars) = md::counts(body);
+            assert_eq!(
+                editor.count.label(),
+                format!("{words} words \u{b7} {chars} characters")
+            );
+            editor.load(Some(&note("plain")));
+            assert!(
+                !editor.body.has_css_class("note-font-mono")
+                    && !editor.cover.property::<bool>("visible")
+            );
+        });
+    }
+
+    /// "/" alone on a line lists the blocks; Enter inserts the picked one.
+    #[test]
+    fn the_slash_menu_inserts_the_blocks() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            editor.load(Some(&note("intro\n")));
+            let buffer = editor.body.buffer();
+            buffer.place_cursor(&buffer.end_iter());
+            buffer.insert_at_cursor("/div");
+            assert!(
+                editor.complete_box.property::<bool>("visible") && editor.completing_slash.get()
+            );
+            let first = editor.complete.row_at_index(0).unwrap();
+            assert_eq!(first.widget_name(), "divider");
+            editor.accept_complete("divider");
+            assert_eq!(editor.text(), "intro\n---\n");
+            assert!(!editor.complete_box.property::<bool>("visible"));
+            // Not alone on its line: no menu.
+            buffer.insert_at_cursor("a /x");
+            assert!(!editor.completing_slash.get());
+        });
     }
 
     /// No mark is ever drawn, on the caret's line either; the stored text is

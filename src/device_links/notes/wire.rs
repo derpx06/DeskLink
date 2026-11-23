@@ -5,8 +5,9 @@
 
 use super::*;
 
-/// The ids in a peer's index we should fetch.
-pub(super) fn wanted(shelf: &Shelf, kind: Kind, index: &[Value]) -> Vec<String> {
+/// The ids in a peer's index we should fetch. `capable`: the peer has notes
+/// meta, so a different `mh` (absent = none) also means fetch.
+pub(super) fn wanted(shelf: &Shelf, kind: Kind, index: &[Value], capable: bool) -> Vec<String> {
     index
         .iter()
         .filter_map(|entry| {
@@ -22,11 +23,39 @@ pub(super) fn wanted(shelf: &Shelf, kind: Kind, index: &[Value]) -> Vec<String> 
             let fetch = match (kind, ours) {
                 (_, None) => true,
                 (Kind::Snippets, Some(ours)) => modified > ours,
-                (Kind::Notes, Some(ours)) => modified != ours,
+                (Kind::Notes, Some(ours)) => wants_note(
+                    ours,
+                    shelf.notes.get(id).and_then(|n| meta::mh_of(&n.meta)),
+                    modified,
+                    index_mh(entry),
+                    capable,
+                ),
             };
             fetch.then(|| id.to_string())
         })
         .collect()
+}
+
+/// Whether to fetch a note we hold (`ours`, with our `mh`) that a peer lists
+/// as `modified` with `theirs` (section 5): a different version, or, from a
+/// peer with the capability only, a different meta (absent = none).
+pub(super) fn wants_note(
+    ours: i64,
+    our_mh: Option<String>,
+    modified: i64,
+    their_mh: Option<String>,
+    capable: bool,
+) -> bool {
+    modified != ours || (capable && their_mh != our_mh)
+}
+
+/// An index entry's `mh`; a malformed one counts as absent.
+fn index_mh(entry: &Value) -> Option<String> {
+    entry
+        .get("mh")
+        .and_then(Value::as_str)
+        .filter(|mh| meta::valid_mh(mh))
+        .map(str::to_string)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,8 +88,8 @@ pub(super) const INDEX_BUDGET: usize = 40 * 1024;
 
 /// The index of `kind` as one or more packets, each within [`INDEX_BUDGET`]
 /// (at least one, even for an empty shelf).
-pub(super) fn index_packets(shelf: &Shelf, kind: Kind) -> Vec<NetworkPacket> {
-    let entries = index_entries(shelf, kind);
+pub(super) fn index_packets(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<NetworkPacket> {
+    let entries = index_entries(shelf, kind, capable);
     let mut parts: Vec<Vec<Value>> = vec![Vec::new()];
     let mut size = 0;
     for entry in entries {
@@ -87,7 +116,7 @@ pub(super) fn index_packets(shelf: &Shelf, kind: Kind) -> Vec<NetworkPacket> {
 
 #[cfg(test)]
 pub(super) fn index_packet(shelf: &Shelf, kind: Kind) -> NetworkPacket {
-    let mut parts = index_packets(shelf, kind);
+    let mut parts = index_packets(shelf, kind, false);
     assert_eq!(parts.len(), 1, "a test index fits one packet");
     parts.remove(0)
 }
@@ -101,7 +130,7 @@ fn is_blank_new(note: &Note) -> bool {
         && trim_note(&note.body).is_empty()
 }
 
-pub(super) fn index_entries(shelf: &Shelf, kind: Kind) -> Vec<Value> {
+pub(super) fn index_entries(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<Value> {
     match kind {
         Kind::Snippets => shelf
             .snippets
@@ -114,7 +143,14 @@ pub(super) fn index_entries(shelf: &Shelf, kind: Kind) -> Vec<Value> {
             // A note made with "+" and never written in stays here until its first
             // edit (which sends it): it used to fill the phone's list with blanks.
             .filter(|n| !is_blank_new(n))
-            .map(|n| json!({"id": n.id, "modified": n.modified, "deleted": n.deleted}))
+            .map(|n| {
+                let mut entry = json!({"id": n.id, "modified": n.modified, "deleted": n.deleted});
+                // Only to a peer that has the capability: none for an empty meta.
+                if let (true, Some(mh)) = (capable, meta::mh_of(&n.meta)) {
+                    entry["mh"] = json!(mh);
+                }
+                entry
+            })
             .collect(),
     }
 }
@@ -154,17 +190,22 @@ pub(super) fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket
     packets
 }
 
-pub(super) fn item_values(shelf: &Shelf, kind: Kind, ids: &[String]) -> Vec<Value> {
+/// The items for `ids`; toward a peer without the capability a note is exactly
+/// what older builds send (no meta, no unknown keys).
+pub(super) fn item_values(shelf: &Shelf, kind: Kind, ids: &[String], capable: bool) -> Vec<Value> {
     ids.iter()
         .filter_map(|id| match kind {
             Kind::Snippets => shelf
                 .snippets
                 .get(id)
                 .and_then(|s| serde_json::to_value(s).ok()),
-            Kind::Notes => shelf
-                .notes
-                .get(id)
-                .and_then(|n| serde_json::to_value(n).ok()),
+            Kind::Notes => shelf.notes.get(id).and_then(|n| {
+                if capable {
+                    serde_json::to_value(n).ok()
+                } else {
+                    serde_json::to_value(n.legacy()).ok()
+                }
+            }),
         })
         .collect()
 }
@@ -187,6 +228,7 @@ pub(super) fn handle_from(
     packet: &NetworkPacket,
     peer: &str,
 ) -> (Vec<NetworkPacket>, bool) {
+    let capable = peer_is_capable(peer);
     match packet.get_str("op") {
         Some("index") => {
             let index: Vec<Value> = packet
@@ -210,7 +252,7 @@ pub(super) fn handle_from(
                     }
                 }
             }
-            let ids = wanted(shelf, kind, &index);
+            let ids = wanted(shelf, kind, &index, capable);
             let fetches = ids
                 .chunks(FETCH_IDS)
                 .map(|chunk| {
@@ -254,7 +296,10 @@ pub(super) fn handle_from(
                 .map(str::to_string)
                 .collect();
             sent_to(shelf, kind, &ids, peer);
-            (items_packets(kind, item_values(shelf, kind, &ids)), false)
+            (
+                items_packets(kind, item_values(shelf, kind, &ids, capable)),
+                false,
+            )
         }
         Some("items") => {
             let items: Vec<Value> = packet
@@ -299,12 +344,25 @@ pub(super) fn handle_from(
                         }
                     }
                     Kind::Notes => {
-                        let Ok(note) = serde_json::from_value::<Note>(item) else {
+                        let Ok(mut note) = serde_json::from_value::<Note>(item) else {
                             continue;
                         };
                         if !valid_note(&note) {
                             continue;
                         }
+                        // Meta and unknown keys come only from a peer that has
+                        // the capability; too much extra is dropped, not the note.
+                        if !capable || meta::extra_size(&note.extra) > meta::MAX_EXTRA_BYTES {
+                            note.extra.clear();
+                        }
+                        if !capable {
+                            note.meta = None;
+                        }
+                        let sent_meta = note.meta.clone();
+                        let before = shelf
+                            .notes
+                            .get(&note.id)
+                            .map(|n| (n.meta.clone(), n.extra.clone()));
                         let id = note.id.clone();
                         let modified = note.modified;
                         // A full shelf takes only what adds no entry: a straight
@@ -323,12 +381,36 @@ pub(super) fn handle_from(
                             );
                             continue;
                         }
-                        match merge_note_from(shelf, note, peer) {
+                        let merged = merge_note_from(shelf, note, peer);
+                        // A meta-only change moves nothing else, but must be saved.
+                        let after = shelf
+                            .notes
+                            .get(&id)
+                            .map(|n| (n.meta.clone(), n.extra.clone()));
+                        changed |= before.is_some() && before != after;
+                        // What the merge added to the peer's meta goes back, once
+                        // per distinct result (a peer that reads meta differently
+                        // would otherwise answer forever).
+                        let ours = after.and_then(|(meta, _)| meta);
+                        let push_meta = capable && ours != sent_meta && {
+                            let canon = ours.as_ref().map(Meta::canonical).unwrap_or_default();
+                            let key = format!("{peer}\0{id}");
+                            shelf.meta_pushed.insert(key, canon.clone()) != Some(canon)
+                        };
+                        match merged {
                             Merged::KeptOurs => send_back.push(id),
-                            Merged::Same => held.push((id, modified)),
+                            Merged::Same => {
+                                held.push((id.clone(), modified));
+                                if push_meta {
+                                    send_back.push(id);
+                                }
+                            }
                             Merged::Taken => {
                                 changed = true;
-                                held.push((id, modified));
+                                held.push((id.clone(), modified));
+                                if push_meta {
+                                    send_back.push(id);
+                                }
                             }
                             // The peer resolves it alike once it has ours.
                             Merged::Conflict => {
@@ -340,7 +422,7 @@ pub(super) fn handle_from(
                 }
             }
             sent_to(shelf, kind, &send_back, peer);
-            let mut answers = items_packets(kind, item_values(shelf, kind, &send_back));
+            let mut answers = items_packets(kind, item_values(shelf, kind, &send_back, capable));
             // Tell the sender it now has these versions here (its next edit then
             // names one as its base instead of an older one).
             for chunk in held.chunks(FETCH_IDS) {
@@ -359,6 +441,12 @@ pub(super) fn handle_from(
         }
         _ => (Vec::new(), false),
     }
+}
+
+/// Whether `peer` has notes meta: both lists of its recorded handover carry the
+/// marker (none recorded, or an unknown peer: not capable).
+pub(super) fn peer_is_capable(peer: &str) -> bool {
+    !peer.is_empty() && crate::device_links::features::peer_has_capability(peer, meta::CAPABILITY)
 }
 
 /// Notes `ids` are going to phone `peer`: it will hold that version, or the one

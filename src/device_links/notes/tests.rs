@@ -19,6 +19,7 @@ fn every_items_packet_fits_one_wire_message() {
                 parent: i64::MAX,
                 ancestors: vec![i64::MAX; MAX_ANCESTORS],
                 deleted: false,
+                ..Default::default()
             })
             .unwrap()
         })
@@ -214,6 +215,7 @@ fn note(id: &str, body: &str, modified: i64, parent: i64) -> Note {
         parent,
         ancestors: Vec::new(),
         deleted: false,
+        ..Default::default()
     }
 }
 
@@ -309,7 +311,7 @@ fn snippets_take_the_newer_and_fetch_what_differs() {
         json!({"id": "a2", "modified": 3}),
     ];
     shelf.snippets.insert("a2".into(), snippet("a2", "x", 9));
-    assert_eq!(wanted(&shelf, Kind::Snippets, &index), vec!["b"]);
+    assert_eq!(wanted(&shelf, Kind::Snippets, &index, false), vec!["b"]);
     // Notes fetch any difference.
     let mut notes = shelf_with(&[note("n", "x", 5, 0)]);
     notes.notes.insert("m".into(), note("m", "y", 9, 0));
@@ -317,7 +319,7 @@ fn snippets_take_the_newer_and_fetch_what_differs() {
         json!({"id": "n", "modified": 4}),
         json!({"id": "m", "modified": 9}),
     ];
-    assert_eq!(wanted(&notes, Kind::Notes, &index), vec!["n"]);
+    assert_eq!(wanted(&notes, Kind::Notes, &index, false), vec!["n"]);
 }
 
 #[test]
@@ -451,7 +453,7 @@ fn a_big_shelfs_index_is_split_and_every_part_fits_the_wire() {
             note(&id, "text", 1_700_000_000_000 + n as i64, 0),
         );
     }
-    let parts = index_packets(&shelf, Kind::Notes);
+    let parts = index_packets(&shelf, Kind::Notes, false);
     assert!(
         parts.len() > 1,
         "{} entries in one packet",
@@ -473,7 +475,10 @@ fn a_big_shelfs_index_is_split_and_every_part_fits_the_wire() {
     }
     assert_eq!(named, MAX_NOTE_ENTRIES);
     // An empty shelf still says so, in one packet.
-    assert_eq!(index_packets(&Shelf::default(), Kind::Snippets).len(), 1);
+    assert_eq!(
+        index_packets(&Shelf::default(), Kind::Snippets, false).len(),
+        1
+    );
     // A phone takes the parts one by one, as it does the desk's own.
     let mut phone = Shelf::default();
     let mut wanted_total = 0;
@@ -591,4 +596,67 @@ fn a_new_note_over_the_editors_bound_is_not_created() {
         super::new_note_refusal(&fits).is_none(),
         new_note(&fits).is_some()
     );
+}
+
+/// Archive, trash, restore, empty, expiry and duplicate are meta edits (or the
+/// normal delete) that never move `modified`.
+#[test]
+fn archive_trash_restore_purge_and_duplicate_are_meta_edits() {
+    let _shelf = ONE_SHELF.lock().unwrap_or_else(|p| p.into_inner());
+    install(std::env::temp_dir().join(format!("desklink-trash-{}", uuid::Uuid::new_v4())));
+    let id = new_note("Plan #work\nbody").unwrap();
+    let modified = super::note(&id).unwrap().modified;
+
+    super::archive(&id, true).unwrap();
+    let n = super::note(&id).unwrap();
+    assert!(n.is_archived() && !n.is_trashed());
+    assert_eq!(n.modified, modified, "meta never moves modified");
+    assert_eq!(super::notes().len(), 1, "archived notes are still live");
+
+    super::trash(&id).unwrap();
+    assert!(super::notes().is_empty(), "the trash is not in the list");
+    assert_eq!(super::trashed_notes().len(), 1);
+    let ts = super::note(&id).unwrap().meta.unwrap().f["trashed"].1;
+
+    super::restore(&id).unwrap();
+    let n = super::note(&id).unwrap();
+    assert!(!n.is_trashed() && n.trashed_at() == 0);
+    assert!(
+        n.meta.unwrap().f["trashed"].1 > ts,
+        "restore is a later write"
+    );
+    assert_eq!(super::notes().len(), 1);
+
+    // Writing the neutral value of an unwritten field stores nothing.
+    super::set_field(&id, "small", serde_json::Value::Bool(false)).unwrap();
+    assert!(super::note(&id).unwrap().field("small").is_none());
+
+    // Expiry: 30 days and an hour after it went to the trash.
+    super::trash(&id).unwrap();
+    let at = super::note(&id).unwrap().trashed_at();
+    assert_eq!(
+        super::purge_expired(at + super::edits::TRASH_KEEP_MS - 1),
+        0
+    );
+    assert_eq!(super::purge_expired(at + super::edits::TRASH_KEEP_MS), 1);
+    assert!(super::note(&id).is_none(), "a tombstone");
+
+    // Duplicate: same text, "(copy)", fresh status.
+    let id = new_note("Plan\nbody").unwrap();
+    super::edit_note(&id, |n| n.title = "Plan".into()).unwrap();
+    super::set_field(&id, "icon", serde_json::json!("🔥")).unwrap();
+    super::archive(&id, true).unwrap();
+    super::edit_note(&id, |n| n.pinned = true).unwrap();
+    let copy = super::duplicate(&id).unwrap();
+    let c = super::note(&copy).unwrap();
+    assert_eq!(
+        (c.title.as_str(), c.body.as_str()),
+        ("Plan (copy)", "Plan\nbody")
+    );
+    assert_eq!(c.field_str("icon"), "🔥");
+    assert!(!c.is_archived() && !c.pinned);
+
+    super::trash(&id).unwrap();
+    assert_eq!(super::empty_trash(), 1);
+    assert!(super::trashed_notes().is_empty());
 }
