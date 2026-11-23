@@ -26,6 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalWindowInfo
 
 /** What the page glow says about the link: blue (calm), amber (connecting), red (can't reach). */
@@ -63,13 +69,33 @@ fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) 
 }
 
 /** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, then 0.7: both read as a wash; 0.4 is a faint mood). */
-internal const val GLOW_STRENGTH = 0.6f
+internal const val GLOW_STRENGTH = 0.55f
 
 /** The teal and violet glows sit softly beside the accent one: the page reads as one colour with a hint of depth, not three blobs. */
-internal const val GLOW_HINT = 0.3f
+internal const val GLOW_HINT = 0.22f
+
+/** [c] with its hue turned by [degrees]: the neighbours of an accent on the colour wheel, so a page's glows are one family. */
+internal fun hueShift(c: Color, degrees: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+    hsv[0] = (hsv[0] + degrees + 360f) % 360f
+    return Color(android.graphics.Color.HSVToColor((c.alpha * 255f).toInt(), hsv))
+}
 
 /**
- * The page glow: a blue radial from the top left, a teal one on the right, a faint violet at the bottom left, drifting slowly
+ * A 64 px tile of noise a single brightness level strong (half its pixels white at 1/255): laid over a gradient it breaks the
+ * long flat bands an 8-bit screen shows on a slow dark ramp, and is too faint to be seen as grain itself.
+ */
+private val DITHER: ImageBitmap by lazy {
+    val n = 64
+    val pixels = IntArray(n * n)
+    val random = kotlin.random.Random(7)
+    for (i in pixels.indices) if (random.nextBoolean()) pixels[i] = 0x01FFFFFF
+    android.graphics.Bitmap.createBitmap(pixels, n, n, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/**
+ * The page glow: the accent as a radial from the top left, its neighbours on the colour wheel softer on the right and at the bottom left, drifting slowly
  * (14 s, only while the window has focus and motion is not reduced). The colour crossfades 300 ms when [tone] changes. Draws
  * nothing in the high-contrast palettes. [scroll] moves it up with the content (phone); leave it 0 for a fixed backdrop (wide).
  */
@@ -92,8 +118,11 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
     } else {
         null
     }
-    val teal = t.glowTeal
-    val violet = t.glowViolet
+    // The other two glows are the accent's neighbours on the colour wheel (+35 and -35 degrees): blue gives indigo and cyan, green gives
+    // teal and lime. Fixed teal and violet beside a green accent mixed into a muddy olive.
+    val warm = hueShift(blue, 35f)
+    val cool = hueShift(blue, -35f)
+    val dither = remember { ShaderBrush(ImageShader(DITHER, TileMode.Repeated, TileMode.Repeated)) }
     Canvas(modifier.fillMaxSize()) {
         val w = size.width
         val d = drift?.value ?: 0f
@@ -110,14 +139,12 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
                 topLeft = Offset(0f, 0f), size = size,
             )
         }
+        // The whole page leans very slightly to the accent, so the glows sit in a tinted ground and not on grey-black.
+        drawRect(blue.copy(alpha = if (t.isDark) 0.012f else 0.02f))
         val reach = maxOf(w, size.height * 0.62f)
         glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f)
-        glow(teal, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f, GLOW_HINT)
-        glow(violet, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f, GLOW_HINT)
-        if (t.isDark) {
-            // Depth: a touch of light at the very top and a slight darkening toward the bottom, so the page is a gradient and not flat navy.
-            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.035f), 0.45f to Color.Transparent))
-            drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)))
-        }
+        glow(cool, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f, GLOW_HINT)
+        glow(warm, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f, GLOW_HINT)
+        drawRect(dither)
     }
 }
