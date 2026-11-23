@@ -832,7 +832,7 @@ impl Editor {
     }
 
     /// What the note's meta shows: the trash banner, the page options.
-    pub(super) fn sync_meta(&self, note: Option<&Note>) {
+    pub(super) fn sync_meta(self: &Rc<Self>, note: Option<&Note>) {
         self.set_trashed(note);
         self.options.show(note);
         let look = page::look_of(&note.cloned().unwrap_or_default());
@@ -860,6 +860,9 @@ impl Editor {
             self.side.set(-1);
             self.fit_margins(self.body.width());
         }
+        // The boxes, dots and attachments sit at the text's margin and its
+        // lines: a width or a font that moves them moves these too.
+        self.sync_checks_soon();
     }
 
     /// The options write meta fields of the open note; they sync like any.
@@ -2673,6 +2676,51 @@ mod tests {
             assert_eq!(
                 editor.text(),
                 "plain\n- [x] one\n- [x] two\n3. three\n- dot"
+            );
+        });
+    }
+
+    /// Choosing a wider page moves the text's margin: the check boxes (and the
+    /// attachment cards) move with it, instead of staying where the old
+    /// margin left them, far to the right of their lines.
+    #[test]
+    fn a_page_width_change_moves_the_check_boxes_with_the_text() {
+        crate::test_display::run(|| {
+            let editor = editor();
+            let window = gtk::Window::builder()
+                .default_width(1400)
+                .default_height(900)
+                .build();
+            window.set_child(Some(&editor.stack));
+            window.present();
+            let settle = || {
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(900);
+                while std::time::Instant::now() < until {
+                    glib::MainContext::default().iteration(false);
+                }
+            };
+            let page = note("hio\n- [ ] one\n- [ ] two");
+            editor.load(Some(&page));
+            settle();
+            let beside_text = |editor: &Rc<Editor>| {
+                let (check, _) = editor.checks.borrow()[0].clone();
+                let bounds = check.compute_bounds(&editor.body).expect("placed");
+                let at = editor.body.buffer().iter_at_line_index(1, 6).unwrap();
+                (bounds.x(), editor.body.iter_location(&at).x() as f32)
+            };
+            let (before_box, before_text) = beside_text(&editor);
+            assert!(before_text > before_box && before_text - before_box < 80.0);
+            let mut wide = page.clone();
+            let mut meta = notes::meta_for_test();
+            meta.set("width", serde_json::json!("wide"), 1_000);
+            wide.meta = Some(meta);
+            editor.sync_meta(Some(&wide));
+            settle();
+            let (after_box, after_text) = beside_text(&editor);
+            assert_ne!(after_text, before_text, "the margin moved");
+            assert!(
+                after_text > after_box && after_text - after_box < 80.0,
+                "the box ({after_box}) follows its line's text ({after_text})"
             );
         });
     }
