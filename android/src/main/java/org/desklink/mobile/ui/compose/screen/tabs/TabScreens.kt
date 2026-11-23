@@ -452,19 +452,21 @@ fun NotesTab(
             }
         }
     }
+    // The editor's own header carries the expand / collapse button (it is the same toggle as Focus mode in the list's header).
+    val expand = remember(list.focus) { org.desklink.mobile.plugins.notes.editor.NoteExpand(list.focus) { list.focus = !list.focus } }
+    val detailWithExpand: @Composable () -> Unit = {
+        androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.plugins.notes.editor.LocalNoteExpand provides expand) { detail() }
+    }
     if (list.focus) {
-        // Focus mode: the editor alone, with a way back that is always on screen.
-        Box(Modifier.fillMaxSize()) {
-            detail()
-            org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_close, stringResource(R.string.notes_focus_exit), { list.focus = false }, Modifier.align(Alignment.TopEnd).screenTopPadding().padding(end = 28.dp, top = 6.dp))
-        }
+        // Focus mode: the editor alone, collapsed again from its own header.
+        Box(Modifier.fillMaxSize()) { detailWithExpand() }
         return
     }
     Row(Modifier.fillMaxSize()) {
         if (railShown) org.desklink.mobile.plugins.notes.NotesRail(list, Modifier.width(200.dp).fillMaxHeight().screenTopPadding().padding(start = 16.dp, end = 8.dp, top = 96.dp))
         org.desklink.mobile.ui.compose.components.TwoPane(
             list = listPane,
-            detail = detail,
+            detail = detailWithExpand,
             modifier = Modifier.weight(1f),
             listWidth = 400.dp, divider = false, listFraction = 0.41f,
         )

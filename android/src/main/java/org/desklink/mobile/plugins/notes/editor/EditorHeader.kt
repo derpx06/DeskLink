@@ -20,6 +20,11 @@ import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.tokens
 
+/** The wide window's expand toggle: the editor alone ([expanded]) or beside the list. Null on a phone, where the editor is already alone. */
+class NoteExpand(val expanded: Boolean, val toggle: () -> Unit)
+
+val LocalNoteExpand = androidx.compose.runtime.compositionLocalOf<NoteExpand?> { null }
+
 /**
  * The editor's top row: back, undo and redo (dimmed when there is nothing to undo), pin and the overflow menu. [menu] fills the
  * menu (it is handed a function that closes it).
@@ -37,7 +42,14 @@ fun EditorHeader(
     menu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val t = tokens
+    val expand = LocalNoteExpand.current
     ScreenHeader(onBack) {
+        if (expand != null) IconButton(onClick = expand.toggle, modifier = Modifier.size(48.dp)) {
+            Icon(
+                painterResource(if (expand.expanded) R.drawable.sym_close_fullscreen else R.drawable.sym_aspect_ratio),
+                contentDescription = stringResource(if (expand.expanded) R.string.notes_collapse else R.string.notes_expand), tint = t.text,
+            )
+        }
         if (!readOnly) {
             IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.sym_undo), contentDescription = stringResource(R.string.ne_tool_undo), tint = if (canUndo) t.text else t.textFaint)

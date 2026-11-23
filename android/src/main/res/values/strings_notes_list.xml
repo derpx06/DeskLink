@@ -9,6 +9,8 @@
     <string name="notes_rail_tags">Tags</string>
     <string name="notes_rail_hide">Hide sidebar</string>
     <string name="notes_rail_show">Show sidebar</string>
+    <string name="notes_expand">Expand the note to the full width</string>
+    <string name="notes_collapse">Show the list again</string>
     <string name="notes_focus_enter">Focus mode</string>
     <string name="notes_focus_exit">Exit focus mode</string>
     <string name="notes_tag_chip">%1$s %2$d</string>
