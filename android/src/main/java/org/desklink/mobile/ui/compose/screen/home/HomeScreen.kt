@@ -318,8 +318,20 @@ private fun ComputerBlock(
             summary = summary,
             wide = two,
             trailing = {
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = spoken, onClick = onSwitch), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = spoken, tint = t.textDim, modifier = Modifier.size(24.dp))
+                // A labelled dropdown, not a bare monitor icon: "Computers" and a chevron say what it opens. At a large font only the chevron stays.
+                val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                Box(
+                    Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = spoken, onClick = onSwitch)
+                        .semantics(mergeDescendants = true) { contentDescription = spoken },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        Modifier.height(34.dp).glass(CircleShape).padding(start = if (crowded) 8.dp else 14.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (!crowded) Text(stringResource(R.string.home_computers_chip), style = DeskLinkType.chip, color = t.textDim, maxLines = 1)
+                        Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
+                    }
                 }
             },
         ) {

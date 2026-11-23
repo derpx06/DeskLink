@@ -180,7 +180,8 @@ fun DeviceHeader(
       Box {
         Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Room at the end for the computers dropdown that floats over this row, so a long status wraps before it and not under it.
+            Row(Modifier.weight(1f).padding(end = if (trailing != null) 112.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).background(statusColor, CircleShape))
                 Text(
                     buildAnnotatedString {
@@ -430,8 +431,8 @@ fun TerminalPreviewBlock(
                 }
             } else {
                 Row(Modifier.fillMaxWidth().heightIn(min = if (trailing != null) 48.dp else 0.dp).padding(start = 2.dp, end = if (trailing != null) 48.dp else 2.dp, bottom = if (trailing != null) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = if (trailing != null) Alignment.CenterVertically else Alignment.Bottom) {
-                    Text(name, style = DeskLinkType.cardName, color = t.text, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.weight(1f))
+                    // The name takes what the meta leaves (fill), so a short name still pushes the meta to the end of the row.
+                    Text(name, style = DeskLinkType.cardName, color = t.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(meta, style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 1)
                 }
             }
