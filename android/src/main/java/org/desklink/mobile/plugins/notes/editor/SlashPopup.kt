@@ -128,7 +128,10 @@ internal fun SlashPopup(c: EditorController, key: Long, q: SlashQuery, layout: T
     // The list holds a header per section too: the selected row's position is its index plus the headers above it.
     val listIndex = remember(items, selected) {
         val g = SlashMenu.groupOf(items[selected])
-        selected + SlashMenu.grouped(items).indexOfFirst { it.first == g } + 1
+        val sections = SlashMenu.grouped(items)
+        val gi = sections.indexOfFirst { it.first == g }
+        // The first row of a section scrolls its header into view with it.
+        (selected + gi + 1).let { i -> if (sections[gi].second.first() == items[selected]) i - 1 else i }
     }
     LaunchedEffect(listIndex) { if (reduced) list.scrollToItem(listIndex) else list.animateScrollToItem(listIndex) }
     Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false, clippingEnabled = true)) {
