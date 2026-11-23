@@ -7,7 +7,6 @@
 package org.desklink.mobile.ui.surfaces.widgets
 
 import android.content.Context
-import android.text.format.DateUtils
 import android.util.SizeF
 import android.widget.RemoteViews
 import org.desklink.mobile.R
@@ -55,7 +54,7 @@ class TransfersWidget : FamilyWidget() {
             view is TransfersView.Last -> {
                 title = view.name
                 val word = context.getString(if (view.sent) R.string.widget_transfer_sent_to else R.string.widget_transfer_received_from, name)
-                sub = context.getString(R.string.widget_join, word, DateUtils.getRelativeTimeSpanString(view.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS))
+                sub = context.getString(R.string.widget_join, word, org.desklink.mobile.helpers.TimeWords.ago(view.time, System.currentTimeMillis(), context.getString(R.string.time_just_now)))
                 v.setImageViewResource(R.id.t_icon, if (view.sent) R.drawable.sym_upload else R.drawable.sym_arrow_downward)
             }
             else -> {

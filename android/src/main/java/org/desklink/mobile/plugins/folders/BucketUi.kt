@@ -17,7 +17,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
-import android.text.format.DateUtils
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -512,7 +511,7 @@ class BucketUi(
             !connected -> stringResource(R.string.bucket_waiting_for, desk)
             view.phase == Phase.SYNCING || view.phase == Phase.SCANNING -> stringResource(R.string.bucket_syncing)
             view.userPaused -> stringResource(R.string.bucket_paused_by_you)
-            view.lastSync != null -> stringResource(R.string.bucket_up_to_date, DateUtils.getRelativeTimeSpanString(view.lastSync, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString())
+            view.lastSync != null -> stringResource(R.string.bucket_up_to_date, org.desklink.mobile.helpers.TimeWords.ago(view.lastSync, System.currentTimeMillis(), stringResource(R.string.time_just_now)))
             else -> stringResource(R.string.bucket_with, desk)
         }
         return "$sync · ${org.desklink.mobile.helpers.Sizes.iec(view.bytes)}"

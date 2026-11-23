@@ -768,7 +768,7 @@ private fun clipboardStatus(desk: DeskSettings): String {
         org.desklink.mobile.plugins.clipboard.ClipboardStatus.Why.OK -> {
             val at = org.desklink.mobile.plugins.clipboard.ClipboardStatus.lastSent(context, desk.id)
             if (at == 0L) stringResource(R.string.settings_clipboard_status_never)
-            else stringResource(R.string.settings_clipboard_status_last, android.text.format.DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS))
+            else stringResource(R.string.settings_clipboard_status_last, org.desklink.mobile.helpers.TimeWords.ago(at, System.currentTimeMillis(), stringResource(R.string.time_just_now)))
         }
     }
 }
