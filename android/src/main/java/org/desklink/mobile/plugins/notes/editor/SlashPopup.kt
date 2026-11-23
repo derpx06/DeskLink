@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -29,6 +28,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
@@ -56,6 +57,8 @@ internal fun slashName(id: String): Int = when (id) {
     "bullet" -> R.string.ne_slash_bullet; "numbered" -> R.string.ne_slash_numbered; "todo" -> R.string.ne_slash_todo
     "quote" -> R.string.ne_slash_quote; "code" -> R.string.ne_slash_code; "divider" -> R.string.ne_slash_divider
     "callout" -> R.string.ne_slash_callout; "table" -> R.string.ne_slash_table; "toggle" -> R.string.ne_slash_toggle
+    "callout_tip" -> R.string.nr_slash_callout_tip; "callout_warning" -> R.string.nr_slash_callout_warning; "callout_danger" -> R.string.nr_slash_callout_danger
+    "linknote" -> R.string.nr_slash_linknote; "date" -> R.string.nr_slash_date; "datepick" -> R.string.nr_slash_datepick
     "image" -> R.string.ne_slash_image; "camera" -> R.string.att_slash_camera; else -> R.string.ne_slash_file
 }
 
@@ -65,6 +68,8 @@ internal fun slashHint(id: String): Int = when (id) {
     "bullet" -> R.string.ne_slash_bullet_hint; "numbered" -> R.string.ne_slash_numbered_hint; "todo" -> R.string.ne_slash_todo_hint
     "quote" -> R.string.ne_slash_quote_hint; "code" -> R.string.ne_slash_code_hint; "divider" -> R.string.ne_slash_divider_hint
     "callout" -> R.string.ne_slash_callout_hint; "table" -> R.string.ne_slash_table_hint; "toggle" -> R.string.ne_slash_toggle_hint
+    "callout_tip" -> R.string.nr_slash_callout_tip_hint; "callout_warning" -> R.string.nr_slash_callout_warning_hint; "callout_danger" -> R.string.nr_slash_callout_danger_hint
+    "linknote" -> R.string.nr_slash_linknote_hint; "date" -> R.string.nr_slash_date_hint; "datepick" -> R.string.nr_slash_datepick_hint
     "image" -> R.string.ne_slash_image_hint; "camera" -> R.string.att_slash_camera_hint; else -> R.string.ne_slash_file_hint
 }
 
@@ -74,6 +79,8 @@ private fun slashFace(id: String): Pair<Int?, String> = when (id) {
     "bullet" -> null to "•"; "numbered" -> null to "1."; "quote" -> null to "“"; "divider" -> null to "—"
     "todo" -> R.drawable.sym_check_circle to ""; "code" -> R.drawable.sym_terminal to ""; "callout" -> R.drawable.sym_info to ""
     "table" -> R.drawable.sym_description to ""; "toggle" -> R.drawable.sym_expand_more to ""
+    "callout_tip" -> R.drawable.sym_check_circle to ""; "callout_warning" -> R.drawable.sym_warning to ""; "callout_danger" -> R.drawable.sym_stop_circle to ""
+    "linknote" -> null to "[[ ]]"; "date" -> null to "📅"; "datepick" -> null to "📅"
     "image" -> R.drawable.sym_image to ""; "camera" -> R.drawable.ic_stroke_camera to ""; else -> R.drawable.sym_upload_file to ""
 }
 
@@ -118,14 +125,44 @@ internal fun SlashPopup(c: EditorController, key: Long, q: SlashQuery, layout: T
     val selected = c.slashIndex.coerceIn(0, items.lastIndex)
     val list = rememberLazyListState()
     val reduced = LocalReducedMotion.current
-    LaunchedEffect(selected) { if (reduced) list.scrollToItem(selected) else list.animateScrollToItem(selected) }
+    // The list holds a header per section too: the selected row's position is its index plus the headers above it.
+    val listIndex = remember(items, selected) {
+        val g = SlashMenu.groupOf(items[selected])
+        val sections = SlashMenu.grouped(items)
+        val gi = sections.indexOfFirst { it.first == g }
+        // The first row of a section scrolls its header into view with it.
+        (selected + gi + 1).let { i -> if (sections[gi].second.first() == items[selected]) i - 1 else i }
+    }
+    LaunchedEffect(listIndex) { if (reduced) list.scrollToItem(listIndex) else list.animateScrollToItem(listIndex) }
     Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false, clippingEnabled = true)) {
         Column(Modifier.width(280.dp).background(t.raised, shape).glass(shape, strong = true).padding(vertical = 4.dp)) {
+            val sections = remember(items) { SlashMenu.grouped(items) }
+            val labels = sections.map { stringResource(groupName(it.first)) }
+            // Rows in the order of [items] (they are already grouped); a header stands before the first row of its section.
             LazyColumn(Modifier.heightIn(max = MaxHeight), state = list) {
-                itemsIndexed(items, key = { _, it -> it.id }) { i, item -> SlashRow(item, i == selected) { c.pick(key, item) } }
+                var flat = 0
+                sections.forEachIndexed { gi, (group, rows) ->
+                    val label = labels[gi]
+                    item(key = "g-$group") { SlashHeader(label) }
+                    rows.forEach { item ->
+                        val i = flat++
+                        item(key = item.id) { SlashRow(item, i == selected) { c.pick(key, item) } }
+                    }
+                }
             }
         }
     }
+}
+
+@StringRes
+private fun groupName(g: String) = when (g) { "basic" -> R.string.nr_group_basic; "advanced" -> R.string.nr_group_advanced; else -> R.string.nr_group_media }
+
+@Composable
+private fun SlashHeader(label: String) {
+    Text(
+        label, style = DeskLinkType.metaSmall, color = tokens.textFaint,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 2.dp).semantics { heading() },
+    )
 }
 
 @Composable

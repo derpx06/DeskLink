@@ -20,4 +20,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- Notes attachments: a photo taken for a note (deleted once stored) and a blob opened or shared in another app (swept after ten minutes). -->
     <cache-path name="notes_photo" path="notes-photo/" />
     <cache-path name="notes_open" path="notes-open/" />
+    <!-- Notes 2K: a note shared as a Markdown file, replaced on the next share. -->
+    <cache-path name="note_export" path="note-export/" />
 </paths>

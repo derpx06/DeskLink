@@ -19,13 +19,24 @@ class InlineColours(
     val highlight: Color,
     val palette: Map<String, Color>,
     val mono: androidx.compose.ui.text.font.FontFamily,
+    /** Find in note: a match, and the one the person is on. */
+    val find: Color = Color.Transparent,
+    val findCurrent: Color = Color.Transparent,
 )
 
 /**
  * One block's inline marks as styles over the raw text. [hide] cuts the markers out of what is shown (the focused block too: the text looks
  * finished while it is typed), with an [OffsetMapping] for the caret.
  */
-class InlineTransformation(private val hide: Boolean, private val c: InlineColours) : VisualTransformation {
+class InlineTransformation(
+    private val hide: Boolean,
+    private val c: InlineColours,
+    /** False for raw blocks (code, tables): no marks are read there, only the find highlight is drawn. */
+    private val marks: Boolean = true,
+    /** Find matches in this block's text, and the one that is current (a range of [find]), if any. */
+    private val find: List<IntRange> = emptyList(),
+    private val findCurrent: IntRange? = null,
+) : VisualTransformation {
     private class Cut(val start: Int, val end: Int)
 
     private val link = Regex("""\[([^\]\n]+)]\(([^)\s]*)\)""")
@@ -36,7 +47,7 @@ class InlineTransformation(private val hide: Boolean, private val c: InlineColou
         val raw = text.text
         val styles = ArrayList<Triple<SpanStyle, Int, Int>>()
         val markers = ArrayList<Cut>()
-        for (sp in InlineMarks.spans(raw)) {
+        if (marks) for (sp in InlineMarks.spans(raw)) {
             val s: SpanStyle = when (val m = sp.mark) {
                 Mark.Bold -> SpanStyle(fontWeight = FontWeight.Bold)
                 Mark.Italic -> SpanStyle(fontStyle = FontStyle.Italic)
@@ -50,17 +61,17 @@ class InlineTransformation(private val hide: Boolean, private val c: InlineColou
             markers += Cut(sp.open, sp.contentStart); markers += Cut(sp.contentEnd, sp.end)
         }
         val linkStyle = SpanStyle(color = c.accent, textDecoration = TextDecoration.Underline)
-        for (m in wiki.findAll(raw)) {
+        if (marks) for (m in wiki.findAll(raw)) {
             styles += Triple(linkStyle, m.range.first + 2, m.range.last - 1)
             markers += Cut(m.range.first, m.range.first + 2); markers += Cut(m.range.last - 1, m.range.last + 1)
         }
-        for (m in link.findAll(raw)) {
+        if (marks) for (m in link.findAll(raw)) {
             if (raw.startsWith("[[", m.range.first) || (m.range.first > 0 && raw[m.range.first - 1] == '[')) continue
             val label = m.groups[1]!!.range
             styles += Triple(linkStyle, label.first, label.last + 1)
             markers += Cut(m.range.first, label.first); markers += Cut(label.last + 1, m.range.last + 1)
         }
-        for (m in tag.findAll(raw)) styles += Triple(SpanStyle(color = c.accent, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+        if (marks) for (m in tag.findAll(raw)) styles += Triple(SpanStyle(color = c.accent, fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
 
         // Merge overlapping cuts (a marker inside a link's address) into disjoint, ordered ranges.
         val cuts = ArrayList<Cut>()
@@ -76,6 +87,10 @@ class InlineTransformation(private val hide: Boolean, private val c: InlineColou
         b.append(raw.substring(from))
         if (!hide) for (k in markers) b.addStyle(SpanStyle(color = c.faint), k.start, k.end)
         for ((s, a, z) in styles) { val ta = toT(a); val tz = toT(z); if (tz > ta) b.addStyle(s, ta, tz) }
+        for (r in find) {
+            val ta = toT(r.first); val tz = toT(r.last + 1)
+            if (tz > ta) b.addStyle(SpanStyle(background = if (r == findCurrent) c.findCurrent else c.find), ta, tz)
+        }
 
         val mapping = if (cuts.isEmpty()) OffsetMapping.Identity else object : OffsetMapping {
             override fun originalToTransformed(offset: Int) = toT(offset.coerceIn(0, raw.length))

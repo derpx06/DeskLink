@@ -62,10 +62,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.NEW
 import org.desklink.mobile.plugins.notes.editor.BlockEditor
 import org.desklink.mobile.plugins.notes.editor.EditorController
+import org.desklink.mobile.plugins.notes.editor.FormatSheetHost
+import org.desklink.mobile.plugins.notes.editor.LinkPromptHost
+import org.desklink.mobile.plugins.notes.editor.CoverBanner
+import org.desklink.mobile.plugins.notes.editor.LocalPageLook
+import org.desklink.mobile.plugins.notes.editor.PageLook
+import org.desklink.mobile.plugins.notes.editor.PageOptionsSheet
+import org.desklink.mobile.plugins.notes.editor.FindBar
+import org.desklink.mobile.plugins.notes.editor.OutlineSheet
+import org.desklink.mobile.plugins.notes.editor.PickerHost
 import org.desklink.mobile.plugins.notes.editor.EditorHeader
 import org.desklink.mobile.plugins.notes.editor.EditorState
 import org.desklink.mobile.plugins.notes.editor.EditorToolbar
@@ -109,6 +119,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     var trashed by remember { mutableStateOf(first?.isTrashed == true) }
     var archived by remember { mutableStateOf(first?.isArchived == true) }
     var refused by remember { mutableStateOf(false) }
+    // The page look (icon, cover, font, width, small text) is the note's meta; a note not saved yet keeps it here until it has an id.
+    fun lookOf(n: Note?) = PageLook.of(n?.icon, n?.cover, n?.font, n?.width, n?.small == true)
+    var look by remember { mutableStateOf(lookOf(first)) }
+    var showPage by remember { mutableStateOf(false) }
     var state by remember { mutableStateOf(EditorState.fromBody(body, Shelf::syncable)) }
 
     fun save() {
@@ -121,6 +135,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         if (current == null) {
             if (title.isBlank() && body.isBlank()) return
             id = NotesStore.newNote(context, title, body) ?: return DeskToast.show(context, R.string.notes_full)
+            id?.let { made -> look.changes().forEach { (field, v) -> NotesStore.editMeta(context, made, field, v) } }
         } else {
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
             // landed in between, which the next save would then type over without a word.
@@ -134,6 +149,18 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     val c = remember(st, trashed) {
         EditorController(st, readOnly = trashed, onEdited = { body = st.toBody(); dirty = true; refused = false }, onRefused = { refused = true })
     }
+    // The "Link to note" picker lists the other live notes' titles, read when it opens.
+    c.onFind = { c.findOpen = true }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var showOutline by remember { mutableStateOf(false) }
+    // Items in front of the blocks in the list: the cover (when there is one), the title and the meta line.
+    val headerItems = 2 + (if (look.cover != PageLook.NONE && PageLook.coverColour(look.cover, t) != null) 1 else 0)
+    fun scrollToBlock(index: Int) { scope.launch { listState.animateScrollToItem(headerItems + index.coerceAtLeast(0)) } }
+    c.noteTitles = { NotesStore.notes(context).filter { it.id != id && !it.isTrashed }.map { it.title.ifBlank { it.label } } }
+    PickerHost(c)
+    LinkPromptHost(c)
+    FormatSheetHost(c)
 
     // Autosave half a second after the last keystroke, and on leaving.
     LaunchedEffect(title, body, pinned) {
@@ -153,6 +180,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         if (stored == null) return@LaunchedEffect onDone() // deleted on the desk
         trashed = stored.isTrashed
         archived = stored.isArchived
+        look = lookOf(stored)
         if (stored.modified != shown && !dirty) {
             title = stored.title
             if (stored.body != body) { body = stored.body; state = EditorState.fromBody(body, Shelf::syncable) }
@@ -171,6 +199,11 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     att.meta = remember(revision, id) { id?.let { NotesStore.note(context, it)?.meta } ?: NoteMeta.EMPTY }
     c.att = att
     org.desklink.mobile.plugins.notes.att.rememberAttPickers(att)
+
+    fun setLook(field: String, value: Any) {
+        look = look.with(field, value)
+        id?.let { NotesStore.editMeta(context, it, field, value) }
+    }
 
     val tooLong = !Shelf.syncable(body)
     fun leave() { if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() } }
@@ -232,7 +265,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         source = on
     }
 
+    if (showOutline) OutlineSheet(st.outline(), onPick = { h -> showOutline = false; scrollToBlock(st.blocks.indexOfFirst { it.key == h.key }) }) { showOutline = false }
+    if (showPage) PageOptionsSheet(look, ::setLook) { showPage = false }
     // The keyboard's inset as the parent left it (the tab shell takes the bar off it), and a reading column of 720 dp, centred.
+    androidx.compose.runtime.CompositionLocalProvider(LocalPageLook provides look) {
     Box(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.background(t.bg)), contentAlignment = Alignment.TopCenter) {
         if (!embedded) org.desklink.mobile.ui.compose.Atmosphere()
         val pane = if (inPane) Modifier.glass(RoundedCornerShape(28.dp)).padding(24.dp) else Modifier
@@ -243,12 +279,14 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             }
         }
         Column(
-            Modifier.fillMaxSize().widthIn(max = 720.dp).then(if (inPane) Modifier else Modifier.screenTopPadding()).imePadding().then(pane).onPreviewKeyEvent { e ->
+            Modifier.fillMaxSize().widthIn(max = if (look.full) androidx.compose.ui.unit.Dp.Infinity else 720.dp).then(if (inPane) Modifier else Modifier.screenTopPadding()).imePadding().then(pane).onPreviewKeyEvent { e ->
                 // Hardware keyboard: Ctrl+S saves now, Ctrl+P pins, Esc closes (as the back arrow does; a slash menu takes it first).
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when {
                     e.isCtrlPressed && e.key == Key.S -> { save(); true }
+                    e.isCtrlPressed && e.key == Key.F && !source -> { c.findOpen = true; true }
                     e.isCtrlPressed && e.key == Key.P && !readOnly -> { pinned = !pinned; dirty = true; true }
+                    e.key == Key.Escape && c.findOpen -> { c.findOpen = false; true }
                     e.key == Key.Escape && !c.slashOpen() -> { leave(); true }
                     else -> false
                 }
@@ -271,13 +309,23 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     if (att.meta.att.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.att_gallery_title, org.desklink.mobile.plugins.notes.att.AttManifest.live(att.meta).size)) }, onClick = { close(); att.gallery = true })
                 } else {
                     DropdownMenuItem(text = { Text(stringResource(R.string.att_gallery_title, org.desklink.mobile.plugins.notes.att.AttManifest.live(att.meta).size)) }, onClick = { close(); att.gallery = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_page_options)) }, onClick = { close(); showPage = true })
                     DropdownMenuItem(text = { Text(stringResource(if (archived) R.string.ne_unarchive else R.string.ne_archive)) }, onClick = { close(); archive() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_trash)) }, onClick = { close(); trash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_duplicate)) }, onClick = { close(); duplicate() })
                     DropdownMenuItem(text = { Text(stringResource(if (source) R.string.ne_source_off else R.string.ne_source_on)) }, onClick = { close(); showSource(!source) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.notes_delete)) }, onClick = { close(); deleteNote() })
                 }
+                if (!source) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_find)) }, onClick = { close(); c.findOpen = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nr_outline)) }, onClick = { close(); showOutline = true })
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_md)) }, onClick = { close(); runCatching { NoteShare.shareMarkdown(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_share_text)) }, onClick = { close(); runCatching { NoteShare.sharePlain(context, title, body) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_copy_md)) }, onClick = { close(); NoteShare.copyMarkdown(context, title, body); DeskToast.show(context, R.string.nr_copied_md) })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nr_print)) }, onClick = { close(); runCatching { NoteShare.print(context, title, body, look) }.onFailure { DeskToast.show(context, R.string.nr_export_failed) } })
             }
+            if (c.findOpen && !source) FindBar(c, onStep = { c.findCurrent()?.let { scrollToBlock(it.block) } }, onClose = { c.findOpen = false })
             if (inPane) toolbar()
             // Where the note is: "Saving…" while typing, then on the phone, and on both when a computer is connected.
             // Read from the live link every 2 s while the editor is open: a link that drops must stop saying "both".
@@ -317,13 +365,21 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             val tags = remember(c.version, st) { st.tags() }
             val side = PaddingValues(horizontal = if (inPane) 0.dp else 12.dp)
             val titleField: @Composable () -> Unit = {
-                Box(Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                if (look.icon.isNotEmpty()) {
+                    val iconLabel = stringResource(R.string.nr_page_icon)
+                    Box(
+                        Modifier.size(48.dp).clickable(enabled = !readOnly, role = Role.Button, onClickLabel = iconLabel) { showPage = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(look.icon, style = DeskLinkType.editorH2) }
+                }
+                Box(Modifier.weight(1f).padding(horizontal = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                     if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle, color = t.textDim)
                     BasicTextField(
                         value = title,
                         onValueChange = { title = it.replace("\n", "").take(Shelf.MAX_NOTE_TITLE_CHARS); dirty = true },
                         readOnly = readOnly,
-                        textStyle = DeskLinkType.editorTitle.copy(color = t.text),
+                        textStyle = look.style(DeskLinkType.editorTitle).copy(color = t.text),
                         cursorBrush = SolidColor(t.accent),
                         // Next goes on to the body instead of inserting a line break the title does not allow.
                         singleLine = true,
@@ -334,6 +390,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = titleHint },
                     )
                 }
+              }
             }
             if (source) {
                 val srcHint = stringResource(R.string.ne_source_hint)
@@ -350,7 +407,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 24.dp))
                 }
             } else {
-                BlockEditor(c, Modifier.weight(1f).fillMaxWidth(), contentPadding = side) {
+                BlockEditor(c, Modifier.weight(1f).fillMaxWidth(), listState = listState, contentPadding = side) {
+                    if (look.cover != PageLook.NONE && PageLook.coverColour(look.cover, t) != null) item(key = "cover") { CoverBanner(look.cover, Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
                     item(key = "title") { titleField() }
                     item(key = "meta") {
                         Column {
@@ -367,5 +425,6 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         att.viewing?.let { org.desklink.mobile.plugins.notes.att.AttViewer(att, it, readOnly) }
         if (att.gallery) org.desklink.mobile.plugins.notes.att.AttGallery(att, readOnly)
         org.desklink.mobile.plugins.notes.att.AttRenameDialog(att)
+    }
     }
 }

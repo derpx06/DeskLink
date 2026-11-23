@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Slash menu: sections and the advanced items -->
+    <string name="nr_group_basic">Basic blocks</string>
+    <string name="nr_group_advanced">Advanced</string>
+    <string name="nr_group_media">Media</string>
+    <string name="nr_slash_callout_tip">Tip callout</string>
+    <string name="nr_slash_callout_tip_hint">A helpful hint</string>
+    <string name="nr_slash_callout_warning">Warning callout</string>
+    <string name="nr_slash_callout_warning_hint">Something to watch out for</string>
+    <string name="nr_slash_callout_danger">Danger callout</string>
+    <string name="nr_slash_callout_danger_hint">Something that must not be missed</string>
+    <string name="nr_slash_linknote">Link to note</string>
+    <string name="nr_slash_linknote_hint">Mention another note</string>
+    <string name="nr_slash_date">Today\'s date</string>
+    <string name="nr_slash_date_hint">Insert the date</string>
+    <string name="nr_slash_datepick">Pick a date</string>
+    <string name="nr_slash_datepick_hint">Choose a day from the calendar</string>
+
+    <!-- Pickers -->
+    <string name="nr_link_title">Link to note</string>
+    <string name="nr_link_search">Search notes</string>
+    <string name="nr_link_none">No matching notes</string>
+    <string name="nr_find_clear">Clear search</string>
+    <string name="nr_date_title">Pick a date</string>
+    <string name="nr_date_insert">Insert</string>
+
+    <!-- Inline formatting -->
+    <string name="nr_tool_link">Link</string>
+    <string name="nr_tip_link">Link (Ctrl+K)</string>
+    <string name="nr_tool_format">Text format</string>
+    <string name="nr_tip_format">Colour, link and more</string>
+    <string name="nr_tool_code">Inline code</string>
+    <string name="nr_tip_code">Inline code</string>
+    <string name="nr_tool_clear">Clear formatting</string>
+    <string name="nr_tip_clear">Clear formatting</string>
+    <string name="nr_tool_painter">Format painter</string>
+    <string name="nr_tip_painter">Copy the format, then select text and tap again to paint it</string>
+    <string name="nr_colour_none">No colour</string>
+    <string name="nr_colour_red">Red</string>
+    <string name="nr_colour_orange">Orange</string>
+    <string name="nr_colour_yellow">Yellow</string>
+    <string name="nr_colour_green">Green</string>
+    <string name="nr_colour_blue">Blue</string>
+    <string name="nr_colour_purple">Purple</string>
+    <string name="nr_link_add_title">Add link</string>
+    <string name="nr_link_edit_title">Edit link</string>
+    <string name="nr_link_apply">Apply</string>
+    <string name="nr_link_remove">Remove link</string>
+    <string name="nr_link_hint">https://</string>
+
+    <!-- Block operations -->
+    <string name="nr_turn_into">Turn into</string>
+    <string name="nr_type_text">Text</string>
+    <string name="nr_duplicate_block">Duplicate block</string>
+    <string name="nr_indent">Indent</string>
+    <string name="nr_outdent">Outdent</string>
+    <string name="nr_table_add_row">Add row below</string>
+    <string name="nr_table_add_column">Add column after</string>
+    <string name="nr_table_remove_row">Remove row</string>
+    <string name="nr_table_remove_column">Remove column</string>
+    <string name="nr_toggle_expand">Expand toggle</string>
+    <string name="nr_toggle_collapse">Collapse toggle</string>
+    <string name="nr_toggle_empty">Toggle</string>
+    <string name="nr_code_plain">Plain text</string>
+    <string name="nr_code_language">Language: %1$s</string>
+
+    <!-- Page options -->
+    <string name="nr_page_options">Page options</string>
+    <string name="nr_page_icon">Page icon</string>
+    <string name="nr_icon_none">No icon</string>
+    <string name="nr_page_cover">Cover</string>
+    <string name="nr_cover_none">No cover</string>
+    <string name="nr_cover_accent">Accent</string>
+    <string name="nr_cover_sky">Sky</string>
+    <string name="nr_cover_teal">Teal</string>
+    <string name="nr_cover_leaf">Leaf</string>
+    <string name="nr_cover_sand">Sand</string>
+    <string name="nr_cover_rose">Rose</string>
+    <string name="nr_cover_violet">Violet</string>
+    <string name="nr_page_font">Font</string>
+    <string name="nr_font_sans">Sans</string>
+    <string name="nr_font_serif">Serif</string>
+    <string name="nr_font_mono">Mono</string>
+    <string name="nr_page_small">Small text</string>
+    <string name="nr_page_full">Full width</string>
+
+    <!-- Find, outline, export -->
+    <string name="nr_find">Find in note</string>
+    <string name="nr_find_hint">Find in note</string>
+    <string name="nr_find_none">No matches</string>
+    <string name="nr_find_count">%1$d of %2$d</string>
+    <string name="nr_find_prev">Previous match</string>
+    <string name="nr_find_next">Next match</string>
+    <string name="nr_find_close">Close find</string>
+    <string name="nr_outline">Outline</string>
+    <string name="nr_outline_empty">Add a heading (H1, H2 or H3) and it shows up here.</string>
+    <string name="nr_outline_untitled">Untitled heading</string>
+    <string name="nr_share_md">Share as Markdown file</string>
+    <string name="nr_share_text">Share as plain text</string>
+    <string name="nr_copy_md">Copy as Markdown</string>
+    <string name="nr_print">Print or save as PDF</string>
+    <string name="nr_copied_md">Markdown copied</string>
+    <string name="nr_export_failed">Could not export this note</string>
+</resources>

@@ -103,6 +103,11 @@ sealed class Block {
         override fun lines(): List<String> =
             listOf("<details>", "<summary>$summary</summary>") + children.flatMap { it.lines() } + "</details>"
         override fun withText(t: String) = BlockParser.reparse(t, this)
+
+        companion object {
+            /** Where the summary text starts in [text]: just behind `<details>` and `<summary>`. */
+            const val SUMMARY_AT = "<details>\n<summary>".length
+        }
     }
 
     /** Anything unrecognised (HTML, footnotes, nested quotes, ...): the original lines, never rewritten. */
@@ -121,8 +126,11 @@ sealed class Block {
     companion object {
         private val counter = AtomicLong()
         fun nextKey() = counter.incrementAndGet()
-        val CALLOUT_KINDS = listOf("note", "tip", "warning", "important")
+        val CALLOUT_KINDS = listOf("note", "tip", "warning", "important", "danger")
         const val MAX_LEVEL = 8
+
+        /** The deepest level the editor nests a list to (4 levels: 0..3); a desktop note may already go deeper and is kept. */
+        const val NEST_MAX = 3
     }
 }
 

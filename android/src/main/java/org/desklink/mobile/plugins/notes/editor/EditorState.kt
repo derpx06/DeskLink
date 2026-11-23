@@ -290,7 +290,7 @@ class EditorState(
         val b = l[idx].current
         val prev = l[idx - 1].current
         if (!b.isListItem || !prev.isListItem) return@commit null
-        val lv = minOf(b.listLevel + 1, prev.listLevel + 1, Block.MAX_LEVEL)
+        val lv = minOf(b.listLevel + 1, prev.listLevel + 1, Block.NEST_MAX)
         if (lv == b.listLevel) null else relevel(l, idx, lv)
     }
 
@@ -332,7 +332,7 @@ class EditorState(
         if (idx < 0) null else removeAt(l, idx)
     }
 
-    /** Applies a slash-menu choice: removes `/filter` and converts the block. Disabled items do nothing. */
+    /** Applies a slash-menu choice: removes `/filter` and converts the block. Disabled items do nothing; a text action ([insertAtSlash]) is the caller's. */
     fun applySlash(key: Long, q: SlashQuery, item: SlashItem): EditResult {
         val type = item.type
         if (!item.enabled || type == null) return EditResult.NoOp
@@ -344,7 +344,9 @@ class EditorState(
             val e = q.end.coerceIn(s, t.length)
             val rest = t.removeRange(s, e)
             l[idx] = l[idx].withText(rest, TextRange(s))
-            retype(l, idx, type, rest)
+            val f = retype(l, idx, type, rest)
+            SlashMenu.calloutKind(item)?.let { k -> recallout(l, f?.key ?: key, k) }
+            f
         }
     }
 
@@ -362,6 +364,77 @@ class EditorState(
         val end = at + lines.size
         if (end >= l.size || !l[end].current.let { it is Paragraph && it.text.isEmpty() }) l.add(end, mk(Paragraph("")))
         EditResult.Focus(l[end].key)
+
+    /** `/filter` replaced by [text] (a note link, a date): the caret goes after it. Refused as too long like typing. */
+    fun insertAtSlash(key: Long, q: SlashQuery, text: String): EditResult = insertText(key, q.start, q.end, text)
+
+    /** [text] in place of [start, end) of the block's text, the caret after it. */
+    fun insertText(key: Long, start: Int, end: Int, text: String): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        if (idx < 0 || l[idx].current.let { it.isMultiLine && it !is Code }) return@commit null
+        val t = l[idx].value.text
+        val s = start.coerceIn(0, t.length)
+        val e = end.coerceIn(s, t.length)
+        l[idx] = l[idx].withText(t.substring(0, s) + text + t.substring(e), TextRange(s + text.length))
+        EditResult.Focus(key, TextRange(s + text.length))
+    }
+
+    /** Another copy of the block right after it (same type, text and marks); the copy takes focus. */
+    fun duplicateBlock(key: Long): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        if (idx < 0) return@commit null
+        val src = l[idx]
+        val copy = mk(src.current, TextRange(src.value.text.length))
+        l.add(idx + 1, copy)
+        EditResult.Focus(copy.key, copy.value.selection)
+    }
+
+    /** A callout's kind (one of [Block.CALLOUT_KINDS]); a callout only. */
+    fun setCalloutKind(key: Long, kind: String): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        val b = l.getOrNull(idx)?.current as? Callout
+        if (b == null || kind !in Block.CALLOUT_KINDS || b.kind == kind) null else recallout(l, key, kind)
+    }
+
+    /** The language label after a code block's opening fence (letters, digits and `+-#._` only; blank = none). */
+    fun setCodeLanguage(key: Long, language: String): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        val b = l.getOrNull(idx)?.current as? Code
+        val lang = language.trim().filter { it.isLetterOrDigit() || it in "+-#._" }.take(24)
+        if (b == null || b.language == lang) null else {
+            l[idx] = l[idx].copy(block = b.copy(language = lang))
+            EditResult.Focus(key, l[idx].value.selection)
+        }
+    }
+
+    /** Turns the block into [type] (a callout of [calloutKind] when given), keeping its text. */
+    fun turnInto(key: Long, type: BlockType, calloutKind: String? = null): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        if (idx < 0) return@commit null
+        val b = l[idx].current
+        if (b.type == type && (type != BlockType.CALLOUT || calloutKind == null || (b as Callout).kind == calloutKind)) return@commit null
+        val f = retype(l, idx, type, l[idx].value.text)
+        if (calloutKind != null && type == BlockType.CALLOUT) recallout(l, f?.key ?: key, calloutKind)
+        f
+    }
+
+    /** A table operation at the caret [offset] of the table block's text; see [TableGrid]. */
+    fun tableOp(key: Long, op: TableOp, offset: Int): EditResult = commit(true) { l ->
+        val idx = l.indexOfFirst { it.key == key }
+        val st = l.getOrNull(idx) ?: return@commit null
+        val b = st.current as? Table ?: return@commit null
+        val rows = TableGrid.apply(b.rows, op, TableGrid.cellAt(st.value.text, offset)) ?: return@commit null
+        val nb = Table(rows)
+        l[idx] = BlockState(key, nb, TextFieldValue(nb.text, TextRange(0)))
+        EditResult.Focus(key, TextRange(0))
+    }
+
+    /** Shows [key] as a quote-like block of callout [kind], keeping its text (the row [retype] just made, or this one). */
+    private fun recallout(l: MutableList<BlockState>, key: Long, kind: String): EditResult.Focus? {
+        val i = l.indexOfFirst { it.key == key }
+        val b = l.getOrNull(i)?.current as? Callout ?: return null
+        l[i] = l[i].copy(block = b.copy(kind = kind))
+        return EditResult.Focus(key, l[i].value.selection)
     }
 
     // ---- history ------------------------------------------------------------------------------------------------
@@ -451,7 +524,7 @@ class EditorState(
             return if (type == BlockType.DIVIDER) trailingParagraph(l, idx + 1) else EditResult.Focus(ns.key)
         }
         val nb = make(type, text, lv)
-        l[idx] = BlockState(st.key, nb, TextFieldValue(nb.text, TextRange(if (nb is Toggle) nb.text.length else 0)))
+        l[idx] = BlockState(st.key, nb, TextFieldValue(nb.text, TextRange(if (nb is Toggle) Toggle.SUMMARY_AT + nb.summary.length else 0)))
         return if (nb is Divider) trailingParagraph(l, idx) else EditResult.Focus(st.key, l[idx].value.selection)
     }
 }
