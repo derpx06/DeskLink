@@ -107,8 +107,8 @@ internal fun calloutIcon(kind: String) = when (kind) {
 
 /** A callout's tone from the theme tokens: its panel colour and its icon colour (note = the accent, tip = mint, warning = amber, danger/important = coral). */
 private fun calloutTone(t: org.desklink.mobile.ui.compose.DeskLinkColors, kind: String): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> = when (kind) {
-    "tip" -> t.mint.copy(alpha = if (t.isDark) 0.22f else 0.30f) to t.mintText
-    "warning" -> t.amber.copy(alpha = if (t.isDark) 0.22f else 0.30f) to t.amber
+    "tip" -> t.mint.copy(alpha = if (t.isDark) 0.18f else 0.20f) to t.mintText
+    "warning" -> t.amber.copy(alpha = if (t.isDark) 0.18f else 0.22f) to t.amber
     "danger", "important" -> t.coralContainer to t.coralText
     else -> t.accentContainer.copy(alpha = if (t.isDark) 0.35f else 0.55f) to t.accentText
 }
@@ -262,7 +262,8 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = open) { c.folded.remove(s.key) }.padding(vertical = 12.dp),
                 )
             }
-            Column(if (foldedToggle) Modifier.size(0.dp) else Modifier) {
+            // A folded toggle composes no field at all (its summary above stands in); focusing it unfolds it first.
+            if (!foldedToggle) Column {
             if (b is Code) LanguageChip(c, s.key, b.language)
             CompositionLocalProvider(LocalClipboardManager provides cleanClipboard) {
             BasicTextField(
