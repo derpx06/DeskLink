@@ -45,7 +45,7 @@ data class AttRef(val image: Boolean, val name: String, val hash: String) {
 object AttManifest {
     fun tombField(hash: String) = "rm_" + hash.take(29)
 
-    fun isLive(meta: NoteMeta, hash: String) = hash in meta.att && meta.f[tombField(hash)]?.first != 1L
+    fun isLive(meta: NoteMeta, hash: String) = hash in meta.att && (meta.f[tombField(hash)]?.first ?: 0L) == 0L
 
     /** The live entries, in hash order. */
     fun live(meta: NoteMeta): Map<String, Map<String, Any?>> = meta.att.filterKeys { isLive(meta, it) }
