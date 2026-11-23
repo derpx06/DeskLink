@@ -72,6 +72,10 @@ class NotesModelTest {
         assertEquals("Milk, eggs", NotesModel.preview(note("g", "\n  Milk, eggs\nrice", title = "Groceries")))
         assertEquals("no title: the first line is the name, the preview starts at the second", "second", NotesModel.preview(note("n", "first\n\nsecond", title = "")))
         assertEquals("", NotesModel.preview(note("e", "", title = "Empty")))
+        assertEquals("a bold word and a list marker are not words", "hio", NotesModel.preview(note("b", "**hio**", title = "T")))
+        assertEquals("Buy milk", NotesModel.preview(note("t", "- [ ] Buy ==milk==", title = "T")))
+        assertEquals("Heading", NotesModel.preview(note("h", "## Heading", title = "T")))
+        assertEquals("an attachment's line is not a preview", "after", NotesModel.preview(note("a", "![p](desklink-attachment:" + "a".repeat(64) + ")\nafter", title = "T")))
     }
 
     @Test fun aTickOnACardDrawnFromAnOlderVersionDoesNotLandOnAnotherLine() {

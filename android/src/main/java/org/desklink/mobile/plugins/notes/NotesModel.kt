@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.notes
 
+import org.desklink.mobile.plugins.notes.att.AttRef
+
 /** One `- [ ]` / `- [x]` line of a note: where it is (line index of the body), what it says, whether it is ticked. */
 data class CheckLine(val line: Int, val label: String, val done: Boolean)
 
@@ -68,9 +70,21 @@ object NotesModel {
         }
     }
 
-    /** The one preview line of a note: its first line with words, past the title line when the title is the body's first line. */
+    /**
+     * The one preview line of a note, as plain words: its first line with words (an attachment's line is no words), past the
+     * title line when the title is the body's first line, without the block marker (`#`, `-`, `- [ ]`, `1.`, `>`) or the
+     * inline marks (`**`, `~~`, ...) that the editor would hide.
+     */
     fun preview(note: Note): String =
-        note.body.lineSequence().map(String::trim).filter(String::isNotEmpty).drop(if (note.title.isBlank()) 1 else 0).firstOrNull().orEmpty()
+        note.body.lineSequence().map(String::trim).filter(String::isNotEmpty).filterNot { AttRef.parse(it) != null }
+            .drop(if (note.title.isBlank()) 1 else 0).firstOrNull()?.let(::plain).orEmpty()
+
+    private val BLOCK_MARKER = Regex("^(?:#{1,6}\\s+|>\\s?|[-*+]\\s+(?:\\[[ xX]]\\s+)?|\\d+[.)]\\s+)")
+
+    /** [line] as the words a person reads: no block marker and no inline mark delimiters. */
+    fun plain(line: String): String =
+        org.desklink.mobile.plugins.notes.editor.InlineMarks
+            .clearFormatting(line.replaceFirst(BLOCK_MARKER, ""), androidx.compose.ui.text.TextRange(0)).text.trim()
 
     /** What an Undo message calls the item: its title, else its first line, cut to a short whole phrase. */
     fun undoName(title: String, body: String, max: Int = 28): String {

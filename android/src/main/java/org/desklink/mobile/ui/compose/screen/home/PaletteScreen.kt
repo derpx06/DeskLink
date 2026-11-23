@@ -383,7 +383,7 @@ internal fun buildItems(context: android.content.Context, state: HomeState, note
         items.add(PaletteItem("file:" + r.id, PaletteGroup.FILES, r.name, org.desklink.mobile.ui.compose.screen.transfers.iconFor(org.desklink.mobile.plugins.share.previewKind(r.mime, r.name)), if (r.sent) sent else received))
     }
     notes.forEach { n ->
-        val preview = n.body.lineSequence().map(String::trim).filter(String::isNotEmpty).drop(if (n.title.isBlank()) 1 else 0).firstOrNull().orEmpty()
+        val preview = org.desklink.mobile.plugins.notes.NotesModel.preview(n)
         items.add(PaletteItem("note:" + n.id, PaletteGroup.NOTES, n.label, R.drawable.sym_edit_note, "", preview))
     }
     val copy = context.getString(R.string.palette_copy_snippet)

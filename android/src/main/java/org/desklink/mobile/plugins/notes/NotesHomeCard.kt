@@ -52,7 +52,7 @@ fun NotesHomeCard(onOpenList: () -> Unit, onOpenNote: (String) -> Unit, onNew: (
             )
         }
         notes.forEach { note ->
-            val preview = note.body.lineSequence().map(String::trim).filter(String::isNotEmpty).drop(if (note.title.isBlank()) 1 else 0).firstOrNull()
+            val preview = NotesModel.preview(note).ifEmpty { null }
             ListRow(
                 leadingSize = androidx.compose.ui.unit.DpSize(50.dp, 64.dp),
                 title = note.label,
