@@ -53,6 +53,13 @@ class NotesTerminalsBehaviourTest {
                 NotesTab(remember { NotesUi(ctx, editing) }, ctx, "desk", clipboardOn = true, onClipboard = {}, onSendClipboard = {}, onMessage = {}, segmentRequest = segment)
             }
         }
+        settle()
+    }
+
+    /** The list loads its snapshot and its rows off the main thread (two steps): let both land before a test looks. */
+    private fun settle(ms: Long = 1_500) {
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) { compose.waitForIdle(); Thread.sleep(25) }
     }
 
     @Test fun aTapAnywhereOnANoteRowOpensIt() {

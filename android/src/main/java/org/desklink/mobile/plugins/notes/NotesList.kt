@@ -432,7 +432,7 @@ private fun NotesUi.ChecklistRow(note: Note, openOnly: Boolean, selecting: Boole
         Column(Modifier.padding(start = 0.dp)) {
             items.take(4).forEach { item ->
                 CheckItem(item.label, item.done, { done ->
-                    NotesStore.editNote(host, note.id, loaded = note.modified) { it.copy(body = NotesModel.setChecked(it.body, item.line, done)) }
+                    NotesStore.editNote(host, note.id, loaded = note.modified) { it.copy(body = NotesModel.tick(it.body, item, done)) }
                 }, color = t.text)
             }
             if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(start = 8.dp, top = 2.dp))

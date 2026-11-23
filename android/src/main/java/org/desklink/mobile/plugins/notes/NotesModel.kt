@@ -23,6 +23,13 @@ object NotesModel {
         return lines.joinToString("\n")
     }
 
+    /**
+     * [item] ticked or unticked in [body], the newest version of the note: only when the box is still on that line with the same words.
+     * The card was drawn from an older version; a line inserted above it since would otherwise tick another item.
+     */
+    fun tick(body: String, item: CheckLine, done: Boolean): String =
+        if (checklist(body).any { it.line == item.line && it.label == item.label }) setChecked(body, item.line, done) else body
+
     /** A note with checkboxes reads as a checklist card; a lone `- [ ]` among prose does not. */
     fun isChecklist(note: Note) = checklist(note.body).size >= 2
 

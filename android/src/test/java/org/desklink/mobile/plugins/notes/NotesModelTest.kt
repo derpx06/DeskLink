@@ -73,4 +73,12 @@ class NotesModelTest {
         assertEquals("no title: the first line is the name, the preview starts at the second", "second", NotesModel.preview(note("n", "first\n\nsecond", title = "")))
         assertEquals("", NotesModel.preview(note("e", "", title = "Empty")))
     }
+
+    @Test fun aTickOnACardDrawnFromAnOlderVersionDoesNotLandOnAnotherLine() {
+        val drawn = CheckLine(1, "Eggs", false)
+        assertEquals("- [x] Eggs".let { "Plan\n$it" }, NotesModel.tick("Plan\n- [ ] Eggs", drawn, true))
+        // A line was inserted above meanwhile: line 1 is now another item, so nothing is ticked.
+        val moved = "Plan\n- [ ] Milk\n- [ ] Eggs"
+        assertEquals(moved, NotesModel.tick(moved, drawn, true))
+    }
 }
