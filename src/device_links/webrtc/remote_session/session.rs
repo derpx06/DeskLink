@@ -361,10 +361,7 @@ impl RemoteSession {
     /// answered, and within [`CONTROL_GRACE`] of `screen-ready`. Nothing is asked
     /// of the holder meanwhile.
     pub fn control_pending_push(&self) -> bool {
-        self.control_wanted
-            && self
-                .ready_at
-                .is_none_or(|at| at.elapsed() < CONTROL_GRACE)
+        self.control_wanted && self.ready_at.is_none_or(|at| at.elapsed() < CONTROL_GRACE)
     }
 
     /// The holder said no for good (`not_allowed` / `not_supported`): asking again

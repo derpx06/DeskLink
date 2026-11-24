@@ -1241,14 +1241,21 @@ mod screen_exchange {
         m.screen_of = Some(ScreenOf::You);
         let plain = String::from_utf8(m.to_json()).unwrap();
         assert!(!plain.contains("wantControl"));
-        assert_eq!(ControlMessage::from_json(plain.as_bytes()).unwrap().want_control, None);
+        assert_eq!(
+            ControlMessage::from_json(plain.as_bytes())
+                .unwrap()
+                .want_control,
+            None
+        );
         m.want_control = Some(true);
         let wanted = String::from_utf8(m.to_json()).unwrap();
         let sample = &fixture()["control"]["requestView"];
         assert_eq!(sample["wantControl"], Value::Bool(true));
         assert!(wanted.contains("\"wantControl\":true"));
         assert_eq!(
-            ControlMessage::from_json(wanted.as_bytes()).unwrap().want_control,
+            ControlMessage::from_json(wanted.as_bytes())
+                .unwrap()
+                .want_control,
             Some(true)
         );
     }
@@ -1262,11 +1269,18 @@ mod screen_exchange {
             let mut viewer = RemoteSession::new();
             let id = viewer.begin_view(ScreenDirection::PhoneToDesktop);
             viewer.want_control_with_view();
-            viewer.accept(&from_holder(ControlKind::ViewGranted, &id), 1_000).unwrap();
-            viewer.accept(&from_holder(ControlKind::ScreenReady, &id), 1_000).unwrap();
+            viewer
+                .accept(&from_holder(ControlKind::ViewGranted, &id), 1_000)
+                .unwrap();
+            viewer
+                .accept(&from_holder(ControlKind::ScreenReady, &id), 1_000)
+                .unwrap();
             (viewer, id)
         };
-        assert!(viewer.control_pending_push(), "waiting for the holder's answer");
+        assert!(
+            viewer.control_pending_push(),
+            "waiting for the holder's answer"
+        );
         let mut granted = from_holder(ControlKind::ControlGranted, &id);
         granted.lease_id = Some("lease".into());
         granted.lease_expires_at = Some(i64::MAX / 2);
@@ -1279,7 +1293,8 @@ mod screen_exchange {
             let mut v = RemoteSession::new();
             let rid = v.begin_view(ScreenDirection::PhoneToDesktop);
             v.want_control_with_view();
-            v.accept(&from_holder(ControlKind::ScreenReady, &rid), 1_000).unwrap();
+            v.accept(&from_holder(ControlKind::ScreenReady, &rid), 1_000)
+                .unwrap();
             (v, rid)
         };
         let mut denied = from_holder(ControlKind::ControlDenied, &rid);
@@ -1293,7 +1308,8 @@ mod screen_exchange {
         let mut old = RemoteSession::new();
         let oid = old.begin_view(ScreenDirection::PhoneToDesktop);
         old.want_control_with_view();
-        old.accept(&from_holder(ControlKind::ScreenReady, &oid), 1_000).unwrap();
+        old.accept(&from_holder(ControlKind::ScreenReady, &oid), 1_000)
+            .unwrap();
         assert!(old.control_pending_push());
         old.age_ready(super::super::session::CONTROL_GRACE + Duration::from_secs(1));
         assert!(!old.control_pending_push());

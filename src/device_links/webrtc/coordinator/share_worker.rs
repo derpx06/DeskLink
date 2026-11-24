@@ -697,7 +697,14 @@ fn run_desktop_portal_worker(
     // (keyboard and pointer granted or not), so the answer goes out now, with no
     // second request from the viewer.
     if want_control {
-        push_control_answer(&device_id, &session_id, &attempt_id, &wire, &*peer, can_control);
+        push_control_answer(
+            &device_id,
+            &session_id,
+            &attempt_id,
+            &wire,
+            &*peer,
+            can_control,
+        );
     }
     // The screen's sound goes with it (one audio path, ended with the share).
     if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {
