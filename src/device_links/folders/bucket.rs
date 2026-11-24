@@ -404,7 +404,7 @@ impl Worker {
                         sha256: String::new(),
                         deleted: true,
                         dir: false,
-                        vv: theirs.vv.bumped(Side::Desk),
+                        vv: theirs.vv.clone().bumped(&self.desk),
                     },
                 );
                 removed = true;

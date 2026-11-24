@@ -3,7 +3,7 @@
 //! two-way folder sync").
 //!
 //! Each side keeps a manifest per pair — every path it has seen, with its
-//! size, mtime, sha256 and a two-counter version vector — and sends it to
+//! size, mtime, sha256 and a version vector (one counter per device id) — and sends it to
 //! the other. Each side plans from the other's manifest ([`plan`], pure and
 //! property-tested): take what dominates, keep what wins, a concurrent edit
 //! is a conflict (the desk's version keeps the name; the phone renames its
@@ -547,3 +547,5 @@ static WANTED: Mutex<BTreeMap<(String, String, String), Entry>> = Mutex::new(BTr
 mod property_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vv_tests;

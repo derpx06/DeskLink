@@ -16,31 +16,131 @@ pub(crate) enum Side {
     Phone,
 }
 
-/// One counter per side: each bumps its own on a local change.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Vv {
-    pub(crate) desk: u64,
-    pub(crate) phone: u64,
+/// P6: one counter per device id (absent = 0, zeros are never stored), so
+/// any number of devices converge: each bumps its own on a local change.
+/// The Bucket is hub-and-spoke (a pair is this desk and one other device),
+/// so the desk relays what one device did to the next.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Vv(BTreeMap<String, u64>);
+
+/// The two ends of a pair: this desk's id and the other device's, and which
+/// one is acting. The desk's version keeps the name in a conflict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Ctx {
+    pub(crate) side: Side,
+    pub(crate) desk: String,
+    pub(crate) phone: String,
+}
+
+impl Ctx {
+    /// This computer acting in its pair with `phone`.
+    pub(super) fn desk(desk: &str, phone: &str) -> Ctx {
+        Ctx {
+            side: Side::Desk,
+            desk: desk.to_string(),
+            phone: phone.to_string(),
+        }
+    }
+
+    pub(super) fn id_of(&self, side: Side) -> &str {
+        match side {
+            Side::Desk => &self.desk,
+            Side::Phone => &self.phone,
+        }
+    }
+
+    /// The counter id this side bumps.
+    pub(super) fn me(&self) -> &str {
+        self.id_of(self.side)
+    }
 }
 
 impl Vv {
-    pub(super) fn dominates(self, other: Vv) -> bool {
-        self.desk >= other.desk && self.phone >= other.phone && self != other
+    pub(super) fn get(&self, id: &str) -> u64 {
+        self.0.get(id).copied().unwrap_or(0)
     }
 
-    pub(super) fn max(self, other: Vv) -> Vv {
-        Vv {
-            desk: self.desk.max(other.desk),
-            phone: self.phone.max(other.phone),
-        }
+    pub(super) fn dominates(&self, other: &Vv) -> bool {
+        self != other && other.0.iter().all(|(id, n)| self.get(id) >= *n)
     }
 
-    pub(super) fn bumped(mut self, side: Side) -> Vv {
-        match side {
-            Side::Desk => self.desk = self.desk.saturating_add(1),
-            Side::Phone => self.phone = self.phone.saturating_add(1),
+    pub(super) fn max(&self, other: &Vv) -> Vv {
+        let mut merged = self.clone();
+        for (id, n) in &other.0 {
+            let slot = merged.0.entry(id.clone()).or_default();
+            *slot = (*slot).max(*n);
         }
+        merged
+    }
+
+    pub(super) fn bumped(mut self, id: &str) -> Vv {
+        let slot = self.0.entry(id.to_string()).or_default();
+        *slot = slot.saturating_add(1);
         self
+    }
+
+    /// What a peer without `bucket.vv2` reads: `phone` is its own counter,
+    /// `desk` is everything the others did added up (so a third device's
+    /// edit still reads as newer to it).
+    pub(super) fn legacy(&self, phone: &str) -> (u64, u64) {
+        let desk = self
+            .0
+            .iter()
+            .filter(|(id, _)| id.as_str() != phone)
+            .fold(0u64, |sum, (_, n)| sum.saturating_add(*n));
+        (desk, self.get(phone))
+    }
+
+    /// Reads a legacy `{desk, phone}` pair of `phone`'s, given what we held
+    /// for the entry: the phone's counter is its own, and what its `desk` slot
+    /// says beyond what we already counted from the others goes to the desk.
+    pub(super) fn from_legacy(desk: u64, phone_n: u64, ours: &Vv, ctx: &Ctx) -> Vv {
+        let (held, _) = ours.legacy(&ctx.phone);
+        let mut map: BTreeMap<String, u64> = ours
+            .0
+            .iter()
+            .filter(|(id, _)| *id != &ctx.phone)
+            .map(|(id, n)| (id.clone(), *n))
+            .collect();
+        if desk >= held {
+            let slot = map.entry(ctx.desk.clone()).or_default();
+            *slot = slot.saturating_add(desk - held);
+        } else {
+            map = BTreeMap::from([(ctx.desk.clone(), desk)]);
+        }
+        map.insert(ctx.phone.clone(), phone_n);
+        map.retain(|_, n| *n > 0);
+        Vv(map)
+    }
+
+    /// The pre-P6 stored form `{desk, phone}` (the keys are not ids), keyed by
+    /// the ids of the pair it was stored for. Anything else is left as it is.
+    pub(super) fn migrated(&self, ctx: &Ctx) -> Vv {
+        let legacy = |k| self.0.get(k).copied().unwrap_or(0);
+        let only_legacy = !self.0.is_empty() && self.0.keys().all(|k| k == "desk" || k == "phone");
+        if !only_legacy {
+            return self.clone();
+        }
+        Vv::from_legacy(legacy("desk"), legacy("phone"), &Vv::default(), ctx)
+    }
+
+    /// A peer's vector is bounded: a few devices, ids of pair-id size.
+    pub(super) fn sane(&self) -> bool {
+        self.0.len() <= 16 && self.0.keys().all(|id| !id.is_empty() && id.len() <= 64)
+    }
+
+    pub(super) fn retain_nonzero(&mut self) {
+        self.0.retain(|_, n| *n > 0);
+    }
+
+    /// For tests and fixtures: `[("id", n), ..]`.
+    #[cfg(test)]
+    pub(super) fn of(pairs: &[(&str, u64)]) -> Vv {
+        Vv(pairs
+            .iter()
+            .filter(|(_, n)| *n > 0)
+            .map(|(id, n)| (id.to_string(), *n))
+            .collect())
     }
 }
 
@@ -97,6 +197,9 @@ pub(super) struct Entry {
     /// it exists.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) dir: bool,
+    /// Wire and disk name `vv2` (`vv` is the legacy `{desk, phone}`); a stored
+    /// `vv` still reads (as keys `desk`/`phone`, which `Book::migrate` re-keys).
+    #[serde(rename = "vv2", alias = "vv")]
     pub(crate) vv: Vv,
 }
 
@@ -173,12 +276,8 @@ pub(super) fn conflict_name(path: &str, phone: &str, mtime: i64) -> String {
 }
 
 /// P3: what `local_side` does with the other side's complete manifest.
-pub(super) fn plan(
-    local_side: Side,
-    local: &Manifest,
-    remote: &Manifest,
-    phone_name: &str,
-) -> Vec<Step> {
+pub(super) fn plan(ctx: &Ctx, local: &Manifest, remote: &Manifest, phone_name: &str) -> Vec<Step> {
+    let local_side = ctx.side;
     let mut steps = Vec::new();
     for (path, theirs) in remote {
         match local.get(path) {
@@ -191,7 +290,7 @@ pub(super) fn plan(
                 entry: theirs.clone(),
             }),
             Some(ours) if ours.vv == theirs.vv => {}
-            Some(ours) if theirs.vv.dominates(ours.vv) => {
+            Some(ours) if theirs.vv.dominates(&ours.vv) => {
                 let same = ours.sha256 == theirs.sha256 && ours.deleted == theirs.deleted;
                 steps.push(if same || (ours.deleted && theirs.deleted) {
                     Step::Take {
@@ -210,17 +309,17 @@ pub(super) fn plan(
                     }
                 });
             }
-            Some(ours) if ours.vv.dominates(theirs.vv) => {}
+            Some(ours) if ours.vv.dominates(&theirs.vv) => {}
             Some(ours) => {
                 // Concurrent.
-                let merged = ours.vv.max(theirs.vv);
+                let merged = ours.vv.max(&theirs.vv);
                 if (ours.deleted && theirs.deleted)
                     || (!ours.deleted && !theirs.deleted && ours.sha256 == theirs.sha256)
                 {
                     steps.push(Step::Take {
                         path: path.clone(),
                         entry: Entry {
-                            vv: merged,
+                            vv: merged.clone(),
                             ..theirs.clone()
                         },
                     });
@@ -229,14 +328,14 @@ pub(super) fn plan(
                     steps.push(Step::Download {
                         path: path.clone(),
                         entry: Entry {
-                            vv: merged,
+                            vv: merged.clone(),
                             ..theirs.clone()
                         },
                     });
                 } else if theirs.deleted {
                     steps.push(Step::Bump {
                         path: path.clone(),
-                        vv: merged.bumped(local_side),
+                        vv: merged.bumped(ctx.me()),
                     });
                 } else {
                     // Both edited: the desk's keeps the name, the phone's
@@ -250,7 +349,7 @@ pub(super) fn plan(
                         Side::Phone => ours.mtime,
                     };
                     let copy = conflict_name(path, phone_name, phone_mtime);
-                    let winner = merged.bumped(Side::Desk);
+                    let winner = merged.bumped(&ctx.desk);
                     match local_side {
                         Side::Desk => steps.push(Step::Conflict {
                             path: path.clone(),
@@ -339,12 +438,13 @@ fn renames_by_hash(local: &Manifest, steps: Vec<Step>) -> Vec<Step> {
 /// its counter (hashing only what changed), vanished ones become
 /// tombstones. Whether anything changed.
 pub(super) fn apply_scan(
-    side: Side,
+    ctx: &Ctx,
     manifest: &mut Manifest,
     found: &BTreeMap<String, Stat>,
     hash: &mut dyn FnMut(&str) -> Option<String>,
     now: i64,
 ) -> bool {
+    let me = ctx.me();
     let mut changed = false;
     for (path, stat) in found {
         if stat.dir {
@@ -359,12 +459,12 @@ pub(super) fn apply_scan(
             match manifest.get_mut(path) {
                 Some(entry) if entry.dir && !entry.deleted => {}
                 Some(entry) => {
-                    *entry = fresh(entry.vv.bumped(side));
+                    *entry = fresh(entry.vv.clone().bumped(me));
                     changed = true;
                 }
                 None => {
                     if manifest.len() < MAX_FILES {
-                        manifest.insert(path.clone(), fresh(Vv::default().bumped(side)));
+                        manifest.insert(path.clone(), fresh(Vv::default().bumped(me)));
                         changed = true;
                     }
                 }
@@ -394,7 +494,7 @@ pub(super) fn apply_scan(
                             sha256,
                             deleted: false,
                             dir: false,
-                            vv: entry.vv.bumped(side),
+                            vv: entry.vv.clone().bumped(me),
                         };
                     }
                     None => {
@@ -409,7 +509,7 @@ pub(super) fn apply_scan(
                                 sha256,
                                 deleted: false,
                                 dir: false,
-                                vv: Vv::default().bumped(side),
+                                vv: Vv::default().bumped(me),
                             },
                         );
                     }
@@ -424,7 +524,7 @@ pub(super) fn apply_scan(
             entry.size = 0;
             entry.sha256.clear();
             entry.mtime = now;
-            entry.vv = entry.vv.bumped(side);
+            entry.vv = entry.vv.clone().bumped(me);
             changed = true;
         }
     }

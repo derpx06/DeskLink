@@ -259,7 +259,8 @@ impl Worker {
             live.incoming.clear();
             return;
         }
-        let entries = manifest_entries(packet, &live.pair);
+        let ctx = Ctx::desk(&self.desk, &live.pair.device);
+        let entries = manifest_entries(packet, &live.pair, &ctx, &live.book.manifest);
         live.incoming.insert(part as u32, entries);
         if live.incoming.len() as i64 != parts {
             return;
@@ -285,7 +286,8 @@ impl Worker {
     /// P3 for one pair: carry out the plan against the other's manifest.
     fn apply_plan(&mut self, index: usize, remote: &Manifest) {
         let phone = crate::device_links::connection_log::name_of(&self.pairs[index].pair.device);
-        let steps = plan(Side::Desk, &self.pairs[index].book.manifest, remote, &phone);
+        let ctx = Ctx::desk(&self.desk, &self.pairs[index].pair.device);
+        let steps = plan(&ctx, &self.pairs[index].book.manifest, remote, &phone);
         let root = self.pairs[index].pair.root.clone();
         let pair_id = self.pairs[index].pair.id.clone();
         let device = self.pairs[index].pair.device.clone();
@@ -459,7 +461,7 @@ impl Worker {
                     manifest.insert(
                         path,
                         Entry {
-                            vv: ours.vv.max(entry.vv).bumped(Side::Desk),
+                            vv: ours.vv.max(&entry.vv).bumped(&ctx.desk),
                             ..ours
                         },
                     );
@@ -675,7 +677,12 @@ impl Worker {
         if !self.ready.contains(&live.pair.device) {
             return;
         }
-        for packet in manifest_packets(&live.pair.id, &live.book.manifest) {
+        let ctx = Ctx::desk(&self.desk, &live.pair.device);
+        let modern = crate::device_links::caps::peer_has(
+            &live.pair.device,
+            crate::device_links::caps::BUCKET_VV2,
+        );
+        for packet in manifest_packets(&live.pair.id, &live.book.manifest, &ctx, modern) {
             send(&live.pair.device, &packet);
         }
     }

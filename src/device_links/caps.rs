@@ -19,6 +19,8 @@ pub const SCREEN_SHARE: &str = "screen.share";
 pub const SCREEN_VIEW: &str = "screen.view";
 pub const CONTROL_HOST: &str = "control.host";
 pub const CONTROL_CLIENT: &str = "control.client";
+/// Bucket version vectors keyed by device id (`vv2`, `docs/ANY-TO-ANY.md` section 9).
+pub const BUCKET_VV2: &str = "bucket.vv2";
 
 /// The caps implied by the packet lists of a peer that sends none.
 pub fn derive(incoming: &[String], outgoing: &[String]) -> BTreeSet<String> {
@@ -78,6 +80,7 @@ fn compute_local() -> Vec<String> {
     caps.remove(SCREEN_SHARE);
     caps.remove(SCREEN_VIEW);
     caps.extend(kind_halves(false).into_iter().map(String::from));
+    caps.insert(BUCKET_VV2.to_string());
     let _ = gst::init();
     let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
     if found("vp8enc") {

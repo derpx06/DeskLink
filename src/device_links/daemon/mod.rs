@@ -421,7 +421,10 @@ impl DaemonWorker {
             crate::device_links::contacts::install(config.contacts_dir());
             crate::device_links::notes::install(config.notes_dir());
             if !cfg!(test) {
-                crate::device_links::folders::start(config.folders_dir());
+                crate::device_links::folders::start(
+                    config.folders_dir(),
+                    config.local_device_id().to_string(),
+                );
             }
             config.transfer_state_paths()
         });

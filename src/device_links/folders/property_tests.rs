@@ -28,10 +28,11 @@ fn random_entry(rng: &mut Rng) -> Entry {
         },
         deleted,
         dir: false,
-        vv: Vv {
-            desk: rng.below(4),
-            phone: rng.below(4),
-        },
+        vv: Vv::of(&[
+            ("desk-1", rng.below(4)),
+            ("phone-1", rng.below(4)),
+            ("tablet-1", rng.below(3)),
+        ]),
     }
 }
 
@@ -54,7 +55,16 @@ fn the_planner_never_loses_a_live_local_edit() {
             }
         }
         for side in [Side::Desk, Side::Phone] {
-            let steps = plan(side, &local, &remote, "Pixel");
+            let steps = plan(
+                &Ctx {
+                    side,
+                    desk: "desk-1".into(),
+                    phone: "phone-1".into(),
+                },
+                &local,
+                &remote,
+                "Pixel",
+            );
             for step in &steps {
                 let (path, replaces) = match step {
                     Step::Delete { path, .. } | Step::Download { path, .. } => (path, true),
@@ -71,7 +81,7 @@ fn the_planner_never_loses_a_live_local_edit() {
                         || matches!(other, Step::Conflict { path: p, .. } if p == path)
                 });
                 assert!(
-                    theirs.vv.dominates(ours.vv) || kept_aside || ours.sha256 == theirs.sha256,
+                    theirs.vv.dominates(&ours.vv) || kept_aside || ours.sha256 == theirs.sha256,
                     "case {case} {side:?}: {path} {ours:?} replaced by {theirs:?}: {steps:?}"
                 );
             }

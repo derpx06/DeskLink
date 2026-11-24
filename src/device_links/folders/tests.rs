@@ -14,7 +14,7 @@ fn a_full_bucket_manifest_fits_the_wire_part_by_part() {
             entry(&"a".repeat(64), (u64::MAX, u64::MAX)),
         );
     }
-    let packets = manifest_packets(BUCKET_ID, &manifest);
+    let packets = manifest_packets(BUCKET_ID, &manifest, &ctx(Side::Desk), true);
     assert!(packets.len() <= MAX_PARTS, "{} parts", packets.len());
     for packet in &packets {
         assert!(
@@ -46,6 +46,25 @@ fn a_missing_bucket_folder_can_be_created_again() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// The ids the planner tests use for the two ends of a pair.
+fn ctx(side: Side) -> Ctx {
+    Ctx {
+        side,
+        desk: "desk-1".into(),
+        phone: "phone-1".into(),
+    }
+}
+
+/// A pair's vector in the test ids.
+fn vv(desk: u64, phone: u64) -> Vv {
+    Vv::of(&[("desk-1", desk), ("phone-1", phone)])
+}
+
+fn entries_of(packet: &NetworkPacket, pair: &Pair) -> Vec<(String, Entry)> {
+    let ctx = Ctx::desk("desk-1", &pair.device);
+    manifest_entries(packet, pair, &ctx, &Manifest::new())
+}
+
 fn bucket_worker(base: &Path, root: &Path) -> Worker {
     let mut worker = bucket_worker_for(base, root, "phone-b");
     worker.ready = ["phone-b".to_string()].into();
@@ -71,6 +90,7 @@ fn bucket_worker_for(base: &Path, root: &Path, device: &str) -> Worker {
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk: "desk-1".into(),
     };
     fs::create_dir_all(&worker.dir).unwrap();
     worker
@@ -263,7 +283,7 @@ fn depth_three_is_refused_and_reported_everywhere() {
             folder("A/B")
         ]),
     );
-    let kept: Vec<String> = manifest_entries(&packet, &worker.pairs[0].pair)
+    let kept: Vec<String> = entries_of(&packet, &worker.pairs[0].pair)
         .into_iter()
         .map(|(path, _)| path)
         .collect();
@@ -366,7 +386,7 @@ fn a_folder_rename_moves_its_files_and_transfers_nothing() {
         .collect();
     desk.disk = moved.into_iter().collect();
     desk.scan(3);
-    let steps = plan(Side::Phone, &phone.manifest, &desk.manifest, "P");
+    let steps = plan(&ctx(Side::Phone), &phone.manifest, &desk.manifest, "P");
     let downloads: Vec<&Step> = steps
         .iter()
         .filter(|step| matches!(step, Step::Download { entry, .. } if !entry.dir))
@@ -537,7 +557,7 @@ fn removing_a_folder_whose_files_are_not_fetched_yet_keeps_them_from_coming_back
     );
     let tomb = &live.book.manifest["A/x.txt"];
     assert!(
-        tomb.deleted && tomb.vv == Vv { desk: 1, phone: 3 },
+        tomb.deleted && tomb.vv == Vv::of(&[("desk-1", 1), ("phone-b", 3)]),
         "{tomb:?}"
     );
     assert!(live.book.manifest["y.txt"].deleted);
@@ -548,14 +568,14 @@ fn removing_a_folder_whose_files_are_not_fetched_yet_keeps_them_from_coming_back
         .all(|item| item.state != ItemState::Receiving));
     // The phone's next manifest still lists them: ours dominates.
     let steps = plan(
-        Side::Desk,
+        &Ctx::desk("desk-1", "phone-b"),
         &live.book.manifest,
         &{
             let mut theirs = Manifest::new();
             theirs.insert(
                 "A/x.txt".into(),
                 Entry {
-                    vv: Vv { desk: 0, phone: 3 },
+                    vv: Vv::of(&[("phone-b", 3)]),
                     ..entry(&sha_a, (0, 3))
                 },
             );
@@ -646,7 +666,7 @@ fn a_file_the_scan_skipped_or_never_reached_is_not_tombstoned() {
     let before = remote.clone();
     let hash = |_: &str| Some("h".to_string());
     assert!(!apply_scan(
-        Side::Desk,
+        &ctx(Side::Desk),
         &mut remote,
         &found,
         &mut |p| hash(p),
@@ -717,7 +737,7 @@ fn a_manifest_keeps_every_live_entry_and_drops_the_oldest_removals_first() {
         gone.mtime = index as i64;
         manifest.insert(format!("g{index:05} {long}/{long}/{long}.bin"), gone);
     }
-    let packets = manifest_packets(BUCKET_ID, &manifest);
+    let packets = manifest_packets(BUCKET_ID, &manifest, &ctx(Side::Desk), true);
     assert!(packets.len() <= MAX_PARTS, "{}", packets.len());
     let sent: Vec<(String, bool)> = packets
         .iter()
@@ -871,7 +891,7 @@ fn both_sides_creating_the_same_folder_merge() {
     phone.disk.insert("Trips".into(), DIR.into());
     desk.scan(1);
     phone.scan(1);
-    let steps = plan(Side::Desk, &desk.manifest, &phone.manifest, "P");
+    let steps = plan(&ctx(Side::Desk), &desk.manifest, &phone.manifest, "P");
     assert!(
         matches!(steps.as_slice(), [Step::Take { .. }]),
         "one folder, no conflict: {steps:?}"
@@ -889,7 +909,7 @@ fn a_case_only_rename_is_a_rename_and_no_decision_reads_the_clock() {
     let mut remote = Manifest::new();
     remote.insert("a.txt".into(), tomb((2, 0)));
     remote.insert("A.txt".into(), entry("aaa", (2, 0)));
-    let steps = plan(Side::Phone, &local, &remote, "P");
+    let steps = plan(&ctx(Side::Phone), &local, &remote, "P");
     assert!(
         steps.iter().any(
             |step| matches!(step, Step::Move { from, to, .. } if from == "a.txt" && to == "A.txt")
@@ -902,15 +922,15 @@ fn a_case_only_rename_is_a_rename_and_no_decision_reads_the_clock() {
         entry.mtime += 365 * 24 * 3600 * 1000;
     }
     assert_eq!(
-        plan(Side::Phone, &local, &remote, "P").len(),
-        plan(Side::Phone, &local, &skewed, "P").len()
+        plan(&ctx(Side::Phone), &local, &remote, "P").len(),
+        plan(&ctx(Side::Phone), &local, &skewed, "P").len()
     );
     // Same content on both, concurrent: nothing is sent again.
     let mut ours = Manifest::new();
     ours.insert("p.txt".into(), entry("same", (2, 0)));
     let mut theirs = Manifest::new();
     theirs.insert("p.txt".into(), entry("same", (0, 3)));
-    let steps = plan(Side::Desk, &ours, &theirs, "P");
+    let steps = plan(&ctx(Side::Desk), &ours, &theirs, "P");
     assert!(matches!(steps.as_slice(), [Step::Take { .. }]), "{steps:?}");
 }
 
@@ -958,9 +978,9 @@ fn a_folder_removed_on_the_phone_goes_to_the_trash_as_one_item() {
         entry.size = size;
         entry.mtime = mtime;
         entry.sha256.clear();
-        entry.vv.phone = entry.vv.desk + 1;
+        let desk = entry.vv.get("desk-1");
         json!({"path": path, "dir": entry.dir, "deleted": true,
-               "vv": {"desk": entry.vv.desk, "phone": entry.vv.phone}})
+               "vv": {"desk": desk, "phone": desk + 1}})
     };
     let packet = folders_packet(
         "manifest",
@@ -1086,7 +1106,7 @@ fn a_file_over_1_gb_is_refused_with_the_documented_words() {
         json!([{"path": "p.bin", "size": MAX_FILE_BYTES + 1, "mtime": 1,
                 "sha256": "a".repeat(64), "vv": {"desk": 0, "phone": 1}}]),
     );
-    assert!(manifest_entries(&packet, &worker.pairs[0].pair).is_empty());
+    assert!(entries_of(&packet, &worker.pairs[0].pair).is_empty());
     let folder = FolderRef {
         folder: BUCKET_ID.into(),
         relpath: "p.bin".into(),
@@ -1465,7 +1485,7 @@ fn turning_the_bucket_off_keeps_every_file_and_on_again_resends_nothing_identica
     desk.insert("x.txt".into(), entry("same", (1, 0)));
     let mut phone = Manifest::new();
     phone.insert("x.txt".into(), entry("same", (0, 4)));
-    let steps = plan(Side::Desk, &desk, &phone, "P");
+    let steps = plan(&ctx(Side::Desk), &desk, &phone, "P");
     assert!(
         steps.iter().all(|step| matches!(step, Step::Take { .. })),
         "{steps:?}"
@@ -1603,7 +1623,7 @@ fn a_file_that_comes_back_because_the_phone_changed_it_is_reported() {
             size: 0,
             dir: false,
             mtime: 1,
-            vv: Vv { desk: 2, phone: 0 },
+            vv: vv(2, 0),
         },
     );
     let packet = folders_packet(
@@ -1986,7 +2006,7 @@ fn a_phone_cannot_send_what_this_pair_ignores() {
             entry("docs/readme.md"),
         ]),
     );
-    let kept: Vec<String> = manifest_entries(&packet, &test_pair())
+    let kept: Vec<String> = entries_of(&packet, &test_pair())
         .into_iter()
         .map(|(path, _)| path)
         .collect();
@@ -1996,7 +2016,7 @@ fn a_phone_cannot_send_what_this_pair_ignores() {
         ..test_pair()
     };
     assert_eq!(
-        manifest_entries(&packet, &with_hidden).len(),
+        entries_of(&packet, &with_hidden).len(),
         2,
         ".env too, never .git"
     );
@@ -2020,6 +2040,7 @@ fn worker_for(base: &Path, root: &Path) -> Worker {
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk: "desk-1".into(),
     };
     fs::create_dir_all(&worker.dir).unwrap();
     worker
@@ -2156,7 +2177,7 @@ fn without_a_trash_a_deleted_file_is_kept_and_reported() {
         "manifest",
         json!({"id": "pair-h", "part": 1, "parts": 1, "entries": [
             {"path": "a.txt", "size": 0, "mtime": 9, "sha256": "", "deleted": true,
-             "vv": {"desk": a.vv.desk, "phone": 1}}]}),
+             "vv": {"desk": a.vv.get("desk-1"), "phone": 1}}]}),
     );
     TEST_TRASH_FAILS.with(|fails| fails.set(true));
     worker.on_packet("phone-h", &packet);
@@ -2173,10 +2194,7 @@ fn entry(sha: &str, vv: (u64, u64)) -> Entry {
         sha256: sha.to_string(),
         deleted: false,
         dir: false,
-        vv: Vv {
-            desk: vv.0,
-            phone: vv.1,
-        },
+        vv: self::vv(vv.0, vv.1),
     }
 }
 
@@ -2217,7 +2235,7 @@ fn dominance_takes_ties_do_nothing_and_concurrent_edits_conflict() {
         ("new", entry("n", (0, 1))),
         ("gone", tomb((0, 2))),
     ]);
-    let steps = plan(Side::Desk, &local, &remote, "Pixel");
+    let steps = plan(&ctx(Side::Desk), &local, &remote, "Pixel");
     assert!(steps.contains(&Step::Download {
         path: "older".into(),
         entry: entry("z", (1, 1))
@@ -2255,7 +2273,7 @@ fn dominance_takes_ties_do_nothing_and_concurrent_edits_conflict() {
 fn the_phone_renames_its_own_version_in_a_conflict() {
     let local = manifest(&[("notes.txt", entry("p", (1, 2)))]);
     let remote = manifest(&[("notes.txt", entry("d", (2, 1)))]);
-    let steps = plan(Side::Phone, &local, &remote, "Pixel 9");
+    let steps = plan(&ctx(Side::Phone), &local, &remote, "Pixel 9");
     assert_eq!(
         steps,
         vec![
@@ -2282,7 +2300,7 @@ fn renames_and_copies_are_found_by_hash() {
         ("b/new.jpg", entry("x", (0, 1))),
         ("dup.jpg", entry("k", (0, 1))),
     ]);
-    let steps = plan(Side::Desk, &local, &remote, "P");
+    let steps = plan(&ctx(Side::Desk), &local, &remote, "P");
     assert_eq!(
         steps,
         vec![
@@ -2376,7 +2394,7 @@ fn a_scan_bumps_changes_and_tombstones_what_vanished() {
         })
     };
     assert!(apply_scan(
-        Side::Desk,
+        &ctx(Side::Desk),
         &mut manifest,
         &found,
         &mut hash,
@@ -2387,19 +2405,21 @@ fn a_scan_bumps_changes_and_tombstones_what_vanished() {
         ["edited", "new", "touched"],
         "only what changed is hashed"
     );
-    assert_eq!(manifest["kept"].vv, Vv { desk: 1, phone: 0 });
-    assert_eq!(
-        manifest["touched"].vv,
-        Vv { desk: 1, phone: 3 },
-        "same content"
-    );
-    assert_eq!(manifest["edited"].vv, Vv { desk: 2, phone: 3 });
-    assert_eq!(manifest["new"].vv, Vv { desk: 1, phone: 0 });
+    assert_eq!(manifest["kept"].vv, vv(1, 0));
+    assert_eq!(manifest["touched"].vv, vv(1, 3), "same content");
+    assert_eq!(manifest["edited"].vv, vv(2, 3));
+    assert_eq!(manifest["new"].vv, vv(1, 0));
     assert!(manifest["vanished"].deleted);
-    assert_eq!(manifest["vanished"].vv, Vv { desk: 1, phone: 2 });
+    assert_eq!(manifest["vanished"].vv, vv(1, 2));
     // Old tombstones are forgotten.
     let later = 10_000 + (TOMBSTONE_DAYS + 1) * 24 * 3600 * 1000;
-    apply_scan(Side::Desk, &mut manifest, &found, &mut |_| None, later);
+    apply_scan(
+        &ctx(Side::Desk),
+        &mut manifest,
+        &found,
+        &mut |_| None,
+        later,
+    );
     assert!(!manifest.contains_key("vanished"));
 }
 
@@ -2458,12 +2478,12 @@ fn manifests_split_under_the_bound_and_bad_entries_are_dropped() {
             entry(&"a".repeat(64), (1, 0)),
         );
     }
-    let packets = manifest_packets("pair-1", &big);
+    let packets = manifest_packets("pair-1", &big, &ctx(Side::Desk), true);
     assert!(packets.len() > 1);
     let mut total = 0;
     for packet in &packets {
         assert!(packet.serialize().unwrap().len() <= MAX_PACKET_BYTES);
-        total += manifest_entries(packet, &test_pair()).len();
+        total += entries_of(packet, &test_pair()).len();
     }
     assert_eq!(total, 3000);
     let mut bad = NetworkPacket::new(PACKET_TYPE_FOLDERS);
@@ -2475,7 +2495,7 @@ fn manifests_split_under_the_bound_and_bad_entries_are_dropped() {
             {"path": "fine.txt", "size": 1, "mtime": 1, "sha256": "A".repeat(64), "vv": {"desk": 1, "phone": 0}},
         ]),
     );
-    let entries = manifest_entries(&bad, &test_pair());
+    let entries = entries_of(&bad, &test_pair());
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].1.sha256, "a".repeat(64), "lowercased");
 }
@@ -2521,7 +2541,7 @@ impl Replica {
             .collect();
         let disk = self.disk.clone();
         apply_scan(
-            self.side,
+            &ctx(self.side),
             &mut self.manifest,
             &found,
             &mut |path| disk.get(path).filter(|c| *c != DIR).map(|c| sha(c)),
@@ -2543,7 +2563,7 @@ fn content_mtime(content: &str) -> i64 {
 }
 /// Applies `local`'s plan; downloads read the other side's disk.
 fn sync(local: &mut Replica, remote: &Replica) {
-    let steps = plan(local.side, &local.manifest, &remote.manifest, "P");
+    let steps = plan(&ctx(local.side), &local.manifest, &remote.manifest, "P");
     let mut folder_deletes: Vec<(String, Entry)> = Vec::new();
     for step in steps {
         match step {
@@ -2609,7 +2629,7 @@ fn sync(local: &mut Replica, remote: &Replica) {
         let below = format!("{path}/");
         if local.disk.keys().any(|other| other.starts_with(&below)) {
             if let Some(ours) = local.manifest.get(&path).cloned() {
-                let vv = ours.vv.max(entry.vv).bumped(local.side);
+                let vv = ours.vv.max(&entry.vv).bumped(ctx(local.side).me());
                 local.manifest.insert(path, Entry { vv, ..ours });
             }
         } else {
@@ -2670,6 +2690,7 @@ fn the_worker_scans_plans_and_places_files() {
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk: "desk-1".into(),
     };
     fs::create_dir_all(&worker.dir).unwrap();
     worker.rescan(0);
@@ -2689,7 +2710,7 @@ fn the_worker_scans_plans_and_places_files() {
     .unwrap();
     let remote = json!([
         {"path": "a.txt", "size": 0, "mtime": 9, "sha256": "", "deleted": true,
-         "vv": {"desk": a.vv.desk, "phone": 1}},
+         "vv": {"desk": a.vv.get("desk-1"), "phone": 1}},
         {"path": "c.txt", "size": 5, "mtime": 1_700_000_000_000i64, "sha256": three_sha,
          "vv": {"desk": 0, "phone": 1}},
     ]);
@@ -2724,7 +2745,7 @@ fn the_worker_scans_plans_and_places_files() {
     assert!(!accepts("phone-w", &folder, &three_sha, 5), "asked once");
     // A rescan sees nothing new: our own write is not a change.
     assert!(!apply_scan(
-        Side::Desk,
+        &ctx(Side::Desk),
         &mut worker.pairs[0].book.manifest.clone(),
         &scan(&worker.pairs[0].pair).unwrap().0,
         &mut |_| None,
@@ -2902,7 +2923,7 @@ fn a_manifest_with_two_paths_that_differ_only_in_case_loses_the_later() {
         "the tombstone stays"
     );
     // Nothing is asked for under the left-out names.
-    let steps = plan(Side::Desk, &Manifest::new(), &remote, "Phone");
+    let steps = plan(&ctx(Side::Desk), &Manifest::new(), &remote, "Phone");
     assert!(steps.iter().all(|step| !matches!(
         step,
         Step::Download { path, .. } if path == "a.txt" || path.starts_with("dir")
@@ -2929,7 +2950,7 @@ fn the_later_name_is_not_synced_never_waiting_and_syncs_once_alone() {
     }
     assert!(!worker.pairs[0].book.manifest.contains_key("a.txt"));
     // The manifest sent to the phone never names it.
-    let sent = manifest_packets("m", &worker.pairs[0].book.manifest);
+    let sent = manifest_packets("m", &worker.pairs[0].book.manifest, &ctx(Side::Desk), true);
     assert!(!format!("{:?}", sent.iter().map(|p| &p.body).collect::<Vec<_>>()).contains("a.txt"));
     fs::remove_file(root.join("A.txt")).unwrap();
     worker.rescan(0);
@@ -3004,7 +3025,7 @@ fn a_phone_path_that_clashes_with_a_desk_path_is_never_downloaded() {
             ("other.txt", ours["other.txt"].clone()),
             ("new.txt", entry(&"2".repeat(64), (0, 1))),
         ]);
-        for packet in manifest_packets(BUCKET_ID, &phone) {
+        for packet in manifest_packets(BUCKET_ID, &phone, &ctx(Side::Phone), true) {
             worker.on_manifest("phone-b", BUCKET_ID, &packet);
         }
         let live = &worker.pairs[0];

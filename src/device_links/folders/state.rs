@@ -46,6 +46,21 @@ pub(super) struct Book {
     pub(super) from: BTreeMap<String, Side>,
 }
 
+impl Book {
+    /// Re-keys vectors stored before P6 (`{desk, phone}`) by the two ids of
+    /// this pair. Versioned and idempotent: nothing at version 2 or later is
+    /// touched, and ids, pairing and certificates never are.
+    pub(super) fn migrate(&mut self, ctx: &Ctx) {
+        if self.version >= 2 {
+            return;
+        }
+        for entry in self.manifest.values_mut() {
+            entry.vv = entry.vv.migrated(ctx);
+        }
+        self.version = 2;
+    }
+}
+
 pub(super) const TRASH_MISSING: &str =
     "Files deleted on the device could not go to the trash here, so they were kept";
 
