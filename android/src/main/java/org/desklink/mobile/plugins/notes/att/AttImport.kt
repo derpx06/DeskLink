@@ -16,6 +16,9 @@ class ProcessedImage(val bytes: ByteArray, val mime: String)
 fun interface ImageProcessor {
     /** The re-encoded photo, or null when [mime] is not one this processes or the picture cannot be decoded (it is then kept as it is). */
     fun process(mime: String, open: () -> InputStream): ProcessedImage?
+
+    /** True for a type that may carry metadata: when [process] cannot re-encode it the picture is refused, not kept as it came. */
+    fun mustReencode(mime: String): Boolean = false
 }
 
 /**
@@ -39,6 +42,7 @@ object AttImport {
         if (kind == AttLimits.Kind.IMAGE) {
             if (size != null && size > AttLimits.PHOTO_PICK_MAX_BYTES) return Result.Refused("toolarge", kind, "pick")
             val done = runCatching { images.process(mime, picked.open) }.getOrNull()
+            if (done == null && images.mustReencode(mime)) return Result.Refused("unreadable", kind)
             if (done != null) {
                 if (done.bytes.size > AttLimits.IMAGE_MAX_BYTES) return Result.Refused("toolarge", kind)
                 mime = done.mime

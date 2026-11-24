@@ -11,7 +11,10 @@ import java.io.InputStream
 
 /** Photos for notes: always re-encoded, so location and camera data never leave the phone (decision of notes-att-v1 section 6). */
 object AttImages : ImageProcessor {
-    private val STILL = setOf("image/jpeg", "image/jpg", "image/png", "image/heic", "image/heif", "image/bmp")
+    private val STILL = setOf("image/jpeg", "image/jpg", "image/png", "image/heic", "image/heif", "image/bmp", "image/webp", "image/avif", "image/tiff")
+
+    /** A picture of these types carries camera and location data: it is never stored as it came, only re-encoded (or refused). */
+    override fun mustReencode(mime: String) = mime in STILL
 
     /** [w]x[h] scaled down so the long edge is at most [max]; unchanged when smaller. */
     fun scaledSize(w: Int, h: Int, max: Int = AttLimits.PHOTO_MAX_EDGE_PX): Pair<Int, Int> {
