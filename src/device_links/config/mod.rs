@@ -43,7 +43,7 @@ pub(crate) use settings::set_gallery_for_tests;
 pub(crate) use settings::DEFAULT_RELAY_URL;
 pub(crate) use settings::{
     app_settings, remote_desktop_token, set_remote_desktop_token, terminal_access_allowed,
-    AppSettings,
+    AppSettings, PeerPref,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -586,6 +586,8 @@ impl Config {
                 settings.walk_away_devices.remove(&info.id),
                 settings.gallery_devices.remove(&info.id),
                 settings.dnd_devices.remove(&info.id),
+                // A new identity starts from the computer-wide switches.
+                settings.peer_prefs.remove(&info.id).is_some(),
             ];
             if cleared.contains(&true) {
                 mirror_settings(&self.stored.settings);
@@ -721,6 +723,8 @@ impl Config {
             settings.muted_command_alerts.remove(device_id),
             settings.keep_awake_phones.remove(device_id),
             settings.contact_caller_names.remove(device_id),
+            // And its own clipboard, notification and microphone choices.
+            settings.peer_prefs.remove(device_id).is_some(),
         ];
         if cleared.contains(&true) {
             mirror_settings(&self.stored.settings);

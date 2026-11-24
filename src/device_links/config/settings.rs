@@ -114,6 +114,49 @@ pub struct AppSettings {
     /// Write "Send to phone" into the file managers' menus (on by default;
     /// off removes every file written for it).
     pub file_manager_send: bool,
+    /// Per-device choices for the three switches that used to be computer-wide
+    /// (clipboard sync, forwarding notifications, the microphone). A device
+    /// with no entry, or an entry with no value, **follows the computer-wide
+    /// switch**, which is therefore the default for every existing device: no
+    /// pairing, id or certificate is touched and an older config behaves
+    /// exactly as before. Forgotten on unpair.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub peer_prefs: std::collections::BTreeMap<String, PeerPrefs>,
+    /// Version of the `peer_prefs` shape: 0 = never written, 1 = this one.
+    /// Set the first time a per-device value is saved; reading never
+    /// changes it, so applying the default is idempotent.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub peer_prefs_version: u32,
+}
+
+/// What `peer_prefs_version` is for the shape [`PeerPrefs`] has now.
+pub const PEER_PREFS_VERSION: u32 = 1;
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+/// One device's overrides of the computer-wide switches (`None` = follow).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PeerPrefs {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forward_notifications: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desk_mic: Option<bool>,
+    /// What a newer build wrote for this device, kept as it was.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The per-device switches ([`AppSettings::peer_pref`], [`AppSettings::set_peer_pref`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerPref {
+    Clipboard,
+    ForwardNotifications,
+    DeskMic,
 }
 
 impl Default for AppSettings {
@@ -150,6 +193,8 @@ impl Default for AppSettings {
             update_check: true,
             update_channel: String::new(),
             file_manager_send: true,
+            peer_prefs: Default::default(),
+            peer_prefs_version: 0,
         }
     }
 }
@@ -209,6 +254,58 @@ impl AppSettings {
     /// Whether Do Not Disturb is shared with `device_id` (W14).
     pub fn shares_dnd_with(&self, device_id: &str) -> bool {
         self.dnd_devices.contains(device_id)
+    }
+
+    /// `pref` for `device_id`: its own choice, else the computer-wide switch.
+    pub fn peer_pref(&self, device_id: &str, pref: PeerPref) -> bool {
+        let own = self.peer_prefs.get(device_id).and_then(|prefs| match pref {
+            PeerPref::Clipboard => prefs.clipboard,
+            PeerPref::ForwardNotifications => prefs.forward_notifications,
+            PeerPref::DeskMic => prefs.desk_mic,
+        });
+        own.unwrap_or(match pref {
+            PeerPref::Clipboard => self.clipboard_sync,
+            PeerPref::ForwardNotifications => self.forward_notifications,
+            PeerPref::DeskMic => self.desk_mic_to_phone,
+        })
+    }
+
+    /// Whether any device could have `pref` on: the computer-wide switch or
+    /// an own choice of `true`. What a shared watcher (the clipboard poll,
+    /// the notification listener) needs to run at all.
+    pub fn peer_pref_anywhere(&self, pref: PeerPref) -> bool {
+        self.peer_pref("", pref)
+            || self
+                .peer_prefs
+                .keys()
+                .any(|device| self.peer_pref(device, pref))
+    }
+
+    /// Records `device_id`'s own choice for `pref`.
+    pub fn set_peer_pref(&mut self, device_id: &str, pref: PeerPref, value: bool) {
+        let prefs = self.peer_prefs.entry(device_id.to_string()).or_default();
+        let slot = match pref {
+            PeerPref::Clipboard => &mut prefs.clipboard,
+            PeerPref::ForwardNotifications => &mut prefs.forward_notifications,
+            PeerPref::DeskMic => &mut prefs.desk_mic,
+        };
+        *slot = Some(value);
+        self.peer_prefs_version = PEER_PREFS_VERSION;
+    }
+
+    /// Whether this computer shares its clipboard with `device_id`.
+    pub fn shares_clipboard_with(&self, device_id: &str) -> bool {
+        self.peer_pref(device_id, PeerPref::Clipboard)
+    }
+
+    /// Whether this computer's notifications go to `device_id`.
+    pub fn forwards_notifications_to(&self, device_id: &str) -> bool {
+        self.peer_pref(device_id, PeerPref::ForwardNotifications)
+    }
+
+    /// Whether `device_id` may ask to hear this computer's microphone.
+    pub fn lets_hear_microphone(&self, device_id: &str) -> bool {
+        self.peer_pref(device_id, PeerPref::DeskMic)
     }
 
     /// The relay's address; empty when none is set up.

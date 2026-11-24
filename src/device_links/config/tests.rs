@@ -1085,3 +1085,131 @@ fn a_poisoned_settings_mirror_still_answers_with_what_it_held() {
     assert_eq!(app_settings(), before);
     settings_mirror().clear_poison(); // other tests share the mirror
 }
+
+// ---- Per-device clipboard, notification forwarding and microphone ----
+
+/// A config written before per-device choices existed behaves exactly as it
+/// did: every device follows the computer-wide switch, and loading and saving
+/// writes nothing new.
+#[test]
+fn an_existing_config_keeps_its_behaviour_for_every_device() {
+    for (clipboard, forward, mic) in [(true, false, false), (false, true, true)] {
+        let old = serde_json::json!({
+            "clipboard_sync": clipboard,
+            "forward_notifications": forward,
+            "desk_mic_to_phone": mic,
+            "hidden_notifications": ["muted"],
+        });
+        let settings: AppSettings = serde_json::from_value(old).unwrap();
+        assert_eq!(settings.peer_prefs_version, 0);
+        for device in ["a-phone", "another", "muted"] {
+            assert_eq!(settings.shares_clipboard_with(device), clipboard);
+            assert_eq!(settings.forwards_notifications_to(device), forward);
+            assert_eq!(settings.lets_hear_microphone(device), mic);
+        }
+        assert!(
+            !settings.shows_notifications("muted"),
+            "other per-device state is untouched"
+        );
+        // Nothing of the new fields is written until a device has its own choice.
+        let written = serde_json::to_value(&settings).unwrap();
+        assert!(written.get("peer_prefs").is_none() && written.get("peer_prefs_version").is_none());
+        // The shared watchers run exactly when the computer-wide switch is on.
+        assert_eq!(settings.peer_pref_anywhere(PeerPref::Clipboard), clipboard);
+        assert_eq!(
+            settings.peer_pref_anywhere(PeerPref::ForwardNotifications),
+            forward
+        );
+        assert_eq!(settings.peer_pref_anywhere(PeerPref::DeskMic), mic);
+    }
+}
+
+#[test]
+fn a_device_choice_overrides_only_that_device_and_survives_a_reload() {
+    let dir = std::env::temp_dir().join(format!("desklink-peerprefs-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    // (Written to the store directly: `update_settings` also replaces the
+    // process-wide mirror, which other tests read.)
+    config.stored.settings.clipboard_sync = true;
+    config
+        .stored
+        .settings
+        .set_peer_pref("work-laptop", PeerPref::Clipboard, false);
+    config
+        .stored
+        .settings
+        .set_peer_pref("phone", PeerPref::DeskMic, true);
+    config.save().unwrap();
+    let settings = config.app_settings_for_tests();
+    assert!(!settings.shares_clipboard_with("work-laptop"));
+    assert!(
+        settings.shares_clipboard_with("phone"),
+        "others follow the default"
+    );
+    assert!(settings.lets_hear_microphone("phone"));
+    assert!(
+        !settings.lets_hear_microphone("work-laptop"),
+        "the default is off"
+    );
+    assert!(
+        settings.peer_pref_anywhere(PeerPref::DeskMic),
+        "the mic watcher is needed"
+    );
+    assert_eq!(settings.peer_prefs_version, PEER_PREFS_VERSION);
+    // The computer-wide switch is still the default for a device with no choice.
+    let mut flipped = settings.clone();
+    flipped.clipboard_sync = false;
+    assert!(!flipped.shares_clipboard_with("phone"));
+    assert!(!flipped.shares_clipboard_with("work-laptop"));
+    drop(config);
+    let reloaded = Config::load_from_dir(dir.clone())
+        .unwrap()
+        .app_settings_for_tests();
+    assert_eq!(reloaded.peer_prefs, settings.peer_prefs);
+    // Applying the default again changes nothing.
+    assert_eq!(reloaded.peer_prefs_version, PEER_PREFS_VERSION);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_newer_builds_per_device_fields_are_kept_and_an_unpair_forgets_the_choices() {
+    let stored = serde_json::json!({ "x": { "clipboard": false, "futureThing": 7 } });
+    let mut settings: AppSettings = serde_json::from_value(
+        serde_json::json!({ "peer_prefs": stored, "peer_prefs_version": 2 }),
+    )
+    .unwrap();
+    assert!(!settings.shares_clipboard_with("x"));
+    let written = serde_json::to_value(&settings).unwrap();
+    assert_eq!(written["peer_prefs"]["x"]["futureThing"], 7);
+    assert_eq!(
+        written["peer_prefs_version"], 2,
+        "a newer version is not lowered by reading"
+    );
+    // An unpair (untrust_device) removes a device's entry.
+    let dir = std::env::temp_dir().join(format!("desklink-peerprefs2-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    let info = DeviceInfo {
+        id: "gone".into(),
+        name: "Gone".into(),
+        device_type: "phone".into(),
+        protocol_version: 9,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    };
+    config.trust_device(&info, "cert".into()).unwrap();
+    config
+        .stored
+        .settings
+        .set_peer_pref("gone", PeerPref::Clipboard, false);
+    config.save().unwrap();
+    config.untrust_device("gone").unwrap();
+    assert!(!config
+        .app_settings_for_tests()
+        .peer_prefs
+        .contains_key("gone"));
+    settings.set_peer_pref("x", PeerPref::DeskMic, true);
+    let _ = fs::remove_dir_all(dir);
+}

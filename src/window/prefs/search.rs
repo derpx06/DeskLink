@@ -114,7 +114,7 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 
 /// Every setting, group by group: the same titles as
 /// `testdata/settings_rows.json` (a test keeps the two in step).
-pub(in crate::window) const ROWS: [SettingRow; 39] = [
+pub(in crate::window) const ROWS: [SettingRow; 42] = [
     row(0, "Keep this computer awake while a phone is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
     row(0, "Let this phone keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
@@ -128,14 +128,17 @@ pub(in crate::window) const ROWS: [SettingRow; 39] = [
     row(1, "Show {phone}'s notifications here", true, "alerts messages banners reply mirror popups"),
     row(1, "Command alerts", true, "terminal finished done long running command notify notifications"),
     row(1, "Send this computer's notifications to the phone", true, "forward desktop notifications alerts apps"),
+    row(1, "Send this computer's notifications to {phone}", true, "forward desktop notifications alerts apps this phone only own choice"),
     row(1, "Share Do Not Disturb with {phone}", true, "dnd silent quiet mute focus banners notifications"),
     row(1, "Share this computer's clipboard with phones", true, "copy paste sync clipboard text"),
+    row(1, "Share the clipboard with {phone}", true, "copy paste sync clipboard text this phone only own choice"),
     row(1, "Pause music during calls", true, "media player music pause stop audio sound ring phone call"),
     row(1, "Show calls on this computer", true, "phone call incoming answer decline ring bar notification missed calls"),
     row(1, "Show caller names on the lock screen", true, "privacy lock screen locked caller id name number hide show incoming call"),
     row(1, "Ring on this computer", true, "ring sound chime tone phone call volume quiet silent"),
     row(1, "Name callers from {phone}'s contacts", true, "caller id contacts names numbers people who is calling"),
     row(1, "Phones may hear this computer's microphone", true, "mic microphone audio voice record sound listen"),
+    row(1, "{phone} may hear this computer's microphone", true, "mic microphone audio voice record sound listen this phone only own choice"),
     row(1, "Bucket with {phone}", true, "shared folder files sync drop share"),
     row(1, "Downloads folder", true, "download location save where files go received folder open"),
     row(1, "Show Send to phone in the file manager", true, "right click context menu files nautilus dolphin nemo thunar send to open with"),

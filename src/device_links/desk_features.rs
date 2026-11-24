@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::config::{AppSettings, Config};
+use super::config::{AppSettings, Config, PeerPref};
 use super::connection_log::{record_detail, ConnectionEvent};
 use super::core::DeviceManager;
 use super::device::{DeviceStatus, DeviceView};
@@ -450,7 +450,7 @@ fn initial_snapshots(
     let media = super::mpris::state_snapshot()
         .filter(|snapshot| wanted("media", snapshot.0.get_str("rev").unwrap_or_default()));
     // This computer's notifications (C1): the snapshot, then bodies.
-    let notifications = super::desk_notifications::snapshot_packets();
+    let notifications = super::desk_notifications::snapshot_packets(device_id);
     let rev = notifications
         .first()
         .and_then(|packet| packet.get_str("rev"))
@@ -504,7 +504,7 @@ pub(crate) fn settings_packet(settings: &AppSettings, device_id: &str) -> Networ
     // Whether this phone may change it (off until turned on at the desk):
     // the phone shows its switch disabled, "Turn on at <computer>", else.
     packet.set("keepAwakeAllowed", settings.lets_keep_awake(device_id));
-    packet.set("clipboard", settings.clipboard_sync);
+    packet.set("clipboard", settings.shares_clipboard_with(device_id));
     packet.set("notifications", settings.shows_notifications(device_id));
     // Derived from RELAY_ENABLED (no switch exists): kept on the wire for
     // builds that still read them.
@@ -595,7 +595,7 @@ pub(crate) fn parse_settings_request(
 fn current_value(settings: &AppSettings, device_id: &str, key: &str) -> Option<bool> {
     Some(match key {
         "keepAwake" => settings.stay_awake,
-        "clipboard" => settings.clipboard_sync,
+        "clipboard" => settings.shares_clipboard_with(device_id),
         "notifications" => settings.shows_notifications(device_id),
         "commandAlerts" => settings.alerts_commands_to(device_id),
         _ => return None,
@@ -619,7 +619,7 @@ fn real_changes(
 fn apply_change(settings: &mut AppSettings, device_id: &str, key: &str, value: bool) {
     match key {
         "keepAwake" => settings.stay_awake = value,
-        "clipboard" => settings.clipboard_sync = value,
+        "clipboard" => settings.set_peer_pref(device_id, PeerPref::Clipboard, value),
         "notifications" => {
             if value {
                 settings.hidden_notifications.remove(device_id);
@@ -1169,7 +1169,14 @@ mod tests {
             apply_change(&mut settings, "phone", &key, value);
         }
         assert!(!settings.stay_awake, "a phone cannot turn keep-awake on");
-        assert!(!settings.clipboard_sync);
+        // A phone's clipboard switch is that phone's own (the computer-wide
+        // one is the default for the others).
+        assert!(!settings.shares_clipboard_with("phone"));
+        assert!(
+            settings.clipboard_sync,
+            "the computer-wide switch is untouched"
+        );
+        assert!(settings.shares_clipboard_with("another phone"));
         assert!(!settings.shows_notifications("phone"));
         assert!(!settings.unlocks_from("phone"), "never from the phone");
 

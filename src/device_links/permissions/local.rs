@@ -54,7 +54,10 @@ pub fn report(settings: &AppSettings, device_id: &str, facts: Facts) -> Report {
         Key::Notifications,
         Grant::from_bool(settings.shows_notifications(device_id)),
     );
-    set(Key::Clipboard, Grant::from_bool(settings.clipboard_sync));
+    set(
+        Key::Clipboard,
+        Grant::from_bool(settings.shares_clipboard_with(device_id)),
+    );
     set(Key::Files, Grant::On);
     set(Key::Terminals, Grant::from_bool(facts.terminal_access));
     set(

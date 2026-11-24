@@ -1223,10 +1223,17 @@ impl Engine {
             // Placed on the clipboard from memory; the file goes at once.
             let bytes = std::fs::read(self.store.part_path(id)?)
                 .map_err(|error| format!("Could not read DeskLink clipboard image: {error}"))?;
-            crate::device_links::daemon::clipboard::image_from_phone(
-                &bytes,
-                incoming.capture_id.is_some(),
-            );
+            // A picture the person asked for is placed whatever the switch
+            // says; one a phone pushed only if it is shared with that phone.
+            if incoming.capture_id.is_some()
+                || crate::device_links::config::app_settings()
+                    .shares_clipboard_with(&incoming.device_id)
+            {
+                crate::device_links::daemon::clipboard::image_from_phone(
+                    &bytes,
+                    incoming.capture_id.is_some(),
+                );
+            }
             return Ok(std::path::PathBuf::from(&incoming.filename));
         }
         let placed = self

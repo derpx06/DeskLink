@@ -665,6 +665,51 @@ pub(super) fn add_glide_rows(
     }
 }
 
+/// This phone's own choice for one of the switches that were once
+/// computer-wide: it shows what applies to the phone (its own choice, else the
+/// computer-wide switch above) and a click makes it the phone's own.
+pub(super) fn peer_pref_row(
+    daemon: &DaemonHandle,
+    settings: &AppSettings,
+    device: &DeviceView,
+    pref: crate::device_links::config::PeerPref,
+) -> adw::SwitchRow {
+    use crate::device_links::config::PeerPref;
+    let (title, icon, read): (String, &str, fn(&AppSettings, &str) -> bool) = match pref {
+        PeerPref::Clipboard => (
+            format!("Share the clipboard with {}", device.name),
+            "edit-paste-symbolic",
+            |settings, id| settings.shares_clipboard_with(id),
+        ),
+        PeerPref::ForwardNotifications => (
+            format!("Send this computer's notifications to {}", device.name),
+            "preferences-system-notifications-symbolic",
+            |settings, id| settings.forwards_notifications_to(id),
+        ),
+        PeerPref::DeskMic => (
+            format!("{} may hear this computer's microphone", device.name),
+            "audio-input-microphone-symbolic",
+            |settings, id| settings.lets_hear_microphone(id),
+        ),
+    };
+    let row = adw::SwitchRow::builder()
+        .title(esc(title))
+        .subtitle("For this device only. It starts as the computer-wide switch.")
+        .active(read(settings, &device.id))
+        .build();
+    with_icon(&row, icon);
+    let (daemon, id) = (daemon.clone(), device.id.clone());
+    toggled(&row, move |row| {
+        daemon.send(DaemonCommand::SetPeerPref(
+            id.clone(),
+            pref,
+            row.is_active(),
+        ))
+    });
+    follow(&row, read);
+    row
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

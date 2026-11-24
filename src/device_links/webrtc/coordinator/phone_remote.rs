@@ -598,7 +598,7 @@ pub(super) fn handle_audio_message(
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
     };
-    let mic_allowed = crate::device_links::config::app_settings().desk_mic_to_phone;
+    let mic_allowed = crate::device_links::config::app_settings().lets_hear_microphone(device_id);
     match audio_session::handle(device_id, message, mic_allowed, &build) {
         Step::Send { id, source, .. } => match peer.start_audio_send(source) {
             Ok(()) => {

@@ -102,7 +102,7 @@ pub(super) fn clipboard_packet(text: String) -> Option<NetworkPacket> {
 /// G6, off the worker thread (a clipboard read may wait on another app).
 fn send_clipboard(device: &str) {
     static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !crate::device_links::config::app_settings().clipboard_sync
+    if !crate::device_links::config::app_settings().shares_clipboard_with(device)
         || BUSY.swap(true, std::sync::atomic::Ordering::AcqRel)
     {
         return;

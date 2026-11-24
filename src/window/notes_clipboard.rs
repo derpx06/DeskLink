@@ -270,7 +270,7 @@ impl Page {
     }
 
     pub(super) fn update(&self, device: &DeviceView) {
-        let on = crate::device_links::config::app_settings().clipboard_sync;
+        let on = crate::device_links::config::app_settings().shares_clipboard_with(&device.id);
         self.share_row
             .set_title(&gtk::glib::markup_escape_text(&format!(
                 "Share clipboard with {}",

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use super::state::push_error;
 use super::DaemonWorker;
+use crate::device_links::config::PeerPref;
 use crate::device_links::features::is_webrtc_feature;
 use crate::device_links::packet::{NetworkPacket, PACKET_TYPE_CLIPBOARD};
 use crate::device_links::pairing::PairState;
@@ -383,7 +384,9 @@ pub(super) fn clipboard_from_phone_at(
     connect_timestamp: Option<Option<u64>>,
     copied_at: Option<u64>,
 ) -> &'static str {
-    if !crate::device_links::config::app_settings().clipboard_sync {
+    // Whether *this* phone is shared with is the caller's check
+    // (`packet_handler`); here it is whether anyone is.
+    if !crate::device_links::config::app_settings().peer_pref_anywhere(PeerPref::Clipboard) {
         return "ignored: clipboard sync is off";
     }
     match connect_timestamp {
@@ -841,7 +844,9 @@ fn rgba_to_png(width: usize, height: usize, rgba: Vec<u8>) -> Option<Vec<u8>> {
 /// with no X display — and never saved or sent back. PNG or JPEG (a camera
 /// photo as PNG is too large), told apart by their first bytes.
 pub(crate) fn image_from_phone(png: &[u8], asked: bool) {
-    if !asked && !crate::device_links::config::app_settings().clipboard_sync {
+    if !asked
+        && !crate::device_links::config::app_settings().peer_pref_anywhere(PeerPref::Clipboard)
+    {
         debug_log!("[Clipboard] Image from the phone ignored: clipboard sync is off");
         return;
     }
@@ -950,7 +955,8 @@ impl DaemonWorker {
             while !shutdown.load(Ordering::Acquire) {
                 // Woken early by a copy (see `wake_poller`).
                 thread::park_timeout(pause);
-                let sharing = crate::device_links::config::app_settings().clipboard_sync;
+                let sharing = crate::device_links::config::app_settings()
+                    .peer_pref_anywhere(PeerPref::Clipboard);
                 // A copy that could not be checked is asked about again soon.
                 let watched = OWNER_WATCHED.load(Ordering::Acquire) && text_gen != read_again();
                 pause = poll_pause(sharing, watched);
@@ -1055,7 +1061,12 @@ impl DaemonWorker {
                     continue;
                 }
 
+                let settings = crate::device_links::config::app_settings();
                 for binding in sessions.current_bindings() {
+                    // This phone's own switch (else the computer-wide one).
+                    if !settings.shares_clipboard_with(&binding.device_id) {
+                        continue;
+                    }
                     let already_sent = LAST_SENT_BY_DEVICE
                         .get_or_init(|| Mutex::new(std::collections::HashMap::new()))
                         .lock()
