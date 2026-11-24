@@ -1,0 +1,132 @@
+{
+ "_doc": "desklink.permissions (docs/ANY-TO-ANY.md section 2): what a device allows THIS peer to do to it. A report, never a command. Neutral keys; legacyToNeutral maps the asks.json / desklink.settings keys both ways. effective: the view every screen reads (section 3): negotiated AND peer grant AND local OS. Identical copies: protocol/testdata/desklink_v9/, DeskLink/testdata/, desklink-mobile/src/test/resources/shared/.",
+ "keys": [
+  "screen",
+  "control",
+  "notifications",
+  "clipboard",
+  "files",
+  "terminals",
+  "glide",
+  "unlock",
+  "photos",
+  "contacts",
+  "calls",
+  "media",
+  "dnd",
+  "keepAwake"
+ ],
+ "states": [
+  "on",
+  "off",
+  "ask"
+ ],
+ "blockedReasons": [
+  "accessibility_off",
+  "os_permission_missing",
+  "locked",
+  "not_supported",
+  "needs_user_present"
+ ],
+ "legacyToNeutral": {
+  "glide": "glide",
+  "contacts": "contacts",
+  "notifications": "notifications",
+  "calls": "calls",
+  "media": "media",
+  "photos": "photos",
+  "galleryAccepted": "photos",
+  "dnd": "dnd",
+  "dndSync": "dnd",
+  "clipboard": "clipboard",
+  "control": "control",
+  "terminalAccess": "terminals",
+  "unlockNearby": "unlock",
+  "keepAwakeAllowed": "keepAwake"
+ },
+ "missingKeyReads": "off",
+ "unknownKeysAreIgnored": true,
+ "examples": {
+  "report": {
+   "rev": "r1",
+   "grants": {
+    "screen": "ask",
+    "control": "off",
+    "clipboard": "on",
+    "media": "on"
+   },
+   "blocked": {
+    "control": "accessibility_off"
+   }
+  },
+  "blockedReadsAsOff": {
+   "grants": {
+    "control": "on"
+   },
+   "blocked": {
+    "control": "accessibility_off"
+   },
+   "effectiveGrant": "off"
+  }
+ },
+ "effective": [
+  {
+   "case": "no handover yet",
+   "negotiated": false,
+   "peerGrant": "on",
+   "local": "ok",
+   "result": "disabled:connecting"
+  },
+  {
+   "case": "peer allows",
+   "negotiated": true,
+   "peerGrant": "on",
+   "local": "ok",
+   "result": "enabled"
+  },
+  {
+   "case": "peer prompts each time",
+   "negotiated": true,
+   "peerGrant": "ask",
+   "local": "ok",
+   "result": "enabled"
+  },
+  {
+   "case": "peer has it off",
+   "negotiated": true,
+   "peerGrant": "off",
+   "local": "ok",
+   "result": "ask-peer"
+  },
+  {
+   "case": "peer blocked by its OS",
+   "negotiated": true,
+   "peerGrant": "off",
+   "peerBlocked": "accessibility_off",
+   "local": "ok",
+   "result": "disabled:accessibility_off"
+  },
+  {
+   "case": "peer's build has no such packet",
+   "negotiated": false,
+   "handover": true,
+   "peerGrant": "on",
+   "local": "ok",
+   "result": "disabled:not_supported"
+  },
+  {
+   "case": "I lack the OS permission",
+   "negotiated": true,
+   "peerGrant": "on",
+   "local": "os_permission_missing",
+   "result": "disabled:os_permission_missing"
+  },
+  {
+   "case": "peer never reported (older build)",
+   "negotiated": true,
+   "peerGrant": null,
+   "local": "ok",
+   "result": "ask-peer"
+  }
+ ]
+}
