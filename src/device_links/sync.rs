@@ -22,7 +22,7 @@ use super::packet::{NetworkPacket, PACKET_TYPE_SYNC_HAVE};
 
 /// The features that are digested; battery, telephony, lock and ping are
 /// always sent. Fixed set, each key at most [`MAX_FEATURE_CHARS`].
-pub(crate) const FEATURES: [&str; 7] = [
+pub(crate) const FEATURES: [&str; 8] = [
     "notifications",
     "activity",
     "contacts",
@@ -30,6 +30,7 @@ pub(crate) const FEATURES: [&str; 7] = [
     "notes",
     "snippets",
     "settings",
+    "permissions",
 ];
 /// How long own initial snapshots wait for the peer's `have`.
 pub(crate) const SYNC_WAIT: Duration = Duration::from_millis(1000);

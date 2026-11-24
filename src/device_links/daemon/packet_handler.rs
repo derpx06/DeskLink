@@ -1286,6 +1286,16 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             crate::device_links::asks::on_phone_report(device_id, &packet);
             Ok(())
         }
+        // Any-to-any: what the peer allows this computer to do to it. A
+        // report: it changes the permissions store and nothing else.
+        crate::device_links::packet::PACKET_TYPE_PERMISSIONS => {
+            crate::device_links::permissions::on_report(
+                device_id,
+                binding.link.info.instance_id.as_deref(),
+                &packet,
+            );
+            Ok(())
+        }
         PACKET_TYPE_SETTINGS_REQUEST => {
             let (device_id, packet) = (device_id.clone(), packet.clone());
             crate::device_links::desk_features::run_later(move || {

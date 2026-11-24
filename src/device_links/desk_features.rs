@@ -437,6 +437,16 @@ fn initial_snapshots(
     if wanted("settings", settings.get_str("rev").unwrap_or_default()) {
         packets.push(settings);
     }
+    // What this computer allows the peer to do to it (any-to-any).
+    if permissions_accepted(device_id) {
+        let permissions = super::permissions::local::packet(device_id);
+        if wanted(
+            "permissions",
+            permissions.get_str("rev").unwrap_or_default(),
+        ) {
+            packets.push(permissions);
+        }
+    }
     let media = super::mpris::state_snapshot()
         .filter(|snapshot| wanted("media", snapshot.0.get_str("rev").unwrap_or_default()));
     // This computer's notifications (C1): the snapshot, then bodies.
@@ -536,11 +546,23 @@ pub(crate) fn push_declined(device_id: &str, key: &str) {
     send(device_id, &packet);
 }
 
-/// Sends every connected phone the desk's settings. Called after any change.
+/// Whether `device_id`'s handover says it takes `desklink.permissions` (an
+/// older build does not, and is sent nothing).
+fn permissions_accepted(device_id: &str) -> bool {
+    super::features::peer_accepts(device_id, super::packet::PACKET_TYPE_PERMISSIONS)
+}
+
+/// Sends every connected phone the desk's settings, and what this computer
+/// allows it to do (`desklink.permissions`, whose `rev` changes only when the
+/// content does). Called after any change: every switch that is part of
+/// either report ends here.
 pub(crate) fn push_settings() {
     let settings = super::config::app_settings();
     for device_id in ready_devices() {
         send(&device_id, &settings_packet(&settings, &device_id));
+        if permissions_accepted(&device_id) {
+            send(&device_id, &super::permissions::local::packet(&device_id));
+        }
     }
 }
 
@@ -963,11 +985,18 @@ mod tests {
             .and_then(|p| p.get_str("rev"))
             .map(str::to_string)
             .unwrap();
+        let permissions_rev = all
+            .iter()
+            .find(|p| p.packet_type == super::super::packet::PACKET_TYPE_PERMISSIONS)
+            .and_then(|p| p.get_str("rev"))
+            .map(str::to_string)
+            .expect("the permissions snapshot");
         // The phone holds this very settings and notifications of this process.
         let theirs = crate::device_links::sync::Theirs {
             peer_instance: own.to_string(),
             have: [
                 ("settings".to_string(), settings_rev),
+                ("permissions".to_string(), permissions_rev),
                 ("notifications".to_string(), notifications_rev),
             ]
             .into(),
@@ -1002,6 +1031,62 @@ mod tests {
         assert!(
             !types(&without).contains(&super::super::packet::PACKET_TYPE_NOTIFICATION.to_string())
         );
+    }
+
+    /// Permissions ride the delta resync like settings: held by the peer's
+    /// `have` they are not sent again, a different rev or a new epoch sends
+    /// them, and a peer whose handover lacks the type is sent nothing.
+    #[test]
+    fn the_permissions_snapshot_follows_the_peers_have() {
+        use super::super::packet::PACKET_TYPE_PERMISSIONS;
+        let device = "delta-permissions-phone";
+        let own = "desk-process-p";
+        let has_permissions = |packets: &[NetworkPacket]| {
+            packets
+                .iter()
+                .filter(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
+                .count()
+        };
+        let (all, _) = initial_snapshots(device, None, own, true);
+        assert_eq!(has_permissions(&all), 1, "no `have`: sent");
+        let rev = all
+            .iter()
+            .find(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
+            .and_then(|p| p.get_str("rev"))
+            .unwrap()
+            .to_string();
+        let held = crate::device_links::sync::Theirs {
+            peer_instance: own.to_string(),
+            have: [("permissions".to_string(), rev)].into(),
+        };
+        let (delta, _) = initial_snapshots(device, Some(&held), own, true);
+        assert_eq!(has_permissions(&delta), 0, "held: not sent");
+        let stale = crate::device_links::sync::Theirs {
+            have: [("permissions".to_string(), "older".to_string())].into(),
+            ..held.clone()
+        };
+        assert_eq!(
+            has_permissions(&initial_snapshots(device, Some(&stale), own, true).0),
+            1
+        );
+        assert_eq!(
+            has_permissions(&initial_snapshots(device, Some(&held), "desk-process-q", true).0),
+            1,
+            "a new epoch sends everything"
+        );
+        // An older build never advertised it: nothing is sent to it.
+        crate::device_links::features::record_peer_profile(
+            device,
+            &[PACKET_TYPE_SETTINGS.to_string()],
+            &[PACKET_TYPE_SETTINGS.to_string()],
+        );
+        assert_eq!(
+            has_permissions(&initial_snapshots(device, None, own, true).0),
+            0
+        );
+        assert!(!permissions_accepted(device));
+        crate::device_links::features::forget_peer_profile(device);
+        assert!(permissions_accepted(device));
     }
 
     #[test]

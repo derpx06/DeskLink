@@ -363,6 +363,16 @@ pub(crate) fn parse_report(packet: &NetworkPacket) -> Option<(PhoneReport, Vec<S
 /// The phone's `desklink.settings` report: a state report, never an
 /// instruction (nothing here is turned on by it).
 pub(crate) fn on_phone_report(device_id: &str, packet: &NetworkPacket) {
+    // Any peer's `features`, in the neutral names (a computer reports the
+    // [`TO_DESK`] keys, a phone the [`TO_PHONE`] ones): what a peer that
+    // sends no `desklink.permissions` allows.
+    if let Some(features) = packet
+        .body
+        .get("features")
+        .and_then(serde_json::Value::as_object)
+    {
+        super::permissions::store::note_legacy(device_id, features);
+    }
     let Some((report, declined)) = parse_report(packet) else {
         return;
     };
@@ -400,10 +410,34 @@ fn with_incoming<T>(f: impl FnOnce(&mut Vec<Incoming>) -> T) -> T {
     f(&mut guard)
 }
 
+/// The [`TO_DESK`] key a request's `key` asks for: the legacy name, or the
+/// neutral one (`terminals`, `unlock`, `photos`, `dnd`, `keepAwake`).
+/// `keepAwake` is also a settable key (turn this computer's own stay-awake
+/// on, once the person allowed it), so it asks for the permission only while
+/// that is not granted.
+fn desk_key(key: &str, keep_awake_allowed: bool) -> Option<&'static str> {
+    use super::permissions::Key;
+    if let Some(key) = known(&TO_DESK, key) {
+        return Some(key);
+    }
+    known(
+        &TO_DESK,
+        match Key::from_wire(key)? {
+            Key::Terminals => "terminalAccess",
+            Key::Unlock => "unlockNearby",
+            Key::Photos => "galleryAccepted",
+            Key::Dnd => "dndSync",
+            Key::KeepAwake if !keep_awake_allowed => "keepAwakeAllowed",
+            _ => return None,
+        },
+    )
+}
+
 /// The [`TO_DESK`] keys a `desklink.settings.request` asks for (tested):
-/// only `true`, only known keys. Settable keys are the request's other,
-/// older meaning and are applied by `desk_features` as before.
-pub(crate) fn asked_keys(packet: &NetworkPacket) -> Vec<&'static str> {
+/// only `true`, only known keys, by their legacy or neutral names, each once.
+/// Settable keys are the request's other, older meaning and are applied by
+/// `desk_features` as before.
+pub(crate) fn asked_keys(packet: &NetworkPacket, keep_awake_allowed: bool) -> Vec<&'static str> {
     let Some(set) = packet
         .body
         .get("set")
@@ -411,10 +445,14 @@ pub(crate) fn asked_keys(packet: &NetworkPacket) -> Vec<&'static str> {
     else {
         return Vec::new();
     };
-    set.iter()
+    let mut keys: Vec<&'static str> = set
+        .iter()
         .filter(|(_, value)| value.as_bool() == Some(true))
-        .filter_map(|(key, _)| known(&TO_DESK, key))
-        .collect()
+        .filter_map(|(key, _)| desk_key(key, keep_awake_allowed))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys
 }
 
 /// Records an ask (tested): one per key per phone, a repeat replaces it
@@ -453,7 +491,8 @@ pub(crate) fn add_incoming(
 /// the person answers here (a notification, the window, the tray).
 pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
     let now = Instant::now();
-    for key in asked_keys(packet) {
+    let keep_awake_allowed = super::config::app_settings().lets_keep_awake(device_id);
+    for key in asked_keys(packet, keep_awake_allowed) {
         if with_incoming(|pending| add_incoming(pending, device_id, key, now)) {
             debug_log!("[Asks] {device_id} asks for {key}");
             // A renewed ask is shown again: the window and the tray re-read
@@ -949,7 +988,7 @@ mod tests {
             "set",
             serde_json::json!({"terminalAccess": true, "clipboard": true, "control": false, "x": true}),
         );
-        assert_eq!(asked_keys(&packet), vec!["terminalAccess"]);
+        assert_eq!(asked_keys(&packet, false), vec!["terminalAccess"]);
 
         let mut pending = Vec::new();
         let at = Instant::now();

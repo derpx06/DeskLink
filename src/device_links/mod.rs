@@ -31,6 +31,7 @@ pub mod pairing;
 pub mod pairing_qr;
 pub mod pairing_transport;
 pub(crate) mod peers;
+pub mod permissions;
 pub(crate) mod private_fs;
 pub mod pty;
 pub mod relay_link;

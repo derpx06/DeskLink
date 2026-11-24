@@ -340,11 +340,21 @@ pub(crate) fn remote_desktop_token(device_id: &str) -> Option<String> {
 /// accessibility stays on: apps opened meanwhile (Chrome) report their text
 /// fields and the phone keyboard can follow them.
 pub(crate) fn set_remote_desktop_token(device_id: &str, token: Option<&str>) {
+    let mut held_changed = false;
     if let Ok(mut tokens) = remote_desktop_tokens().lock() {
+        let was_held = tokens.contains_key(device_id);
         match token {
             Some(token) => tokens.insert(device_id.to_string(), token.to_string()),
             None => tokens.remove(device_id),
         };
+        held_changed = was_held != token.is_some();
+    }
+    // The `control` permission this computer reports follows the grant: told
+    // from the desk-features thread (this may run under the config lock).
+    if held_changed {
+        let _ = crate::device_links::desk_features::run_later(
+            crate::device_links::desk_features::push_settings,
+        );
     }
     // Off the caller's thread (the GTK one, from the device page): blocking
     // D-Bus calls. Not in tests, which must not change the desktop's setting.
