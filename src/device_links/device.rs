@@ -269,6 +269,24 @@ pub struct DeviceView {
     /// `None` until it reports one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dnd_can_set: Option<bool>,
+    /// What this peer lets this computer do (any-to-any, the effective view:
+    /// negotiated, the peer's grant, this computer's OS). Filled in each time
+    /// the daemon hands out views, never cached; empty until then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
+}
+
+impl DeviceView {
+    /// The effective state of `key` for this peer, if views were filled in.
+    pub fn permission(
+        &self,
+        key: crate::device_links::permissions::Key,
+    ) -> Option<crate::device_links::permissions::Effective> {
+        self.permissions
+            .iter()
+            .find(|row| row.key == key)
+            .map(|row| row.effective)
+    }
 }
 
 /// Whether two product versions differ in major or minor ("1.3.0" and
@@ -345,6 +363,7 @@ impl DeviceView {
             app_version: None,
             activity: None,
             dnd_can_set: None,
+            permissions: Vec::new(),
             sound: None,
             capture: None,
         }

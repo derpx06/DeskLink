@@ -12,6 +12,8 @@ use adw::prelude::*;
 
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceStatus, DeviceView};
+use crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST;
+use crate::device_links::permissions::{Effective, Key, Reason, Why};
 use crate::platform::{Check, Distro, Level};
 use crate::shell_dbus::ExtensionStatus;
 
@@ -149,6 +151,8 @@ pub(crate) struct PhoneFacts {
     pub steps: Vec<PhoneStep>,
     /// What it asks this computer to turn on, waiting for the person here.
     pub asked: Vec<&'static str>,
+    /// What it lets this computer do (`DeviceView::permissions`).
+    pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
 }
 
 /// One feature only the phone can turn on.
@@ -202,6 +206,7 @@ impl PhoneFacts {
                 .filter(|ask| ask.device == device.id)
                 .map(|ask| ask.key)
                 .collect(),
+            permissions: device.permissions.clone(),
         }
     }
 }
@@ -641,6 +646,36 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
     })
 }
 
+/// What the peer's permission for `key` says about using it now (the
+/// effective view, read from `PhoneFacts::permissions`): `None` when it is
+/// usable, still connecting (the reach says that), or not filled in; the
+/// peer's or this computer's reason when it is off; and for a feature this
+/// computer can ask the phone for (`asks::TO_PHONE`) that is off there, the
+/// one-tap "ask to allow" step. A `screen` the phone has off is not a need:
+/// viewing is itself the request, and the person there is asked.
+pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
+    let row = phone.permissions.iter().find(|row| row.key == key)?;
+    match row.effective {
+        Effective::Enabled | Effective::Disabled(Why::Connecting) => None,
+        Effective::AskPeer(key) => phone_step(phone, key.wire()),
+        Effective::Disabled(why) => Some(Need {
+            id: "peer-permission",
+            on_phone: matches!(why, Why::Peer(_)),
+            title: why.words(&phone.name),
+            detail: match why {
+                Why::Peer(Reason::NotSupported) => {
+                    format!("Update DeskLink on {} to use it.", phone.name)
+                }
+                Why::Peer(_) => format!("This works again as soon as {} is set up.", phone.name),
+                Why::Here(_) => "Fix it in this computer's settings.".to_string(),
+                Why::Connecting => String::new(),
+            },
+            fix: Fix::None,
+            allow: None,
+        }),
+    }
+}
+
 /// What an unavailable action is blocked by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Feature {
@@ -701,6 +736,10 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
                 fix: Fix::None,
                 allow: None,
             })
+        }
+        // What the phone-screen window needs is the screen permission.
+        Feature::Send(packet) if packet == PACKET_TYPE_MOUSEPAD_REQUEST => {
+            permission_need(phone, Key::Screen)
         }
         Feature::Send(_) => None,
         Feature::HandOff if !phone.terminal_access => Some(Need {
@@ -1409,7 +1448,9 @@ mod tests {
         assert_eq!(ask.fix.label(), Some("Allow"));
         assert!(ask.allow.is_none(), "not in Allow all: one at a time");
     }
-    use crate::device_links::packet::{PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_PING};
+    use crate::device_links::packet::{
+        PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_PING,
+    };
     use crate::platform::{evaluate, Probe};
     use gtk::{gio, glib};
 
@@ -1431,7 +1472,88 @@ mod tests {
             reports: false,
             steps: Vec::new(),
             asked: Vec::new(),
+            permissions: Vec::new(),
         }
+    }
+
+    fn with_permission(mut phone: PhoneFacts, key: Key, effective: Effective) -> PhoneFacts {
+        phone
+            .permissions
+            .push(crate::device_links::permissions::PermissionRow { key, effective });
+        phone
+    }
+
+    /// The effective view reaches the needs: the peer's or this computer's
+    /// reason as words, "ask to allow" as the one-tap step, and nothing for
+    /// what works, is connecting (the reach says so), or is not filled in.
+    #[test]
+    fn the_effective_permission_becomes_a_need_with_its_reason_or_its_ask() {
+        use crate::device_links::asks::AskState;
+        let screen = |effective| {
+            blocker(
+                Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST),
+                &with_permission(
+                    PhoneFacts {
+                        incoming: vec![PACKET_TYPE_MOUSEPAD_REQUEST.into()],
+                        ..phone()
+                    },
+                    Key::Screen,
+                    effective,
+                ),
+            )
+        };
+        assert!(screen(Effective::Enabled).is_none());
+        assert!(screen(Effective::Disabled(Why::Connecting)).is_none());
+        // Viewing is itself the request: a screen the phone has off is asked
+        // at the view, not by a button here.
+        assert!(screen(Effective::AskPeer(Key::Screen)).is_none());
+        let blocked = screen(Effective::Disabled(Why::Peer(Reason::Locked))).expect("blocked");
+        assert_eq!(blocked.title, "Pixel 9 is locked");
+        assert!(blocked.on_phone);
+        assert_eq!(blocked.fix, Fix::None);
+        let old = screen(Effective::Disabled(Why::Peer(Reason::NotSupported))).expect("old");
+        assert_eq!(old.title, "Pixel 9's DeskLink can't do this yet");
+        assert!(old.detail.contains("Update"));
+        let here =
+            screen(Effective::Disabled(Why::Here(Reason::OsPermissionMissing))).expect("here");
+        assert!(!here.on_phone);
+        assert!(here.title.contains("This computer"));
+        // Not filled in: nothing to say.
+        assert!(permission_need(&phone(), Key::Screen).is_none());
+
+        // Control off on the phone: the existing one-tap ask.
+        let mut off = with_permission(phone(), Key::Control, Effective::AskPeer(Key::Control));
+        off.reports = true;
+        off.steps = vec![PhoneStep {
+            key: "control",
+            on: Some(false),
+            ask: None,
+        }];
+        let need = permission_need(&off, Key::Control).expect("ask");
+        assert_eq!(need.fix, Fix::AskPhone("p1".into(), "control", false));
+        assert_eq!(need.fix.label(), Some("Ask on phone"));
+        off.steps[0].ask = Some(AskState::Waiting);
+        assert_eq!(
+            permission_need(&off, Key::Control).unwrap().fix,
+            Fix::None,
+            "waiting: no second tap"
+        );
+        // The phone has not said it is off: nothing to ask yet.
+        off.steps[0].on = None;
+        assert!(permission_need(&off, Key::Control).is_none());
+        // Reachability still comes first.
+        let mut offline = with_permission(
+            phone(),
+            Key::Screen,
+            Effective::Disabled(Why::Peer(Reason::Locked)),
+        );
+        offline.reach = Reach::Offline;
+        assert_eq!(
+            blocker(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST), &offline)
+                .unwrap()
+                .id,
+            "reach"
+        );
     }
 
     /// Glide on here, off on the phone: said on the phone's line with the

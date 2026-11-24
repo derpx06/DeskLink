@@ -250,6 +250,53 @@ fn feature_tiles_require_both_a_local_sender_and_peer_receiver() {
     assert!(!can_send_feature(&device, PACKET_TYPE_MOUSEPAD_REQUEST));
 }
 
+/// The phone-screen tile follows the effective screen permission: a refusal
+/// (its build lacks it after the handover, it reports the screen blocked, or
+/// this computer cannot) takes it away; connecting, enabled and "ask" keep it.
+#[test]
+fn the_phone_screen_tile_follows_the_effective_screen_permission() {
+    use crate::device_links::permissions::{Effective, Key, PermissionRow, Reason, Why};
+    let mut device = phone();
+    device
+        .incoming_capabilities
+        .push(PACKET_TYPE_MOUSEPAD_REQUEST.to_string());
+    assert!(
+        can_send_feature(&device, PACKET_TYPE_MOUSEPAD_REQUEST),
+        "views not filled in"
+    );
+    let with = |effective: Effective| {
+        let mut device = device.clone();
+        device.permissions = vec![PermissionRow {
+            key: Key::Screen,
+            effective,
+        }];
+        can_send_feature(&device, PACKET_TYPE_MOUSEPAD_REQUEST)
+    };
+    assert!(with(Effective::Enabled));
+    assert!(with(Effective::AskPeer(Key::Screen)));
+    assert!(
+        with(Effective::Disabled(Why::Connecting)),
+        "the tile says Connecting…"
+    );
+    assert!(!with(Effective::Disabled(Why::Peer(Reason::NotSupported))));
+    assert!(!with(Effective::Disabled(Why::Peer(Reason::Locked))));
+    assert!(!with(Effective::Disabled(Why::Here(
+        Reason::OsPermissionMissing
+    ))));
+    // A refusal of the screen never takes another feature away.
+    let mut device = device;
+    device.permissions = vec![PermissionRow {
+        key: Key::Screen,
+        effective: Effective::Disabled(Why::Peer(Reason::Locked)),
+    }];
+    assert!(can_send_feature(&device, PACKET_TYPE_PING));
+    assert_eq!(
+        device.permission(Key::Screen),
+        Some(Effective::Disabled(Why::Peer(Reason::Locked)))
+    );
+    assert_eq!(device.permission(Key::Control), None);
+}
+
 /// The page used to render a hardcoded green "● Connected" for every
 /// paired device, so an unreachable phone read as connected right next to
 /// a sidebar row that said otherwise. Both now derive from `Presentation`.
