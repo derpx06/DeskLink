@@ -30,9 +30,9 @@ class StringsTidyTest {
         problems { _, line -> Regex(""">[^<]*(?:WiFi|Wifi|Wi‑Fi|[Cc]anceled)""").containsMatchIn(line) },
     )
 
-    /** The two sides are "phone" and "computer": no "remote device" or "the desktop" in what a person reads. */
+    /** Say who it is: no "remote device", "the desktop" or a bare "the other device" in what a person reads ("another device" is fine: any device pairs with any other). */
     @Test fun noRemoteDeviceOrDesktopInShownText() = assertEquals(
         emptyList<String>(),
-        problems { _, line -> Regex(""">[^<]*(?:[Rr]emote device|[Tt]he desktop|[Oo]ther device)""").containsMatchIn(line) },
+        problems { _, line -> Regex(""">[^<]*(?:[Rr]emote device|[Tt]he desktop|[Tt]he other device)""").containsMatchIn(line) },
     )
 }
