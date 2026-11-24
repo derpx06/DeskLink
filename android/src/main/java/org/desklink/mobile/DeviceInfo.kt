@@ -37,6 +37,8 @@ data class DeviceInfo(
     @JvmField var instanceId: String? = null,
     /** The peer's product version ("1.3.0"), from its identity: shown as a hint, never a trust or capability decision. */
     @JvmField var appVersion: String? = null,
+    /** Neutral capabilities (docs/ANY-TO-ANY.md section 1); null from a build that sends none. Not persisted. */
+    @JvmField var caps: Set<String>? = null,
 ) {
 
     /**
@@ -72,6 +74,7 @@ data class DeviceInfo(
             np["deviceType"] = type.toString()
             np["incomingCapabilities"] = incomingCapabilities!!
             np["outgoingCapabilities"] = outgoingCapabilities!!
+            caps?.let { np["caps"] = it.sorted().toSet() }
             np["instanceId"] = PROCESS_INSTANCE_ID
             np["appVersion"] = org.desklink.mobile.BuildConfig.VERSION_NAME.take(MAX_APP_VERSION)
         }
@@ -149,6 +152,7 @@ data class DeviceInfo(
                     outgoingCapabilities = getStringSet("outgoingCapabilities"),
                     instanceId = getString("instanceId", "").takeIf { it.isNotEmpty() && it.length <= 64 },
                     appVersion = cleanAppVersion(getString("appVersion", "")),
+                    caps = getStringSet("caps")?.filter { it.length <= 48 }?.take(64)?.toSet(),
                 )
             }
 

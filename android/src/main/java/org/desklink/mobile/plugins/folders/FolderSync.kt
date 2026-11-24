@@ -12,15 +12,83 @@ import java.util.TimeZone
 
 enum class Side { DESK, PHONE }
 
-/** P2 version vector: each side bumps its own counter on a local change. */
-data class Vv(val desk: Long = 0, val phone: Long = 0) {
-    fun dominates(other: Vv) = desk >= other.desk && phone >= other.phone && this != other
-    fun max(other: Vv) = Vv(maxOf(desk, other.desk), maxOf(phone, other.phone))
-    fun bumped(side: Side) = if (side == Side.DESK) copy(desk = desk + 1) else copy(phone = phone + 1)
+/** The two ids of a pair: [desk] is the peer (the hub), [phone] is this device. Tests without real ids use the legacy slot names. */
+data class Ids(val desk: String, val phone: String) {
+    fun of(side: Side) = if (side == Side.DESK) desk else phone
+    companion object { val LEGACY = Ids("desk", "phone") }
+}
+
+/**
+ * P6 version vector (docs/ANY-TO-ANY.md section 9): a counter per device id, absent = 0, zeros never stored. A device bumps
+ * only its own counter. The desk's `Vv` rule for rule.
+ */
+data class Vv(val m: Map<String, Long> = emptyMap()) {
+    /** Test and legacy convenience: the slots keyed by the legacy names `desk` and `phone`. */
+    constructor(desk: Long, phone: Long) : this(of("desk" to desk, "phone" to phone))
+
+    operator fun get(id: String) = m[id] ?: 0L
+    fun dominates(other: Vv) = this != other && other.m.all { (k, n) -> get(k) >= n }
+    fun max(other: Vv) = Vv(of(*(m.keys + other.m.keys).map { it to maxOf(get(it), other.get(it)) }.toTypedArray()))
+    /** Legacy slot names, for tests. */
+    fun bumped(side: Side) = bumped(Ids.LEGACY.of(side))
+    fun bumped(id: String) = Vv(m + (id to get(id) + 1))
+    /** What a peer without `bucket.vv2` reads: `phone` is [phone]'s counter, `desk` the sum of every other. */
+    fun legacy(phone: String): Pair<Long, Long> = m.filterKeys { it != phone }.values.sum() to get(phone)
+    /** At most 16 ids of 1-64 bytes. */
+    fun sane() = m.size <= 16 && m.keys.all { it.isNotEmpty() && it.toByteArray().size <= 64 }
+
+    companion object {
+        fun of(vararg pairs: Pair<String, Long>) = pairs.filter { it.second > 0 }.toMap()
+
+        /** A legacy `{desk, phone}` read against what is [known] for the path (section 9). */
+        fun fromLegacy(desk: Long, phoneN: Long, known: Vv, ids: Ids): Vv {
+            val held = known.legacy(ids.phone).first
+            val map = known.m.filterKeys { it != ids.phone }.toMutableMap()
+            if (desk >= held) map[ids.desk] = (map[ids.desk] ?: 0L) + (desk - held) else { map.clear(); map[ids.desk] = desk }
+            map[ids.phone] = phoneN
+            return Vv(of(*map.map { it.key to it.value }.toTypedArray()))
+        }
+
+        /** A vector stored before P6: only the legacy keys `desk`/`phone` (and at least one) are re-keyed by the pair's ids; anything else is left. */
+        fun migrated(v: Vv, ids: Ids): Vv =
+            if (v.m.isNotEmpty() && v.m.keys.all { it == "desk" || it == "phone" }) fromLegacy(v["desk"], v["phone"], Vv(), ids) else v
+    }
 }
 
 /** P2: one path's state. A tombstone has `deleted`, size 0 and no hash; a folder (F8c `dir`) has no size or hash. */
 data class Entry(val size: Long, val mtime: Long, val sha256: String, val deleted: Boolean = false, val vv: Vv = Vv(), val dir: Boolean = false)
+
+/** The wire form of a vector (P6): `vv2` always; the legacy `vv` too for a peer without cap `bucket.vv2`. */
+object BucketVvWire {
+    const val CAP = "bucket.vv2"
+
+    fun put(o: org.json.JSONObject, v: Vv, ids: Ids, modern: Boolean): org.json.JSONObject {
+        if (!modern) v.legacy(ids.phone).let { (desk, phone) -> o.put("vv", org.json.JSONObject().put("desk", desk).put("phone", phone)) }
+        return o.put("vv2", map(v))
+    }
+
+    fun map(v: Vv) = org.json.JSONObject().also { j -> v.m.toSortedMap().forEach { (k, n) -> j.put(k, n) } }
+
+    /** A `{id: n}` object: null when it is not one, or past the bounds (16 ids of 1-64 bytes) or holds a negative or non-integer counter. */
+    fun parseMap(o: org.json.JSONObject): Vv? {
+        val out = HashMap<String, Long>()
+        for (k in o.keys()) {
+            val n = (o.opt(k) as? Number)?.takeIf { it.toDouble() == it.toLong().toDouble() }?.toLong()?.takeIf { it >= 0 } ?: return null
+            if (n > 0) out[k] = n
+        }
+        return Vv(out).takeIf { o.length() <= 16 && it.sane() && o.keys().asSequence().all { k -> k.isNotEmpty() && k.toByteArray().size <= 64 } }
+    }
+
+    /** A vector in a stored book of version 1 (`vv`): `{desk, phone}` re-keyed by the pair's ids, anything else untouched. */
+    fun parseLegacyStored(o: org.json.JSONObject, ids: Ids): Vv? = parseMap(o)?.let { Vv.migrated(it, ids) }
+
+    /** An entry's vector off the wire: `vv2` wins; else the legacy `vv` read against [known]. Null: no usable vector, ignore the entry. */
+    fun read(o: org.json.JSONObject, known: Vv, ids: Ids): Vv? {
+        o.optJSONObject("vv2")?.let { return parseMap(it) }
+        val vv = o.optJSONObject("vv") ?: return null
+        return Vv.fromLegacy(vv.optLong("desk").coerceAtLeast(0), vv.optLong("phone").coerceAtLeast(0), known, ids)
+    }
+}
 
 /** A local file's (or folder's) size and time, from a scan. */
 data class Stat(val size: Long, val mtime: Long, val dir: Boolean = false)
@@ -108,7 +176,7 @@ object FolderSync {
     private fun String.takeCodePoints(n: Int) = if (codePointCount(0, length) <= n) this else substring(0, offsetByCodePoints(0, n))
 
     /** P3: what [localSide] does with the other side's complete manifest. */
-    fun plan(localSide: Side, local: Map<String, Entry>, remote: Map<String, Entry>, phoneName: String): List<Step> {
+    fun plan(localSide: Side, local: Map<String, Entry>, remote: Map<String, Entry>, phoneName: String, ids: Ids = Ids.LEGACY): List<Step> {
         val steps = mutableListOf<Step>()
         for ((path, theirs) in remote.toSortedMap()) {
             val ours = local[path]
@@ -131,7 +199,7 @@ object FolderSync {
                             steps += Step.Take(path, theirs.copy(vv = merged))
                         // An edit beats a concurrent deletion.
                         ours.deleted -> steps += Step.Download(path, theirs.copy(vv = merged), restored = true)
-                        theirs.deleted -> steps += Step.Bump(path, merged.bumped(localSide))
+                        theirs.deleted -> steps += Step.Bump(path, merged.bumped(ids.of(localSide)))
                         else -> {
                             val phoneMtime = if (localSide == Side.DESK) theirs.mtime else ours.mtime
                             val copy = conflictName(path, phoneName, phoneMtime)
@@ -139,7 +207,7 @@ object FolderSync {
                                 steps += Step.Conflict(path, copy)
                             } else {
                                 steps += Step.Rename(path, copy)
-                                steps += Step.Download(path, theirs.copy(vv = merged.bumped(Side.DESK)))
+                                steps += Step.Download(path, theirs.copy(vv = merged.bumped(ids.desk)))
                             }
                         }
                     }
@@ -203,7 +271,8 @@ object FolderSync {
      * what changed), vanished ones become tombstones, except [keep] (downloads on the way). Whether
      * anything changed.
      */
-    fun applyScan(side: Side, manifest: MutableMap<String, Entry>, found: Map<String, Stat>, hash: (String) -> String?, now: Long, keep: Set<String> = emptySet()): Boolean {
+    fun applyScan(side: Side, manifest: MutableMap<String, Entry>, found: Map<String, Stat>, hash: (String) -> String?, now: Long, keep: Set<String> = emptySet(), ids: Ids = Ids.LEGACY): Boolean {
+        val own = ids.of(side)
         var changed = false
         for ((path, stat) in found.toSortedMap()) {
             val existing = manifest[path]
@@ -211,7 +280,7 @@ object FolderSync {
                 // A folder is there or not: its time moves with every child.
                 if (existing != null && !existing.deleted && existing.dir) continue
                 if (existing == null && manifest.size >= MAX_FILES) continue
-                manifest[path] = Entry(0, stat.mtime, "", false, (existing?.vv ?: Vv()).bumped(side), dir = true)
+                manifest[path] = Entry(0, stat.mtime, "", false, (existing?.vv ?: Vv()).bumped(own), dir = true)
                 changed = true
                 continue
             }
@@ -219,15 +288,15 @@ object FolderSync {
             val sha = hash(path) ?: continue
             when {
                 existing != null && !existing.deleted && !existing.dir && existing.sha256 == sha -> manifest[path] = existing.copy(size = stat.size, mtime = stat.mtime)
-                existing != null -> manifest[path] = Entry(stat.size, stat.mtime, sha, false, existing.vv.bumped(side))
+                existing != null -> manifest[path] = Entry(stat.size, stat.mtime, sha, false, existing.vv.bumped(own))
                 manifest.size >= MAX_FILES -> continue
-                else -> manifest[path] = Entry(stat.size, stat.mtime, sha, false, Vv().bumped(side))
+                else -> manifest[path] = Entry(stat.size, stat.mtime, sha, false, Vv().bumped(own))
             }
             changed = true
         }
         for ((path, entry) in manifest.entries.toList()) {
             if (!entry.deleted && path !in found && path !in keep) {
-                manifest[path] = Entry(0, now, "", true, entry.vv.bumped(side), dir = entry.dir)
+                manifest[path] = Entry(0, now, "", true, entry.vv.bumped(own), dir = entry.dir)
                 changed = true
             }
         }

@@ -183,7 +183,8 @@ object DeviceHelper {
             deviceType,
             PROTOCOL_VERSION,
             incoming,
-            outgoing
+            outgoing,
+            caps = org.desklink.mobile.protocol.desklinkv9.Caps.local(incoming, outgoing)
         )
     }
 

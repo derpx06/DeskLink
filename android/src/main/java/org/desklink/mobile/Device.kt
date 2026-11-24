@@ -956,6 +956,9 @@ class Device : PacketReceiver {
             }
         }
 
+        // `caps` is what the peer's latest identity said (kept in memory only); a build that sends none reads as old.
+        deviceInfo.caps = newDeviceInfo.caps
+
         val oldIncomingCapabilities = deviceInfo.incomingCapabilities
         val oldOutgoingCapabilities = deviceInfo.outgoingCapabilities
         val newIncomingCapabilities = newDeviceInfo.incomingCapabilities

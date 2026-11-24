@@ -41,7 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 object BucketEngine {
     private const val TAG = "DeskLink/Bucket"
     private const val STATE_FILE = "bucket/state.json"
-    const val STORED_VERSION = 1
+    /** 2: vectors are keyed by device id (`vv2`); 1 held `{desk, phone}` (`vv`). */
+    const val STORED_VERSION = 2
 
     /** P1: an offer not answered in this long lapses. */
     const val OFFER_LAPSES_MS = 10 * 60_000L
@@ -627,7 +628,7 @@ object BucketEngine {
         live.onDesk = true
         if (part == 1) live.incoming.clear()
         if (live.incoming.values.sumOf { it.size } >= FolderSync.MAX_MANIFEST_ENTRIES) return live.incoming.clear()
-        live.incoming[part] = entries(packet.getJSONArray("entries") ?: JSONArray(), fromDesk = true)
+        live.incoming[part] = entries(packet.getJSONArray("entries") ?: JSONArray(), fromDesk = true, ids = ids(live.deviceId), known = { live.manifest[it]?.vv ?: Vv() })
         if (live.incoming.size != parts) return
         val received = FolderSync.takeManifest(live.incoming.values.flatten()).toMap()
         live.incoming.clear()
@@ -644,24 +645,25 @@ object BucketEngine {
     }
 
     /** Manifest entries, bounded and checked; the desk's are also filtered by the phone's own rules (P6, F8b). */
-    private fun entries(array: JSONArray, fromDesk: Boolean): List<Pair<String, Entry>> = (0 until minOf(array.length(), FolderSync.MAX_MANIFEST_ENTRIES)).mapNotNull { i ->
+    private fun entries(array: JSONArray, fromDesk: Boolean, ids: Ids, known: (String) -> Vv = { Vv() }, stored: Int = STORED_VERSION): List<Pair<String, Entry>> = (0 until minOf(array.length(), FolderSync.MAX_MANIFEST_ENTRIES)).mapNotNull { i ->
         val o = array.optJSONObject(i) ?: return@mapNotNull null
         val path = o.opt("path") as? String ?: return@mapNotNull null
         val deleted = o.opt("deleted") == true
         val sha = (o.opt("sha256") as? String).orEmpty().lowercase()
         val size = (o.opt("size") as? Number)?.toLong() ?: return@mapNotNull null
         val mtime = (o.opt("mtime") as? Number)?.toLong() ?: return@mapNotNull null
-        val vv = o.optJSONObject("vv") ?: return@mapNotNull null
         val dir = o.opt("dir") == true
         if (fromDesk && !FolderSync.takesIncoming(path, dir)) return@mapNotNull null
         val sane = FolderSync.validRelpath(path) && (deleted || dir || (FolderSync.validSha(sha) && size in 0..FolderSync.MAX_BUCKET_FILE_BYTES))
         if (!sane) return@mapNotNull null
-        path to Entry(if (dir) 0 else size, mtime, if (dir) "" else sha, deleted, Vv(vv.optLong("desk"), vv.optLong("phone")), dir)
+        // A book of version 1 holds the legacy `vv`, re-keyed by this pair's ids (versioned, idempotent: P6 migration).
+        val vv = if (stored < 2) o.optJSONObject("vv")?.let { j -> BucketVvWire.parseLegacyStored(j, ids) } else BucketVvWire.read(o, known(path), ids)
+        path to Entry(if (dir) 0 else size, mtime, if (dir) "" else sha, deleted, vv ?: return@mapNotNull null, dir)
     }
 
     private fun applyPlan(live: Live, remote: Map<String, Entry>) {
         val tree = tree(live) ?: return
-        val steps = FolderSync.plan(Side.PHONE, live.manifest, remote, DeviceHelper.getDeviceName(app))
+        val steps = FolderSync.plan(Side.PHONE, live.manifest, remote, DeviceHelper.getDeviceName(app), ids(live.deviceId))
         val downloads = mutableListOf<Pair<String, Entry>>()
         var rescan = false
         val clashing = live.manifestClashes.toMutableSet()
@@ -675,7 +677,7 @@ object BucketEngine {
                     val item = tree.find(step.path)
                     when {
                         item == null || (tree.isEmptyFolder(item) && tree.delete(item)) -> live.manifest[step.path] = step.entry
-                        else -> live.manifest[step.path] = old.copy(vv = old.vv.max(step.entry.vv).bumped(Side.PHONE))
+                        else -> live.manifest[step.path] = old.copy(vv = old.vv.max(step.entry.vv).bumped(ids(live.deviceId).phone))
                     }
                 } else if (delete(tree, live, step.path)) live.manifest[step.path] = step.entry else rescan = true
             }
@@ -1150,7 +1152,7 @@ object BucketEngine {
         }
         live.shrinkSeen = null
         val before = live.manifest.filterValues { !it.deleted }.keys
-        val changed = FolderSync.applyScan(Side.PHONE, live.manifest, stats, { path -> found[path]?.let(tree::sha256) }, System.currentTimeMillis(), keep)
+        val changed = FolderSync.applyScan(Side.PHONE, live.manifest, stats, { path -> found[path]?.let(tree::sha256) }, System.currentTimeMillis(), keep, ids(live.deviceId))
         live.quietScans = if (changed || settling.isNotEmpty()) 0 else live.quietScans + 1
         live.manifest.filterValues { !it.deleted }.keys.filter { it !in before && it !in live.from }.forEach { live.from[it] = Side.PHONE }
         live.from.keys.retainAll(live.manifest.keys)
@@ -1218,15 +1220,15 @@ object BucketEngine {
 
     private fun sendManifest(live: Live) {
         if (live.deviceId !in ready) return
-        manifestPackets(FolderSync.BUCKET_ID, live.manifest).forEach { DeskLinkApplication.getInstance().getDevice(live.deviceId)?.sendBulk(it) }
+        manifestPackets(FolderSync.BUCKET_ID, live.manifest, ids(live.deviceId), modern(live.deviceId)).forEach { DeskLinkApplication.getInstance().getDevice(live.deviceId)?.sendBulk(it) }
     }
 
     /** P2: the whole manifest, split so each packet stays under the budget. */
-    fun manifestPackets(id: String, manifest: Map<String, Entry>): List<NetworkPacket> {
+    fun manifestPackets(id: String, manifest: Map<String, Entry>, ids: Ids = Ids.LEGACY, modern: Boolean = false): List<NetworkPacket> {
         val parts = mutableListOf(JSONArray())
         var size = 0
         for ((path, e) in manifest.toSortedMap()) {
-            val value = entryJson(path, e)
+            val value = entryJson(path, e, ids, modern)
             val length = value.toString().toByteArray().size + 1
             if (size + length > FolderSync.PACKET_BUDGET - 512) {
                 parts += JSONArray()
@@ -1246,8 +1248,15 @@ object BucketEngine {
         }
     }
 
-    private fun entryJson(path: String, e: Entry) = JSONObject().put("path", path).put("size", e.size).put("mtime", e.mtime).put("sha256", e.sha256)
-        .put("vv", JSONObject().put("desk", e.vv.desk).put("phone", e.vv.phone)).apply { if (e.deleted) put("deleted", true); if (e.dir) put("dir", true) }
+    private fun entryJson(path: String, e: Entry, ids: Ids, modern: Boolean) =
+        BucketVvWire.put(JSONObject().put("path", path).put("size", e.size).put("mtime", e.mtime).put("sha256", e.sha256), e.vv, ids, modern)
+            .apply { if (e.deleted) put("deleted", true); if (e.dir) put("dir", true) }
+
+    /** This pair's ids: the peer is the "desk" of the vector, this device the "phone". */
+    private fun ids(peer: String) = Ids(peer, runCatching { DeviceHelper.getDeviceId(app) }.getOrNull() ?: "phone")
+
+    /** Whether [peer] said it reads `vv2` (a peer with no caps, or not yet known, is old and gets both). */
+    private fun modern(peer: String) = DeskLinkApplication.getInstance().getDevice(peer)?.deviceInfo?.caps?.contains(BucketVvWire.CAP) == true
 
     // ---- storage (atomic, versioned, unreadable file kept aside) ---------------------------------------------
 
@@ -1262,18 +1271,21 @@ object BucketEngine {
             return
         }
         val array = json.optJSONArray("buckets") ?: return
+        val stored = json.optInt("version", 1)
         for (i in 0 until minOf(array.length(), 16)) {
             val o = array.optJSONObject(i) ?: continue
             val deviceId = o.optString("deviceId").takeIf(String::isNotEmpty) ?: continue
             val live = Live(deviceId, o.optString("treeUri").takeIf(String::isNotEmpty) ?: continue, o.optString("computer").takeIf(String::isNotEmpty))
             live.lastSync = o.optLong("lastSync").takeIf { it > 0 }
-            live.manifest = HashMap(entries(o.optJSONArray("entries") ?: JSONArray(), fromDesk = false).toMap())
+            live.manifest = HashMap(entries(o.optJSONArray("entries") ?: JSONArray(), fromDesk = false, ids = ids(deviceId), stored = stored).toMap())
             o.optJSONObject("from")?.let { f -> f.keys().forEach { k -> if (k in live.manifest) live.from[k] = if (f.optString(k) == "desk") Side.DESK else Side.PHONE } }
             o.optJSONObject("gaveUp")?.let { g -> g.keys().asSequence().take(200).forEach { k -> live.gaveUp[k] = g.optString(k) } }
             o.optJSONArray("conflicts")?.let { c -> (0 until minOf(c.length(), 200)).forEach { live.conflicts += c.optString(it) } }
             buckets[deviceId] = live
             watch(live)
         }
+        // P6: the re-keyed book is written back as version 2 (idempotent; nothing but the vectors changes).
+        if (stored < 2 && buckets.isNotEmpty()) save()
     }
 
     @androidx.annotation.VisibleForTesting
@@ -1322,7 +1334,7 @@ object BucketEngine {
         val json = JSONObject().put("version", STORED_VERSION).put("buckets", JSONArray().apply {
             buckets.values.forEach { l ->
                 put(JSONObject().put("deviceId", l.deviceId).put("treeUri", l.treeUri).put("computer", l.computer ?: "").put("lastSync", l.lastSync ?: 0)
-                    .put("entries", JSONArray().apply { l.manifest.forEach { (p, e) -> put(entryJson(p, e)) } })
+                    .put("entries", JSONArray().apply { l.manifest.forEach { (p, e) -> put(entryJson(p, e, ids(l.deviceId), true)) } })
                     .put("from", JSONObject().apply { l.from.forEach { (p, s) -> put(p, if (s == Side.DESK) "desk" else "phone") } })
                     .put("gaveUp", JSONObject().apply { l.gaveUp.forEach { (p, sha) -> put(p, sha) } })
                     .put("conflicts", JSONArray(l.conflicts.toList())))
