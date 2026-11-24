@@ -1,8 +1,9 @@
 //! The Phone Screen window's chrome: the named session states the waiting
 //! scene shows and the route chip's dot. Pure, so each is tested without GTK.
-//! `ScreenState` is a local adapter over what the window already knows
-//! (`Seen`); when `DeviceView` carries the same states, only
-//! [`screen_state`] changes.
+//! `ScreenState` is read from the session's real viewer states
+//! (`DeviceView::screen_view`, the remote session's `ViewerState`); only when
+//! the session has none yet does the adapter over what the window already
+//! knows (`Seen`) answer.
 
 use super::strip::Seen;
 use crate::device_links::webrtc::remote_session::SessionState;
@@ -43,6 +44,27 @@ impl ScreenState {
             Self::Stopped => Some("media-playback-stop-symbolic"),
             _ => None,
         }
+    }
+}
+
+/// The named state: the session's viewer state when it has one (a picture on
+/// screen is `Live` whatever it says), else [`screen_state`]'s reading of what
+/// the window saw.
+pub(crate) fn screen_state_of(
+    view: Option<&crate::device_links::device::ScreenViewStatus>,
+    seen: &Seen,
+) -> ScreenState {
+    if seen.has_picture {
+        return ScreenState::Live;
+    }
+    match view.map(|view| view.state.as_str()) {
+        Some("Requesting") => ScreenState::Requesting,
+        Some("WaitingForApproval") => ScreenState::WaitingForApproval,
+        Some("Live") => ScreenState::Live,
+        Some("Declined") => ScreenState::Declined,
+        Some("TimedOut") => ScreenState::TimedOut,
+        Some("Stopped") => ScreenState::Stopped,
+        _ => screen_state(seen),
     }
 }
 
@@ -153,6 +175,39 @@ mod tests {
             ScreenState::Stopped
         );
         assert!(ScreenState::Stopped.is_final() && !ScreenState::Live.is_final());
+    }
+
+    #[test]
+    fn the_sessions_viewer_states_are_the_windows_named_states() {
+        use crate::device_links::device::ScreenViewStatus;
+        let view = |state: &str| ScreenViewStatus {
+            state: state.into(),
+            reason: None,
+        };
+        for (word, named) in [
+            ("Requesting", ScreenState::Requesting),
+            ("WaitingForApproval", ScreenState::WaitingForApproval),
+            ("Live", ScreenState::Live),
+            ("Declined", ScreenState::Declined),
+            ("TimedOut", ScreenState::TimedOut),
+            ("Stopped", ScreenState::Stopped),
+        ] {
+            assert_eq!(screen_state_of(Some(&view(word)), &seen()), named, "{word}");
+        }
+        // A picture on screen is live; no session state falls back to the adapter.
+        let mut shown = seen();
+        shown.has_picture = true;
+        assert_eq!(
+            screen_state_of(Some(&view("Stopped")), &shown),
+            ScreenState::Live
+        );
+        assert_eq!(screen_state_of(None, &seen()), ScreenState::Requesting);
+        let mut waiting = seen();
+        waiting.state = Some(SessionState::RequestingView);
+        assert_eq!(
+            screen_state_of(None, &waiting),
+            ScreenState::WaitingForApproval
+        );
     }
 
     #[test]

@@ -804,14 +804,18 @@ pub fn show_remote_control_dialog(
             if let (Some(loading), Some(label)) = (loading.upgrade(), loading_label.upgrade()) {
                 loading.set_visible(waiting);
                 label.set_label(notice.as_ref().map_or(&connecting, |n| &n.text));
-                let named = chrome::screen_state(&Seen {
-                    state,
-                    gave_up,
-                    timed_out: restarter.borrow().timed_out(),
-                    has_picture: paintable.is_some(),
-                    ended: ended.as_deref(),
-                    ..Seen::default()
-                });
+                let named = chrome::screen_state_of(
+                    crate::device_links::webrtc::coordinator::screen_view_status(device.as_str())
+                        .as_ref(),
+                    &Seen {
+                        state,
+                        gave_up,
+                        timed_out: restarter.borrow().timed_out(),
+                        has_picture: paintable.is_some(),
+                        ended: ended.as_deref(),
+                        ..Seen::default()
+                    },
+                );
                 if let (Some(head), Some(icon), Some(spinner)) = (
                     loading_head.upgrade(),
                     loading_icon.upgrade(),
