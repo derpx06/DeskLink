@@ -139,9 +139,9 @@ object Everything {
             settings("control"), R.string.settings_open, guide = listOf("glide"), words = R.string.kw_feature_glide),
         Feature("terminals", FeatureGroup.SCREEN, R.drawable.sym_terminal, R.string.tab_terminals, R.string.everything_terminals_line,
             Action.OPEN_TERMINALS, R.string.settings_open, palette = listOf(Action.OPEN_TERMINALS, Action.NEW_TERMINAL), guide = listOf("terminals"), words = R.string.kw_feature_terminals),
-        Feature("lock", FeatureGroup.SCREEN, R.drawable.sym_lock, R.string.home_lock_desk, R.string.everything_lock_line,
+        Feature("lock", FeatureGroup.SCREEN, R.drawable.sym_lock, R.string.home_lock_of, R.string.everything_lock_line,
             Action.LOCK, R.string.everything_lock, action = Action.LOCK, palette = listOf(Action.LOCK), guide = listOf("lock"), words = R.string.kw_feature_lock),
-        Feature("unlock", FeatureGroup.SCREEN, R.drawable.sym_lock_open, R.string.home_tile_unlock, R.string.everything_unlock_line,
+        Feature("unlock", FeatureGroup.SCREEN, R.drawable.sym_lock_open, R.string.home_unlock_of, R.string.everything_unlock_line,
             Action.UNLOCK, R.string.everything_unlock, action = Action.UNLOCK, palette = listOf(Action.UNLOCK), guide = listOf("lock"), words = R.string.kw_feature_unlock),
 
         Feature(NOTIFICATIONS, FeatureGroup.CALLS, R.drawable.sym_notifications, R.string.everything_notifications, R.string.everything_notifications_line,
@@ -162,7 +162,7 @@ object Everything {
         Feature("sound", FeatureGroup.NOTES, R.drawable.sym_mic, R.string.sg_sound, R.string.sg_sound_summary,
             settings(SettingsPage.SHARING.at("sound")), R.string.settings_open, words = R.string.kw_feature_sound),
 
-        Feature("ring", FeatureGroup.MORE, R.drawable.sym_vibration, R.string.home_ring_desk, R.string.everything_ring_line,
+        Feature("ring", FeatureGroup.MORE, R.drawable.sym_vibration, R.string.home_ring_of, R.string.everything_ring_line,
             Action.RING, R.string.everything_ring, action = Action.RING, palette = listOf(Action.RING), guide = listOf("find"), words = R.string.kw_feature_ring),
         Feature("ping", FeatureGroup.MORE, R.drawable.sym_waving_hand, R.string.home_ping_desk, R.string.everything_ping_line,
             Action.PING, R.string.everything_ping, action = Action.PING, palette = listOf(Action.PING), words = R.string.kw_feature_ping),

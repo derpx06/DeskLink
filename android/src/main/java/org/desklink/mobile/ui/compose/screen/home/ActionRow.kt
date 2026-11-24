@@ -163,8 +163,9 @@ private fun Pill(pill: RowPill) {
 @Composable
 internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, onRow: (Feature, FeatureStatus) -> Unit) {
     val status = Everything.status(f, state)
-    val name = stringResource(f.name, state.name)
-    val line = stringResource(Everything.line(f, status), state.name)
+    val args = HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state)
+    val name = stringResource(f.name, *args)
+    val line = stringResource(Everything.line(f, status), *args)
     val label = stringResource(if (f.id == "share-screen" && status == FeatureStatus.Ready && state.live.phoneScreen) R.string.home_stop_sharing else Everything.label(f, status))
     val word = stringResource(Everything.statusWord(status))
     ActionRow(
@@ -206,7 +207,7 @@ internal fun runFeature(f: Feature, status: FeatureStatus, state: HomeState, act
         }
         RowAction.RETRY -> actions.onRetry()
         RowAction.EXPLAIN -> (status as FeatureStatus.Off).let { off ->
-            off.why?.let { actions.onMessage(resources.getString(it, state.name)) } ?: actions.onBlocked(f.action ?: f.id, resources.getString(f.name, state.name), off.blocker)
+            off.why?.let { actions.onMessage(resources.getString(it, *HomeDerive.peerArgs(resources, state))) } ?: actions.onBlocked(f.action ?: f.id, resources.getString(f.name, *HomeDerive.peerArgs(resources, state)), off.blocker)
         }
     }
 }

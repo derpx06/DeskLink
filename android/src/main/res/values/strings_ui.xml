@@ -92,6 +92,20 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     </plurals>
     <string name="home_live_phone_screen">your computer sees this phone\'s screen</string>
     <string name="home_desk_screen">Computer screen</string>
+    <!-- The same actions named for the connected device: args: %1$s the name, %2$s the lower-case kind word, %3$s the capitalised one ("Computer", "Tablet", "Phone"). -->
+    <string name="peer_word_computer">Computer</string>
+    <string name="peer_word_tablet">Tablet</string>
+    <string name="peer_word_phone">Phone</string>
+    <string name="home_screen_of">%3$s screen</string>
+    <string name="home_lock_of">Lock %2$s</string>
+    <string name="home_ring_of">Ring %2$s</string>
+    <string name="home_unlock_of">Unlock %2$s</string>
+    <string name="home_live_screen_of">you\'re viewing your %1$s\'s screen</string>
+    <string name="home_live_phone_screen_of">your %1$s sees this phone\'s screen</string>
+    <string name="home_live_mic_to">microphone to the %1$s</string>
+    <string name="home_live_sound_to">phone sound to the %1$s</string>
+    <string name="home_live_hearing_from">%1$s sound playing here</string>
+    <string name="home_feature_off_for">That feature is turned off for %1$s</string>
     <string name="settings_scroll_reverse_summary">Flip which way scrolling goes when this phone is the touchpad</string>
     <string name="home_action_unavailable">Not available right now</string>
     <string name="home_send_files">Send files</string>

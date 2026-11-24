@@ -32,7 +32,7 @@
     <!-- The Everything row for Desk screen, seen from the phone: %1$s is the computer's name. The tiles say "Computer screen". -->
     <string name="everything_desk_screen">%1$s\'s screen</string>
     <string name="everything_extend">Phone as a second screen</string>
-    <string name="everything_extend_line">In Computer screen, choose Extend to add this phone as a screen</string>
+    <string name="everything_extend_line">In %3$s screen, choose Extend to add this phone as a screen</string>
     <string name="everything_share_screen_line">Show this phone on %1$s and use it from there</string>
     <string name="everything_glide_line">Move %1$s\'s mouse past its screen edge onto this phone</string>
     <string name="everything_terminals_line">Command lines you can use on both</string>

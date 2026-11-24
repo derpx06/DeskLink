@@ -359,7 +359,8 @@ private fun ComputerBlock(
  */
 @Composable
 private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions) {
-    val labels = listOf(stringResource(R.string.home_desk_screen), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
+    val peer = HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state)
+    val labels = listOf(stringResource(R.string.home_screen_of, *peer), stringResource(R.string.home_send_files), stringResource(R.string.tab_terminals))
     @Composable
     fun button(action: String?, icon: Int, label: String, hue: Color, run: () -> Unit, m: Modifier) {
         val blocked = action?.let { HomeDerive.blocker(state, it) }
@@ -622,7 +623,7 @@ private fun HappeningNow(state: HomeState, actions: HomeActions) {
     if (!any) return
     // animateContentSize: a session starting or a transfer ending moves what is below it smoothly.
     Column(Modifier.fillMaxWidth().then(if (rememberReducedMotion()) Modifier else Modifier.animateContentSize()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (live.any) LiveStrip(live, actions.onEndLive)
+        if (live.any) LiveStrip(live, HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state)[1] as String, actions.onEndLive)
         if (state.terminalAttention) {
             LiveBanner(
                 stringResource(R.string.home_terminal_needs), stringResource(R.string.home_open), actions.onTerminals,
@@ -635,13 +636,13 @@ private fun HappeningNow(state: HomeState, actions: HomeActions) {
 
 /** The coral strip for live sessions: the first thing live is its title, the rest "Also live", and End always. */
 @Composable
-private fun LiveStrip(live: LiveSessions, onEnd: () -> Unit) {
+private fun LiveStrip(live: LiveSessions, peer: String, onEnd: () -> Unit) {
     val parts = buildList {
-        if (live.screen) add(R.drawable.sym_desktop_windows to stringResource(R.string.home_live_screen))
+        if (live.screen) add(R.drawable.sym_desktop_windows to stringResource(R.string.home_live_screen_of, peer))
         if (live.terminals > 0) add(R.drawable.sym_terminal to pluralStringResource(R.plurals.home_live_terminals, live.terminals, live.terminals))
-        if (live.phoneScreen) add(R.drawable.sym_mobile_screen_share to stringResource(R.string.home_live_phone_screen))
-        live.audio?.let { add(R.drawable.sym_mic to stringResource(if (it == "mic") R.string.home_live_mic else R.string.home_live_sound)) }
-        if (live.hearing) add(R.drawable.sym_volume_up to stringResource(R.string.home_live_hearing))
+        if (live.phoneScreen) add(R.drawable.sym_mobile_screen_share to stringResource(R.string.home_live_phone_screen_of, peer))
+        live.audio?.let { add(R.drawable.sym_mic to stringResource(if (it == "mic") R.string.home_live_mic_to else R.string.home_live_sound_to, peer)) }
+        if (live.hearing) add(R.drawable.sym_volume_up to stringResource(R.string.home_live_hearing_from, peer))
         if (live.glide) add(R.drawable.sym_mouse to stringResource(R.string.home_live_glide))
     }
     val (icon, first) = parts.first()

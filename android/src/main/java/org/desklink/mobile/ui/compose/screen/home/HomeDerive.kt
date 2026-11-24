@@ -134,6 +134,26 @@ object HomeDerive {
         org.desklink.mobile.DeviceType.DESKTOP -> org.desklink.mobile.R.string.device_kind_desktop
     }
 
+    /** The word the actions use for the peer: "Phone", "Tablet", else "Computer" (also the fallback). */
+    @androidx.annotation.StringRes
+    fun peerWord(kind: org.desklink.mobile.DeviceType?): Int = when (kind) {
+        org.desklink.mobile.DeviceType.PHONE -> org.desklink.mobile.R.string.peer_word_phone
+        org.desklink.mobile.DeviceType.TABLET -> org.desklink.mobile.R.string.peer_word_tablet
+        else -> org.desklink.mobile.R.string.peer_word_computer
+    }
+
+    /** The connected device's kind (the switcher row it comes from); a computer until known. */
+    fun kindOf(state: HomeState): org.desklink.mobile.DeviceType =
+        state.computers.firstOrNull { it.id == state.deviceId }?.kind ?: org.desklink.mobile.DeviceType.DESKTOP
+
+    /** Format args for a string about the peer: its name (%1$s), the lower-case kind word (%2$s) and the capitalised one (%3$s). */
+    fun peerArgs(res: android.content.res.Resources, kind: org.desklink.mobile.DeviceType?, name: String): Array<Any> {
+        val cap = res.getString(peerWord(kind))
+        return arrayOf(name, cap.lowercase(), cap)
+    }
+
+    fun peerArgs(res: android.content.res.Resources, state: HomeState): Array<Any> = peerArgs(res, kindOf(state), state.name)
+
     /** Why the other device's own system blocks something ([Blocker.PEER_BLOCKED]): a line for each reason of the closed set. */
     @androidx.annotation.StringRes
     fun peerReason(reason: String?): Int = when (reason) {

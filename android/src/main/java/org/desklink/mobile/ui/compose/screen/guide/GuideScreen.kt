@@ -197,7 +197,8 @@ private fun CardView(
     modifier: Modifier = Modifier,
 ) {
     val t = tokens
-    val title = stringResource(card.title)
+    val peer = org.desklink.mobile.ui.compose.screen.home.HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state?.let { org.desklink.mobile.ui.compose.screen.home.HomeDerive.kindOf(it) }, name)
+    val title = stringResource(card.title, *peer)
     val status = Guide.status(card, state)
     val done = (card.action == GuideAction.PAIR && state != null) || (card.id == TROUBLE && trouble.isNotEmpty() && trouble.all { it.granted })
     val doneLabel = stringResource(R.string.perm_on)
@@ -209,7 +210,7 @@ private fun CardView(
             if (badge) StepBadge(number, done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
-                val how = if (card.action == GuideAction.PAIR && state != null) stringResource(R.string.guide_pair_how_paired, name) else stringResource(card.how, name)
+                val how = if (card.action == GuideAction.PAIR && state != null) stringResource(R.string.guide_pair_how_paired, name) else stringResource(card.how, *peer)
                 Text(how, style = DeskLinkType.rowSummary, color = t.textDim)
                 if (card.atComputer) Note(R.drawable.sym_desktop_windows, stringResource(R.string.guide_on_computer))
                 when (status) {
@@ -220,12 +221,12 @@ private fun CardView(
                     is GuideStatus.Blocked -> {
                         Note(R.drawable.sym_warning, stringResource(HomeDerive.message(status.blocker), title, name), warn = true)
                         val fix = HomeDerive.fixLabel(HomeDerive.fix(status.blocker))
-                        SecondaryButton(stringResource(fix ?: card.button ?: R.string.guide_open), { onBlocked(card, title, status.blocker) }, height = 48.dp, tonal = true)
+                        SecondaryButton(stringResource(fix ?: card.button ?: R.string.guide_open, *peer), { onBlocked(card, title, status.blocker) }, height = 48.dp, tonal = true)
                     }
                     GuideStatus.Ready -> {
                         val label = if (card.action == GuideAction.PAIR && state != null) R.string.guide_pair_another else card.button
                         val action = card.action?.takeIf { it != GuideAction.TILES || tiles }
-                        if (label != null && action != null) SecondaryButton(stringResource(label), { onAction(action) }, height = 48.dp, tonal = true)
+                        if (label != null && action != null) SecondaryButton(stringResource(label, *peer), { onAction(action) }, height = 48.dp, tonal = true)
                     }
                 }
                 if (card.id == TROUBLE) SecondaryButton(stringResource(R.string.guide_trouble_wifi), { onAction(GuideAction.WIFI) }, height = 48.dp)

@@ -216,16 +216,16 @@ object DeskSurfaces {
             ?.let { return tell(context.getString(org.desklink.mobile.ui.surfaces.widgets.WidgetRules.notReadyMessage(it), device.name)) }
         when (action) {
             Action.LOCK -> {
-                if (device.getPlugin(org.desklink.mobile.plugins.lockdevice.LockDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off))
+                if (device.getPlugin(org.desklink.mobile.plugins.lockdevice.LockDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))
                 device.sendUserAction(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST).apply { this["setLocked"] = true })
                 tell(context.getString(R.string.home_locked, device.name))
             }
             Action.RING -> {
-                if (device.getPlugin(org.desklink.mobile.plugins.findremotedevice.FindRemoteDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off))
+                if (device.getPlugin(org.desklink.mobile.plugins.findremotedevice.FindRemoteDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))
                 device.sendUserAction(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_FINDMYPHONE_REQUEST))
                 tell(context.getString(R.string.home_rang, device.name))
             }
-            Action.PLAY_PAUSE -> device.getPlugin(MprisPlugin::class.java)?.togglePlayPause() ?: tell(context.getString(R.string.home_feature_off))
+            Action.PLAY_PAUSE -> device.getPlugin(MprisPlugin::class.java)?.togglePlayPause() ?: tell(context.getString(R.string.home_feature_off_for, device.name))
             Action.KEEP_AWAKE -> {
                 val plugin = device.getPlugin(DeskSettingsPlugin::class.java)
                 val settings = plugin?.settings ?: return tell(context.getString(R.string.settings_waiting_for, device.name))

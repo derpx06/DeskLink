@@ -276,7 +276,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The launch splash (Theme.DeskLink.Starting): up from the tap, before this process draws anything.
         val splash = installSplashScreen()
-        enableEdgeToEdge()
+        // Transparent bars, and no system scrim: with the default style Android 10+ paints a translucent dark/light band
+        // (contrast enforcement) over the bottom of the window, which showed as a strip under the floating tab bar.
+        enableEdgeToEdge(
+            androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         if (!intent.isReadable()) return finish()
         DeviceHelper.initializeDeviceId(this)
@@ -807,7 +813,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     private fun sendFiles(device: Device) {
         device.loadedPlugins.values.flatMap { it.getUiButtons() }.firstOrNull { it.iconRes == R.drawable.share_plugin_action_24dp }
-            ?.onClick?.invoke(this) ?: showMessage(getString(R.string.home_feature_off))
+            ?.onClick?.invoke(this) ?: showMessage(getString(R.string.home_feature_off_for, device.name))
     }
 
     /** What Home and "All actions" both read: the state of the selected computer, and the "Finish setting up" rows behind it. */
@@ -988,7 +994,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun sendClipboard(device: Device) {
         val clipboard = device.getPlugin(org.desklink.mobile.plugins.clipboard.ClipboardPlugin::class.java)
         when {
-            clipboard == null -> showMessage(getString(R.string.home_feature_off))
+            clipboard == null -> showMessage(getString(R.string.home_feature_off_for, device.name))
             clipboard.deskIgnoresClipboard() -> showFix(getString(R.string.clipboard_desk_off, device.name), getString(R.string.home_turn_on)) {
                 device.getPlugin(DeskSettingsPlugin::class.java)?.set(DeskSettingsPlugin.CLIPBOARD, true)
             }
@@ -1002,7 +1008,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val id = device.deviceId
         fun menu(name: Int) = device.loadedPlugins.values.flatMap { it.getUiMenuEntries() }.firstOrNull { it.name == getString(name) }
         fun run(entry: Plugin.PluginUiMenuEntry?, done: Int? = null) {
-            if (entry == null) showMessage(getString(R.string.home_feature_off)) else {
+            if (entry == null) showMessage(getString(R.string.home_feature_off_for, device.name)) else {
                 entry.onClick(this)
                 done?.let { showMessage(getString(it, device.name)) }
             }
@@ -1029,13 +1035,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onVolume = { level -> media(device) { it.setVolume(level) } },
             onSelectPlayer = { name -> media(device) { it.selectedPlayer = name } },
             onDeskScreen = {
-                if (device.getPlugin(org.desklink.mobile.plugins.screen.ScreenControlPlugin::class.java) == null) showMessage(getString(R.string.home_feature_off))
+                if (device.getPlugin(org.desklink.mobile.plugins.screen.ScreenControlPlugin::class.java) == null) showMessage(getString(R.string.home_feature_off_for, device.name))
                 else startActivity(Intent(this, MousePadActivity::class.java).putExtra("deviceId", id))
             },
             onSendFiles = { sendFiles(device) },
             onSendLink = { url ->
                 val share = device.getPlugin(SharePlugin::class.java)
-                if (share == null) showMessage(getString(R.string.home_feature_off)) else {
+                if (share == null) showMessage(getString(R.string.home_feature_off_for, device.name)) else {
                     share.share(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, url))
                     showMessage(getString(R.string.home_link_sent, device.name))
                 }
@@ -1055,7 +1061,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onUnlockDesk = {
                 val unlock = device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java)
                 when {
-                    unlock == null -> showMessage(getString(R.string.home_feature_off))
+                    unlock == null -> showMessage(getString(R.string.home_feature_off_for, device.name))
                     unlock.ask() -> showMessage(getString(R.string.home_unlock_asking, device.name))
                     else -> showMessage(getString(R.string.settings_waiting_for, device.name))
                 }
@@ -1109,7 +1115,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val receiver = { device.getPlugin(org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin::class.java) }
         when (step) {
             org.desklink.mobile.ui.compose.screen.home.FeatureStep.TurnOn -> {
-                if (key == null) return showMessage(getString(R.string.home_feature_off))
+                if (key == null) return showMessage(getString(R.string.home_feature_off_for, device.name))
                 setPluginEnabled(device, key, true)
                 showMessage(getString(R.string.everything_turned_on, getString(feature.name), device.name))
                 // What it needs next is asked at once, so one tap gets it working.
@@ -1179,7 +1185,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     private fun media(device: Device, action: (org.desklink.mobile.plugins.mpris.MprisPlugin) -> Unit) {
         val plugin = device.getPlugin(org.desklink.mobile.plugins.mpris.MprisPlugin::class.java)
-        if (plugin == null) showMessage(getString(R.string.home_feature_off)) else action(plugin)
+        if (plugin == null) showMessage(getString(R.string.home_feature_off_for, device.name)) else action(plugin)
         tick++
     }
 

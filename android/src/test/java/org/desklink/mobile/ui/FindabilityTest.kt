@@ -27,7 +27,7 @@ class FindabilityTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val state = HomeState("d", "arch-desk", DeviceConnection.LOCAL, listOf(ComputerRow("d", "arch-desk", DeviceConnection.LOCAL)))
     private val items = buildItems(context, state, emptyList(), emptyList()).items
-    private fun text(id: Int) = context.getString(id, "arch-desk")
+    private fun text(id: Int) = context.getString(id, "arch-desk", "computer", "Computer")
 
     /** The words people use for each feature (its id), beyond its name. */
     private val synonyms = mapOf(

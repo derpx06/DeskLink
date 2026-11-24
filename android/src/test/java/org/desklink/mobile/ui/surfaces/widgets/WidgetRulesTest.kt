@@ -111,7 +111,7 @@ class WidgetRulesTest {
         val say = WidgetRules.gate(WidgetAction.SCREEN, offline()) as Gate.Say
         assertEquals("arch-desk is offline", context.getString(say.message, "arch-desk"))
         assertEquals("Still connecting to arch-desk", context.getString((WidgetRules.gate(WidgetAction.RING, facts(DeviceConnection.CONNECTING, null, ready = false)) as Gate.Say).message, "arch-desk"))
-        assertEquals("That feature is turned off for this computer", context.getString((WidgetRules.gate(WidgetAction.CLIPBOARD, facts().copy(clipboard = false)) as Gate.Say).message, "arch-desk"))
+        assertEquals("That feature is turned off for arch-desk", context.getString((WidgetRules.gate(WidgetAction.CLIPBOARD, facts().copy(clipboard = false)) as Gate.Say).message, "arch-desk"))
         assertEquals("No computer paired", context.getString((WidgetRules.gate(WidgetAction.RING, null) as Gate.Say).message))
         // Never "queued": a refused tap is a Say, never Go.
         assertTrue(WidgetAction.entries.all { WidgetRules.gate(it, offline()) is Gate.Say })

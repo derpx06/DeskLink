@@ -69,7 +69,7 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
                 org.desklink.mobile.Device device = org.desklink.mobile.DeskLinkApplication.getInstance().getDevice(only);
                 target = device == null ? null : device.getPlugin(ClipboardPlugin.class);
                 if (target == null) {
-                    DeskToast.system(this, R.string.home_feature_off);
+                    DeskToast.system(this, getString(R.string.home_feature_off_for, device == null ? getString(R.string.guide_your_computer) : device.getName()), false);
                     finish();
                     return;
                 }

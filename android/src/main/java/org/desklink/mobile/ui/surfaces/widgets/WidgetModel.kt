@@ -182,7 +182,7 @@ object WidgetRules {
         if (f == null) return Gate.Say(R.string.surfaces_not_paired)
         notReady(f)?.let { return Gate.Say(notReadyMessage(it)) }
         if (a == WidgetAction.TERMINAL) return if (f.terminals == TerminalAccess.OFF) Gate.TerminalsTab else Gate.Go
-        return if (offered(a, f)) Gate.Go else Gate.Say(R.string.home_feature_off)
+        return if (offered(a, f)) Gate.Go else Gate.Say(R.string.home_feature_off_for)
     }
 
     /**

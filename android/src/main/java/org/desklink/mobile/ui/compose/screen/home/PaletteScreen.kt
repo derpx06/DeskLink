@@ -325,7 +325,7 @@ private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
 private fun ExtraActionRow(e: ExtraAction, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
     val title = stringResource(e.title)
     val blocked = HomeDerive.blocker(state, e.action)
-    val line = if (blocked != null) stringResource(HomeDerive.needs(blocked), state.name) else stringResource(e.line, state.name)
+    val line = if (blocked != null) stringResource(HomeDerive.needs(blocked), state.name) else stringResource(e.line, *HomeDerive.peerArgs(androidx.compose.ui.platform.LocalContext.current.resources, state))
     ActionRow(e.icon, title, line, spoken = "$title. $line", label = stringResource(R.string.settings_open), onClick = onClick, dimmed = blocked != null, divider = divider, hue = hue)
 }
 
@@ -334,8 +334,9 @@ internal class Built(val items: List<PaletteItem>, val files: Map<String, org.de
 internal fun buildItems(context: android.content.Context, state: HomeState, notes: List<org.desklink.mobile.plugins.notes.Note>, snippets: List<org.desklink.mobile.plugins.notes.Snippet>): Built {
     val items = mutableListOf<PaletteItem>()
     val name = state.name
+    val peer = HomeDerive.peerArgs(context.resources, state)
     // An action is also found by the name and the everyday words of the features it stands for ("Second screen", "photos").
-    fun featureWords(f: Feature) = context.getString(f.name, name) + " " + (if (f.words != 0) context.getString(f.words) else "")
+    fun featureWords(f: Feature) = context.getString(f.name, *peer) + " " + (if (f.words != 0) context.getString(f.words) else "")
     fun action(id: String, icon: Int, title: String, hint: String = "", keywords: String = "") {
         val blocked = HomeDerive.blocker(state, id)
         val words = (listOf(keywords) + Everything.features.filter { id in it.palette || (it.palette.isEmpty() && it.open == id) }.map(::featureWords)).joinToString(" ")
@@ -355,10 +356,10 @@ internal fun buildItems(context: android.content.Context, state: HomeState, note
             Action.SEND_FILES -> action(id, R.drawable.sym_upload_file, context.getString(R.string.home_send_files), keywords = kwFiles)
             Action.SEND_CLIPBOARD -> action(id, R.drawable.sym_content_paste, context.getString(R.string.home_send_clipboard_short), keywords = kwClipboard)
             Action.SEND_LINK -> action(id, R.drawable.sym_link, context.getString(R.string.home_send_link))
-            Action.DESK_SCREEN -> action(id, R.drawable.sym_desktop_windows, context.getString(R.string.home_desk_screen), hintScreen, kwScreen)
-            Action.RING -> action(id, R.drawable.sym_vibration, context.getString(R.string.home_ring_desk), hintRing, kwRing)
+            Action.DESK_SCREEN -> action(id, R.drawable.sym_desktop_windows, context.getString(R.string.home_screen_of, *peer), hintScreen, kwScreen)
+            Action.RING -> action(id, R.drawable.sym_vibration, context.getString(R.string.home_ring_of, *peer), hintRing, kwRing)
             Action.PING -> action(id, R.drawable.sym_waving_hand, context.getString(R.string.home_ping_desk))
-            Action.LOCK -> action(id, R.drawable.sym_lock, context.getString(R.string.home_lock_desk), hintLock)
+            Action.LOCK -> action(id, R.drawable.sym_lock, context.getString(R.string.home_lock_of, *peer), hintLock)
             Action.UNLOCK -> action(id, R.drawable.sym_lock_open, context.getString(R.string.home_unlock_desk, name))
             Action.SHARE_SCREEN -> action(id, R.drawable.sym_mobile_screen_share, context.getString(if (state.live.phoneScreen) R.string.home_stop_sharing else R.string.home_share_screen))
             Action.NEW_TERMINAL -> action(id, R.drawable.sym_terminal, context.getString(R.string.tab_quick_new_terminal), keywords = kwTerminal)
@@ -373,8 +374,8 @@ internal fun buildItems(context: android.content.Context, state: HomeState, note
     val offered = items.map { it.id }.toSet()
     Everything.features.filter { f -> f.palette.isEmpty() && f.open !in offered }.forEach { f ->
         val status = Everything.status(f, state)
-        val hint = runCatching { context.getString(Everything.line(f, status), name) }.getOrDefault("")
-        items.add(PaletteItem("feature:" + f.id, PaletteGroup.FEATURES, context.getString(f.name, name), f.icon, hint, featureWords(f), (status as? FeatureStatus.Off)?.blocker))
+        val hint = runCatching { context.getString(Everything.line(f, status), *peer) }.getOrDefault("")
+        items.add(PaletteItem("feature:" + f.id, PaletteGroup.FEATURES, context.getString(f.name, *peer), f.icon, hint, featureWords(f), (status as? FeatureStatus.Off)?.blocker))
     }
     val sent = context.getString(R.string.home_transfer_sent)
     val received = context.getString(R.string.home_transfer_received)

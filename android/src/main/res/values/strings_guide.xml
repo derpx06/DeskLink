@@ -53,18 +53,18 @@
     <string name="guide_clip_how">What you copy on %1$s arrives here. Tap Send clipboard to send what you copied on this phone.</string>
     <string name="guide_clip_button">Send clipboard</string>
 
-    <string name="guide_desk_title">See your computer\'s screen on the phone</string>
-    <string name="guide_desk_how">Open Computer screen to watch %1$s, and use this phone as its touchpad and keyboard.</string>
-    <string name="guide_desk_button">Open Computer screen</string>
+    <string name="guide_desk_title">See your %2$s\'s screen on the phone</string>
+    <string name="guide_desk_how">Open %3$s screen to watch %1$s, and use this phone as its touchpad and keyboard.</string>
+    <string name="guide_desk_button">Open %3$s screen</string>
 
     <string name="guide_extend_title">Use the phone as a second screen</string>
-    <string name="guide_extend_how">In Computer screen, choose Extend. This phone becomes a second screen: drag windows onto it.</string>
+    <string name="guide_extend_how">In %3$s screen, choose Extend. This phone becomes a second screen: drag windows onto it.</string>
 
-    <string name="guide_share_title">Share your phone\'s screen to the computer</string>
+    <string name="guide_share_title">Share your phone\'s screen to the %2$s</string>
     <string name="guide_share_how">%1$s shows this phone\'s screen in a window.</string>
     <string name="guide_share_button">Share this screen</string>
 
-    <string name="guide_notif_title">Phone notifications on the computer</string>
+    <string name="guide_notif_title">Phone notifications on the %2$s</string>
     <string name="guide_notif_how">This phone\'s notifications show on %1$s, and you can reply from there.</string>
     <string name="guide_notif_button">Notification settings</string>
 
@@ -78,11 +78,11 @@
 
     <string name="guide_find_title">Find my phone</string>
     <string name="guide_find_how">Lost this phone? Ring it from %1$s, even when it is on silent. From here you can ring %1$s.</string>
-    <string name="guide_find_button">Ring your computer</string>
+    <string name="guide_find_button">Ring your %2$s</string>
 
     <string name="guide_lock_title">Lock and unlock</string>
     <string name="guide_lock_how">Lock %1$s from here, and unlock it too once %1$s allows it.</string>
-    <string name="guide_lock_button">Lock your computer</string>
+    <string name="guide_lock_button">Lock your %2$s</string>
 
     <string name="guide_glide_title">Glide: the mouse moves onto the phone</string>
     <string name="guide_glide_how">Move %1$s\'s mouse past the edge of its screen and it carries on here.</string>

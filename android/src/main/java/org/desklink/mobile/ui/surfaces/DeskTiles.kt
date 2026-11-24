@@ -29,6 +29,15 @@ abstract class DeskTileService(private val kind: TileKind) : TileService() {
             val ui = DeskSurfaceRules.tile(kind, desk, service.getString(R.string.surfaces_not_connected), service.getString(R.string.settings_saving), desk?.let { service.getString(R.string.settings_turn_on_at, it.name) }.orEmpty())
             tile.state = ui.state
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = ui.subtitle
+            // Named for the connected device ("Lock tablet"); the manifest label is the fallback with no device.
+            DeskSurfaces.currentDesk(service)?.let { d ->
+                val word = service.getString(org.desklink.mobile.ui.compose.screen.home.HomeDerive.peerWord(d.deviceType)).lowercase()
+                when (kind) {
+                    TileKind.LOCK -> tile.label = service.getString(R.string.home_lock_of, d.name, word)
+                    TileKind.RING -> tile.label = service.getString(R.string.home_ring_of, d.name, word)
+                    else -> {}
+                }
+            }
             tile.contentDescription = "${tile.label}, ${ui.subtitle}"
             tile.updateTile()
         }

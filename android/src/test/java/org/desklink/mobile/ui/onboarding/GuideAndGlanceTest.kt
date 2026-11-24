@@ -94,7 +94,7 @@ class GuideAndGlanceTest {
                 "Terminals on both", "Notes on both", "Find my phone", "Lock and unlock", "Glide: the mouse moves onto the phone",
                 "Widgets and Quick Settings tiles", "Top-bar menu", "Can't connect?",
             ),
-            Guide.cards.map { s(it.title) },
+            Guide.cards.map { compose.activity.getString(it.title, "x", "computer", "Computer") },
         )
     }
 
