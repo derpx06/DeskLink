@@ -8,8 +8,8 @@
 //! advertised to peers, which grey the feature with the reason
 //! (`docs/ADDING-A-PLATFORM.md`).
 //!
-//! One [`Platform`] is built at start-up (`Platform::linux()` in the
-//! application) and handed to the daemon; there are no globals. Every trait is
+//! One [`Platform`] is built once (`Platform::current()`); the daemon is
+//! handed it, and callers with no context of their own ask for it. Every trait is
 //! `Send + Sync` and every method may be called from any thread unless its
 //! doc says otherwise. Methods never panic on a missing OS facility: they
 //! return `None`, `false` or an `Err` with words for the person.
@@ -166,5 +166,14 @@ impl Platform {
     /// The Linux adapters (portals, logind, freedesktop bus services).
     pub fn linux() -> Self {
         super::linux::platform()
+    }
+
+    /// The process's one platform: the adapters of the OS this build runs
+    /// on, built on first use. The application, the daemon and every caller
+    /// without a context of its own (a window row, a worker thread, a free
+    /// function) get the same instance, so no service is built twice.
+    pub fn current() -> Self {
+        static CURRENT: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
+        CURRENT.get_or_init(Platform::linux).clone()
     }
 }

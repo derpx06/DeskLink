@@ -181,6 +181,6 @@ impl InputInjector for PortalInput {
         crate::device_links::webrtc::remote_desktop_portal::portal_available()
     }
     fn preauthorize(&self, device_id: &str) -> Result<bool, String> {
-        crate::device_links::webrtc::preauthorize_remote_control(device_id)
+        crate::device_links::webrtc::remote_desktop_portal::preauthorize_remote_control(device_id)
     }
 }

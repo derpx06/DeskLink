@@ -259,8 +259,11 @@ pub(super) fn handle_peer_envelope(
                 // (a 268 MB frame composited and encoded at up to 60 fps).
                 match size
                     .filter(|(width, height)| extend_size_ok(*width, *height))
-                    .filter(|_| crate::device_links::webrtc::virtual_display::supported())
-                {
+                    .filter(|_| {
+                        crate::platform::Platform::current()
+                            .capture
+                            .virtual_display_supported()
+                    }) {
                     Some(size) => request.extend = Some(size),
                     None => {
                         return deny_view(

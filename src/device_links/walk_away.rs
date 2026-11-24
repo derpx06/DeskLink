@@ -229,7 +229,10 @@ fn with<R>(use_watch: impl FnOnce(&mut Watch) -> R) -> Option<R> {
 pub(crate) fn observe(id: &str, seen: Seen) -> Option<Step> {
     with(|watch| {
         watch.observe_when_idle(id, seen, Instant::now(), &mut || {
-            crate::device_links::logind::idle_hint().unwrap_or(false)
+            crate::platform::Platform::current()
+                .lock
+                .idle_hint()
+                .unwrap_or(false)
         })
     })
     .flatten()

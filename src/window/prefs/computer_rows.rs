@@ -39,7 +39,7 @@ pub(super) fn add_forward_rows(
     daemon: &DaemonHandle,
     settings: &AppSettings,
 ) {
-    if let Some(reason) = crate::device_links::desk_notifications::unavailable() {
+    if let Some(reason) = crate::platform::Platform::current().notifier.unavailable() {
         let row = adw::ActionRow::builder()
             .title("Send this computer's notifications to the device")
             .subtitle(esc(reason))

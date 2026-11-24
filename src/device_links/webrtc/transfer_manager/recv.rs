@@ -1229,10 +1229,9 @@ impl Engine {
                 || crate::device_links::config::app_settings()
                     .shares_clipboard_with(&incoming.device_id)
             {
-                crate::device_links::daemon::clipboard::image_from_phone(
-                    &bytes,
-                    incoming.capture_id.is_some(),
-                );
+                crate::platform::Platform::current()
+                    .clipboard
+                    .set_image_from_peer(&bytes, incoming.capture_id.is_some());
             }
             return Ok(std::path::PathBuf::from(&incoming.filename));
         }

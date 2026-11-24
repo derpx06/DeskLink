@@ -546,9 +546,9 @@ pub(crate) fn copy_snippet(id: &str) {
         .into_iter()
         .find(|snippet| snippet.id == id)
     {
-        Some(snippet) => {
-            crate::device_links::daemon::clipboard::set_clipboard_text_from_remote(&snippet.text)
-        }
+        Some(snippet) => crate::platform::Platform::current()
+            .clipboard
+            .set_text_from_peer(&snippet.text),
         None => debug_log!("[DeskLink] No snippet {id} to copy"),
     }
 }

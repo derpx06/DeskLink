@@ -261,7 +261,9 @@ pub(in crate::window) fn approve_remote_control(window: &DesklinkWindow, id: &st
     glib::spawn_future_local(async move {
         let worker_id = id.clone();
         let outcome = gio::spawn_blocking(move || {
-            crate::device_links::webrtc::preauthorize_remote_control(&worker_id)
+            crate::platform::Platform::current()
+                .input
+                .preauthorize(&worker_id)
         })
         .await
         .unwrap_or_else(|_| Err("The approval was interrupted".to_string()));

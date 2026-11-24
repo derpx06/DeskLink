@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use super::clipboard::{apply_phone_packet, set_clipboard_text_from_remote};
+use super::clipboard::apply_phone_packet;
 use super::dispatcher::{PacketSource, SharedPacketDispatcher};
 use super::handle::DaemonEvent;
 use super::state::{
@@ -948,7 +948,9 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             if let Some(text) = packet.get_str("text") {
                 // Off means off both ways, here as for clipboard packets.
                 if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
-                    set_clipboard_text_from_remote(text);
+                    crate::platform::Platform::current()
+                        .clipboard
+                        .set_text_from_peer(text);
                 } else {
                     debug_log!("[Clipboard] Shared text from {device_id} ignored: sync is off");
                 }
@@ -1020,7 +1022,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         PACKET_TYPE_NOTIFICATION_REQUEST => {
             // The phone asks once on load (`request: true`): the snapshot.
             match packet.get_str("cancel") {
-                Some(id) => crate::device_links::desk_notifications::close_from_phone(id),
+                Some(id) => crate::platform::Platform::current().notifier.close(id),
                 None if packet.get_bool("request") == Some(true) => {
                     crate::device_links::desk_notifications::send_snapshot(Some(device_id))
                 }

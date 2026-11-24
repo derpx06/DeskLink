@@ -550,7 +550,10 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
             call.number.as_deref(),
             call.contact_name.is_some(),
             &device.name,
-            crate::device_links::logind::locked().unwrap_or(false),
+            crate::platform::Platform::current()
+                .lock
+                .locked()
+                .unwrap_or(false),
             crate::device_links::config::app_settings().caller_on_lock_screen,
         );
         use crate::application::notice_text as text;
@@ -605,7 +608,10 @@ pub(super) fn missed(
     if !settings.calls_on_computer {
         return;
     }
-    let (caller, number) = if crate::device_links::logind::locked().unwrap_or(false)
+    let (caller, number) = if crate::platform::Platform::current()
+        .lock
+        .locked()
+        .unwrap_or(false)
         && !settings.caller_on_lock_screen
     {
         (None, None)

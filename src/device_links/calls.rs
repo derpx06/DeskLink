@@ -390,7 +390,7 @@ pub(crate) fn hold_media(device_id: &str, in_call: bool) {
             // and a resume after it is harmless (nothing was recorded).
             HoldStep::Pause if !pause_media_on_call() => {}
             HoldStep::Pause => {
-                let paused = super::mpris::pause_playing();
+                let paused = crate::platform::Platform::current().media.pause_playing();
                 if let Ok(mut hold) = HOLD.lock() {
                     hold.get_or_insert_with(MediaHold::default).record(paused);
                 }
@@ -401,7 +401,7 @@ pub(crate) fn hold_media(device_id: &str, in_call: bool) {
                     .lock()
                     .map(|mut hold| hold.get_or_insert_with(MediaHold::default).take_paused())
                     .unwrap_or_default();
-                super::mpris::play(&players);
+                crate::platform::Platform::current().media.play(&players);
             }
             HoldStep::Nothing => {}
         }

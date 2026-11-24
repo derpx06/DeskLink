@@ -647,7 +647,9 @@ pub(super) fn handle_capture_message(
     use crate::device_links::webrtc::capture::{self, Outcome};
     match capture::handle(device_id, phone, message) {
         Outcome::Text { kind, text } => {
-            crate::device_links::daemon::clipboard::set_clipboard_text_from_remote(&text);
+            crate::platform::Platform::current()
+                .clipboard
+                .set_text_from_peer(&text);
             let wifi = (kind == "qr").then(|| capture::wifi(&text)).flatten();
             let event = match wifi {
                 Some(network) => DaemonEvent::WifiFromPhone {

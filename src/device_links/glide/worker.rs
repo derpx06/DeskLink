@@ -44,8 +44,8 @@ fn person_is_here(device: &str) -> bool {
         return true;
     }
     let _ = device;
-    crate::device_links::logind::locked() != Some(true)
-        && crate::device_links::logind::idle_hint() != Some(true)
+    let lock = crate::platform::Platform::current().lock;
+    lock.locked() != Some(true) && lock.idle_hint() != Some(true)
 }
 
 /// The barrier is armed only for a phone whose link is ready, that is not
@@ -113,7 +113,7 @@ fn send_clipboard(device: &str) {
         .spawn(move || {
             // The same guard as the clipboard sync: a password manager's
             // secret never follows the pointer (I6).
-            let text = if crate::device_links::daemon::clipboard::clipboard_is_password() {
+            let text = if crate::platform::Platform::current().clipboard.is_password() {
                 String::new()
             } else {
                 arboard::Clipboard::new()

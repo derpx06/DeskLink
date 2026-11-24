@@ -15,7 +15,6 @@ pub(crate) mod virtual_display;
 // The one portal entry point the UI may call: asking for consent, not input.
 #[cfg(debug_assertions)]
 pub(crate) use coordinator::debug_inject_desktop_input;
-pub(crate) use remote_desktop_portal::preauthorize_remote_control;
 pub(crate) mod remote_session;
 pub(crate) mod screen;
 mod signaling;

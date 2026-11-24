@@ -83,8 +83,6 @@ mod imp {
         /// connected and reachable until the user picks Quit.
         pub hold: RefCell<Option<gio::ApplicationHoldGuard>>,
         pub tray: RefCell<Option<Box<dyn crate::platform::TrayHandle>>>,
-        /// The OS services, built once on first use (start-up).
-        pub platform: std::cell::OnceCell<crate::platform::Platform>,
         /// Whether this run already said that closing the window leaves
         /// DeskLink running without a tray.
         pub told_hidden: RefCell<bool>,
@@ -490,10 +488,7 @@ impl DesklinkApplication {
     /// The OS services, built once (the Linux adapters); everything below the
     /// window gets them from here by injection.
     pub(crate) fn platform(&self) -> crate::platform::Platform {
-        self.imp()
-            .platform
-            .get_or_init(crate::platform::Platform::linux)
-            .clone()
+        crate::platform::Platform::current()
     }
 
     /// Whether a tray host is showing DeskLink's StatusNotifierItem.
