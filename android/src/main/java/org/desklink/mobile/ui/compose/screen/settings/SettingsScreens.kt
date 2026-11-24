@@ -201,6 +201,8 @@ class SettingsActions(
     val onContacts: (Boolean) -> Unit = {},
     val onActivity: (Boolean) -> Unit = {},
     val onPairAnother: () -> Unit = {},
+    val onYourDevices: () -> Unit = {},
+    val onShowCode: () -> Unit = {},
     val onSendClipboard: () -> Unit = {},
     val onChooseNotificationApps: () -> Unit = {},
     val onAddTiles: () -> Unit = {},

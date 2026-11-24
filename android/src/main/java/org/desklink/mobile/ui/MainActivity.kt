@@ -483,7 +483,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     /** The screens a pairing passes through: the first-run permissions step (a desk may start the pairing while it is open), scan and compare codes. */
-    private fun isPairingRoute(route: String) = route == SETUP || route == SCAN || route.startsWith(PAIR_PREFIX)
+    private fun isPairingRoute(route: String) = route == SETUP || route == SCAN || route == SHOW_CODE || route.startsWith(PAIR_PREFIX)
 
     /** A pairing completed: the scan and pair screens go, anything else stays (the checklist may already be up, whichever finished first). */
     private fun settleAfterPairing() {
@@ -578,6 +578,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 holder.SaveableStateProvider(route) { Screen(route, paired) }
             }
             org.desklink.mobile.ui.compose.update.UpdatePromptHost(updateUi.sheetModel, updateUi.sheetActions)
+            IntroductionPrompt()
             legacyDialog?.let { LegacyDialogHost(it) { legacyDialog = null } }
             // A computer's ask waiting for the person: on top of every screen, with the notification's own Allow / Not now.
             org.desklink.mobile.ui.compose.components.IncomingAsksBanner(
@@ -654,6 +655,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 push(SCAN)
             }
             route == SCAN -> ScanRoute()
+            route == SHOW_CODE -> ShowCodeRoute()
+            route == DEVICES -> YourDevicesRoute()
             route.startsWith(PAIR_PREFIX) -> PairRoute(route.removePrefix(PAIR_PREFIX))
             route == SETTINGS -> SettingsContent(device)
             route.startsWith(VIEWER_PREFIX) -> ViewerRoute(route.removePrefix(VIEWER_PREFIX))
@@ -1254,6 +1257,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onClose = ::pop,
             onCameraError = { showMessage(getString(R.string.scan_camera_error)) },
             onTypeAddress = { startActivity(Intent(this, org.desklink.mobile.ui.CustomDevicesActivity::class.java)) },
+            onShowCode = { pop(); push(SHOW_CODE) },
         )
         QrProgress()
         qrConflict?.let { (code, name) ->
@@ -1355,6 +1359,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             return
         }
         val code = QrPairing.parse(text)
+        // A code for one other device: refused at once, and it is not a wrong proof (nothing is sent).
+        if (code?.scannerId != null && code.scannerId != org.desklink.mobile.helpers.DeviceHelper.getDeviceId(this)) {
+            qrFlow.reject(getString(R.string.qr_error_other_scanner))
+            return
+        }
         if (code == null) {
             // The camera stays off until the person scans again, or the same wrong code would be read over and over.
             qrFlow.reject(getString(R.string.qr_not_a_pairing_code))
@@ -1367,6 +1376,81 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             qrFlow.reject(null)
             qrConflict = code to conflict.name
         }
+    }
+
+    /** This device SHOWS a pairing code (docs/ANY-TO-ANY.md 5.1); a scanner's valid proof is approved here with the existing consent. */
+    @Composable
+    private fun ShowCodeRoute() {
+        var round by rememberSaveable { mutableIntStateOf(0) }
+        val code = androidx.compose.runtime.remember(round) { org.desklink.mobile.QrShower.start(this) }
+        val matrix = androidx.compose.runtime.remember(code) { org.desklink.mobile.QrShower.matrix(org.desklink.mobile.QrShower.text(code)) }
+        val asking by org.desklink.mobile.QrShower.approving.collectAsState()
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!isChangingConfigurations) org.desklink.mobile.QrShower.cancel() } }
+        @Suppress("UNUSED_VARIABLE") val refresh = tick
+        val device = asking?.let { DeskLinkApplication.getInstance().getDevice(it) }
+        LaunchedEffect(device?.pairStatus) {
+            if (device?.isPaired == true) {
+                org.desklink.mobile.QrShower.answered()
+                select(device.deviceId)
+                pop()
+            } else if (device != null && device.pairStatus == PairState.NotPaired) org.desklink.mobile.QrShower.answered()
+        }
+        org.desklink.mobile.ui.compose.screen.pairing.ShowCodeScreen(
+            code = matrix,
+            deviceName = android.os.Build.MODEL ?: "DeskLink",
+            onNewCode = { round++ },
+            onClose = ::pop,
+            asking = device?.takeIf { it.pairStatus == PairState.RequestedByPeer }?.name,
+            onApprove = { device?.acceptPairing() },
+            onRefuse = { device?.cancelPairing(); org.desklink.mobile.QrShower.answered() },
+        )
+    }
+
+    /** "Your devices": every paired device with its state, latency, what it allows and, for two of them, the offer to connect. */
+    @Composable
+    private fun YourDevicesRoute() {
+        @Suppress("UNUSED_VARIABLE") val refresh = tick
+        val paired = HomeModel.pairedDevices()
+        val rows = paired.map { d ->
+            val rtt = androidx.compose.runtime.key(d.deviceId) { org.desklink.mobile.ui.compose.components.rememberConnectionStats(d.deviceId) }?.roundTripTimeMs?.toInt()
+            val kind = org.desklink.mobile.plugins.permissions.PeerKind.of(d.deviceType)
+            val negotiation = if (org.desklink.mobile.webrtc.WebRtcFeatureProfile.peer(d.deviceId) == null) org.desklink.mobile.plugins.permissions.Negotiation.CONNECTING else org.desklink.mobile.plugins.permissions.Negotiation.OK
+            val (available, total, notHere) = org.desklink.mobile.ui.compose.screen.devices.YourDevices.summarise(kind, negotiation, org.desklink.mobile.plugins.permissions.PeerPermissions.get(d.deviceId))
+            org.desklink.mobile.ui.compose.screen.devices.YourDevice(
+                d.deviceId, d.name, kind, d.toUiModel().connection, rtt, available, total, notHere,
+                introducible = d.hasActiveWebRtcFeatureTransport && org.desklink.mobile.webrtc.WebRtcFeatureProfile.peerAccepts(d.deviceId, org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.PACKET_TYPE_INTRODUCE),
+            )
+        }
+        var offered by rememberSaveable { mutableStateOf<String?>(null) }
+        org.desklink.mobile.ui.compose.screen.devices.YourDevicesScreen(
+            rows,
+            onBack = ::pop,
+            offered = offered,
+            onOffer = { p ->
+                val app = DeskLinkApplication.getInstance()
+                val a = app.getDevice(p.a.id); val b = app.getDevice(p.b.id)
+                offered = if (a != null && b != null && org.desklink.mobile.plugins.introduce.Introductions.offer(a, b)) getString(R.string.your_devices_offer_sent, p.a.name, p.b.name) else getString(R.string.your_devices_offer_why)
+            },
+        )
+    }
+
+    /** "Connect to <name>?": the oldest waiting introduction, Decline by default; a yes only lets the two pair when they meet. */
+    @Composable
+    private fun IntroductionPrompt() {
+        val offers by org.desklink.mobile.plugins.introduce.Introductions.offers.collectAsState()
+        LaunchedEffect(offers.size) {
+            // Offers vanish by themselves after 120 s; look again when the oldest is due.
+            kotlinx.coroutines.delay(5_000)
+            org.desklink.mobile.plugins.introduce.Introductions.refresh()
+        }
+        val offer = offers.firstOrNull() ?: return
+        val who = DeskLinkApplication.getInstance().getDevice(offer.introducerId)?.name.orEmpty()
+        org.desklink.mobile.ui.compose.screen.pairing.ConnectOfferDialog(
+            name = offer.name,
+            introducerName = who,
+            onConnect = { org.desklink.mobile.plugins.introduce.Introductions.answer(offer, true) },
+            onDecline = { org.desklink.mobile.plugins.introduce.Introductions.answer(offer, false) },
+        )
     }
 
     @Composable
@@ -1627,6 +1711,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     tick++
                 },
                 onPairAnother = { push(SCAN) },
+                onShowCode = { push(SHOW_CODE) },
+                onYourDevices = { push(DEVICES) },
                 onSendClipboard = { device?.let(::sendClipboard) },
                 onChooseNotificationApps = { device?.getPlugin(NotificationsPlugin::class.java)?.openAppFilter(this) },
                 onAddTiles = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) offerTiles() },
@@ -1837,6 +1923,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         fun messageDue(now: Long, last: Long, every: Long): Boolean = now - last >= every
         private const val HOME = "home"
         private const val SCAN = "scan"
+        private const val SHOW_CODE = "show-code"
+        private const val DEVICES = "devices"
         private const val SETTINGS = "settings"
         private const val ONBOARDING = "onboarding"
         private const val PERMISSIONS = "permissions"

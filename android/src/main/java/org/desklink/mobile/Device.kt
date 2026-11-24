@@ -1103,6 +1103,12 @@ class Device : PacketReceiver {
             return
         }
 
+        if (np.type == DeskLinkProtocol.PACKET_TYPE_PAIR_QR) {
+            // This phone is showing a pairing code: the scanner proves, this side verifies (QrShower).
+            if (!isPaired) QrShower.onProof(this, np)
+            return
+        }
+
         if (np.type == DeskLinkProtocol.PACKET_TYPE_WEBRTC_SIGNAL_V1) {
             if (!isPaired) {
                 Log.w("DeskLink/WebRTC", "Rejected signaling from an unpaired device")

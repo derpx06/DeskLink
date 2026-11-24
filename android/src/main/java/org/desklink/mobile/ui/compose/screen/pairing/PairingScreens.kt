@@ -240,6 +240,8 @@ fun ScanScreen(
     onCameraError: (() -> Unit)? = null,
     /** Pair without a code: add the computer by its address. */
     onTypeAddress: () -> Unit = {},
+    /** Show a code on this device instead of scanning one. */
+    onShowCode: (() -> Unit)? = null,
 ) {
     DarkSystemBars()
     Box(Modifier.fillMaxSize().background(DarkTokens.bg)) {
@@ -283,6 +285,7 @@ fun ScanScreen(
                     Column(m.background(DarkTokens.surface, DeskLinkShape.sheet).padding(top = 8.dp, bottom = 12.dp)) {
                         nearby.forEach { computer -> NearbyRow(computer) { onPairNearby(computer.id) } }
                         TypeAddressRow(onTypeAddress)
+                        onShowCode?.let { ShowCodeRow(it) }
                     }
                 }
                 if (sideBySide) {
@@ -351,6 +354,19 @@ private fun TypeAddressRow(onClick: () -> Unit) {
     ) {
         Icon(painterResource(R.drawable.sym_keyboard), contentDescription = null, tint = ScanLink, modifier = Modifier.size(24.dp))
         Text(stringResource(R.string.scan_type_address), style = org.desklink.mobile.ui.compose.DeskLinkType.section.copy(fontWeight = FontWeight.Medium), color = ScanLink, modifier = Modifier.weight(1f))
+    }
+}
+
+/** "Show a pairing code instead": for a device that has no camera, or two phones with one camera between them. */
+@Composable
+private fun ShowCodeRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(painterResource(R.drawable.sym_qr_code_scanner), contentDescription = null, tint = ScanLink, modifier = Modifier.size(24.dp))
+        Text(stringResource(R.string.scan_show_code), style = org.desklink.mobile.ui.compose.DeskLinkType.section.copy(fontWeight = FontWeight.Medium), color = ScanLink, modifier = Modifier.weight(1f))
     }
 }
 

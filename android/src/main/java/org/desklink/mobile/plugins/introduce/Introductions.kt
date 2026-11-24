@@ -49,6 +49,9 @@ object Introductions {
         return result is IntroductionBook.Result.Accepted
     }
 
+    /** Drops offers that waited too long (the dialog goes). */
+    fun refresh() { offersState.value = book().offers() }
+
     /** The person answered "Connect to <name>?". */
     fun answer(offer: Offer, accept: Boolean) {
         book().answer(offer, accept)

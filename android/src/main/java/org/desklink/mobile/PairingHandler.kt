@@ -417,6 +417,23 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
         })
     }
 
+    /**
+     * The shower of a pairing code got a valid proof: the scanner's request stands as if it had asked, for the certificate on its
+     * link, and the person is asked through the existing consent ([PairingCallback.incomingPairRequest]). False when a negotiation
+     * is already running.
+     */
+    fun beginQrApproval(certificate: Certificate): Boolean {
+        synchronized(stateLock) {
+            if (state != PairState.NotPaired) return false
+            pairingTimestamp = System.currentTimeMillis() / 1000L
+            negotiatedCertificate = certificate
+            state = PairState.RequestedByPeer
+            armTimer()
+        }
+        callback.incomingPairRequest()
+        return true
+    }
+
     /** A link with a different certificate replaced the one being negotiated on. */
     fun abandonNegotiation() {
         val abandoned = synchronized(stateLock) {

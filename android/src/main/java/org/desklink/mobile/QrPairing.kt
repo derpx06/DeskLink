@@ -34,7 +34,12 @@ object QrPairing {
         /** QR v2 (`a`, `p`): every LAN address of the desk and its TCP port, dialled directly. */
         val addresses: List<InetAddress> = emptyList(),
         val port: Int? = null,
-    )
+        /** QR v2 `scannerId`: the one device this code is for, or null for whoever scans. */
+        val scannerId: String? = null,
+    ) {
+        /** The device showing the code (the desktop of a v1 code); it verifies, the scanner proves. */
+        val showerId: String get() = desktopId
+    }
 
     /** Where a scan has got to, for the scan screen (scanning → connecting → verifying → paired). */
     enum class Stage { CONNECTING, VERIFYING }
@@ -45,12 +50,29 @@ object QrPairing {
     var pendingDesktopId: String? = null
         internal set
 
-    /** Parses `desklink://pair?v=1&id=..&fp=..&s=..[&h=ip:port]`, or null if it isn't one. */
+    /** An id as a code carries it: the fixture's short ids included; the certificate fingerprint is what pins the device, not the id. */
+    private fun isCodeId(id: String) = id.matches(Regex("[A-Za-z0-9_-]{1,64}"))
+
+    /**
+     * Parses a pairing code or returns null: v1 `desklink://pair?v=1&id=..&fp=..&s=..[&h=ip:port][&a=..&p=..]` (the shower is `id`), or
+     * v2 `v=2&showerId=..[&scannerId=..]&fp=..&s=..` (docs/ANY-TO-ANY.md 5.1; pinned by `shared/qr_payload.json`). Any other `v`, a
+     * missing id or a key that is not 32 bytes is refused.
+     */
     @JvmStatic
     fun parse(text: String): Code? = runCatching {
         val uri = Uri.parse(text)
-        if (uri.scheme != "desklink" || uri.host != "pair" || uri.getQueryParameter("v") != "1") return null
-        val id = uri.getQueryParameter("id")?.takeIf(DeviceInfo::isValidDeviceId) ?: return null
+        if (uri.scheme != "desklink" || uri.host != "pair") return null
+        val version = uri.getQueryParameter("v")
+        val id: String
+        var scanner: String? = null
+        when (version) {
+            "1" -> id = uri.getQueryParameter("id")?.takeIf(::isCodeId) ?: return null
+            "2" -> {
+                id = uri.getQueryParameter("showerId")?.takeIf(::isCodeId) ?: return null
+                scanner = uri.getQueryParameter("scannerId")?.let { it.takeIf(::isCodeId) ?: return null }
+            }
+            else -> return null
+        }
         val fp = decode(uri.getQueryParameter("fp") ?: return null).takeIf { it.size == 32 } ?: return null
         val secret = decode(uri.getQueryParameter("s") ?: return null).takeIf { it.size == 32 } ?: return null
         // An IP literal on the local network only: never a DNS lookup, and a
@@ -60,7 +82,7 @@ object QrPairing {
             ?.takeIf { it.isNotEmpty() && it.all { c -> c.isDigit() || c == '.' } }
             ?.let { runCatching { InetAddress.getByName(it) }.getOrNull() }
             ?.takeIf { org.desklink.mobile.helpers.isPrivateAddress(it) }
-        Code(id, fp, secret, host, parseAddresses(uri.getQueryParameter("a")), parsePort(uri.getQueryParameter("p")))
+        Code(id, fp, secret, host, parseAddresses(uri.getQueryParameter("a")), parsePort(uri.getQueryParameter("p")), scanner)
     }.getOrNull()
 
     /**
@@ -185,6 +207,8 @@ object QrPairing {
     }
 
     private fun pairBlocking(application: DeskLinkApplication, code: Code, replaceExisting: Boolean, onProgress: (Stage) -> Unit, attempt: Attempt) {
+        // A code naming another scanner is not for this device: refused before anything is dialled or sent.
+        code.scannerId?.let { if (it != DeviceHelper.getDeviceId(application)) error(application.getString(R.string.qr_error_other_scanner)) }
         pendingDesktopId = code.desktopId
         // The old pairing is put back by whoever gets there first (Cancel on the UI thread, or this worker's own failure), once.
         val restored = java.util.concurrent.atomic.AtomicBoolean(false)

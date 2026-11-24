@@ -578,6 +578,8 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
     RowGroup {
         // The computer's name and key are the card at the top of Settings (and Privacy has the encryption row): not said twice here.
         GroupRow(stringResource(R.string.home_pair_another), icon = R.drawable.sym_add, subtitle = stringResource(R.string.sum_home_pair_another), onClick = actions.onPairAnother) { Chevron() }
+        GroupRow(stringResource(R.string.show_code_title), icon = R.drawable.sym_qr_code_scanner, subtitle = stringResource(R.string.sum_show_code), onClick = actions.onShowCode) { Chevron() }
+        GroupRow(stringResource(R.string.your_devices_title), icon = R.drawable.sym_devices, subtitle = stringResource(R.string.sum_your_devices), onClick = actions.onYourDevices) { Chevron() }
     }
     val invalidName = stringResource(R.string.invalid_device_name)
     if (editingName) {
