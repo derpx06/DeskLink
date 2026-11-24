@@ -580,8 +580,13 @@ fn a_peers_report_lives_in_the_store_until_it_is_forgotten() {
     assert_eq!(store::grant_of(&peer, Key::Clipboard), (None, None));
 }
 
+/// The store is bounded and process-wide: the test that fills it must not run
+/// beside one that needs a free place (they raced, and the second one failed).
+static STORE_ROOM: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn unpairing_forgets_what_the_peer_reported() {
+    let _room = STORE_ROOM.lock().unwrap_or_else(|e| e.into_inner());
     let peer = id("unpair");
     assert!(store::on_packet(
         &peer,
@@ -596,6 +601,7 @@ fn unpairing_forgets_what_the_peer_reported() {
 
 #[test]
 fn the_store_is_bounded() {
+    let _room = STORE_ROOM.lock().unwrap_or_else(|e| e.into_inner());
     let report = packet(json!({"grants": {"files": "on"}}));
     let names: Vec<String> = (0..200).map(|n| id(&format!("bound-{n}"))).collect();
     let kept = names
@@ -1067,6 +1073,7 @@ mod compat_matrix {
 
     #[test]
     fn a_disabled_row_says_not_available_on_the_peer_and_a_report_cannot_override_it() {
+        let _room = super::STORE_ROOM.lock().unwrap_or_else(|e| e.into_inner());
         // The desktop's own view of a phone: keep awake, unlock and terminals are not
         // the phone's to host, so they are disabled with the reason, whatever the
         // phone reports; Glide (the phone receives the pointer), calls and DND are
@@ -1124,5 +1131,6 @@ mod compat_matrix {
         }
         caps::forget_peer(phone);
         caps::forget_peer(desk);
+        store::forget(phone);
     }
 }
