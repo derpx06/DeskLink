@@ -44,6 +44,10 @@ pub const PACKET_TYPE_SETTINGS: &str = "desklink.settings";
 /// THIS peer to do to it, both ways. A report, never a command. Must match
 /// `DeskLinkProtocol.PACKET_TYPE_PERMISSIONS` on Android.
 pub const PACKET_TYPE_PERMISSIONS: &str = "desklink.permissions";
+/// Any-to-any introduction (docs/ANY-TO-ANY.md section 5): "connect to this
+/// device?", signed by the introducer's pairing key. Grants nothing by itself.
+/// Must match `DeskLinkProtocol.PACKET_TYPE_INTRODUCE` on Android.
+pub const PACKET_TYPE_INTRODUCE: &str = "desklink.introduce";
 /// Live activities (W13): the phone's ongoing items, phone to desk.
 /// Must match `DeskLinkProtocol.PACKET_TYPE_ACTIVITY` on Android.
 pub const PACKET_TYPE_ACTIVITY: &str = "desklink.activity";

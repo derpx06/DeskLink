@@ -929,7 +929,13 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             Ok(())
         }
         PACKET_TYPE_CLIPBOARD | PACKET_TYPE_CLIPBOARD_CONNECT => {
-            let outcome = apply_phone_packet(&packet, &binding.link.info.name)?;
+            // Off for this phone means off both ways.
+            let outcome =
+                if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
+                    apply_phone_packet(&packet, &binding.link.info.name)?
+                } else {
+                    "ignored: clipboard sync is off for this device"
+                };
             // The Clipboard page shows it now, not at its next look.
             super::state::nudge_tickers();
             debug_log!(
@@ -941,7 +947,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         PACKET_TYPE_SHARE_REQUEST => {
             if let Some(text) = packet.get_str("text") {
                 // Off means off both ways, here as for clipboard packets.
-                if crate::device_links::config::app_settings().clipboard_sync {
+                if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
                     set_clipboard_text_from_remote(text);
                 } else {
                     debug_log!("[Clipboard] Shared text from {device_id} ignored: sync is off");
@@ -1296,6 +1302,17 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             );
             Ok(())
         }
+        // An introduction: a report that a paired device offers another one.
+        // It is checked against the introducer's stored certificate and only
+        // asks this computer's person (`daemon::introductions`).
+        crate::device_links::packet::PACKET_TYPE_INTRODUCE => super::introductions::on_packet(
+            crate::device_links::introductions::global(),
+            config,
+            events,
+            device_id,
+            &packet,
+            crate::device_links::introductions::now_secs(),
+        ),
         PACKET_TYPE_SETTINGS_REQUEST => {
             let (device_id, packet) = (device_id.clone(), packet.clone());
             crate::device_links::desk_features::run_later(move || {

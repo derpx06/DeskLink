@@ -317,6 +317,7 @@ pub mod dispatcher;
 pub mod file_transfer;
 pub mod handle;
 pub mod handshake;
+pub mod introductions;
 pub mod network;
 pub mod packet_handler;
 pub mod pairing_commands;
@@ -437,7 +438,9 @@ impl DaemonWorker {
             Arc::clone(&errors),
         );
         if !cfg!(test) {
-            if crate::device_links::config::app_settings().forward_notifications {
+            if crate::device_links::config::app_settings()
+                .peer_pref_anywhere(crate::device_links::config::PeerPref::ForwardNotifications)
+            {
                 crate::device_links::desk_notifications::start();
             }
             crate::device_links::mpris::start();
@@ -487,6 +490,19 @@ impl DaemonWorker {
                 // device to go unreachable — and the peer is told, so it stops
                 // waiting too.
                 pairing_commands::expire_pairings(&sessions, &devices, unix_secs());
+                // A yes to an introduction: pair with the device it named,
+                // once its link shows the vouched-for certificate.
+                introductions::drive(
+                    &pairing_commands::PairingContext {
+                        sessions: Arc::clone(&sessions),
+                        devices: Arc::clone(&devices),
+                        config: Arc::clone(&config),
+                        errors: Arc::clone(&errors),
+                        events: Arc::clone(&events),
+                    },
+                    super::introductions::global(),
+                    unix_secs(),
+                );
                 // A phone that paired again under a new id may be the same
                 // phone reinstalled: its old record is replaced only when it
                 // is offline and looks like the same machine, and the user is

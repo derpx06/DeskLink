@@ -287,7 +287,9 @@ pub fn current_uri() -> Option<String> {
         .map(|pending| pending.uri.clone())
 }
 
-/// What a scanned code says, in the any-to-any names.
+/// What a scanned code says, in the any-to-any names. (A computer only shows
+/// codes today; this is the scanner's half, pinned by `qr_payload.json`.)
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payload {
     /// 1 or 2 (see the module comment).
@@ -304,6 +306,7 @@ pub struct Payload {
     pub port: Option<u16>,
 }
 
+#[allow(dead_code)]
 /// Parses a `desklink://pair?...` code of either shape. A v1 code names its
 /// shower as `id` and has no scanner; a v2 code needs `showerId`. Anything
 /// else (another version, a missing field, a short key) is refused.

@@ -63,6 +63,13 @@ pub enum DaemonEvent {
     /// A new pairing replaced an older record of the same name that was
     /// offline and looked like the same phone reinstalled.
     PairingReplaced { name: String },
+    /// A paired device offers another one ("Connect to <name>?"): the person
+    /// answers with `AcceptIntroduction` or `DeclineIntroduction`.
+    IntroductionOffered {
+        nonce: String,
+        introducer_name: String,
+        name: String,
+    },
 }
 
 struct DaemonStopGuard(Sender<DaemonCommand>);

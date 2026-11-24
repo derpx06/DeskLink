@@ -340,6 +340,11 @@ impl DesklinkWindow {
                 | DaemonEvent::CaptureNotice { message, .. }
                 | DaemonEvent::GlideNotice { message, .. } => self.show_feature_toast(&message),
                 DaemonEvent::LinkRequest { phone, url } => self.ask_to_open_link(&phone, &url),
+                DaemonEvent::IntroductionOffered {
+                    nonce,
+                    introducer_name,
+                    name,
+                } => self.ask_to_connect(&nonce, &introducer_name, &name),
                 DaemonEvent::LinksHeld { device_id } => {
                     if let Some(app) = self
                         .application()

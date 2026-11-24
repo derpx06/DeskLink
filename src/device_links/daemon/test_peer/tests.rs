@@ -2568,3 +2568,260 @@ fn a_responder_phones_restart_request_revives_a_desk_whose_ladder_is_spent() {
         "the ladder stays capped at its last rung, not reset: {rung}"
     );
 }
+
+// ---- Introductions: B introduces A and C (A and C are the wired pair) ----
+
+mod introductions {
+    use super::*;
+    use crate::device_links::daemon::introductions::{
+        answer, build_introductions, drive, on_packet,
+    };
+    use crate::device_links::introductions::{self as intro, Book};
+
+    const NOW: i64 = 1_790_000_000;
+
+    struct Setup {
+        net: Arc<TestNetwork>,
+        a: TestPeer,
+        c: TestPeer,
+        book_a: Mutex<Book>,
+        book_c: Mutex<Book>,
+        introducer: Arc<Mutex<Config>>,
+        nonce_a: String,
+        nonce_c: String,
+    }
+
+    fn pem(config: &Config) -> String {
+        String::from_utf8(config.certificate().to_pem().unwrap()).unwrap()
+    }
+
+    /// A and C are wired but unpaired; B is paired with both, and each of A
+    /// and C has been offered the other (the offers are open, nobody said yes).
+    fn setup() -> Setup {
+        let net = TestNetwork::new();
+        let (a, c) = peer_pair(&net, "intro-a", "intro-c");
+        let dir = temp_dir("introducer");
+        let mut b = Config::load_from_dir(dir).expect("introducer config");
+        let b_info = b.local_device_info();
+        for peer in [&a, &c] {
+            let info = peer.config.lock().unwrap().local_device_info();
+            let peer_pem = pem(&peer.config.lock().unwrap());
+            b.trust_device(&info, peer_pem).unwrap();
+            peer.config
+                .lock()
+                .unwrap()
+                .trust_device(&b_info, pem(&b))
+                .unwrap();
+        }
+        let introducer = Arc::new(Mutex::new(b));
+        let (id_a, id_c) = (a.local_id(), c.local_id());
+        let packets = build_introductions(&introducer, &id_a, &id_c, NOW).unwrap();
+        assert_eq!(packets.len(), 2);
+        let (book_a, book_c) = (Mutex::new(Book::default()), Mutex::new(Book::default()));
+        let b_id = introducer.lock().unwrap().local_device_id().to_string();
+        for (recipient, packet) in &packets {
+            let (peer, book) = if *recipient == id_a {
+                (&a, &book_a)
+            } else {
+                (&c, &book_c)
+            };
+            on_packet(book, &peer.config, &peer.events, &b_id, packet, NOW).unwrap();
+        }
+        let nonce = |book: &Mutex<Book>| intro::lock(book).offers()[0].intro.nonce.clone();
+        let (nonce_a, nonce_c) = (nonce(&book_a), nonce(&book_c));
+        Setup {
+            net,
+            a,
+            c,
+            book_a,
+            book_c,
+            introducer,
+            nonce_a,
+            nonce_c,
+        }
+    }
+
+    /// Runs the wire until quiet, driving both sides each round.
+    fn settle(s: &mut Setup, now: i64) {
+        for _ in 0..6 {
+            drive(&s.a.commands(), &s.book_a, now);
+            drive(&s.c.commands(), &s.book_c, now);
+            s.net.advance(0);
+            s.a.pump();
+            s.c.pump();
+        }
+    }
+
+    #[test]
+    fn both_yes_pair_without_a_prompt_and_forget_the_introduction() {
+        let mut s = setup();
+        // An offer alone pairs nothing, however long the link is up.
+        settle(&mut s, NOW + 1);
+        assert_eq!(s.a.pair_state(), PairState::NotPaired);
+        assert_eq!(s.c.pair_state(), PairState::NotPaired);
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+
+        answer(&s.a.commands(), &s.book_a, &s.nonce_a, true, NOW + 2);
+        answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 3);
+        settle(&mut s, NOW + 4);
+        assert_eq!(s.a.pair_state(), PairState::Paired);
+        assert_eq!(s.c.pair_state(), PairState::Paired);
+        assert!(s.a.is_trusted() && s.c.is_trusted());
+        // Pinned: each stored the certificate its link presented.
+        assert!(s.a.errors().is_empty() && s.c.errors().is_empty());
+        // Spent.
+        settle(&mut s, NOW + 5);
+        assert!(intro::lock(&s.book_a).expectations(NOW + 5).is_empty());
+        assert!(intro::lock(&s.book_c).expectations(NOW + 5).is_empty());
+        drop(s.introducer);
+    }
+
+    #[test]
+    fn one_yes_is_not_enough_the_other_person_still_sees_the_ordinary_prompt() {
+        let mut s = setup();
+        let a_is_lower = s.a.local_id() < s.c.local_id();
+        if a_is_lower {
+            answer(&s.a.commands(), &s.book_a, &s.nonce_a, true, NOW + 2);
+        } else {
+            answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 2);
+        }
+        settle(&mut s, NOW + 3);
+        let higher = if a_is_lower { &s.c } else { &s.a };
+        assert_eq!(
+            higher.pair_state(),
+            PairState::RequestedByPeer,
+            "a prompt with a key to compare"
+        );
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+        // More rounds change nothing: the higher side never said yes.
+        settle(&mut s, NOW + 4);
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+    }
+
+    #[test]
+    fn the_higher_id_saying_yes_alone_starts_nothing() {
+        let mut s = setup();
+        let a_is_lower = s.a.local_id() < s.c.local_id();
+        if a_is_lower {
+            answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 2);
+        } else {
+            answer(&s.a.commands(), &s.book_a, &s.nonce_a, true, NOW + 2);
+        }
+        settle(&mut s, NOW + 3);
+        assert_eq!(s.a.pair_state(), PairState::NotPaired);
+        assert_eq!(s.c.pair_state(), PairState::NotPaired);
+    }
+
+    #[test]
+    fn a_decline_and_a_timeout_leave_nothing_and_pair_nothing() {
+        let mut s = setup();
+        answer(&s.a.commands(), &s.book_a, &s.nonce_a, false, NOW + 2);
+        answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 2);
+        // c said yes, a declined; c's yes runs out unused.
+        settle(&mut s, NOW + 3);
+        // (If c has the lower id its request makes the ordinary prompt at a.)
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+        let later = NOW + 2 + intro::ACCEPTED_VALID_SECS + 1;
+        settle(&mut s, later);
+        assert!(intro::lock(&s.book_c).expectations(later).is_empty());
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+        // An unanswered offer vanishes, and a late yes is refused.
+        let s2 = setup();
+        let late = NOW + intro::OFFER_WAIT_SECS + 1;
+        drive(&s2.a.commands(), &s2.book_a, late);
+        answer(&s2.a.commands(), &s2.book_a, &s2.nonce_a, true, late);
+        assert!(!s2.a.errors().is_empty(), "told it is no longer open");
+        assert!(intro::lock(&s2.book_a).expectations(late).is_empty());
+    }
+
+    #[test]
+    fn a_link_that_presents_another_certificate_than_vouched_is_not_paired() {
+        let mut s = setup();
+        // A's yes names the right id but the wrong fingerprint (as if the
+        // introducer vouched for another certificate).
+        intro::lock(&s.book_a).forget_peer(&s.c.local_id());
+        let b_id = s.introducer.lock().unwrap().local_device_id().to_string();
+        // Signed by the real introducer, but vouching for another fingerprint.
+        let intro_wrong = intro::Intro {
+            to: s.c.local_id(),
+            name: "c".into(),
+            fingerprint: "0".repeat(64),
+            nonce: intro::new_nonce(NOW + 1).unwrap(),
+        };
+        let packet = intro::packet(
+            s.introducer.lock().unwrap().key(),
+            &b_id,
+            &s.a.local_id(),
+            &intro_wrong,
+        )
+        .unwrap();
+        on_packet(&s.book_a, &s.a.config, &s.a.events, &b_id, &packet, NOW + 1).unwrap();
+        let nonce = intro::lock(&s.book_a)
+            .offers()
+            .last()
+            .unwrap()
+            .intro
+            .nonce
+            .clone();
+        answer(&s.a.commands(), &s.book_a, &nonce, true, NOW + 2);
+        settle(&mut s, NOW + 3);
+        assert_eq!(s.a.pair_state(), PairState::NotPaired);
+        assert!(!s.a.is_trusted());
+        assert!(intro::lock(&s.book_a).expectations(NOW + 3).is_empty());
+        assert!(
+            s.a.errors()
+                .iter()
+                .any(|error| error.contains("did not present the certificate")),
+            "{:?}",
+            s.a.errors()
+        );
+    }
+
+    #[test]
+    fn an_introduction_from_a_device_that_is_not_paired_is_refused_and_replays_too() {
+        let s = setup();
+        let stranger = Config::load_from_dir(temp_dir("stranger")).unwrap();
+        let stranger = Arc::new(Mutex::new(stranger));
+        let packets = build_introductions(&stranger, &s.a.local_id(), &s.c.local_id(), NOW);
+        // The stranger has paired neither: it cannot even build one.
+        assert!(packets.is_err());
+        // A real one, replayed.
+        let b_id = s.introducer.lock().unwrap().local_device_id().to_string();
+        let again =
+            build_introductions(&s.introducer, &s.a.local_id(), &s.c.local_id(), NOW + 1).unwrap();
+        let packet = &again[0].1;
+        let a_packet = if again[0].0 == s.a.local_id() {
+            packet
+        } else {
+            &again[1].1
+        };
+        on_packet(
+            &s.book_a,
+            &s.a.config,
+            &s.a.events,
+            &b_id,
+            a_packet,
+            NOW + 1,
+        )
+        .unwrap();
+        assert!(on_packet(
+            &s.book_a,
+            &s.a.config,
+            &s.a.events,
+            &b_id,
+            a_packet,
+            NOW + 2
+        )
+        .is_err());
+        // From an id this computer never paired.
+        assert!(on_packet(
+            &s.book_a,
+            &s.a.config,
+            &s.a.events,
+            "nobody",
+            a_packet,
+            NOW + 2
+        )
+        .is_err());
+    }
+}

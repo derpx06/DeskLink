@@ -20,6 +20,12 @@ pub enum DaemonCommand {
     AcceptPair(String, Option<String>),
     RejectPair(String),
     Unpair(String),
+    /// "Connect <A> and <B>": offers two paired devices to each other (a
+    /// signed `desklink.introduce` to each). Grants nothing by itself.
+    Introduce(String, String),
+    /// The person's answer to an introduction offered to this computer (by nonce).
+    AcceptIntroduction(String),
+    DeclineIntroduction(String),
     /// "Try again" for a phone that can't be reached: the recovery ladder
     /// starts over and the phone is tried now.
     Reconnect(String),
@@ -69,6 +75,9 @@ pub enum DaemonCommand {
     SetStayAwake(bool),
     /// Share the clipboard with paired phones.
     SetClipboardSync(bool),
+    /// One device's own clipboard / notification forwarding / microphone
+    /// choice (the computer-wide switch is the default for the others).
+    SetPeerPref(String, crate::device_links::config::PeerPref, bool),
     /// Settings -> Calls: this computer's players pause during a call.
     SetPauseMediaOnCall(bool),
     SetCallsOnComputer(bool),
@@ -182,6 +191,21 @@ impl DaemonWorker {
                 self.reject_pair(&device_id);
             }
             DaemonCommand::Unpair(device_id) => self.unpair(&device_id),
+            DaemonCommand::Introduce(a, b) => self.introduce(&a, &b),
+            DaemonCommand::AcceptIntroduction(nonce) => super::introductions::answer(
+                &self.pairing(),
+                crate::device_links::introductions::global(),
+                &nonce,
+                true,
+                crate::device_links::introductions::now_secs(),
+            ),
+            DaemonCommand::DeclineIntroduction(nonce) => super::introductions::answer(
+                &self.pairing(),
+                crate::device_links::introductions::global(),
+                &nonce,
+                false,
+                crate::device_links::introductions::now_secs(),
+            ),
             DaemonCommand::Reconnect(device_id) => {
                 crate::device_links::webrtc::coordinator::reconnect(
                     &device_id,
@@ -369,6 +393,14 @@ impl DaemonWorker {
             DaemonCommand::SetClipboardSync(on) => {
                 self.update_settings(|settings| settings.clipboard_sync = on)
             }
+            DaemonCommand::SetPeerPref(id, pref, on) => {
+                self.update_settings(|settings| settings.set_peer_pref(&id, pref, on));
+                // A device that now (or no longer) gets notifications is
+                // sent its snapshot.
+                if pref == crate::device_links::config::PeerPref::ForwardNotifications {
+                    crate::device_links::desk_notifications::send_snapshot(Some(&id));
+                }
+            }
             DaemonCommand::SetShowNotifications(id, shown) => self.update_settings(|settings| {
                 if shown {
                     settings.hidden_notifications.remove(&id);
@@ -424,6 +456,35 @@ impl DaemonWorker {
             devices: Arc::clone(&self.devices),
             config: Arc::clone(&self.config),
             errors: Arc::clone(&self.errors),
+        }
+    }
+
+    /// Offers `a` and `b` to each other. Each must be able to take it (an
+    /// older build does not), or nothing is sent to either.
+    fn introduce(&self, a: &str, b: &str) {
+        use crate::device_links::packet::PACKET_TYPE_INTRODUCE;
+        if ![a, b]
+            .iter()
+            .all(|id| crate::device_links::features::peer_accepts(id, PACKET_TYPE_INTRODUCE))
+        {
+            push_error(
+                &self.errors,
+                "Both devices must be connected and take introductions".to_string(),
+            );
+            return;
+        }
+        match super::introductions::build_introductions(
+            &self.config,
+            a,
+            b,
+            crate::device_links::introductions::now_secs(),
+        ) {
+            Ok(packets) => {
+                for (recipient, packet) in packets {
+                    crate::device_links::desk_features::send(&recipient, &packet);
+                }
+            }
+            Err(error) => push_error(&self.errors, error),
         }
     }
 

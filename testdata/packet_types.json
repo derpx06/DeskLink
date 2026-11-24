@@ -15,6 +15,7 @@
     "desklink.handoff",
     "desklink.heartbeat",
     "desklink.identity",
+    "desklink.introduce",
     "desklink.lock",
     "desklink.lock.request",
     "desklink.mousepad.request",

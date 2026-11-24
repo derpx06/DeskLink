@@ -575,6 +575,33 @@ impl DesklinkWindow {
         dialog.present(Some(self));
     }
 
+    /// "Connect to <name>?": a paired device offered another one. Declining is
+    /// the default (Enter, Escape and closing all decline); nothing is paired
+    /// by the offer, only by this answer and the pinned handshake after it.
+    pub(super) fn ask_to_connect(&self, nonce: &str, introducer: &str, name: &str) {
+        let (title, body) = connect_words(introducer, name);
+        let dialog = crate::window::ui_kit::alert(Some(&title), Some(&body));
+        dialog.add_response("decline", "_Decline");
+        dialog.add_response("accept", "_Connect");
+        dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("decline"));
+        dialog.set_close_response("decline");
+        let (accept_nonce, decline_nonce) = (nonce.to_string(), nonce.to_string());
+        let daemon = self.daemon();
+        let accept_daemon = daemon.clone();
+        dialog.connect_response(Some("accept"), move |_, _| {
+            if let Some(daemon) = &accept_daemon {
+                daemon.send(DaemonCommand::AcceptIntroduction(accept_nonce.clone()));
+            }
+        });
+        dialog.connect_response(Some("decline"), move |_, _| {
+            if let Some(daemon) = &daemon {
+                daemon.send(DaemonCommand::DeclineIntroduction(decline_nonce.clone()));
+            }
+        });
+        dialog.present(Some(self));
+    }
+
     /// Saves the note being typed, if any: before the app quits.
     pub(crate) fn flush_unsaved(&self) {
         if let Some(page) = self.imp().notes.borrow().as_ref() {
@@ -683,4 +710,21 @@ fn banner_line(words: &str) -> String {
         Some((at, _)) => format!("{}…", &words[..at]),
         None => words.to_string(),
     }
+}
+
+/// The words of the "Connect to <name>?" question: what was offered, by whom,
+/// and what saying yes does and does not do.
+pub(super) fn connect_words(introducer: &str, name: &str) -> (String, String) {
+    let by = if introducer.is_empty() {
+        "A paired device".to_string()
+    } else {
+        introducer.to_string()
+    };
+    (
+        format!("Connect to {name}?"),
+        format!(
+            "{by} offered {name}. Connecting pairs this computer with it; \
+             it can use only what you then allow."
+        ),
+    )
 }
