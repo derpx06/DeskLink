@@ -151,17 +151,15 @@ fn the_words_are_sentence_case_in_computer_and_phone_vocabulary() {
     ];
     for text in all {
         for banned in [
-            "device",
+            // "device" is allowed: the product is any-to-any, so a computer
+            // or a phone is a device. These are the words that name the
+            // wrong thing (the computer is not a PC or a laptop).
             "handset",
             "laptop",
             "PC",
             "Settings > ",
             "server error",
         ] {
-            // "your device ID" is the one place the word is the thing named.
-            if text == words::SHARE_NOTE && banned == "device" {
-                continue;
-            }
             assert!(!text.contains(banned), "{text:?} says {banned:?}");
         }
         let first = text.chars().next().unwrap();
