@@ -1213,7 +1213,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_blocked_desk_off">%1$s isn\'t available on %2$s.</string>
     <string name="home_blocked_same_wifi">%1$s works only on the same Wi-Fi as %2$s.</string>
     <string name="home_blocked_unlock_off">%1$s is off on %2$s.</string>
-    <string name="home_blocked_ask_peer">%1$s is off on %2$s. Only its owner can turn it on there.</string>
+    <string name="home_blocked_ask_peer">%1$s is off on %2$s. Only its owner can allow it there.</string>
     <string name="home_blocked_peer">%1$s can\'t be used on %2$s right now.</string>
     <string name="peer_blocked_accessibility_off">%1$s needs Accessibility turned on at %2$s.</string>
     <string name="peer_blocked_os_permission_missing">%1$s needs a permission that %2$s hasn\'t given DeskLink.</string>
