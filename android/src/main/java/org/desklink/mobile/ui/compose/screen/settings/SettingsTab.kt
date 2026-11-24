@@ -875,24 +875,19 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
     // Glide is a computer's: with a phone or tablet the row stays, greyed, and says why.
     val glideHere = desk.kind == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP
     RowGroup {
-        if (!glideHere) GroupRow(
-            stringResource(R.string.settings_glide, desk.name),
-            icon = R.drawable.sym_mouse,
-            subtitle = stringResource(R.string.settings_not_available_on, desk.name),
-            checked = false,
-            enabled = false,
-            onClick = {},
-            onDisabledClick = { actions.onMessage(context.getString(R.string.settings_not_available_on, desk.name)) },
-        ) else GroupRow(
+        GroupRow(
             stringResource(R.string.settings_glide, desk.name),
             icon = R.drawable.sym_mouse,
             subtitle = when {
+                !glideHere -> stringResource(R.string.settings_not_available_on, desk.name)
                 !desk.glideOn -> stringResource(R.string.settings_glide_off, desk.name)
                 !desk.accessibilityOn -> stringResource(R.string.settings_glide_accessibility, desk.name)
                 else -> stringResource(R.string.settings_glide_on, desk.name)
             },
             // One coherent state: on only when Glide is allowed AND the service can act; otherwise a tap fixes it.
-            checked = desk.glideOn && desk.accessibilityOn,
+            checked = glideHere && desk.glideOn && desk.accessibilityOn,
+            enabled = glideHere,
+            onDisabledClick = if (glideHere) null else ({ actions.onMessage(context.getString(R.string.settings_not_available_on, desk.name)) }),
             onClick = {
                 if (desk.glideOn && !desk.accessibilityOn) AccessibilitySetupActivity.open(context)
                 else {
