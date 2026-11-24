@@ -89,6 +89,21 @@ object ScreenExchange {
         Grant.ON -> HolderAnswer.SKIP_OWN_PROMPT
     }
 
+    /**
+     * Neutral `reason` on a holder's `screen-stopped` (additive: any other string renders generically, an old peer ignores it).
+     * The holder sends one whenever its capture ends, for any cause.
+     */
+    const val STOP_DEVICE_LOCKED = "device_locked"
+    const val STOP_SYSTEM = "system"
+    const val STOP_USER = "user"
+
+    fun stopReason(deviceLocked: Boolean) = if (deviceLocked) STOP_DEVICE_LOCKED else STOP_SYSTEM
+
+    /** A live view whose frames stop for this long shows "Waiting for <peer>" instead of black. */
+    const val FRAME_STALL_MS = 5_000L
+
+    fun frameStalled(lastFrameAtMs: Long, nowMs: Long) = lastFrameAtMs > 0 && nowMs - lastFrameAtMs >= FRAME_STALL_MS
+
     const val REASON_NOT_ALLOWED = "not_allowed"
     const val REASON_BUSY = "busy"
 

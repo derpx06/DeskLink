@@ -72,3 +72,24 @@ class ScreenExchangeFixtureTest {
         assertEquals("me", ScreenExchange.screenOf(WebRtcScreenDirection.PHONE_TO_DESKTOP))
     }
 }
+
+/** A holder's capture ends for any reason: the viewer goes Live -> Stopped carrying the reason; frames that stall are noticed. */
+class ScreenStoppedReasonTest {
+    private val fx = JSONObject(javaClass.getResourceAsStream("/shared/screen_exchange.json")!!.bufferedReader().readText()).getJSONObject("screenStopped")
+
+    @Test
+    fun `reason codes and stall time match the fixture`() {
+        val reasons = fx.getJSONArray("reasons").let { a -> (0 until a.length()).map { a.getString(it) } }
+        assertEquals(reasons, listOf(ScreenExchange.STOP_DEVICE_LOCKED, ScreenExchange.STOP_SYSTEM, ScreenExchange.STOP_USER))
+        assertEquals(fx.getLong("viewerFrameStallMs"), ScreenExchange.FRAME_STALL_MS)
+        assertEquals("device_locked", ScreenExchange.stopReason(true))
+        assertEquals("system", ScreenExchange.stopReason(false))
+    }
+
+    @Test
+    fun `a stall is noticed after five seconds without a frame, never before the first`() {
+        assertFalse(ScreenExchange.frameStalled(0, 60_000))
+        assertFalse(ScreenExchange.frameStalled(1_000, 5_999))
+        assertTrue(ScreenExchange.frameStalled(1_000, 6_000))
+    }
+}

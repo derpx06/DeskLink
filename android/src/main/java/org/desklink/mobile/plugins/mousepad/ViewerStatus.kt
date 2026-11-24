@@ -170,7 +170,18 @@ internal fun viewerStateText(state: org.desklink.mobile.webrtc.ScreenViewerState
     org.desklink.mobile.webrtc.ScreenViewerState.Stopped -> R.string.viewer_stopped
 }
 
-/** Before a phone or tablet's picture: a spinner while asking or waiting for its person, Try again / Close once it ended. */
+/** The reason line of a stopped share; null for no reason or one this build does not know (shown generically, never an error). */
+internal fun stoppedReasonText(reason: String?): Int? = when (reason) {
+    org.desklink.mobile.webrtc.ScreenExchange.STOP_DEVICE_LOCKED -> R.string.viewer_stopped_locked
+    org.desklink.mobile.webrtc.ScreenExchange.STOP_USER -> R.string.viewer_stopped_user
+    org.desklink.mobile.webrtc.ScreenExchange.STOP_SYSTEM -> R.string.viewer_stopped_system
+    else -> null
+}
+
+/**
+ * Before a phone or tablet's picture: a spinner while asking or waiting for its person; once it ended, what happened and
+ * (Stopped) a primary Ask again with Back. [reason] is the peer's `screen-stopped` code.
+ */
 @Composable
 fun PeerViewerStatus(
     state: org.desklink.mobile.webrtc.ScreenViewerState,
@@ -178,23 +189,46 @@ fun PeerViewerStatus(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    reason: String? = null,
 ) {
     val waiting = !org.desklink.mobile.webrtc.ScreenExchange.isEnded(state)
+    val stopped = state == org.desklink.mobile.webrtc.ScreenViewerState.Stopped
     Column(modifier.padding(32.dp).widthIn(max = 520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (waiting) {
             CircularProgressIndicator(Modifier.size(32.dp))
             Spacer(Modifier.height(16.dp))
         }
         Text(
-            stringResource(viewerStateText(state), deviceName),
-            style = MaterialTheme.typography.bodyMedium,
+            stringResource(if (stopped) R.string.viewer_stopped_title else viewerStateText(state), deviceName),
+            style = if (stopped) org.desklink.mobile.ui.compose.DeskLinkType.stateTitle else MaterialTheme.typography.bodyMedium,
+            fontWeight = if (stopped) FontWeight.SemiBold else null,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (stopped) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(stoppedReasonText(reason) ?: R.string.viewer_stopped_generic, deviceName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (!waiting) {
             Spacer(Modifier.height(16.dp))
-            TryAgainOrClose(onRetry, onClose)
+            if (stopped) AskAgainOrBack(onRetry, onClose) else TryAgainOrClose(onRetry, onClose)
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AskAgainOrBack(onAsk: () -> Unit, onBack: () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.viewer_ask_again), onAsk, height = 48.dp)
+        DeskTextButton(stringResource(R.string.viewer_back), onBack)
     }
 }

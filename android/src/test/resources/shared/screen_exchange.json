@@ -25,6 +25,11 @@
     { "from": "Live", "on": "screen-error", "to": "Stopped" },
     { "from": "Live", "on": "release", "to": "Stopped" }
   ],
+  "screenStopped": {
+    "_comment": "The holder sends screen-stopped whenever its capture ends, for any cause. `reason` is additive: unknown values render generically, old peers ignore it. The viewer goes Live -> Stopped.",
+    "reasons": ["device_locked", "system", "user"],
+    "viewerFrameStallMs": 5000
+  },
   "pairs": [
     { "holder": "phone", "viewer": "phone" },
     { "holder": "phone", "viewer": "tablet" },

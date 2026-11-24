@@ -18,6 +18,7 @@ import org.desklink.mobile.helpers.DeviceHelper
 import org.desklink.mobile.helpers.security.RsaHelper
 import org.desklink.mobile.plugins.screen.ScreenControlPlugin
 import org.desklink.mobile.plugins.screen.PhoneScreenCaptureService
+import org.desklink.mobile.plugins.screen.SessionLiveNotification
 import org.desklink.mobile.plugins.mousereceiver.MouseReceiverService
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.session.DeviceManager
@@ -157,7 +158,7 @@ class WebRtcSessionCoordinator(
     /** Tells the screen UI what the viewer state is now (the plugin ignores a repeat). Never under [lock]'s callbacks. */
     private fun pushViewerState() {
         val s = remoteSession.snapshot()
-        device.getPlugin(ScreenControlPlugin::class.java)?.onViewerState(s.viewer)
+        device.getPlugin(ScreenControlPlugin::class.java)?.onViewerState(s.viewer, s.viewerReason)
         if (ScreenExchange.isEnded(s.viewer)) endHearingLocked(notifyPeer = true)
     }
 
@@ -437,6 +438,31 @@ class WebRtcSessionCoordinator(
             )
             publish("ScreenCaptureReady", "VP8")
         }
+    }
+
+    private fun phoneIsLocked(): Boolean = runCatching {
+        context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
+            context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
+    }.getOrDefault(false)
+
+    /** The holder's person is told why the share ended (it was their screen that locked). */
+    private fun postShareStoppedLockedNotice() {
+        @android.annotation.SuppressLint("MissingPermission")
+        fun post() {
+            SessionLiveNotification.ensureChannel(context)
+            androidx.core.app.NotificationManagerCompat.from(context).notify(
+                "share-stopped-" + device.deviceId, 0x5348,
+                androidx.core.app.NotificationCompat.Builder(context, SessionLiveNotification.CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.screen_share_stopped))
+                    .setContentText(context.getString(R.string.screen_share_stopped_locked, device.name))
+                    .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(context.getString(R.string.screen_share_stopped_locked, device.name)))
+                    .setContentIntent(SessionLiveNotification.openApp(context))
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }
+        runCatching { post() }.onFailure { Log.w(TAG, "The share-stopped notice could not be shown (${it.javaClass.simpleName})") }
     }
 
     fun stopPhoneScreenCapture() {
@@ -984,11 +1010,18 @@ class WebRtcSessionCoordinator(
                     return@synchronized
                 }
                 val active = transport
-                if (active?.isReadyForPackets() == true && remoteSession.snapshot().remoteSessionId != null) {
+                val snap = remoteSession.snapshot()
+                if (active?.isReadyForPackets() == true && snap.remoteSessionId != null) {
+                    // A holder ending its own share says screen-stopped (a neutral peer's viewer shows why); else release.
+                    val holderStop = neutralPeer && snap.direction == WebRtcScreenDirection.PHONE_TO_DESKTOP
                     sendRemoteSessionControlLocked(
                         binding,
                         attemptId,
-                        remoteSession.makeMessage(WebRtcRemoteSessionControlKind.RELEASE, attemptId, wire),
+                        if (holderStop) {
+                            remoteSession.makeMessage(WebRtcRemoteSessionControlKind.SCREEN_STOPPED, attemptId, wire, reason = ScreenExchange.STOP_USER)
+                        } else {
+                            remoteSession.makeMessage(WebRtcRemoteSessionControlKind.RELEASE, attemptId, wire)
+                        },
                     )
                 }
                 releaseHeldInput(); remoteSession.stop()
@@ -1380,24 +1413,21 @@ class WebRtcSessionCoordinator(
             }
 
             override fun onScreenCaptureStopped(reason: String) {
+                val locked = phoneIsLocked()
                 device.getPlugin(ScreenControlPlugin::class.java)?.onPhoneCaptureStopped(reason)
                 synchronized(lock) { unwatchDisplay(); audioEndsWithShareLocked() }
                 // The projection token is no longer usable. End only this
                 // foreground capture service; the authenticated WebRTC peer
-                // and pairing remain available for an explicit resume.
+                // and pairing remain available for an explicit new request.
                 context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
-                val paused = synchronized(lock) {
+                val stopped = synchronized(lock) {
                     val active = transport
                     val wire = activeWireBinding
-                    if (remoteSession.snapshot().remoteSessionId == null) {
-                        return@synchronized false
-                    }
+                    val remoteSessionId = remoteSession.snapshot().remoteSessionId ?: return@synchronized false
                     releaseHeldInput()
-                    val remoteSessionId = remoteSession.pauseLocked()
-                    cancelRemoteHeartbeatLocked()
-                    if (
-                        active != null && active.isReadyForPackets() &&
-                        wire != null && remoteSessionId != null &&
+                    // The viewer is told the share ended (docs/ANY-TO-ANY.md section 4), whatever ended it: a viewer left
+                    // with "paused" kept a black picture forever.
+                    if (active != null && active.isReadyForPackets() && wire != null &&
                         activeBinding == binding && activeAttemptId == attemptId
                     ) {
                         runCatching {
@@ -1405,21 +1435,23 @@ class WebRtcSessionCoordinator(
                                 binding,
                                 attemptId,
                                 remoteSession.makeMessage(
-                                    WebRtcRemoteSessionControlKind.PAUSE_LOCKED,
+                                    WebRtcRemoteSessionControlKind.SCREEN_STOPPED,
                                     attemptId,
                                     wire,
                                     remoteSessionId = remoteSessionId,
-                                    reason = reason,
+                                    reason = ScreenExchange.stopReason(locked),
                                 ),
                             )
                         }
                     }
+                    remoteSession.stop()
+                    cancelRemoteHeartbeatLocked()
                     true
                 }
-                // Projection revocation (including lock screen) is a normal
-                // recoverable screen state. Do not replace the authenticated
-                // peer or trigger an ICE-recovery loop.
-                if (paused) publish("ScreenPaused", reason)
+                if (stopped) {
+                    if (locked) postShareStoppedLockedNotice()
+                    publish("ScreenStopped", ScreenExchange.stopReason(locked))
+                }
             }
 
             override fun onConnectionStateChanged(state: WebRtcPeerHealth) {

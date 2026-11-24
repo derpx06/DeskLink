@@ -304,6 +304,7 @@ class WebRtcRemoteSessionController(
 ) {
     /** What this device's viewer shows for the screen it asked for (null until it asks, and for a screen it holds). */
     private var viewer: ScreenViewerState? = null
+    private var viewerReason: String? = null
 
     private var state = WebRtcRemoteSessionState.IDLE
     private var sessionId: String? = null
@@ -355,6 +356,8 @@ class WebRtcRemoteSessionController(
         val screenWidth: Int? = null,
         val screenHeight: Int? = null,
         val viewer: ScreenViewerState? = null,
+        /** The peer's neutral reason code on the `screen-stopped` / `screen-error` that ended the view (any string; see [ScreenExchange.stopReason]). */
+        val viewerReason: String? = null,
     ) {
         /** A desk is still waiting for this phone's screen: a share started now has a session to show it in. */
         val awaitsPhoneScreen: Boolean
@@ -363,7 +366,7 @@ class WebRtcRemoteSessionController(
 
     @Synchronized
     fun snapshot(): Snapshot =
-        Snapshot(state, sessionId, direction, lease != null, screenWidth, screenHeight, viewer)
+        Snapshot(state, sessionId, direction, lease != null, screenWidth, screenHeight, viewer, viewerReason)
 
     @Synchronized
     fun beginView(direction: WebRtcScreenDirection): String {
@@ -375,6 +378,7 @@ class WebRtcRemoteSessionController(
         this.direction = direction
         state = WebRtcRemoteSessionState.REQUESTING_VIEW
         viewer = ScreenViewerState.Requesting.takeIf { direction == WebRtcScreenDirection.DESKTOP_TO_PHONE }
+        viewerReason = null
         return id
     }
 
@@ -579,6 +583,7 @@ class WebRtcRemoteSessionController(
             WebRtcRemoteSessionControlKind.SCREEN_STOPPED -> {
                 if (!isCurrent(message)) return false
                 viewerEvent(if (message.kind == WebRtcRemoteSessionControlKind.RELEASE) ScreenViewerEvent.Release else ScreenViewerEvent.ScreenStopped, fallbackStopped = true)
+                if (message.kind == WebRtcRemoteSessionControlKind.SCREEN_STOPPED) viewerReason = message.reason
                 stopInternal(WebRtcRemoteSessionState.STOPPED)
             }
             WebRtcRemoteSessionControlKind.CONTROL_DENIED -> {
@@ -603,6 +608,7 @@ class WebRtcRemoteSessionController(
             WebRtcRemoteSessionControlKind.SCREEN_ERROR -> {
                 if (!isCurrent(message)) return false
                 viewerEvent(ScreenViewerEvent.ScreenError, fallbackStopped = true)
+                viewerReason = message.reason
                 stopInternal(WebRtcRemoteSessionState.FAILED)
             }
             // Audio is the coordinator's own session; it never moves this one.

@@ -610,6 +610,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 )
             }
             // Live but without control, the amber notice says so (see ImmersiveDesktop).
+            if (plugin?.remoteLive == true && peerIsPhone()) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
             if (plugin?.remoteLive != true) {
                 StatusOverlay(live = plugin?.remoteLive == true, modifier = Modifier.align(if (plugin?.remoteLive == true) Alignment.TopCenter else Alignment.Center))
             }
@@ -650,7 +651,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         // A phone or tablet's screen: the exchange's own states (Requesting, waiting for its approval, declined, timed out, stopped).
         val viewerState = plugin?.viewerState
         if (!live && viewerState != null && viewerState != org.desklink.mobile.webrtc.ScreenViewerState.Live && peerIsPhone()) {
-            PeerViewerStatus(viewerState, deviceName(), onRetry = { requestDesktopScreen() }, onClose = { finish() }, modifier = modifier)
+            PeerViewerStatus(viewerState, deviceName(), onRetry = { requestDesktopScreen() }, onClose = { finish() }, modifier = modifier, reason = plugin.viewerReason)
             return
         }
         if (live) {
@@ -668,6 +669,19 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             onClose = { finish() },
             modifier = modifier,
         )
+    }
+
+    /** Live, but no frame for [org.desklink.mobile.webrtc.ScreenExchange.FRAME_STALL_MS]: say so instead of showing black. Gone when frames resume. */
+    @Composable
+    private fun FrameStallStrip(plugin: ScreenControlPlugin, modifier: Modifier) {
+        var stalled by remember { mutableStateOf(false) }
+        LaunchedEffect(plugin) {
+            while (true) {
+                stalled = org.desklink.mobile.webrtc.ScreenExchange.frameStalled(plugin.lastFrameAt, android.os.SystemClock.elapsedRealtime())
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+        if (stalled) StageStrip(getString(R.string.viewer_waiting_frames, deviceName()), modifier.padding(top = 80.dp, start = 24.dp, end = 24.dp).widthIn(max = 520.dp))
     }
 
     private fun deviceName(): String = DeskNames.of(deviceId)

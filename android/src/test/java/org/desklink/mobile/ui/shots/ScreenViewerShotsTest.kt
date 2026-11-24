@@ -13,6 +13,7 @@ import org.desklink.mobile.webrtc.ScreenViewerState
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -29,6 +30,14 @@ abstract class ScreenViewerShots : ShotTest() {
     @Test fun declined() = shootDark("viewer-declined", state(ScreenViewerState.Declined))
     @Test fun timedOut() = shootDark("viewer-timed-out", state(ScreenViewerState.TimedOut))
     @Test fun stopped() = shootDark("viewer-stopped", state(ScreenViewerState.Stopped))
+
+    private fun stoppedLockedContent() = @Composable {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            PeerViewerStatus(ScreenViewerState.Stopped, "Xiaomi Pad 7", onRetry = {}, onClose = {}, reason = "device_locked")
+        }
+    }
+
+    @Test fun stoppedLocked() = shoot("viewer-stopped-locked", stoppedLockedContent())
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -40,3 +49,16 @@ class LandscapeScreenViewerShots : ScreenViewerShots() { override val form = "la
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-xxhdpi")
 class PhoneScreenViewerShots : ScreenViewerShots() { override val form = "phone" }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w800dp-h1280dp-xxhdpi")
+class TabletScreenViewerShots : ScreenViewerShots() { override val form = "tablet" }
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h780dp-xxhdpi")
+class PhoneLargeFontScreenViewerShots : ScreenViewerShots() {
+    override val form = "phone-font13"
+    @org.junit.Before fun fontScale() = RuntimeEnvironment.setFontScale(1.3f)
+}

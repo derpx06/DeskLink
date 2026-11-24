@@ -60,6 +60,31 @@ class ScreenExchangeSessionsTest {
     }
 
     @Test
+    fun `a share the holder's Android ended is Stopped with the reason, and unknown reasons carry through`() {
+        for (reason in listOf("device_locked", "system", "user", "brand_new_code", null)) {
+            val p = Pair2(true)
+            val id = requested(p)
+            toViewer(p, WebRtcRemoteSessionControlKind.VIEW_GRANTED, id)
+            toViewer(p, WebRtcRemoteSessionControlKind.SCREEN_READY, id, w = 1080, h = 2400)
+            toViewer(p, WebRtcRemoteSessionControlKind.SCREEN_STOPPED, id, reason = reason)
+            assertEquals(ScreenViewerState.Stopped, p.viewer.snapshot().viewer)
+            assertEquals(reason, p.viewer.snapshot().viewerReason)
+        }
+    }
+
+    @Test
+    fun `the old pause-locked no longer leaves a viewer Live, and a new request starts clean`() {
+        val p = Pair2(true)
+        val id = requested(p)
+        toViewer(p, WebRtcRemoteSessionControlKind.VIEW_GRANTED, id)
+        toViewer(p, WebRtcRemoteSessionControlKind.SCREEN_READY, id, w = 1, h = 1)
+        toViewer(p, WebRtcRemoteSessionControlKind.SCREEN_STOPPED, id, reason = "device_locked")
+        p.viewer.beginView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
+        assertEquals(ScreenViewerState.Requesting, p.viewer.snapshot().viewer)
+        assertNull(p.viewer.snapshot().viewerReason)
+    }
+
+    @Test
     fun `the holder saying no is Declined, from asking and from waiting`() {
         val p = Pair2(true)
         val id = requested(p)

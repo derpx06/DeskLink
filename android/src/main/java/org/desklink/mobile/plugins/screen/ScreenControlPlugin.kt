@@ -166,10 +166,20 @@ class ScreenControlPlugin : Plugin() {
     var offeredBy by mutableStateOf<String?>(null)
         private set
 
-    fun onViewerState(state: org.desklink.mobile.webrtc.ScreenViewerState?) {
+    /** Why the peer ended the share (its neutral `reason` code); null when it gave none. */
+    var viewerReason by mutableStateOf<String?>(null)
+        private set
+
+    fun onViewerState(state: org.desklink.mobile.webrtc.ScreenViewerState?, reason: String? = null) {
+        if (reason != viewerReason) viewerReason = reason
         if (state == viewerState) return
         viewerState = state
     }
+
+    /** [android.os.SystemClock.elapsedRealtime] of the latest frame that reached a renderer; 0 before one. */
+    @Volatile
+    var lastFrameAt = 0L
+        private set
 
     fun onScreenOffered(name: String) {
         offeredBy = name
@@ -181,6 +191,7 @@ class ScreenControlPlugin : Plugin() {
 
     /** First frame of the current view reached a renderer. */
     private fun noteRemoteFrame() {
+        lastFrameAt = android.os.SystemClock.elapsedRealtime()
         if (frameSeen.compareAndSet(false, true)) {
             Log.i(TAG, "First desktop frame ${viewRequestedAt?.let { ViewWait.clockMs() - it } ?: -1} ms after the view request")
             remoteLive = true
@@ -329,6 +340,7 @@ class ScreenControlPlugin : Plugin() {
         controlDenial = null
         desktopTextFocus = DesktopTextFocus()
         frameSeen.set(false)
+        lastFrameAt = 0L
         remoteLive = false
         remoteScreenWidth = 0
         remoteScreenHeight = 0
