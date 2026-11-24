@@ -174,7 +174,7 @@ pub(super) fn handle_peer_envelope(
                 .map_err(|error| error.to_string())?;
             if viewing_peer {
                 return deny_view(
-                    &peer,
+                    &*peer,
                     wire,
                     attempt_id,
                     &message.remote_session_id,
@@ -197,7 +197,7 @@ pub(super) fn handle_peer_envelope(
             // refused with a reason, not given a stream nobody decodes.
             if crate::device_links::permissions::local::screen_refused(&wire.peer_device_id) {
                 return deny_view(
-                    &peer,
+                    &*peer,
                     wire,
                     attempt_id,
                     &message.remote_session_id,
@@ -208,7 +208,7 @@ pub(super) fn handle_peer_envelope(
             if crate::device_links::caps::screen_unsupported(&wire.peer_device_id, false).is_some()
             {
                 return deny_view(
-                    &peer,
+                    &*peer,
                     wire,
                     attempt_id,
                     &message.remote_session_id,
@@ -222,7 +222,7 @@ pub(super) fn handle_peer_envelope(
                 message.password.as_deref(),
             ) {
                 return deny_view(
-                    &peer,
+                    &*peer,
                     wire,
                     attempt_id,
                     &message.remote_session_id,
@@ -244,7 +244,7 @@ pub(super) fn handle_peer_envelope(
                 .is_some_and(|display| !matches!(display, "mirror" | "extend"))
             {
                 return deny_view(
-                    &peer,
+                    &*peer,
                     wire,
                     attempt_id,
                     &message.remote_session_id,
@@ -264,7 +264,7 @@ pub(super) fn handle_peer_envelope(
                     Some(size) => request.extend = Some(size),
                     None => {
                         return deny_view(
-                            &peer,
+                            &*peer,
                             wire,
                             attempt_id,
                             &message.remote_session_id,
@@ -287,7 +287,7 @@ pub(super) fn handle_peer_envelope(
             }
             if let Err(error) = started {
                 return deny_view(
-                    &peer,
+                    &*peer,
                     wire,
                     attempt_id,
                     &message.remote_session_id,
@@ -396,7 +396,7 @@ pub(super) fn handle_peer_envelope(
                 }
                 response
             };
-            send_remote_session_message(&peer, wire, &response)?;
+            send_remote_session_message(&*peer, wire, &response)?;
             return Ok(());
         }
         // Recorded under the session lock, acted on after it: stopping a capture
@@ -468,21 +468,21 @@ pub(super) fn handle_peer_envelope(
             crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
             stop_desktop_portal_session(&wire.peer_device_id, None);
             if let Ok(peer) = sessions.active_webrtc_peer(binding, attempt_id) {
-                end_screen_sound(&peer, wire, attempt_id);
+                end_screen_sound(&*peer, wire, attempt_id);
             }
         }
         if let Some(request) = request_control {
             let peer = sessions
                 .active_webrtc_peer(binding, attempt_id)
                 .map_err(|error| error.to_string())?;
-            send_remote_session_message(&peer, wire, &request)?;
+            send_remote_session_message(&*peer, wire, &request)?;
         }
         if viewing_ready {
             // The holder's sound comes with its screen, played once here.
             let peer = sessions
                 .active_webrtc_peer(binding, attempt_id)
                 .map_err(|error| error.to_string())?;
-            ask_screen_sound(&peer, wire, attempt_id)?;
+            ask_screen_sound(&*peer, wire, attempt_id)?;
         }
         return Ok(());
     }

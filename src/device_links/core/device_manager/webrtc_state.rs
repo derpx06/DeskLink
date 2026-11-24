@@ -16,9 +16,9 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: String,
         wire_binding: WebRtcWireBinding,
-        peer: DesktopWebRtcPeer,
+        peer: Box<dyn PeerBackend>,
         transfer_manager: Arc<WebRtcTransferManager>,
-    ) -> Result<Option<Arc<DesktopWebRtcPeer>>, SessionError> {
+    ) -> Result<Option<Arc<dyn PeerBackend>>, SessionError> {
         match self.install_webrtc_peer_with(
             binding,
             attempt_id,
@@ -42,7 +42,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: String,
         wire_binding: WebRtcWireBinding,
-        peer: DesktopWebRtcPeer,
+        peer: Box<dyn PeerBackend>,
         transfer_manager: Arc<WebRtcTransferManager>,
     ) -> Result<Installed, SessionError> {
         self.install_webrtc_peer_with(
@@ -60,7 +60,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: String,
         wire_binding: WebRtcWireBinding,
-        peer: DesktopWebRtcPeer,
+        peer: Box<dyn PeerBackend>,
         transfer_manager: Arc<WebRtcTransferManager>,
         only_if_none: bool,
     ) -> Result<Installed, SessionError> {
@@ -78,7 +78,7 @@ impl DeviceManager {
             {
                 crate::device_links::connection_log::note_ready(&session.device_id, false);
             }
-            let replaced = session.active_webrtc.replace(Arc::new(peer));
+            let replaced = session.active_webrtc.replace(Arc::from(peer));
             session.transfer_manager = Some(transfer_manager);
             session.webrtc_handover = Some(HandoverRuntime::new(attempt_id.clone(), wire_binding));
             session.webrtc_attempt_id = Some(attempt_id);
@@ -91,7 +91,7 @@ impl DeviceManager {
     /// The feature-ready WebRTC peer for `device_id`, and whether its
     /// bootstrap link is the relay (so a host-to-host pair is an internet
     /// IPv6 path, not the LAN).
-    pub fn ready_peer(&self, device_id: &str) -> Option<(Arc<DesktopWebRtcPeer>, bool)> {
+    pub fn ready_peer(&self, device_id: &str) -> Option<(Arc<dyn PeerBackend>, bool)> {
         let sessions = self.sessions.lock().ok()?;
         let session = sessions.get(device_id)?;
         if !session
@@ -112,7 +112,7 @@ impl DeviceManager {
         &self,
         binding: &SessionBinding,
         attempt_id: &str,
-    ) -> Result<Arc<DesktopWebRtcPeer>, SessionError> {
+    ) -> Result<Arc<dyn PeerBackend>, SessionError> {
         self.with_session(binding, |session| {
             if session.webrtc_attempt_id.as_deref() != Some(attempt_id) {
                 return Err(SessionError::StaleBinding);
@@ -164,7 +164,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: &str,
         reason: String,
-    ) -> Result<Option<Arc<DesktopWebRtcPeer>>, SessionError> {
+    ) -> Result<Option<Arc<dyn PeerBackend>>, SessionError> {
         self.with_session(binding, |session| {
             if session.webrtc_attempt_id.as_deref() != Some(attempt_id) {
                 return Err(SessionError::StaleBinding);
@@ -178,7 +178,7 @@ impl DeviceManager {
     /// done while it was offline cannot be undone by its session on return.
     /// Returns the session's WebRTC peer, if any, for the caller to close
     /// outside this lock — a revoked pairing must not leave a peer running.
-    pub fn forget_pairing(&self, device_id: &str) -> Option<Arc<DesktopWebRtcPeer>> {
+    pub fn forget_pairing(&self, device_id: &str) -> Option<Arc<dyn PeerBackend>> {
         let mut sessions = self.sessions.lock().ok()?;
         let session = sessions.get_mut(device_id)?;
         session.pairing = PairingHandler::new(false);
@@ -312,7 +312,7 @@ impl DeviceManager {
     ) -> Result<
         (
             crate::device_links::packet::NetworkPacket,
-            Option<Arc<DesktopWebRtcPeer>>,
+            Option<Arc<dyn PeerBackend>>,
         ),
         SessionError,
     > {
@@ -355,7 +355,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: &str,
         request_id: String,
-    ) -> Result<Arc<DesktopWebRtcPeer>, SessionError> {
+    ) -> Result<Arc<dyn PeerBackend>, SessionError> {
         self.with_session(binding, |session| {
             if session.pairing.state != crate::device_links::pairing::PairState::Paired {
                 return Err(SessionError::NotPaired);

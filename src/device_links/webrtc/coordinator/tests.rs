@@ -484,8 +484,18 @@ impl LiveRig {
         answerer.set_completion_hook(move |c| {
             let _ = tx_a.lock().unwrap().send(c.clone());
         });
-        super::attach_transfer_manager(&offerer, &pair.offerer, &wire_o, None);
-        super::attach_transfer_manager(&answerer, &pair.answerer, &wire_a, None);
+        super::attach_transfer_manager(
+            &offerer,
+            &(pair.offerer.clone() as Arc<dyn crate::device_links::webrtc::PeerBackend>),
+            &wire_o,
+            None,
+        );
+        super::attach_transfer_manager(
+            &answerer,
+            &(pair.answerer.clone() as Arc<dyn crate::device_links::webrtc::PeerBackend>),
+            &wire_a,
+            None,
+        );
         let stop = Arc::new(AtomicBool::new(false));
         let slowest = Arc::new(Mutex::new((Duration::ZERO, Duration::ZERO)));
         let epoch = Instant::now();
@@ -1728,13 +1738,19 @@ fn installing_a_peer_if_none_refuses_a_second_one() {
             &binding,
             "attempt-1".into(),
             wire.clone(),
-            peer(),
+            Box::new(peer()),
             manager(),
         )
         .unwrap();
     assert!(matches!(first, Installed::Replaced(None)));
     match sessions
-        .install_webrtc_peer_if_none(&binding, "attempt-2".into(), wire, peer(), manager())
+        .install_webrtc_peer_if_none(
+            &binding,
+            "attempt-2".into(),
+            wire,
+            Box::new(peer()),
+            manager(),
+        )
         .unwrap()
     {
         Installed::Occupied(unused) => unused.close(),
@@ -1970,7 +1986,7 @@ fn a_link_offers_a_lane_only_with_the_capability_a_config_and_a_local_pair() {
     let config = Arc::new(Mutex::new(Config::load_from_dir(dir.clone()).unwrap()));
     let peer = format!("lane-peer-{}", uuid::Uuid::new_v4());
     let link = |config: Option<Arc<Mutex<Config>>>| super::PeerFileLink {
-        peer: std::sync::Weak::new(),
+        peer: std::sync::Weak::<DesktopWebRtcPeer>::new(),
         wire: WebRtcWireBinding {
             sender_device_id: "desk".into(),
             peer_device_id: peer.clone(),
@@ -2006,7 +2022,7 @@ fn a_link_offers_a_lane_only_with_the_capability_a_config_and_a_local_pair() {
 #[test]
 fn a_stale_path_reading_answers_at_once_and_is_refreshed_in_the_background() {
     let link = super::PeerFileLink {
-        peer: std::sync::Weak::new(),
+        peer: std::sync::Weak::<DesktopWebRtcPeer>::new(),
         wire: WebRtcWireBinding {
             sender_device_id: "desk".into(),
             peer_device_id: "phone".into(),

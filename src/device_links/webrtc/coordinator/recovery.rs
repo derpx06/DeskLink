@@ -76,7 +76,7 @@ pub(super) fn lacking_streaks() -> &'static Mutex<HashMap<String, u32>> {
 /// Two in a row are a phone with an older app, not a slow network.
 const LACKING_STREAK_FOR_UPDATE: u32 = 2;
 
-pub(super) fn note_channels_of(device_id: &str, peer: &DesktopWebRtcPeer) {
+pub(super) fn note_channels_of(device_id: &str, peer: &dyn PeerBackend) {
     let lacks = lacks_liveness_channel(
         peer.channel_open(WebRtcChannel::Control),
         peer.channel_open(WebRtcChannel::Events),

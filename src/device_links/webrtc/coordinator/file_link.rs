@@ -88,7 +88,7 @@ type LanePath = (Option<std::net::IpAddr>, bool);
 /// One peer's file channels, for the transfer manager. Holds the peer weakly:
 /// the peer owns the manager, not the other way round.
 pub(super) struct PeerFileLink {
-    pub(super) peer: std::sync::Weak<DesktopWebRtcPeer>,
+    pub(super) peer: std::sync::Weak<dyn PeerBackend>,
     pub(super) wire: WebRtcWireBinding,
     /// For fast lanes (W18): the stored pairing certificates. `None`: no lane.
     pub(super) config: Option<Arc<Mutex<Config>>>,
@@ -216,7 +216,7 @@ impl FileLink for PeerFileLink {
 /// Binds the peer's file channels to its transfer manager.
 pub(super) fn attach_transfer_manager(
     manager: &Arc<WebRtcTransferManager>,
-    peer: &Arc<DesktopWebRtcPeer>,
+    peer: &Arc<dyn PeerBackend>,
     wire: &WebRtcWireBinding,
     config: Option<Arc<Mutex<Config>>>,
 ) {
@@ -234,11 +234,11 @@ pub(super) fn attach_transfer_manager(
     // Weakly: the peer must never keep its manager (and the manager's thread)
     // alive, nor the other way round.
     let waking = Arc::downgrade(manager);
-    peer.set_file_wake(move || {
+    peer.set_file_wake(Box::new(move || {
         if let Some(manager) = waking.upgrade() {
             manager.wake();
         }
-    });
+    }));
 }
 
 pub(super) fn new_transfer_manager(

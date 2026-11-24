@@ -8,6 +8,7 @@ pub(crate) mod file_lane;
 pub(crate) mod file_protocol;
 mod handover;
 pub(crate) mod ice;
+mod peer_backend;
 mod peer_connection;
 pub(crate) mod remote_desktop_portal;
 pub(crate) mod virtual_display;
@@ -30,6 +31,9 @@ pub use handover::{
     AuthenticationTranscript, HandoverControlKind, HandoverControlMessage, HandoverRuntime,
     HandoverState, HANDOVER_MESSAGE_TYPE,
 };
+pub(crate) use peer_backend::create_peer;
+#[allow(unused_imports)]
+pub use peer_backend::PeerBackend;
 pub(crate) use peer_connection::{plugin_problem, REQUIRED_ELEMENTS};
 #[allow(unused_imports)]
 pub use peer_connection::{DesktopWebRtcPeer, PeerEvent};

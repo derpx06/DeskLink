@@ -95,8 +95,8 @@ pub(super) fn expire_remote_requests(
                     .unwrap_or(1),
                 now_millis(),
             );
-            let _ = send_remote_session_message(&peer, wire, &release);
-            end_screen_sound(&peer, wire, attempt_id);
+            let _ = send_remote_session_message(&*peer, wire, &release);
+            end_screen_sound(&*peer, wire, attempt_id);
         }
         ExpiredRequest::Nothing => {}
     }
@@ -153,7 +153,7 @@ pub(crate) fn start_phone_remote_control(
         .web_rtc_peer
         .as_ref()
         .ok_or_else(|| "DeskLink remote control has no active WebRTC peer".to_string())?;
-    if let Err(error) = send_remote_session_message(peer, wire, &message) {
+    if let Err(error) = send_remote_session_message(&**peer, wire, &message) {
         if let Ok(mut open) = remote_session::sessions().lock() {
             if let Some(session) = open.get_mut(&wire.peer_device_id) {
                 session.stop();
@@ -239,7 +239,7 @@ pub(super) fn take_up_phone_offer(
             denied
         }
     };
-    send_remote_session_message(&peer, wire, &reply)
+    send_remote_session_message(&*peer, wire, &reply)
 }
 
 /// Asks the phone for control again while its screen is being viewed. The
@@ -290,7 +290,7 @@ pub(crate) fn request_phone_control(
         .web_rtc_peer
         .as_ref()
         .ok_or_else(|| "DeskLink remote control has no active WebRTC peer".to_string())?;
-    send_remote_session_message(peer, wire, &message)
+    send_remote_session_message(&**peer, wire, &message)
 }
 
 pub(crate) fn stamp_remote_input(
@@ -353,7 +353,7 @@ pub(super) fn send_remote_heartbeat(
     let peer = sessions
         .active_webrtc_peer(binding, attempt_id)
         .map_err(|error| error.to_string())?;
-    send_remote_session_message(&peer, wire, &message)?;
+    send_remote_session_message(&*peer, wire, &message)?;
     if let Ok(mut open) = remote_session::sessions().lock() {
         if let Some(session) = open.get_mut(&wire.peer_device_id) {
             session.accept(&message, now)?;
@@ -403,7 +403,7 @@ pub(crate) fn stop_phone_remote_control(
     };
     let send_result = if transport.web_rtc_ready {
         if let Some(peer) = &transport.web_rtc_peer {
-            send_remote_session_message(peer, wire, &message)
+            send_remote_session_message(&**peer, wire, &message)
         } else {
             Ok(())
         }
@@ -417,7 +417,7 @@ pub(crate) fn stop_phone_remote_control(
     }
     crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
     if let Some(peer) = &transport.web_rtc_peer {
-        end_screen_sound(peer, wire, &attempt_id);
+        end_screen_sound(&**peer, wire, &attempt_id);
     }
     send_result
 }
@@ -427,7 +427,7 @@ pub(crate) fn stop_phone_remote_control(
 /// this computer sends its own system sound to the same peer (its monitor
 /// would hear what plays here: a loop), nor when one is already asked.
 pub(super) fn ask_screen_sound(
-    peer: &DesktopWebRtcPeer,
+    peer: &dyn PeerBackend,
     wire: &WebRtcWireBinding,
     attempt_id: &str,
 ) -> Result<(), String> {
@@ -457,7 +457,7 @@ pub(super) fn ask_screen_sound(
 /// live system sound to the peer is the share's already, and nothing is
 /// offered while this computer plays that peer's sound (a loop).
 pub(super) fn offer_screen_sound(
-    peer: &DesktopWebRtcPeer,
+    peer: &dyn PeerBackend,
     wire: &WebRtcWireBinding,
     attempt_id: &str,
 ) -> Result<(), String> {
@@ -493,11 +493,7 @@ pub(super) fn offer_screen_sound(
 
 /// The share ended: the sound that went with it ends too (the capture or the
 /// playback stops, the peer is told), and nothing else.
-pub(super) fn end_screen_sound(
-    peer: &DesktopWebRtcPeer,
-    wire: &WebRtcWireBinding,
-    attempt_id: &str,
-) {
+pub(super) fn end_screen_sound(peer: &dyn PeerBackend, wire: &WebRtcWireBinding, attempt_id: &str) {
     use crate::device_links::webrtc::audio_session;
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
@@ -517,7 +513,7 @@ pub(super) fn end_screen_sound(
 /// Refuses a `request-view` and ends this side's session for it, so a denied
 /// request does not linger as `RequestingView` until it times out.
 pub(super) fn deny_view(
-    peer: &DesktopWebRtcPeer,
+    peer: &dyn PeerBackend,
     wire: &WebRtcWireBinding,
     attempt_id: &str,
     remote_session_id: &str,
@@ -576,7 +572,7 @@ fn send_control_message(
         .web_rtc_peer
         .as_ref()
         .ok_or_else(|| "The device is not connected".to_string())?;
-    send_remote_session_message(peer, wire, &message)
+    send_remote_session_message(&**peer, wire, &message)
 }
 
 /// A phone's `audio-*` message (F1 A2): start or stop sending this
@@ -603,17 +599,17 @@ pub(super) fn handle_audio_message(
         Step::Send { id, source, .. } => match peer.start_audio_send(source) {
             Ok(()) => {
                 if let Some(ready) = audio_session::sending_started(device_id, &id, &build) {
-                    send_remote_session_message(&peer, wire, &ready)?;
+                    send_remote_session_message(&*peer, wire, &ready)?;
                 }
             }
             Err(error) => {
                 eprintln!("[DeskLink] Could not send sound to {phone}: {error}");
                 peer.stop_audio_send();
                 let denied = audio_session::sending_failed(device_id, &id, &build);
-                send_remote_session_message(&peer, wire, &denied)?;
+                send_remote_session_message(&*peer, wire, &denied)?;
             }
         },
-        Step::Deny(denied) => send_remote_session_message(&peer, wire, &denied)?,
+        Step::Deny(denied) => send_remote_session_message(&*peer, wire, &denied)?,
         Step::Hear(source) => {
             let output = if source == crate::device_links::webrtc::audio::Source::Mic {
                 crate::device_links::webrtc::audio::Output::Microphone
@@ -747,7 +743,7 @@ pub(crate) fn audio_switch(
             peer.stop_audio_send();
         }
         if let Some(stop) = audio_session::stop(device_id, !sending, &build) {
-            send_remote_session_message(peer, wire, &stop)?;
+            send_remote_session_message(&**peer, wire, &stop)?;
         }
     }
     if !on {
@@ -757,7 +753,7 @@ pub(crate) fn audio_switch(
             peer.stop_audio_playback();
         }
         return match audio_session::stop(device_id, sending, &build) {
-            Some(stop) => send_remote_session_message(peer, wire, &stop),
+            Some(stop) => send_remote_session_message(&**peer, wire, &stop),
             None => Ok(()),
         };
     }
@@ -768,14 +764,14 @@ pub(crate) fn audio_switch(
         }
         let (id, replaced) = audio_session::offer_desk_sound(device_id, &build);
         if let Some(stop) = replaced {
-            send_remote_session_message(peer, wire, &stop)?;
+            send_remote_session_message(&**peer, wire, &stop)?;
         }
         if let Err(error) = peer.start_audio_send(Source::System) {
             audio_session::stop(device_id, true, &build);
             return Err(error);
         }
         return match audio_session::sending_started(device_id, &id, &build) {
-            Some(ready) => send_remote_session_message(peer, wire, &ready),
+            Some(ready) => send_remote_session_message(&**peer, wire, &ready),
             None => Ok(()),
         };
     }
@@ -790,13 +786,13 @@ pub(crate) fn audio_switch(
     // A replaced session's sound stops here; the new one plays on `audio-ready`.
     peer.stop_audio_playback();
     for message in audio_session::ask_phone(device_id, source, &build) {
-        send_remote_session_message(peer, wire, &message)?;
+        send_remote_session_message(&**peer, wire, &message)?;
     }
     Ok(())
 }
 
 pub(super) fn send_remote_session_message(
-    peer: &DesktopWebRtcPeer,
+    peer: &dyn PeerBackend,
     wire: &WebRtcWireBinding,
     message: &remote_session::ControlMessage,
 ) -> Result<(), String> {

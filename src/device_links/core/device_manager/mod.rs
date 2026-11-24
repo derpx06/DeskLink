@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use crate::device_links::pairing::PairingHandler;
 use crate::device_links::webrtc::transfer_manager::WebRtcTransferManager;
-use crate::device_links::webrtc::{DesktopWebRtcPeer, HandoverRuntime, WebRtcWireBinding};
+use crate::device_links::webrtc::{HandoverRuntime, PeerBackend, WebRtcWireBinding};
 
 use super::LinkTransport;
 use super::{

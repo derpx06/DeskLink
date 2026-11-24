@@ -40,6 +40,7 @@ use selected_pair::*;
 use video_sdp::*;
 
 // The crate-facing surface (everything else stays inside).
+pub(crate) use selected_pair::{PathReading, SelectedPair};
 pub(crate) use video_sdp::H264_RECEIVE_LEVEL;
 
 static GST_INIT: OnceLock<Result<(), String>> = OnceLock::new();

@@ -25,11 +25,11 @@ pub(super) fn install_responder(
     config: Arc<Mutex<Config>>,
     devices: Arc<Mutex<HashMap<String, DeviceView>>>,
     events: Arc<Mutex<Vec<DaemonEvent>>>,
-) -> Result<Arc<DesktopWebRtcPeer>, String> {
+) -> Result<Arc<dyn PeerBackend>, String> {
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = DesktopWebRtcPeer::new(false, sender, &ice_config_for(&binding, &config))?;
+    let peer = create_peer(false, sender, &ice_config_for(&binding, &config))?;
     let replaced = sessions
         .install_webrtc_peer(
             &binding,
@@ -702,7 +702,7 @@ pub(super) fn rebuild_peer(
 ) {
     match sessions.clear_webrtc_if_current(binding, attempt_id, reason.clone()) {
         Ok(Some(peer)) => {
-            note_channels_of(&binding.device_id, &peer);
+            note_channels_of(&binding.device_id, &*peer);
             peer.close();
         }
         Ok(None) => {}

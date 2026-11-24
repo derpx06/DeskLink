@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use crate::device_links::pairing::PairingHandler;
 use crate::device_links::webrtc::transfer_manager::WebRtcTransferManager;
-use crate::device_links::webrtc::{DesktopWebRtcPeer, HandoverRuntime};
+use crate::device_links::webrtc::{HandoverRuntime, PeerBackend};
 
 use super::SessionLink;
 
@@ -75,7 +75,7 @@ pub struct DeviceSession {
     pub active_link: Option<Arc<SessionLink>>,
     /// The only WebRTC peer allowed to carry traffic for this logical session.
     /// It is replaced together with the bootstrap link generation.
-    pub active_webrtc: Option<Arc<DesktopWebRtcPeer>>,
+    pub active_webrtc: Option<Arc<dyn PeerBackend>>,
     /// Checkpoint owner shared by the peer worker and desktop commands. It is
     /// cleared with the peer so an old generation cannot resume a transfer on
     /// a replacement connection.
@@ -151,7 +151,7 @@ impl DeviceSession {
     /// relationship.  Pairing changes must never leave an old WebRTC peer or
     /// handover attempt behind: a later re-pair would otherwise see a peer as
     /// already installed and skip negotiation.
-    pub fn clear_webrtc_state(&mut self) -> Option<Arc<DesktopWebRtcPeer>> {
+    pub fn clear_webrtc_state(&mut self) -> Option<Arc<dyn PeerBackend>> {
         if self
             .webrtc_handover
             .as_ref()

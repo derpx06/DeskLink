@@ -54,9 +54,9 @@ use super::terminal_bridge::{self, TerminalEvent};
 use super::terminal_protocol::{TERMINAL_CHUNK_MESSAGE_TYPE, TERMINAL_CONTROL_MESSAGE_TYPE};
 use super::transfer_manager::{FileLink, WebRtcTransferManager};
 use super::{
-    AuthenticationTranscript, DesktopWebRtcPeer, HandoverControlKind, HandoverControlMessage,
-    PeerEvent, SignalingMessageType, WebRtcChannel, WebRtcEnvelope, WebRtcPacketBridge,
-    WebRtcSignalingMessage, WebRtcWireBinding, HANDOVER_MESSAGE_TYPE,
+    create_peer, AuthenticationTranscript, HandoverControlKind, HandoverControlMessage,
+    PeerBackend, PeerEvent, SignalingMessageType, WebRtcChannel, WebRtcEnvelope,
+    WebRtcPacketBridge, WebRtcSignalingMessage, WebRtcWireBinding, HANDOVER_MESSAGE_TYPE,
 };
 use crate::device_links::daemon::state::mark_error;
 
@@ -190,7 +190,7 @@ fn start_claimed(
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = DesktopWebRtcPeer::new(true, sender, &ice_config_for(&binding, &config))?;
+    let peer = create_peer(true, sender, &ice_config_for(&binding, &config))?;
     // Only if the session still has none, under the install's own lock.
     let replaced = match sessions
         .install_webrtc_peer_if_none(

@@ -14,7 +14,7 @@ use super::*;
 pub struct FeatureTransportSnapshot {
     pub binding: SessionBinding,
     pub paired: bool,
-    pub web_rtc_peer: Option<Arc<DesktopWebRtcPeer>>,
+    pub web_rtc_peer: Option<Arc<dyn PeerBackend>>,
     pub transfer_manager: Option<Arc<WebRtcTransferManager>>,
     pub web_rtc_wire: Option<WebRtcWireBinding>,
     pub web_rtc_ready: bool,
@@ -24,9 +24,9 @@ pub struct FeatureTransportSnapshot {
 #[allow(clippy::large_enum_variant)] // the refused peer is handed back whole, once per race
 pub enum Installed {
     /// The peer is the session's now; the one it replaced, if any.
-    Replaced(Option<Arc<DesktopWebRtcPeer>>),
+    Replaced(Option<Arc<dyn PeerBackend>>),
     /// The session already had a peer: the new one comes back, unused.
-    Occupied(DesktopWebRtcPeer),
+    Occupied(Box<dyn PeerBackend>),
 }
 
 #[allow(dead_code)]
@@ -63,7 +63,7 @@ pub struct RegistrationResult {
     pub binding: SessionBinding,
     pub replaced_link: Option<Arc<SessionLink>>,
     pub replaced_generation: Option<ConnectionGeneration>,
-    pub replaced_webrtc: Option<Arc<DesktopWebRtcPeer>>,
+    pub replaced_webrtc: Option<Arc<dyn PeerBackend>>,
 }
 
 #[allow(dead_code)]
@@ -81,7 +81,7 @@ pub struct DisconnectResult {
     /// logical session and must not be cancelled with that socket.
     pub feature_transport_retained: bool,
     pub link: Option<Arc<SessionLink>>,
-    pub webrtc: Option<Arc<DesktopWebRtcPeer>>,
+    pub webrtc: Option<Arc<dyn PeerBackend>>,
 }
 
 /// The outcome of one liveness pass: who to probe, and who has gone.

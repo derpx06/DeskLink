@@ -390,3 +390,18 @@ fn os_services_are_reached_through_the_platform_except_the_allowlist() {
         }
     }
 }
+
+/// (e) The webrtcbin peer is named only by its own module, the backend seam
+/// and the re-export; everything else talks to `PeerBackend`.
+#[test]
+fn only_the_peer_backend_seam_names_the_webrtcbin_peer() {
+    for (rel, code) in sources() {
+        let allowed = rel.starts_with("device_links/webrtc/peer_connection/")
+            || rel == "device_links/webrtc/peer_backend.rs"
+            || rel == "device_links/webrtc/mod.rs";
+        assert!(
+            allowed || !code.contains("DesktopWebRtcPeer"),
+            "{rel} names DesktopWebRtcPeer: talk to PeerBackend"
+        );
+    }
+}

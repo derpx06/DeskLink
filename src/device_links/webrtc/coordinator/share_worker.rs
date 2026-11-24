@@ -17,7 +17,7 @@ use super::*;
 struct PortalWorkerCleanup {
     device_id: String,
     id: u64,
-    peer: Arc<DesktopWebRtcPeer>,
+    peer: Arc<dyn PeerBackend>,
     /// Dropped last of all: tells a share waiting to replace this one.
     _done: mpsc::Sender<()>,
 }
@@ -28,7 +28,7 @@ struct PortalWorkerCleanup {
 /// PLAYING `pipewiresrc` (`not-negotiated`, `not-linked`).
 struct StopCaptureFirst {
     id: u64,
-    peer: Arc<DesktopWebRtcPeer>,
+    peer: Arc<dyn PeerBackend>,
 }
 
 impl Drop for StopCaptureFirst {
@@ -169,7 +169,7 @@ fn start_extended_display(
     device_id: &str,
     id: u64,
     cancel: &std::sync::atomic::AtomicBool,
-    peer: &Arc<DesktopWebRtcPeer>,
+    peer: &Arc<dyn PeerBackend>,
     request: crate::device_links::webrtc::screen::ScreenRequest,
     pixels: (i32, i32),
 ) -> Result<
@@ -207,12 +207,12 @@ fn start_extended_display(
     let before = virtual_display::connectors();
     start_capture_retrying(cancel, std::thread::sleep, |attempt| {
         let start = if attempt == 1 {
-            DesktopWebRtcPeer::start_desktop_screen_capture
+            <dyn PeerBackend>::start_desktop_screen_capture
         } else {
-            DesktopWebRtcPeer::retry_desktop_screen_capture
+            <dyn PeerBackend>::retry_desktop_screen_capture
         };
         start(
-            peer,
+            &**peer,
             id,
             DesktopSource::PipeWire {
                 fd: dup_pipewire_fd(&source.fd)?,
@@ -251,7 +251,7 @@ pub(super) fn start_desktop_portal_session(
     session_id: String,
     attempt_id: String,
     wire: WebRtcWireBinding,
-    peer: Arc<DesktopWebRtcPeer>,
+    peer: Arc<dyn PeerBackend>,
     request: crate::device_links::webrtc::screen::ScreenRequest,
 ) -> Result<(), String> {
     use std::sync::atomic::Ordering;
@@ -325,7 +325,7 @@ fn run_desktop_portal_worker(
     session_id: String,
     attempt_id: String,
     wire: WebRtcWireBinding,
-    peer: Arc<DesktopWebRtcPeer>,
+    peer: Arc<dyn PeerBackend>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     receiver: mpsc::Receiver<DesktopPortalCommand>,
     (done, previous_done): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
@@ -381,7 +381,7 @@ fn run_desktop_portal_worker(
                             now_millis(),
                         );
                         granted.set_screen(remote_session::ScreenDirection::DesktopToPhone, false);
-                        if send_remote_session_message(&peer, &wire, &granted).is_err() {
+                        if send_remote_session_message(&*peer, &wire, &granted).is_err() {
                             return;
                         }
                         last = Some(std::time::Instant::now());
@@ -455,12 +455,12 @@ fn run_desktop_portal_worker(
                 .map_err(|error| format!("Could not keep the PipeWire connection: {error}"))?;
             start_capture_retrying(&cancel, std::thread::sleep, |attempt| {
                 let start = if attempt == 1 {
-                    DesktopWebRtcPeer::start_desktop_screen_capture
+                    <dyn PeerBackend>::start_desktop_screen_capture
                 } else {
-                    DesktopWebRtcPeer::retry_desktop_screen_capture
+                    <dyn PeerBackend>::retry_desktop_screen_capture
                 };
                 start(
-                    &peer,
+                    &*peer,
                     id,
                     DesktopSource::PipeWire {
                         fd: dup_pipewire_fd(&source.fd)?,
@@ -520,7 +520,7 @@ fn run_desktop_portal_worker(
                 })
             });
             if let Some(denied) = denied {
-                let _ = send_remote_session_message(&peer, &wire, &denied);
+                let _ = send_remote_session_message(&*peer, &wire, &denied);
             }
             return;
         }
@@ -611,11 +611,11 @@ fn run_desktop_portal_worker(
     // bring the viewer's `audio-request` (it is refused without a share).
     pinging.store(false, Ordering::Release);
     crate::device_links::webrtc::audio_session::begin_screen(&device_id);
-    if send_remote_session_message(&peer, &wire, &ready).is_err() {
+    if send_remote_session_message(&*peer, &wire, &ready).is_err() {
         return;
     }
     // The screen's sound goes with it (one audio path, ended with the share).
-    if let Err(error) = offer_screen_sound(&peer, &wire, &attempt_id) {
+    if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {
         debug_log!("[DeskLink] Screen sound not offered: {error}");
     }
     // (Re)starts capture of `stream` on the share's PipeWire connection.
@@ -663,7 +663,7 @@ fn run_desktop_portal_worker(
             ready.screen_width = Some(next.width);
             ready.screen_height = Some(next.height);
             ready.screen_count = Some(portal.stream_count() as i32);
-            let _ = send_remote_session_message(&peer, &wire, &ready);
+            let _ = send_remote_session_message(&*peer, &wire, &ready);
         }
         debug_log!(
             "[DeskLink] Desktop share for {device_id} switched to a {}x{} screen",
@@ -702,7 +702,7 @@ fn run_desktop_portal_worker(
                 );
                 return;
             };
-            match send_remote_session_message(&peer, &wire, &message) {
+            match send_remote_session_message(&*peer, &wire, &message) {
                 Ok(()) => debug_log!(
                     "[DeskLink] Text focus sent to {device_id}: editable {editable}"
                 ),
@@ -885,7 +885,7 @@ fn run_desktop_portal_worker(
             })
             .unwrap_or(1);
         let stopped = screen_stopped(&attempt_id, &wire, &session_id, sequence, reason);
-        let _ = send_remote_session_message(&peer, &wire, &stopped);
+        let _ = send_remote_session_message(&*peer, &wire, &stopped);
     }
     // The sound that went with this share ends with it, unless a newer share
     // for the same peer already owns the session.
@@ -897,7 +897,7 @@ fn run_desktop_portal_worker(
         })
     });
     if still_ours {
-        end_screen_sound(&peer, &wire, &attempt_id);
+        end_screen_sound(&*peer, &wire, &attempt_id);
     }
     portal.release_all();
     // `_cleanup` removes this share's registry entry and stops its capture.
