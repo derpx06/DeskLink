@@ -100,6 +100,11 @@ object PhoneAudio {
 
     fun setDeskMayPlay(context: Context, deviceId: String, on: Boolean) = prefs(context).edit { putBoolean("desk_sound_push_$deviceId", on) }
 
+    /** The viewer of a phone's shared screen turned its sound off (the mute button); the next share asks for sound again unless still muted. */
+    fun shareSoundMuted(context: Context, deviceId: String) = prefs(context).getBoolean("share_sound_muted_$deviceId", false)
+
+    fun setShareSoundMuted(context: Context, deviceId: String, muted: Boolean) = prefs(context).edit { putBoolean("share_sound_muted_$deviceId", muted) }
+
     fun volume(context: Context, deviceId: String) = prefs(context).getInt("desk_sound_volume_$deviceId", 100)
 
     fun setVolume(context: Context, deviceId: String, percent: Int) = prefs(context).edit { putInt("desk_sound_volume_$deviceId", percent.coerceIn(0, 100)) }

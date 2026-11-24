@@ -647,6 +647,12 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             getString(R.string.remote_control_requesting),
             getString(R.string.remote_screen_connected),
         ))
+        // A phone or tablet's screen: the exchange's own states (Requesting, waiting for its approval, declined, timed out, stopped).
+        val viewerState = plugin?.viewerState
+        if (!live && viewerState != null && viewerState != org.desklink.mobile.webrtc.ScreenViewerState.Live && peerIsPhone()) {
+            PeerViewerStatus(viewerState, deviceName(), onRetry = { requestDesktopScreen() }, onClose = { finish() }, modifier = modifier)
+            return
+        }
         if (live) {
             if (stage.isBlank()) return
             StageStrip(stage, modifier.padding(top = 80.dp, start = 24.dp, end = 24.dp).widthIn(max = 520.dp))
@@ -665,6 +671,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     }
 
     private fun deviceName(): String = DeskNames.of(deviceId)
+
+    private fun peerIsPhone(): Boolean =
+        DeskLinkApplication.getInstance().getDevice(deviceId)?.deviceType?.let(org.desklink.mobile.webrtc.ScreenExchange::neutralPeer) == true
 
     /**
      * Only while the activity is started: a stopped one (screen off, another app) releases its
@@ -767,10 +776,14 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             }
         }
         val deviceName = remember { deviceName() }
-        var soundOn by remember { mutableStateOf(org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(this@MousePadActivity, deviceId.orEmpty())) }
+        // A phone or tablet's shared screen brings its sound by itself (the button mutes it); a desk's sound is the old switch.
+        val peerIsPhone = remember { peerIsPhone() }
+        fun soundPref() = if (peerIsPhone) !org.desklink.mobile.plugins.audio.PhoneAudio.shareSoundMuted(this@MousePadActivity, deviceId.orEmpty())
+        else org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(this@MousePadActivity, deviceId.orEmpty())
+        var soundOn by remember { mutableStateOf(soundPref()) }
         // Settings is another screen: read the switch again on return, so the chip is not stale.
         androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-            soundOn = org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(this@MousePadActivity, deviceId.orEmpty())
+            soundOn = soundPref()
             onPauseOrDispose {}
         }
         val onSoundToggle: () -> Unit = {
@@ -778,7 +791,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             // F1: the desk's sound here, the same switch as Settings → "Play <desk>'s sound here".
             val want = !soundOn
             soundOn = want
-            org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(this@MousePadActivity, deviceId.orEmpty(), want)
+            if (peerIsPhone) org.desklink.mobile.plugins.audio.PhoneAudio.setShareSoundMuted(this@MousePadActivity, deviceId.orEmpty(), !want)
+            else org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(this@MousePadActivity, deviceId.orEmpty(), want)
             DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.let { if (want) it.requestDeskSound() else it.stopDeskSound() }
         }
         val input = controlInputEnabled(controlEnabled, controlMode)

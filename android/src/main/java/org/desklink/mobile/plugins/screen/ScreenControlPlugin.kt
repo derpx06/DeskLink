@@ -158,6 +158,27 @@ class ScreenControlPlugin : Plugin() {
         }
     }
 
+    /** The viewer's state for a screen asked of a phone or tablet (null for a desktop, or before asking). */
+    var viewerState by mutableStateOf<org.desklink.mobile.webrtc.ScreenViewerState?>(null)
+        private set
+
+    /** A phone or tablet offered its screen (`offer-view`): shown, never acted on; the person taps View to ask. */
+    var offeredBy by mutableStateOf<String?>(null)
+        private set
+
+    fun onViewerState(state: org.desklink.mobile.webrtc.ScreenViewerState?) {
+        if (state == viewerState) return
+        viewerState = state
+    }
+
+    fun onScreenOffered(name: String) {
+        offeredBy = name
+        val message = context.getString(R.string.screen_offered_by, name)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { DeskToast.show(context, message, false) }
+    }
+
+    fun clearOffer() { offeredBy = null }
+
     /** First frame of the current view reached a renderer. */
     private fun noteRemoteFrame() {
         if (frameSeen.compareAndSet(false, true)) {

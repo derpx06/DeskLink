@@ -141,6 +141,12 @@ data class WebRtcRemoteSessionControlMessage(
     val text: String? = null,
     val mimeType: String? = null,
     val pages: Int? = null,
+    /**
+     * The message came with, or goes out with, the neutral `screenOf` (a phone or tablet peer; docs/ANY-TO-ANY.md section 4)
+     * instead of `direction`. [direction] is always this device's view of it: PHONE_TO_DESKTOP is "this device's screen is the
+     * video", DESKTOP_TO_PHONE "the peer's is".
+     */
+    val neutral: Boolean = false,
 ) {
     fun validate(wire: WebRtcWireBinding, attemptId: String, now: Long) {
         require(remoteSessionVersion == VERSION) { "Unsupported DeskLink remote-session version" }
@@ -194,7 +200,7 @@ data class WebRtcRemoteSessionControlMessage(
         .put("timestamp", timestamp)
         .also { value ->
             leaseId?.let { value.put("leaseId", it) }
-            direction?.let { value.put("direction", it.wireName) }
+            direction?.let { if (neutral) value.put("screenOf", ScreenExchange.screenOf(it)) else value.put("direction", it.wireName) }
             ownerDeviceId?.let { value.put("ownerDeviceId", it) }
             leaseExpiresAt?.let { value.put("leaseExpiresAt", it) }
             reason?.let { value.put("reason", it) }
@@ -239,6 +245,9 @@ data class WebRtcRemoteSessionControlMessage(
             val kind = WebRtcRemoteSessionControlKind.fromWireName(value.getString("kind"))
             // Audio's `direction` names who sends sound, not a screen direction.
             val screenDirection = if (kind.isAudio) "" else value.optString("direction")
+            // Neutral: `screenOf` (or me/you in `direction`) is the sender's view; this device's is the other way round.
+            val neutralValue = if (kind.isAudio) "" else value.optString("screenOf").ifEmpty { screenDirection }
+            val neutralDirection = ScreenExchange.localDirection(neutralValue)
             return WebRtcRemoteSessionControlMessage(
                 remoteSessionVersion = value.getInt("remoteSessionVersion"),
                 kind = kind,
@@ -248,8 +257,9 @@ data class WebRtcRemoteSessionControlMessage(
                 connectionGeneration = value.getLong("connectionGeneration"),
                 remoteSessionId = value.getString("remoteSessionId"),
                 leaseId = value.optString("leaseId").takeIf(String::isNotEmpty),
-                direction = screenDirection.takeIf(String::isNotEmpty)
-                    ?.let(WebRtcScreenDirection::fromWireName),
+                direction = neutralDirection
+                    ?: screenDirection.takeIf(String::isNotEmpty)?.let(WebRtcScreenDirection::fromWireName),
+                neutral = neutralDirection != null,
                 ownerDeviceId = value.optString("ownerDeviceId").takeIf(String::isNotEmpty),
                 sequence = value.getLong("sequence"),
                 leaseExpiresAt = value.takeIf { it.has("leaseExpiresAt") }?.getLong("leaseExpiresAt"),
@@ -288,8 +298,13 @@ data class WebRtcRemoteSessionControlMessage(
  * input from a stale peer generation.
  */
 class WebRtcRemoteSessionController(
+    /** Whether the peer is a phone or tablet: its messages carry `screenOf` instead of the old direction names. */
+    private val neutralPeer: () -> Boolean = { false },
     private val localDeviceId: () -> String,
 ) {
+    /** What this device's viewer shows for the screen it asked for (null until it asks, and for a screen it holds). */
+    private var viewer: ScreenViewerState? = null
+
     private var state = WebRtcRemoteSessionState.IDLE
     private var sessionId: String? = null
     private var direction: WebRtcScreenDirection? = null
@@ -339,6 +354,7 @@ class WebRtcRemoteSessionController(
          * must be mapped into this, not into the (downscaled) decoded frame. */
         val screenWidth: Int? = null,
         val screenHeight: Int? = null,
+        val viewer: ScreenViewerState? = null,
     ) {
         /** A desk is still waiting for this phone's screen: a share started now has a session to show it in. */
         val awaitsPhoneScreen: Boolean
@@ -347,7 +363,7 @@ class WebRtcRemoteSessionController(
 
     @Synchronized
     fun snapshot(): Snapshot =
-        Snapshot(state, sessionId, direction, lease != null, screenWidth, screenHeight)
+        Snapshot(state, sessionId, direction, lease != null, screenWidth, screenHeight, viewer)
 
     @Synchronized
     fun beginView(direction: WebRtcScreenDirection): String {
@@ -358,7 +374,22 @@ class WebRtcRemoteSessionController(
         sessionId = id
         this.direction = direction
         state = WebRtcRemoteSessionState.REQUESTING_VIEW
+        viewer = ScreenViewerState.Requesting.takeIf { direction == WebRtcScreenDirection.DESKTOP_TO_PHONE }
         return id
+    }
+
+    private fun viewerEvent(event: ScreenViewerEvent, fallbackStopped: Boolean = false) {
+        val from = viewer ?: return
+        viewer = ScreenExchange.next(from, event) ?: if (fallbackStopped && !ScreenExchange.isEnded(from)) ScreenViewerState.Stopped else from
+    }
+
+    /** No `screen-ready` within the grant window: ends the view. True only for that exact, still waiting session. */
+    @Synchronized
+    fun grantedTimedOut(remoteSessionId: String): Boolean {
+        if (sessionId != remoteSessionId || viewer != ScreenViewerState.WaitingForApproval) return false
+        viewerEvent(ScreenViewerEvent.Timeout)
+        stopInternal(WebRtcRemoteSessionState.FAILED)
+        return true
     }
 
     /** The phone's own offer of its screen ([WebRtcRemoteSessionControlKind.OFFER_VIEW]): a new id, phone to desktop. */
@@ -367,8 +398,8 @@ class WebRtcRemoteSessionController(
 
     /** Whether a desk `request-view` answers this phone's own offer (and so needs no second consent). Consumed once. */
     @Synchronized
-    fun answersOffer(remoteSessionId: String, direction: WebRtcScreenDirection?): Boolean =
-        (direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && offered == remoteSessionId).also { if (it) offered = null }
+    fun answersOffer(remoteSessionId: String, direction: WebRtcScreenDirection?, anyId: Boolean = false): Boolean =
+        (direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && offered != null && (anyId || offered == remoteSessionId)).also { if (it) offered = null }
 
     private var offered: String? = null
 
@@ -442,6 +473,7 @@ class WebRtcRemoteSessionController(
         remoteSessionId = remoteSessionId,
         leaseId = leaseId,
         direction = direction,
+        neutral = neutralPeer(),
         ownerDeviceId = ownerDeviceId,
         sequence = nextSequence(),
         leaseExpiresAt = leaseExpiresAt,
@@ -477,11 +509,13 @@ class WebRtcRemoteSessionController(
                 sessionId = message.remoteSessionId
                 direction = requireNotNull(message.direction) { "DeskLink remote view has no direction" }
                 state = WebRtcRemoteSessionState.REQUESTING_VIEW
+                viewer = null
             }
             WebRtcRemoteSessionControlKind.VIEW_GRANTED,
             WebRtcRemoteSessionControlKind.SCREEN_READY -> {
                 requireSession(message.remoteSessionId)
                 direction = requireNotNull(message.direction) { "DeskLink remote view has no direction" }
+                viewerEvent(if (message.kind == WebRtcRemoteSessionControlKind.SCREEN_READY) ScreenViewerEvent.ScreenReady else ScreenViewerEvent.ViewGranted)
                 if (message.screenWidth != null && message.screenHeight != null) {
                     screenWidth = message.screenWidth
                     screenHeight = message.screenHeight
@@ -539,11 +573,12 @@ class WebRtcRemoteSessionController(
             // Sent by this phone, never received.
             WebRtcRemoteSessionControlKind.SWITCH_SCREEN ->
                 throw IllegalArgumentException("switch-screen is a request to the desktop")
-            WebRtcRemoteSessionControlKind.OFFER_VIEW ->
-                throw IllegalArgumentException("offer-view is made by the phone")
+            // A peer's offer of its own screen is a report of intent: it changes nothing here (the coordinator tells the person).
+            WebRtcRemoteSessionControlKind.OFFER_VIEW -> if (!message.neutral) throw IllegalArgumentException("offer-view is made by the phone")
             WebRtcRemoteSessionControlKind.RELEASE,
             WebRtcRemoteSessionControlKind.SCREEN_STOPPED -> {
                 if (!isCurrent(message)) return false
+                viewerEvent(if (message.kind == WebRtcRemoteSessionControlKind.RELEASE) ScreenViewerEvent.Release else ScreenViewerEvent.ScreenStopped, fallbackStopped = true)
                 stopInternal(WebRtcRemoteSessionState.STOPPED)
             }
             WebRtcRemoteSessionControlKind.CONTROL_DENIED -> {
@@ -562,10 +597,12 @@ class WebRtcRemoteSessionController(
             }
             WebRtcRemoteSessionControlKind.VIEW_DENIED -> {
                 if (!isCurrent(message)) return false
+                viewerEvent(ScreenViewerEvent.ViewDenied)
                 stopInternal(WebRtcRemoteSessionState.DENIED)
             }
             WebRtcRemoteSessionControlKind.SCREEN_ERROR -> {
                 if (!isCurrent(message)) return false
+                viewerEvent(ScreenViewerEvent.ScreenError, fallbackStopped = true)
                 stopInternal(WebRtcRemoteSessionState.FAILED)
             }
             // Audio is the coordinator's own session; it never moves this one.
@@ -696,6 +733,7 @@ class WebRtcRemoteSessionController(
         if (sessionId != remoteSessionId || state != WebRtcRemoteSessionState.REQUESTING_VIEW) {
             return false
         }
+        viewerEvent(ScreenViewerEvent.Timeout)
         stopInternal(WebRtcRemoteSessionState.FAILED)
         return true
     }
@@ -712,7 +750,10 @@ class WebRtcRemoteSessionController(
     }
 
     @Synchronized
-    fun stop() = stopInternal(WebRtcRemoteSessionState.STOPPED)
+    fun stop() {
+        viewerEvent(ScreenViewerEvent.Release, fallbackStopped = true)
+        stopInternal(WebRtcRemoteSessionState.STOPPED)
+    }
 
     private fun requireSession(value: String) {
         require(sessionId == value) { "DeskLink remote-session ID is stale" }

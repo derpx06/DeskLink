@@ -147,8 +147,18 @@ class WebRtcSessionCoordinator(
         "DeskLink-WebRTC-TerminalLink-${device.deviceId}",
     ) { error -> Log.w(TAG, "Terminal link event failed", error) }
     /** Sole authority for WebRTC remote-view and remote-input lease state. */
-    private val remoteSession = WebRtcRemoteSessionController {
+    private val remoteSession = WebRtcRemoteSessionController(neutralPeer = { neutralPeer }) {
         DeviceHelper.getDeviceId(context)
+    }
+
+    /** The peer is a phone or tablet: the screen exchange speaks `screenOf` and sound `you`/`me` (docs/ANY-TO-ANY.md section 4). */
+    private val neutralPeer: Boolean get() = ScreenExchange.neutralPeer(device.deviceType)
+
+    /** Tells the screen UI what the viewer state is now (the plugin ignores a repeat). Never under [lock]'s callbacks. */
+    private fun pushViewerState() {
+        val s = remoteSession.snapshot()
+        device.getPlugin(ScreenControlPlugin::class.java)?.onViewerState(s.viewer)
+        if (ScreenExchange.isEnded(s.viewer)) endHearingLocked(notifyPeer = true)
     }
 
     init {
@@ -714,9 +724,10 @@ class WebRtcSessionCoordinator(
                         sendReleaseLocked(previous)
                     }
                     val remoteSessionId = remoteSession.beginView(direction)
-                    val ask = if (direction == WebRtcScreenDirection.DESKTOP_TO_PHONE) viewRequestForThisDisplay() else null
+                    val desk = !neutralPeer
+                    val ask = if (direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && desk) viewRequestForThisDisplay() else null
                     // F2 (D1): Mirror or Extend, with this view's pixels and density for Extend.
-                    val display = if (direction == WebRtcScreenDirection.DESKTOP_TO_PHONE) {
+                    val display = if (direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && desk) {
                         org.desklink.mobile.plugins.screen.ScreenDisplay.ask(
                             org.desklink.mobile.plugins.screen.ScreenDisplay.requested(context, device.deviceId),
                             org.desklink.mobile.plugins.screen.ScreenDisplay.viewArea,
@@ -741,7 +752,8 @@ class WebRtcSessionCoordinator(
                         ).copy(display = display?.display, scale = display?.scale),
                     )
                     publish("RequestingRemoteView", direction.wireName)
-                    scheduleRemoteRequestTimeout(control = false, remoteSessionId)
+                    scheduleRemoteRequestTimeout(control = false, remoteSessionId, if (neutralPeer) ScreenExchange.REQUEST_TIMEOUT_SECONDS else REMOTE_REQUEST_TIMEOUT_SECONDS)
+                    pushViewerState()
                 }
             } catch (error: Exception) {
                 surfaceRemoteFailure(control = false, error)
@@ -759,6 +771,22 @@ class WebRtcSessionCoordinator(
                     val wire = requireNotNull(activeWireBinding) { "DeskLink WebRTC session is not active" }
                     require(currentTransport(binding, attemptId).isReadyForPackets()) {
                         "DeskLink WebRTC feature transport is not ready"
+                    }
+                    // A phone or tablet host: its `control` grant must be on (the effective view), else say why and do not ask.
+                    if (neutralPeer) {
+                        val plugin = device.getPlugin(ScreenControlPlugin::class.java)
+                        val refusal = when (val e = org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, org.desklink.mobile.plugins.permissions.Neutral.CONTROL, emptyList())) {
+                            is org.desklink.mobile.plugins.permissions.Effective.Enabled -> null
+                            is org.desklink.mobile.plugins.permissions.Effective.AskPeer -> context.getString(R.string.remote_control_peer_off, device.name)
+                            is org.desklink.mobile.plugins.permissions.Effective.Disabled ->
+                                if (e.reason == org.desklink.mobile.plugins.permissions.Neutral.ACCESSIBILITY_OFF) context.getString(R.string.remote_control_blocked_accessibility_off, device.name)
+                                else context.getString(R.string.remote_control_denied)
+                        }
+                        if (refusal != null) {
+                            plugin?.onRemoteControlDenied(refusal)
+                            publish("RemoteControlBlocked", refusal)
+                            return@synchronized
+                        }
                     }
                     // Not yet a live view: remembered, and asked for as soon as the view is live.
                     val remoteSessionId = remoteSession.requestControl() ?: run {
@@ -809,7 +837,7 @@ class WebRtcSessionCoordinator(
     /** Nothing may stay at "requesting" forever. The desktop times its own
      * portal request out at two minutes and answers; this is the net under it
      * for a desktop that is silent (an old build, a lost message). */
-    private fun scheduleRemoteRequestTimeout(control: Boolean, remoteSessionId: String) {
+    private fun scheduleRemoteRequestTimeout(control: Boolean, remoteSessionId: String, seconds: Long = REMOTE_REQUEST_TIMEOUT_SECONDS) {
         recoveryExecutor.schedule({
             synchronized(lock) {
                 if (closed) return@synchronized
@@ -824,9 +852,27 @@ class WebRtcSessionCoordinator(
                 if (!control) runCatching { sendReleaseLocked(remoteSessionId) }
                 device.getPlugin(ScreenControlPlugin::class.java)?.onRemoteRequestTimedOut(control)
                 publish("RemoteRequestTimedOut", if (control) "control" else "view")
+                pushViewerState()
             }
-        }, REMOTE_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        }, seconds, TimeUnit.SECONDS)
     }
+
+    /** `view-granted` from a phone or tablet holder: its person may still be answering Android's prompt, so `screen-ready` has 30 s (each repeat restarts that). */
+    private fun scheduleGrantedTimeout(remoteSessionId: String) {
+        val epoch = ++grantedEpoch // caller holds lock
+        recoveryExecutor.schedule({
+            synchronized(lock) {
+                if (closed || epoch != grantedEpoch) return@synchronized
+                if (!remoteSession.grantedTimedOut(remoteSessionId)) return@synchronized
+                runCatching { sendReleaseLocked(remoteSessionId) }
+                device.getPlugin(ScreenControlPlugin::class.java)?.onRemoteRequestTimedOut(false)
+                publish("RemoteRequestTimedOut", "view")
+                pushViewerState()
+            }
+        }, ScreenExchange.GRANTED_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
+
+    private var grantedEpoch = 0L
 
     /** Puts a failed remote action in front of the user instead of only in the log. */
     private fun surfaceRemoteFailure(control: Boolean, error: Throwable) {
@@ -949,6 +995,7 @@ class WebRtcSessionCoordinator(
                 // The video track stays: libwebrtc delivers it once per peer, so
                 // dropping it here left every later view black.
                 stopPhoneScreenCapture()
+                pushViewerState()
               } finally {
                 // Under the lock, after the session is stopped: a link loss or a failed request
                 // that ran just before cannot leave the viewer's re-ask armed once it is closed.
@@ -1708,7 +1755,8 @@ class WebRtcSessionCoordinator(
         reason: String? = null,
     ) = sendSessionControlLocked(kind, session.remoteSessionId) {
         copy(
-            audioDirection = session.direction.takeIf { kind == WebRtcRemoteSessionControlKind.AUDIO_REQUEST || kind == WebRtcRemoteSessionControlKind.AUDIO_READY },
+            audioDirection = session.direction.takeIf { kind == WebRtcRemoteSessionControlKind.AUDIO_REQUEST || kind == WebRtcRemoteSessionControlKind.AUDIO_READY }
+                ?.let { if (neutralPeer) audioWire(it) else it },
             source = session.source.takeIf { kind == WebRtcRemoteSessionControlKind.AUDIO_REQUEST || kind == WebRtcRemoteSessionControlKind.AUDIO_READY },
             sampleRate = AUDIO_SAMPLE_RATE.takeIf { kind == WebRtcRemoteSessionControlKind.AUDIO_READY },
             channels = AUDIO_CHANNELS.takeIf { kind == WebRtcRemoteSessionControlKind.AUDIO_READY },
@@ -1737,8 +1785,40 @@ class WebRtcSessionCoordinator(
 
     fun setDeskSoundVolume(percent: Int) = synchronized(lock) { transport?.setPlayoutVolume(percent) }
 
-    private fun handleAudioMessageLocked(message: WebRtcRemoteSessionControlMessage) {
+    /** This device's audio direction as sent to a phone or tablet: the requester hears ("you" send), a sender announces its own sound ("me"). */
+    private fun audioWire(local: String) = ScreenExchange.audioWire(local)
+
+    /** The sound the viewer of a shared phone screen hears: asked for once the picture is live, unless the person muted it (once). */
+    private fun requestShareSoundLocked() {
+        if (audioSessions.hearing != null) return
+        if (org.desklink.mobile.plugins.audio.PhoneAudio.shareSoundMuted(context, device.deviceId)) return
+        requestDeskSoundLocked()
+    }
+
+    /** The viewed share ended: its sound ends with it (the sender is told, nothing plays on). */
+    private fun endHearingLocked(notifyPeer: Boolean) {
+        val session = audioSessions.hearing ?: return
+        audioSessions.end(session.remoteSessionId)
+        transport?.setAudioPlayout(false)
+        if (org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom == device.deviceId) org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom = null
+        if (notifyPeer) sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_STOP, session, reason = "screen-share-ended")
+        publish("AudioStopped", "screen-share-ended")
+    }
+
+    private fun handleAudioMessageLocked(raw: WebRtcRemoteSessionControlMessage) {
         val audio = org.desklink.mobile.plugins.audio.PhoneAudio
+        // On a same-kind link `you`/`me` are the sender's view; the rest of this function speaks this device's (the old names).
+        val message = if (!neutralPeer) raw else raw.copy(audioDirection = ScreenExchange.audioLocal(raw.audioDirection))
+        if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_REQUEST && neutralPeer &&
+            !ScreenExchange.audioMayStart(true, remoteSession.snapshot().let { it.remoteSessionId != null && it.direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && transport?.isCapturingScreen() == true })
+        ) {
+            sendAudioLocked(
+                WebRtcRemoteSessionControlKind.AUDIO_DENIED,
+                org.desklink.mobile.plugins.audio.AudioSessions.Session(message.remoteSessionId, WebRtcRemoteSessionControlMessage.PHONE_TO_DESK, message.source ?: "system"),
+                reason = "no_share",
+            )
+            return
+        }
         when (message.kind) {
             WebRtcRemoteSessionControlKind.AUDIO_REQUEST -> {
                 val source = message.source ?: "system"
@@ -2008,6 +2088,7 @@ class WebRtcSessionCoordinator(
         // direction so an explicit peer stop can also end a local
         // MediaProjection capture that was sending phone pixels to desktop.
         val previousDirection = remoteSession.snapshot().direction
+        if (message.neutral && handleNeutralScreenRequestLocked(binding, attemptId, wire, message)) return@synchronized
         if (!remoteSession.accept(message, wire, attemptId)) {
             // A late message for a session this side has already left: it
             // changed nothing, and must not stop a capture or clear a track.
@@ -2016,7 +2097,7 @@ class WebRtcSessionCoordinator(
         }
         when (message.kind) {
             WebRtcRemoteSessionControlKind.REQUEST_VIEW -> {
-                val offeredHere = remoteSession.answersOffer(message.remoteSessionId, message.direction)
+                val offeredHere = remoteSession.answersOffer(message.remoteSessionId, message.direction, anyId = message.neutral)
                 if (message.direction == WebRtcScreenDirection.DESKTOP_TO_PHONE) {
                     remoteSession.markScreenReady(WebRtcScreenDirection.DESKTOP_TO_PHONE)
                 }
@@ -2033,8 +2114,12 @@ class WebRtcSessionCoordinator(
                 if (message.direction == WebRtcScreenDirection.PHONE_TO_DESKTOP) {
                     // The plugin starts Android's explicit MediaProjection flow, unless the capture really runs. An answer
                     // to this phone's own offer was asked for here: no "the desk wants your screen" prompt.
+                    // A neutral peer's `screen` grant of `on` skips only this app's prompt, never Android's consent sheet.
+                    val grantOn = message.neutral &&
+                        ScreenExchange.holderAnswer(org.desklink.mobile.plugins.permissions.LocalPermissions.screenGrant(context, device.deviceId)) ==
+                        ScreenExchange.HolderAnswer.SKIP_OWN_PROMPT
                     device.getPlugin(ScreenControlPlugin::class.java)
-                        ?.askForCapture(offeredHere, capturing = transport?.isCapturingScreen() == true)
+                        ?.askForCapture(offeredHere || grantOn, capturing = transport?.isCapturingScreen() == true)
                 }
             }
             WebRtcRemoteSessionControlKind.REQUEST_CONTROL,
@@ -2067,7 +2152,9 @@ class WebRtcSessionCoordinator(
                             attemptId,
                             wire,
                             remoteSessionId = message.remoteSessionId,
-                            reason = if (org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.stoppedByAndroid(context)) {
+                            reason = if (message.neutral) {
+                                org.desklink.mobile.plugins.permissions.Neutral.ACCESSIBILITY_OFF
+                            } else if (org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.stoppedByAndroid(context)) {
                                 // Said apart: the person turned it on, and Android (ColorOS on a force stop or an update) turned it off.
                                 org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.CONTROL_DENIED_STOPPED_BY_ANDROID
                             } else {
@@ -2098,6 +2185,10 @@ class WebRtcSessionCoordinator(
                     // the desktop's picture decoded but was never shown.
                     transport?.remoteVideoTrack()?.let { track -> screen?.onRemoteVideoTrack(track) }
                     screen?.onRemoteScreenReady(message.screenWidth, message.screenHeight, message.screenCount, message.display)
+                    if (message.neutral) {
+                        if (message.kind == WebRtcRemoteSessionControlKind.VIEW_GRANTED) scheduleGrantedTimeout(message.remoteSessionId)
+                        else requestShareSoundLocked()
+                    }
                     // Control asked for before the view was live goes out now.
                     if (remoteSession.takeQueuedControl()) requestRemoteControl()
                 }
@@ -2146,7 +2237,13 @@ class WebRtcSessionCoordinator(
                     return@synchronized
                 }
                 passwordDenial(message.reason)?.let { screen?.onPasswordDenied(it, control = false) }
-                    ?: screen?.onRemoteViewFailed(message.reason)
+                    ?: screen?.onRemoteViewFailed(
+                        when (message.reason) {
+                            ScreenExchange.REASON_NOT_ALLOWED -> context.getString(R.string.remote_screen_not_allowed, device.name)
+                            ScreenControlPlugin.REASON_DECLINED -> context.getString(R.string.remote_screen_declined, device.name)
+                            else -> message.reason
+                        },
+                    )
             }
             else -> Unit
         }
@@ -2156,6 +2253,7 @@ class WebRtcSessionCoordinator(
             )
         }
         updateRemoteHeartbeatLocked(binding, attemptId)
+        pushViewerState()
         // Whatever ended or paused the control, a drag the desk was holding goes with it (not while a glide uses the pointer).
         if (remoteSession.snapshot().state != WebRtcRemoteSessionState.CONTROLLING &&
             !org.desklink.mobile.plugins.inputdevicesreceiver.Glide.isGliding(device.deviceId)
@@ -2165,6 +2263,46 @@ class WebRtcSessionCoordinator(
             "${message.kind.wireName} → ${remoteSession.snapshot().state.name}" +
                 (message.reason?.let { ": $it" } ?: ""),
         )
+    }
+
+    /**
+     * A request or offer from a phone or tablet (never a desktop: those keep their old path). Returns true when it is answered
+     * here and must not reach the controller. A request for this screen is checked against this device's per-peer `screen`
+     * grant and the one-video-session rule; an offer is only a report, shown to the person.
+     */
+    private fun handleNeutralScreenRequestLocked(
+        binding: SessionBinding,
+        attemptId: String,
+        wire: WebRtcWireBinding,
+        message: WebRtcRemoteSessionControlMessage,
+    ): Boolean {
+        fun deny(reason: String): Boolean {
+            message.validate(wire, attemptId, System.currentTimeMillis())
+            sendRemoteSessionControlLocked(
+                binding, attemptId,
+                remoteSession.makeMessage(WebRtcRemoteSessionControlKind.VIEW_DENIED, attemptId, wire, remoteSessionId = message.remoteSessionId, reason = reason),
+            )
+            return true
+        }
+        val snapshot = remoteSession.snapshot()
+        when (message.kind) {
+            WebRtcRemoteSessionControlKind.OFFER_VIEW -> {
+                if (ScreenExchange.busy(true, snapshot, message.remoteSessionId, WebRtcScreenDirection.DESKTOP_TO_PHONE)) return deny(ScreenExchange.REASON_BUSY)
+                message.validate(wire, attemptId, System.currentTimeMillis())
+                device.getPlugin(ScreenControlPlugin::class.java)?.onScreenOffered(device.name)
+                publish("ScreenOffered", message.remoteSessionId)
+                return true
+            }
+            WebRtcRemoteSessionControlKind.REQUEST_VIEW -> {
+                // "Show me yours" is the only request; a request for the sender's own screen is not a thing.
+                if (message.direction != WebRtcScreenDirection.PHONE_TO_DESKTOP) return deny("not_supported")
+                if (ScreenExchange.busy(true, snapshot, message.remoteSessionId, WebRtcScreenDirection.PHONE_TO_DESKTOP)) return deny(ScreenExchange.REASON_BUSY)
+                val answer = ScreenExchange.holderAnswer(org.desklink.mobile.plugins.permissions.LocalPermissions.screenGrant(context, device.deviceId))
+                if (answer == ScreenExchange.HolderAnswer.DENY) return deny(ScreenExchange.REASON_NOT_ALLOWED)
+                return false
+            }
+            else -> return false
+        }
     }
 
     /** A denial for want of the session password. A password that was refused is never offered

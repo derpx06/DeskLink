@@ -1502,4 +1502,17 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="accent_amber">Amber</string>
     <string name="accent_green">Green</string>
     <string name="terminal_preview_cursor_hint">Terminal preview</string>
+    <string name="remote_screen_not_allowed">%1$s does not allow screen sharing. Ask it to allow it, then try again.</string>
+    <string name="remote_screen_declined">%1$s said no to sharing its screen.</string>
+    <string name="remote_control_peer_off">%1$s has not allowed control. Ask it to allow control.</string>
+    <string name="remote_control_blocked_accessibility_off">Control is blocked: accessibility is off on %1$s.</string>
+    <string name="screen_offered_by">%1$s offers its screen. Open its screen to watch.</string>
+    <string name="viewer_requesting">Asking %1$s to share its screen</string>
+    <string name="viewer_waiting_for_approval">Waiting for %1$s to approve</string>
+    <string name="viewer_live">Showing the screen of %1$s</string>
+    <string name="viewer_declined">%1$s declined</string>
+    <string name="viewer_timed_out">%1$s did not answer in time</string>
+    <string name="viewer_stopped">%1$s stopped sharing its screen</string>
+    <string name="viewer_sound_on">Sound on</string>
+    <string name="viewer_sound_muted">Sound muted</string>
 </resources>

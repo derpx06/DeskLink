@@ -159,3 +159,42 @@ private fun MirrorStatus(deviceName: String, stage: String, waiting: Boolean, on
         }
     }
 }
+
+/** The text of one viewer state for a phone or tablet's screen (the states of docs/ANY-TO-ANY.md section 4). */
+internal fun viewerStateText(state: org.desklink.mobile.webrtc.ScreenViewerState): Int = when (state) {
+    org.desklink.mobile.webrtc.ScreenViewerState.Requesting -> R.string.viewer_requesting
+    org.desklink.mobile.webrtc.ScreenViewerState.WaitingForApproval -> R.string.viewer_waiting_for_approval
+    org.desklink.mobile.webrtc.ScreenViewerState.Live -> R.string.viewer_live
+    org.desklink.mobile.webrtc.ScreenViewerState.Declined -> R.string.viewer_declined
+    org.desklink.mobile.webrtc.ScreenViewerState.TimedOut -> R.string.viewer_timed_out
+    org.desklink.mobile.webrtc.ScreenViewerState.Stopped -> R.string.viewer_stopped
+}
+
+/** Before a phone or tablet's picture: a spinner while asking or waiting for its person, Try again / Close once it ended. */
+@Composable
+fun PeerViewerStatus(
+    state: org.desklink.mobile.webrtc.ScreenViewerState,
+    deviceName: String,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val waiting = !org.desklink.mobile.webrtc.ScreenExchange.isEnded(state)
+    Column(modifier.padding(32.dp).widthIn(max = 520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (waiting) {
+            CircularProgressIndicator(Modifier.size(32.dp))
+            Spacer(Modifier.height(16.dp))
+        }
+        Text(
+            stringResource(viewerStateText(state), deviceName),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (!waiting) {
+            Spacer(Modifier.height(16.dp))
+            TryAgainOrClose(onRetry, onClose)
+        }
+    }
+}
