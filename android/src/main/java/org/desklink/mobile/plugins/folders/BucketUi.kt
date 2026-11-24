@@ -96,6 +96,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -953,8 +956,8 @@ class BucketUi(
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
                 // Every tile's caption is the same size, so a row of tiles stays level: the name always has two lines (a short one
                 // leaves the second empty, a long one is cut in the middle) and the line under it says one thing, the most urgent.
-                // A zero-width space after "-" and "_" lets a long name wrap there, not in the middle of a word.
-                Text(item.name.replace(Regex("([-_])(?=.)"), "$1\u200B"), style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), minLines = 2, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                // A zero-width space after "-" and "_" lets a long name wrap there, not in the middle of a word; the semantics keep the real name.
+                Text(item.name.replace(Regex("([-_])(?=.)"), "$1\u200B"), style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), minLines = 2, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(item.name) })
                 val second = when {
                     progressLine != null -> progressLine to t.accentText
                     item.restored -> stringResource(R.string.bucket_restored_note, desk) to t.textDim
