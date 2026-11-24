@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +74,8 @@ fun AskOnComputerRow(state: AskBook.State?, deskName: String, onAsk: () -> Unit)
 fun AskOnComputer(plugin: org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin?, deskName: String, key: String) {
     plugin ?: return
     @Suppress("UNUSED_VARIABLE") val changed = plugin.asksChanged
+    // The peer's permissions report is live: the row appears and goes as it says.
+    @Suppress("UNUSED_VARIABLE") val peers by org.desklink.mobile.plugins.permissions.PeerPermissions.all.collectAsState()
     if (!plugin.askable(key)) return
     AskOnComputerRow(plugin.askState(key), deskName) { plugin.askDesk(key) }
 }

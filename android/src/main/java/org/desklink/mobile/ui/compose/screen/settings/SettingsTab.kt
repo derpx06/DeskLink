@@ -548,7 +548,7 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
         )
         // Where the computer has it too (Connection): ask it to stay awake while this phone is connected, if it allows that.
         if (desk != null) {
-            DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote))
+            DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport))
             org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "keepAwakeAllowed")
         }
     }

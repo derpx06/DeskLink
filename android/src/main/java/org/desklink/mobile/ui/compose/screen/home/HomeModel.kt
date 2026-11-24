@@ -13,6 +13,10 @@ import org.desklink.mobile.R
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.clipboard.ClipboardPlugin
 import org.desklink.mobile.plugins.mpris.MprisPlugin
+import org.desklink.mobile.plugins.permissions.Effective
+import org.desklink.mobile.plugins.permissions.Neutral
+import org.desklink.mobile.plugins.permissions.PeerFeatures
+import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.plugins.mpris.MediaControl as MprisControlState
 import org.desklink.mobile.plugins.screen.PhoneScreenCaptureService
 import org.desklink.mobile.plugins.screen.ScreenControlPlugin
@@ -33,13 +37,14 @@ object HomeModel {
         val id = device.deviceId
         val connection = device.toUiModel().connection
         val terminal = app.terminalClient(id)?.state?.value
+        val unlock = effective(device, PaletteModel.Action.UNLOCK)
         val previews = SessionPreviews.of(context, id, lineCount = 2)
         return HomeState(
             deviceId = id,
             name = device.name,
             connection = connection,
             updateNeeded = !device.hasActiveWebRtcFeatureTransport && org.desklink.mobile.DeviceInfo.versionsSkew(org.desklink.mobile.BuildConfig.VERSION_NAME, device.deviceInfo.appVersion),
-            computers = paired.map { ComputerRow(it.deviceId, it.name, it.toUiModel().connection, it.connectionPath) },
+            computers = paired.map { ComputerRow(it.deviceId, it.name, it.toUiModel().connection, it.connectionPath, it.deviceType, PeerFeatures.allowed(it.deviceId).size) },
             notificationsOff = HomeDerive.notificationsOff(android.os.Build.VERSION.SDK_INT, androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED),
             live = LiveSessions(
                 screen = device.getPlugin(ScreenControlPlugin::class.java)?.remoteLive == true,
@@ -74,16 +79,9 @@ object HomeModel {
             historyCount = history.size,
             recent = HomeDerive.recentFiles(history),
             clipboardPreview = if (device.isPluginEnabled(clipboardKey)) org.desklink.mobile.plugins.clipboard.ClipboardListener.instance(context).preview().let(HomeDerive::clipboardPreview) else null,
-            canUnlock = connection == DeviceConnection.LOCAL &&
-                device.getPlugin(org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin::class.java)?.settings?.unlockNearby == true &&
-                device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) != null &&
-                device.featureActive(org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.PACKET_TYPE_UNLOCK_REQUEST),
-            unlockBlocker = when {
-                device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) == null ||
-                    !device.featureActive(org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.PACKET_TYPE_UNLOCK_REQUEST) -> Blocker.DESK_OFF
-                device.getPlugin(org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin::class.java)?.settings?.unlockNearby != true -> Blocker.UNLOCK_OFF
-                else -> Blocker.NOT_SAME_WIFI
-            },
+            canUnlock = connection == DeviceConnection.LOCAL && unlock == Effective.Enabled &&
+                device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) != null,
+            unlockBlocker = unlockBlocker(unlock, device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) != null),
             offers = offers(context, device),
             history = history.take(HISTORY_SEARCHED),
             terminalAttention = org.desklink.mobile.plugins.terminal.TerminalAttentionBadge.has(id),
@@ -100,8 +98,10 @@ object HomeModel {
         fun menu(name: Int) = device.loadedPlugins.values.any { p -> p.getUiMenuEntries().any { it.name == context.getString(name) } }
         val share = device.getPlugin(org.desklink.mobile.plugins.share.SharePlugin::class.java) != null
         val why = PLUGIN_FOR.mapNotNull { (action, cls) -> blocker(device, Plugin.getPluginKey(cls))?.let { action to it } }.toMap()
+        val peer = PEER_FEATURES.keys.mapNotNull { action -> blockerOf(effective(device, action))?.let { action to it } }.toMap()
         return HomeOffers(
             why = why,
+            peer = peer,
             files = share,
             clipboard = device.getPlugin(ClipboardPlugin::class.java) != null,
             link = share,
@@ -110,6 +110,45 @@ object HomeModel {
             ping = menu(R.string.send_ping),
             lock = menu(R.string.lock_remote_device),
         )
+    }
+
+    /** The handover types and the peer's grant behind each action of Home that reads the effective view (null key: only the handover). */
+    class PeerFeature(val key: String?, val types: List<String>)
+
+    val PEER_FEATURES: Map<String, PeerFeature> = mapOf(
+        PaletteModel.Action.SEND_FILES to PeerFeature(Neutral.FILES, listOf(DeskLinkProtocol.PACKET_TYPE_SHARE_REQUEST)),
+        PaletteModel.Action.SEND_LINK to PeerFeature(Neutral.FILES, listOf(DeskLinkProtocol.PACKET_TYPE_SHARE_REQUEST)),
+        // The screen's control plane is the remote-session channel, not a bridge packet: it needs the handover and the peer's grant.
+        PaletteModel.Action.DESK_SCREEN to PeerFeature(Neutral.SCREEN, emptyList()),
+        PaletteModel.Action.RING to PeerFeature(null, listOf(DeskLinkProtocol.PACKET_TYPE_FINDMYPHONE_REQUEST)),
+        PaletteModel.Action.PING to PeerFeature(null, listOf(DeskLinkProtocol.PACKET_TYPE_PING)),
+        PaletteModel.Action.LOCK to PeerFeature(null, listOf(DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST)),
+        PaletteModel.Action.UNLOCK to PeerFeature(Neutral.UNLOCK, listOf(DeskLinkProtocol.PACKET_TYPE_UNLOCK_REQUEST)),
+    )
+
+    /** [action] with [device] as the effective view says it (handover, the peer's grant and its own blocks). */
+    fun effective(device: Device, action: String): Effective {
+        val f = PEER_FEATURES.getValue(action)
+        return PeerFeatures.effective(device.deviceId, f.key, f.types)
+    }
+
+    /** The effective view as Home's reasons: null when usable. */
+    fun blockerOf(e: Effective): Blocker? = when (e) {
+        Effective.Enabled -> null
+        is Effective.AskPeer -> Blocker.ASK_PEER
+        is Effective.Disabled -> when (e.reason) {
+            Effective.CONNECTING -> Blocker.CONNECTING
+            Neutral.NOT_SUPPORTED -> Blocker.DESK_OFF
+            else -> Blocker.PEER_BLOCKED
+        }
+    }
+
+    /** Why "Unlock" cannot be used (it is dimmed with this line); [NOT_SAME_WIFI] when only the network is missing. */
+    fun unlockBlocker(e: Effective, plugin: Boolean): Blocker = when {
+        !plugin -> Blocker.DESK_OFF
+        e is Effective.AskPeer -> Blocker.UNLOCK_OFF
+        e is Effective.Disabled -> blockerOf(e) ?: Blocker.DESK_OFF
+        else -> Blocker.NOT_SAME_WIFI
     }
 
     /** The phone's plugin behind each of Home's computer actions: what [blocker] looks at, and what "Turn on" or "Allow" acts on. */

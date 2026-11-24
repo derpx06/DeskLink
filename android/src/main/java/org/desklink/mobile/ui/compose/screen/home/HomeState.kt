@@ -17,7 +17,16 @@ import org.desklink.mobile.webrtc.WebRtcConnectionPath
 
 /** A paired computer as the switcher sheet lists it. */
 @Immutable
-data class ComputerRow(val id: String, val name: String, val connection: DeviceConnection, val path: org.desklink.mobile.webrtc.WebRtcConnectionPath? = null)
+data class ComputerRow(
+    val id: String,
+    val name: String,
+    val connection: DeviceConnection,
+    val path: org.desklink.mobile.webrtc.WebRtcConnectionPath? = null,
+    /** Phone, tablet, laptop...: the word and icon only, never behaviour. */
+    val kind: org.desklink.mobile.DeviceType = org.desklink.mobile.DeviceType.DESKTOP,
+    /** How many things this device says it allows this phone now (its `desklink.permissions`, or an older build's settings report). */
+    val allows: Int = 0,
+)
 
 /** The newest file transfer with this computer. */
 @Immutable
@@ -51,6 +60,11 @@ data class HomeOffers(
     val lock: Boolean = true,
     /** Why an action above is false, by [PaletteModel.Action] id (the computer's own "off" when missing). */
     val why: Map<String, Blocker> = emptyMap(),
+    /**
+     * The effective view per action (handover, the peer's grant, its own blocks), only for an action that is offered at all:
+     * [Blocker.ASK_PEER] when its person has it off, [Blocker.PEER_BLOCKED] when its system blocks it. Missing: usable.
+     */
+    val peer: Map<String, Blocker> = emptyMap(),
 )
 
 @Immutable

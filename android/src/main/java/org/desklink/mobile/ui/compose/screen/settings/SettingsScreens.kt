@@ -146,6 +146,8 @@ data class DeskSettings(
     val pluginPermissions: List<Pair<String, () -> Unit>> = emptyList(),
     /** What the desk itself reports (`desklink.settings`); null from an older desk or before it arrives. */
     val remote: org.desklink.mobile.plugins.desksettings.DeskSettingsState? = null,
+    /** What this device says it allows this phone ([org.desklink.mobile.plugins.permissions.PeerPermissions]); null before it reports. */
+    val peerReport: org.desklink.mobile.plugins.permissions.PermissionReport? = null,
     /** The computer's DeskLink version from its identity (informational: a muted line when it differs by major.minor); null when unknown. */
     val peerVersion: String? = null,
     /** This phone's media is shown and controlled on the desk. */

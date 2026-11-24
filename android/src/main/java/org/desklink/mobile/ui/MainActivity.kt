@@ -90,6 +90,7 @@ import androidx.preference.PreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.apache.commons.lang3.ArrayUtils
 import org.desklink.mobile.BackgroundService
@@ -282,6 +283,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
         // Registered before reading the name: reading it can start a fetch that writes it.
         PreferenceManager.getDefaultSharedPreferences(applicationContext).registerOnSharedPreferenceChangeListener(this)
+        // A peer's permissions changed (it reported): every screen that reads the effective view follows at once, not on the next second.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                org.desklink.mobile.plugins.permissions.PeerPermissions.all.drop(1).collect { tick++ }
+            }
+        }
         DeviceHelper.getDeviceName(this)
         onboardingSeen = FirstRun.seen(defaultPrefs)
         setupDone = FirstRun.setupDone(defaultPrefs)
@@ -1128,7 +1135,14 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * at once (through the plugin's own explanation), or just where to turn it on at the computer. Nothing is sent to it.
      */
     private fun explainBlocked(device: Device, action: String, title: String, blocker: org.desklink.mobile.ui.compose.screen.home.Blocker) {
-        val message = getString(HomeDerive.message(blocker), title, device.name)
+        val message = if (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.PEER_BLOCKED) {
+            val reason = HomeModel.PEER_FEATURES[action]?.let { f ->
+                (org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, f.key, f.types) as? org.desklink.mobile.plugins.permissions.Effective.Disabled)?.reason
+            }
+            getString(HomeDerive.peerReason(reason), title, device.name)
+        } else {
+            getString(HomeDerive.message(blocker), title, device.name)
+        }
         val plugin = HomeModel.PLUGIN_FOR[action]?.let { Plugin.getPluginKey(it) }
         when (HomeDerive.fix(blocker)) {
             org.desklink.mobile.ui.compose.screen.home.Fix.RETRY -> showFix(message, getString(R.string.terminal_retry)) { BackgroundService.ForceRefreshConnections(this) }
@@ -1137,6 +1151,16 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             org.desklink.mobile.ui.compose.screen.home.Fix.ALLOW -> {
                 showMessage(message)
                 device.pluginsWithoutPermissions[plugin]?.let { showPluginPermission(it, optional = false) }
+            }
+            org.desklink.mobile.ui.compose.screen.home.Fix.ASK_PEER -> {
+                // The effective view says the other device's person has it off: ask through the same Asks machinery (a prompt there).
+                val asker = device.getPlugin(DeskSettingsPlugin::class.java)
+                val key = HomeModel.PEER_FEATURES[action]?.key
+                if (key != null && asker?.askable(key) == true) {
+                    showFix(message, getString(R.string.ask_peer_to_allow, device.name)) { asker.askDesk(key); tick++ }
+                } else {
+                    showMessage(message)
+                }
             }
             org.desklink.mobile.ui.compose.screen.home.Fix.ASK_COMPUTER -> {
                 val asker = device.getPlugin(DeskSettingsPlugin::class.java)
@@ -1486,7 +1510,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 key = SslHelper.getCertificateHash(it.certificate).filter(Char::isLetterOrDigit).uppercase().take(8).chunked(2).joinToString(":"),
                 pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
                     it.pluginsWithoutOptionalPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = true) } },
-                remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings,
+                // The desk-only switches are a desk's alone: a phone's report has the generic parts only.
+                remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings?.takeIf { s -> s.fromDesk },
+                peerReport = org.desklink.mobile.plugins.permissions.PeerPermissions.get(it.deviceId),
                 peerVersion = it.deviceInfo.appVersion,
                 phoneMediaOn = it.isPluginEnabled(Plugin.getPluginKey(MprisReceiverPlugin::class.java)),
                 pending = it.getPlugin(DeskSettingsPlugin::class.java)?.pending.orEmpty(),

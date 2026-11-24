@@ -764,7 +764,13 @@ internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: 
                 Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(if (selected) t.accentText else t.textDim) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(computer.name, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(connectionShort(computer.connection, computer.path), style = DeskLinkType.rowSummary, color = t.textDim)
+                    Text(
+                        stringResource(HomeDerive.kindWord(computer.kind)) + " · " + connectionShort(computer.connection, computer.path),
+                        style = DeskLinkType.rowSummary, color = t.textDim,
+                    )
+                    if (computer.allows > 0) {
+                        Text(pluralStringResource(R.plurals.home_computer_allows, computer.allows, computer.allows), style = DeskLinkType.rowSummary, color = t.textDim)
+                    }
                 }
                 if (selected) Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
             }

@@ -11,7 +11,15 @@ enum class NotReady { UPDATE, CONNECTING, CANT_REACH, OFFLINE }
  * Why one action cannot be used, checked in this order: the link ([NotReady]), then the action itself. An action is never hidden for
  * it: it shows dimmed, says this in one line, and offers the [Fix].
  */
-enum class Blocker { UPDATE, CONNECTING, CANT_REACH, OFFLINE, PHONE_OFF, PERMISSION, DESK_OFF, NOT_SAME_WIFI, UNLOCK_OFF }
+enum class Blocker {
+    UPDATE, CONNECTING, CANT_REACH, OFFLINE, PHONE_OFF, PERMISSION, DESK_OFF, NOT_SAME_WIFI, UNLOCK_OFF,
+
+    /** The other device's person has it off: "Ask <name> to allow" (any-to-any effective view). */
+    ASK_PEER,
+
+    /** The other device's own system blocks it now (accessibility off, locked, a missing permission). */
+    PEER_BLOCKED,
+}
 
 /** What a tap on a blocked action does besides saying why: nothing from it ever reaches the computer. */
 enum class Fix {
@@ -23,6 +31,8 @@ enum class Fix {
     ALLOW,
     /** Off at the computer: "Ask on computer" sends it a request its person answers there (asks.json). */
     ASK_COMPUTER,
+    /** Off at the other device, which can be asked for it: "Ask <name> to allow" (the peer's person answers there). */
+    ASK_PEER,
     /** Only the computer (or an update) can change it: the line says where. */
     NONE,
 }
@@ -85,7 +95,7 @@ object HomeDerive {
         // Stopping this phone's own screen share is local (it ends the capture here): it works with the link down too.
         if (action == PaletteModel.Action.SHARE_SCREEN && s.live.phoneScreen) return null
         whyNot(s)?.let { return blocker(it) }
-        if (offered) return null
+        if (offered) return o.peer[action]
         return if (action == PaletteModel.Action.UNLOCK) s.unlockBlocker else o.why[action] ?: Blocker.DESK_OFF
     }
 
@@ -94,7 +104,8 @@ object HomeDerive {
         Blocker.PHONE_OFF -> Fix.TURN_ON_HERE
         Blocker.PERMISSION -> Fix.ALLOW
         Blocker.UNLOCK_OFF -> Fix.ASK_COMPUTER
-        Blocker.UPDATE, Blocker.DESK_OFF, Blocker.NOT_SAME_WIFI -> Fix.NONE
+        Blocker.ASK_PEER -> Fix.ASK_PEER
+        Blocker.UPDATE, Blocker.DESK_OFF, Blocker.NOT_SAME_WIFI, Blocker.PEER_BLOCKED -> Fix.NONE
     }
 
     /** The one line a tap says, formatted with the action's name and then the computer's. */
@@ -109,6 +120,28 @@ object HomeDerive {
         Blocker.DESK_OFF -> org.desklink.mobile.R.string.home_blocked_desk_off
         Blocker.NOT_SAME_WIFI -> org.desklink.mobile.R.string.home_blocked_same_wifi
         Blocker.UNLOCK_OFF -> org.desklink.mobile.R.string.home_blocked_unlock_off
+        Blocker.ASK_PEER -> org.desklink.mobile.R.string.home_blocked_ask_peer
+        Blocker.PEER_BLOCKED -> org.desklink.mobile.R.string.home_blocked_peer
+    }
+
+    /** The word for a device's kind: for names and icons only, never behaviour. */
+    @androidx.annotation.StringRes
+    fun kindWord(kind: org.desklink.mobile.DeviceType): Int = when (kind) {
+        org.desklink.mobile.DeviceType.PHONE -> org.desklink.mobile.R.string.device_kind_phone
+        org.desklink.mobile.DeviceType.TABLET -> org.desklink.mobile.R.string.device_kind_tablet
+        org.desklink.mobile.DeviceType.LAPTOP -> org.desklink.mobile.R.string.device_kind_laptop
+        org.desklink.mobile.DeviceType.TV -> org.desklink.mobile.R.string.device_kind_tv
+        org.desklink.mobile.DeviceType.DESKTOP -> org.desklink.mobile.R.string.device_kind_desktop
+    }
+
+    /** Why the other device's own system blocks something ([Blocker.PEER_BLOCKED]): a line for each reason of the closed set. */
+    @androidx.annotation.StringRes
+    fun peerReason(reason: String?): Int = when (reason) {
+        org.desklink.mobile.plugins.permissions.Neutral.ACCESSIBILITY_OFF -> org.desklink.mobile.R.string.peer_blocked_accessibility_off
+        org.desklink.mobile.plugins.permissions.Neutral.OS_PERMISSION_MISSING -> org.desklink.mobile.R.string.peer_blocked_os_permission_missing
+        org.desklink.mobile.plugins.permissions.Neutral.LOCKED -> org.desklink.mobile.R.string.peer_blocked_locked
+        org.desklink.mobile.plugins.permissions.Neutral.NEEDS_USER_PRESENT -> org.desklink.mobile.R.string.peer_blocked_needs_user_present
+        else -> org.desklink.mobile.R.string.peer_blocked_not_supported
     }
 
     /** The short "Needs …" under a dimmed action (the palette, a tile), formatted with the computer's name. */
@@ -119,6 +152,8 @@ object HomeDerive {
         Blocker.PHONE_OFF -> org.desklink.mobile.R.string.home_needs_turning_on
         Blocker.PERMISSION -> org.desklink.mobile.R.string.home_needs_permission
         Blocker.DESK_OFF, Blocker.UNLOCK_OFF -> org.desklink.mobile.R.string.home_needs_desk
+        Blocker.ASK_PEER -> org.desklink.mobile.R.string.home_needs_ask_peer
+        Blocker.PEER_BLOCKED -> org.desklink.mobile.R.string.home_needs_peer_fix
         Blocker.NOT_SAME_WIFI -> org.desklink.mobile.R.string.home_needs_same_wifi
     }
 
@@ -128,7 +163,8 @@ object HomeDerive {
         Fix.RETRY -> org.desklink.mobile.R.string.terminal_retry
         Fix.TURN_ON_HERE -> org.desklink.mobile.R.string.home_turn_on
         Fix.ASK_COMPUTER -> org.desklink.mobile.R.string.ask_on_computer
-        Fix.ALLOW, Fix.NONE -> null
+        // The button names the device ("Ask <name> to allow"): the caller formats it.
+        Fix.ALLOW, Fix.NONE, Fix.ASK_PEER -> null
     }
 
     /** The "Happening now" area exists only while something is happening. */
