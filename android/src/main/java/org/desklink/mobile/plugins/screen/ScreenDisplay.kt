@@ -38,6 +38,9 @@ object ScreenDisplay {
         refused.remove(deviceId)
     }
 
+    /** Extend is valid only when the holder is a computer: a phone or tablet ([neutralPeer]) is always Mirror. */
+    fun forPeer(neutralPeer: Boolean, display: String) = if (neutralPeer) MIRROR else display
+
     /** What the next `request-view` asks for. */
     fun requested(context: Context, deviceId: String): String =
         if (deviceId in refused) MIRROR else chosen(context, deviceId)

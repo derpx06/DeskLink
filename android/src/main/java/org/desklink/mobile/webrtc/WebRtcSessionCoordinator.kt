@@ -436,6 +436,8 @@ class WebRtcSessionCoordinator(
                     screenRotation = rotation,
                 ),
             )
+            runCatching { pushControlAnswerLocked(binding, attemptId, wire, remoteSessionId) }
+                .onFailure { Log.w(TAG, "Could not answer the control wanted with the view (${it.javaClass.simpleName})") }
             publish("ScreenCaptureReady", "VP8")
         }
     }
@@ -763,6 +765,10 @@ class WebRtcSessionCoordinator(
                     } else {
                         null
                     }
+                    // Control comes with the view whenever the holder allows it (docs/ANY-TO-ANY.md section 4, rule 7): said here, once,
+                    // so there is no separate "enable control" round of asking. Not for a peer that reports it cannot be controlled.
+                    val wantControl = direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && wantsControlWithView()
+                    if (wantControl) remoteSession.wantControlWithView()
                     sendRemoteSessionControlLocked(
                         binding,
                         attemptId,
@@ -776,7 +782,7 @@ class WebRtcSessionCoordinator(
                             fps = ask?.second,
                             screenWidth = display?.width,
                             screenHeight = display?.height,
-                        ).copy(display = display?.display, scale = display?.scale),
+                        ).copy(display = display?.display, scale = display?.scale, wantControl = true.takeIf { wantControl }),
                     )
                     publish("RequestingRemoteView", direction.wireName)
                     scheduleRemoteRequestTimeout(control = false, remoteSessionId, if (neutralPeer) ScreenExchange.REQUEST_TIMEOUT_SECONDS else REMOTE_REQUEST_TIMEOUT_SECONDS)
@@ -788,7 +794,14 @@ class WebRtcSessionCoordinator(
         }
     }
 
-    /** Called only from the explicit Enable control UI action. */
+    /** Whether a view of this peer's screen asks for control with it: unless the peer's own report says it cannot be controlled at all. */
+    private fun wantsControlWithView(): Boolean {
+        if (!neutralPeer) return true
+        val e = org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, org.desklink.mobile.plugins.permissions.Neutral.CONTROL, emptyList())
+        return !(e is org.desklink.mobile.plugins.permissions.Effective.Disabled && e.reason == org.desklink.mobile.plugins.permissions.Neutral.NOT_SUPPORTED)
+    }
+
+    /** Called from the viewer UI when control has not come with the view (an older holder, a lost answer, the person's Ask again). */
     fun requestRemoteControl() {
         remoteActionExecutor.execute {
             try {
@@ -798,6 +811,11 @@ class WebRtcSessionCoordinator(
                     val wire = requireNotNull(activeWireBinding) { "DeskLink WebRTC session is not active" }
                     require(currentTransport(binding, attemptId).isReadyForPackets()) {
                         "DeskLink WebRTC feature transport is not ready"
+                    }
+                    // The holder was asked for control with the view and answers right after screen-ready: no request of ours meanwhile.
+                    if (remoteSession.controlPendingPush()) {
+                        publish("RemoteControlQueued", null)
+                        return@synchronized
                     }
                     // A phone or tablet host: its `control` grant must be on (the effective view), else say why and do not ask.
                     if (neutralPeer) {
@@ -2144,6 +2162,7 @@ class WebRtcSessionCoordinator(
         // direction so an explicit peer stop can also end a local
         // MediaProjection capture that was sending phone pixels to desktop.
         val previousDirection = remoteSession.snapshot().direction
+        val wasControlled = remoteSession.snapshot().state == WebRtcRemoteSessionState.CONTROLLING
         if (message.neutral && handleNeutralScreenRequestLocked(binding, attemptId, wire, message)) return@synchronized
         if (!remoteSession.accept(message, wire, attemptId)) {
             // A late message for a session this side has already left: it
@@ -2172,9 +2191,17 @@ class WebRtcSessionCoordinator(
                     // to this phone's own offer was asked for here: no "the desk wants your screen" prompt.
                     // The plan (ScreenExchange.holderPlan): a `screen` grant of `on`, or a consent given within 10 minutes, skips only
                     // this app's prompt, never Android's consent sheet (single use on API 34+).
+                    val wantControl = message.wantControl == true
+                    wantControlSession = message.remoteSessionId.takeIf { wantControl }
                     val plan = holderPlanFor(message.neutral, offeredHere)
+                    // One prompt for view and control when the viewer wanted both and the control grant asks (ScreenExchange.holderPrompt).
+                    val combined = wantControl && holderPromptFor(plan) == ScreenExchange.HolderPrompt.VIEW_AND_CONTROL
                     device.getPlugin(ScreenControlPlugin::class.java)
-                        ?.askForCapture(plan == ScreenExchange.HolderPlan.SYSTEM_DIALOG, capturing = transport?.isCapturingScreen() == true)
+                        ?.askForCapture(
+                            plan == ScreenExchange.HolderPlan.SYSTEM_DIALOG && !combined,
+                            capturing = transport?.isCapturingScreen() == true,
+                            withControl = combined,
+                        )
                 }
             }
             WebRtcRemoteSessionControlKind.REQUEST_CONTROL,
@@ -2193,6 +2220,20 @@ class WebRtcSessionCoordinator(
                             reason = "The phone's screen is not being shared",
                         ),
                     )
+                } else if (controlRefusedByPerson()) {
+                    // The person's own off, or "View only" in the combined prompt within the last 10 minutes: never asked again.
+                    sendRemoteSessionControlLocked(
+                        binding,
+                        attemptId,
+                        remoteSession.makeMessage(
+                            WebRtcRemoteSessionControlKind.CONTROL_DENIED,
+                            attemptId,
+                            wire,
+                            remoteSessionId = message.remoteSessionId,
+                            reason = ScreenExchange.REASON_NOT_ALLOWED,
+                        ),
+                    )
+                    remoteSession.controlRequestTimedOut(message.remoteSessionId)
                 } else if (org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context) == null) {
                     // No prompt here: the desk asks for control on every share (and again, backing off), so a phone
                     // without the service posted "<desk> wants to control this phone" for merely viewing it (16:31).
@@ -2274,7 +2315,16 @@ class WebRtcSessionCoordinator(
             WebRtcRemoteSessionControlKind.CONTROL_DENIED -> {
                 val screen = device.getPlugin(ScreenControlPlugin::class.java)
                 passwordDenial(message.reason)?.let { screen?.onPasswordDenied(it, control = true) }
-                    ?: screen?.onRemoteControlDenied(message.reason)
+                    ?: screen?.onRemoteControlDenied(
+                        // The holder's neutral reasons, said plainly (anything else renders generically).
+                        when (message.reason) {
+                            ScreenExchange.REASON_NOT_ALLOWED -> context.getString(R.string.remote_control_not_allowed, device.name)
+                            ScreenExchange.REASON_NOT_SUPPORTED -> context.getString(R.string.remote_control_not_supported, device.name)
+                            ScreenExchange.REASON_ACCESSIBILITY_OFF -> context.getString(R.string.remote_control_view_only_accessibility, device.name)
+                            else -> message.reason
+                        },
+                        code = message.reason,
+                    )
             }
             WebRtcRemoteSessionControlKind.INPUT_FOCUS -> {
                 Log.i(TAG, "Desk text focus: editable=${message.editable}")
@@ -2312,7 +2362,7 @@ class WebRtcSessionCoordinator(
         // Whatever ended or paused the control, a drag the desk was holding goes with it (not while a glide uses the pointer).
         if (remoteSession.snapshot().state != WebRtcRemoteSessionState.CONTROLLING &&
             !org.desklink.mobile.plugins.inputdevicesreceiver.Glide.isGliding(device.deviceId)
-        ) releaseHeldInput()
+        ) releaseHeldInput(controlEnded = wasControlled)
         publish(
             "RemoteSession",
             "${message.kind.wireName} → ${remoteSession.snapshot().state.name}" +
@@ -2328,6 +2378,65 @@ class WebRtcSessionCoordinator(
         recentAllow = ScreenExchange.Consent.allowed(device.deviceId),
         recentDeny = ScreenExchange.Consent.denied(device.deviceId),
     )
+
+    private fun holderPromptFor(plan: ScreenExchange.HolderPlan): ScreenExchange.HolderPrompt {
+        if (plan == ScreenExchange.HolderPlan.DENY || plan == ScreenExchange.HolderPlan.NOTHING) {
+            return if (plan == ScreenExchange.HolderPlan.DENY) ScreenExchange.HolderPrompt.DENY else ScreenExchange.HolderPrompt.NONE
+        }
+        return ScreenExchange.holderPrompt(
+            screen = if (plan == ScreenExchange.HolderPlan.SYSTEM_DIALOG) org.desklink.mobile.plugins.permissions.Grant.ON else org.desklink.mobile.plugins.permissions.Grant.ASK,
+            control = org.desklink.mobile.plugins.permissions.LocalPermissions.controlGrant(context, device.deviceId),
+            wanted = true,
+            hostCapable = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
+            controlMemory = ScreenExchange.Consent.control(device.deviceId),
+        )
+    }
+
+    /** An explicit `request-control` meets the same answer as `wantControl`: grant `off`, or a "View only" still remembered. */
+    private fun controlRefusedByPerson(): Boolean {
+        val grant = org.desklink.mobile.plugins.permissions.LocalPermissions.controlGrant(context, device.deviceId)
+        return ScreenExchange.controlDecision(true, grant, ScreenExchange.Consent.control(device.deviceId) != false, true, true) is ScreenExchange.ControlDecision.Deny
+    }
+
+    /** The session whose viewer wanted control with its view: decided once, when this phone's `screen-ready` goes out. */
+    private var wantControlSession: String? = null
+
+    /**
+     * The control answer pushed right after `screen-ready` for a viewer that sent `request-view{wantControl}`
+     * (`ScreenExchange.controlDecision`): control-granted, or view only with a `control-denied` reason. Caller holds `lock`.
+     */
+    private fun pushControlAnswerLocked(binding: SessionBinding, attemptId: String, wire: WebRtcWireBinding, remoteSessionId: String) {
+        if (wantControlSession != remoteSessionId) return
+        wantControlSession = null
+        val grant = org.desklink.mobile.plugins.permissions.LocalPermissions.controlGrant(context, device.deviceId)
+        val allowed = ScreenExchange.Consent.control(device.deviceId) == true
+        var decision = ScreenExchange.controlDecision(true, grant, allowed, supported = true, hostCapable = true)
+        // The service is only switched on for a share that really is to be controlled.
+        if (decision == ScreenExchange.ControlDecision.Grant && org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context) == null) {
+            decision = ScreenExchange.ControlDecision.Deny(ScreenExchange.REASON_ACCESSIBILITY_OFF)
+        }
+        when (decision) {
+            ScreenExchange.ControlDecision.None -> Unit
+            is ScreenExchange.ControlDecision.Deny -> {
+                if (decision.reason == ScreenExchange.REASON_ACCESSIBILITY_OFF) {
+                    org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellControlWanted(context, device.deviceId, remoteSessionId, device.name)
+                }
+                sendRemoteSessionControlLocked(
+                    binding, attemptId,
+                    remoteSession.makeMessage(WebRtcRemoteSessionControlKind.CONTROL_DENIED, attemptId, wire, remoteSessionId = remoteSessionId, reason = decision.reason),
+                )
+            }
+            ScreenExchange.ControlDecision.Grant -> {
+                remoteSession.grantPeerControl(remoteSessionId, wire)
+                sendRemoteSessionControlLocked(
+                    binding, attemptId,
+                    remoteSession.makeMessage(WebRtcRemoteSessionControlKind.CONTROL_GRANTED, attemptId, wire, remoteSessionId = remoteSessionId),
+                )
+                transport?.setScreenControlled(true)
+                updateRemoteHeartbeatLocked(binding, attemptId)
+            }
+        }
+    }
 
     private fun snapshotOfferedHere(message: WebRtcRemoteSessionControlMessage) =
         remoteSession.peekAnswersOffer(message.remoteSessionId, message.direction, anyId = message.neutral)
@@ -2945,9 +3054,14 @@ class WebRtcSessionCoordinator(
         direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && capturing
 
     /** A drag the desk was holding is let go (the session ended, paused or dropped). */
-    private fun releaseHeldInput() = runCatching {
+    /**
+     * [controlEnded] false: a message that merely was not control (a view request, a grant) let go of nothing and must not start the
+     * accessibility gate's switch-off clock: it switched the person's service off a second after every `request-view`, and the
+     * control asked for next had to switch it on again and wait for it to bind (a failure there is `control-denied accessibility_off`).
+     */
+    private fun releaseHeldInput(controlEnded: Boolean = true) = runCatching {
         MouseReceiverService.releaseHeld()
-        org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.sessionEnded(context)
+        if (controlEnded) org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.sessionEnded(context)
     }
 
     private fun closeLocked(reloadPlugins: Boolean = true) {

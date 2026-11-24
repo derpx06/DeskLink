@@ -18,6 +18,14 @@ class ScreenDisplayTest {
         assertEquals(ScreenDisplay.MIRROR, ScreenDisplay.defaultFor(411))
     }
 
+    /** A phone or tablet's screen is only ever Mirror, even for a tablet whose default is Extend; a computer keeps the choice. */
+    @Test
+    fun aPhoneOrTabletsScreenIsAlwaysMirror() {
+        assertEquals(ScreenDisplay.MIRROR, ScreenDisplay.forPeer(true, ScreenDisplay.EXTEND))
+        assertEquals(ScreenDisplay.MIRROR, ScreenDisplay.forPeer(true, ScreenDisplay.defaultFor(800)))
+        assertEquals(ScreenDisplay.EXTEND, ScreenDisplay.forPeer(false, ScreenDisplay.EXTEND))
+    }
+
     @Test
     fun extendCarriesTheViewsPixelsAndScale() {
         assertEquals(ScreenDisplay.Ask("extend", 2400, 1080, 2.75), ScreenDisplay.ask("extend", 2400 to 1080, 2.75f))

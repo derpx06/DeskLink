@@ -17,6 +17,10 @@ class ScreenProjectionActivity : Activity() {
         // Recreated (a rotation under the system prompt): the first prompt is still up and its answer comes here.
         if (savedInstanceState != null) return
         val deviceId = intent.getStringExtra(EXTRA_DEVICE_ID)
+        // The combined prompt's answer about control (from its notification), kept for this peer like the pop-up's.
+        if (deviceId != null && intent.hasExtra(EXTRA_CONTROL_ANSWER)) {
+            org.desklink.mobile.webrtc.ScreenExchange.Consent.markControl(deviceId, intent.getBooleanExtra(EXTRA_CONTROL_ANSWER, false))
+        }
         // Allow on an ask the desk already gave up on: said now, not after Android's sheet.
         if (deviceId != null && !DeskLinkApplication.getInstance().deskAwaitsPhoneScreen(deviceId)) {
             stoppedWaiting(deviceId)
@@ -96,6 +100,7 @@ class ScreenProjectionActivity : Activity() {
 
     companion object {
         const val EXTRA_DEVICE_ID = "deviceId"
+        const val EXTRA_CONTROL_ANSWER = "controlAnswer"
         private const val REQUEST_CAPTURE = 7001
     }
 }

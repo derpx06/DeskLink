@@ -346,6 +346,16 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="screen_share_prompt_allow">Allow</string>
   <string name="screen_share_prompt_always">Always allow</string>
   <string name="screen_share_prompt_not_now">Not now</string>
+  <string name="remote_display_extend_unavailable">Not available on %1$s</string>
+  <string name="screen_control_prompt_title">%1$s wants to see and control your screen</string>
+  <string name="screen_control_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there; %1$s can then tap and type on this phone until the share ends.</string>
+  <string name="screen_control_prompt_allow">Allow view and control</string>
+  <string name="screen_control_prompt_view_only">View only</string>
+  <string name="remote_control_view_only_accessibility">View only: %1$s hasn\'t turned on Accessibility</string>
+  <string name="remote_ask_turn_on">Ask %1$s to turn it on</string>
+  <string name="remote_control_not_allowed">%1$s did not allow control, so this is view only.</string>
+  <string name="remote_control_not_supported">%1$s cannot be controlled, so this is view only.</string>
+  <string name="remote_control_accessibility_prompt">Turn on DeskLink in Accessibility so %1$s can control this phone</string>
   <string name="remote_screen_connected">Live screen connected</string>
   <string name="remote_screen_error">Could not show live screen</string>
   <string name="notification_channel_screen_sharing">Live sessions</string>

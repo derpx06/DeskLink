@@ -152,6 +152,18 @@ class AccessibilitySetupActivity : AppCompatActivity() {
             notify(context, context.getString(R.string.accessibility_stopped_title), context.getString(R.string.accessibility_stopped_text))
         }
 
+        private val toldControl = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /**
+         * A viewer wanted control with its view and Accessibility is off: one notification per share (a tap opens this guided
+         * setup, with the ColorOS "restricted setting" steps), never a repeat for the same share; the viewer's Ask again starts a
+         * new share and so says it once more.
+         */
+        fun tellControlWanted(context: Context, deviceId: String, sessionId: String, peerName: String) {
+            if (toldControl.put(deviceId, sessionId) == sessionId) return
+            notify(context, context.getString(R.string.accessibility_stopped_title), context.getString(R.string.remote_control_accessibility_prompt, peerName))
+        }
+
         private fun notify(context: Context, title: String, text: String) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

@@ -23,6 +23,7 @@ import org.desklink.mobile.R
 class ScreenAskActivity : AppCompatActivity() {
     private var deviceId: String? = null
     private var answered = false
+    private var withControl = false
     private val timeout = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,8 +36,10 @@ class ScreenAskActivity : AppCompatActivity() {
         shown = id to android.os.SystemClock.elapsedRealtime()
         ScreenControlPlugin.cancelAsk(this, id)
         val neutral = org.desklink.mobile.webrtc.ScreenExchange.neutralPeer(device.deviceType)
-        val title = getString(R.string.screen_share_prompt_title, device.name)
-        val message = getString(R.string.screen_share_prompt_text)
+        // One prompt for view and control when the viewer wanted both (ScreenExchange.holderPrompt): the answers are remembered, never re-asked.
+        withControl = intent.getBooleanExtra(EXTRA_WITH_CONTROL, false)
+        val title = getString(if (withControl) R.string.screen_control_prompt_title else R.string.screen_share_prompt_title, device.name)
+        val message = getString(if (withControl) R.string.screen_control_prompt_text else R.string.screen_share_prompt_text, device.name)
         setContent {
             DeskLinkTheme(this) {
                 // Allow goes on to Android's capture prompt: dead for a moment and while another window covers the pop-up. Outside taps do not answer it.
@@ -48,8 +51,11 @@ class ScreenAskActivity : AppCompatActivity() {
                     properties = DialogProperties(dismissOnClickOutside = false),
                     text = { Text(message) },
                     // One prompt, then Android's own: "Always allow" writes the per-peer grant (neutral peers read it) and goes on.
-                    extra = if (neutral) DialogAction(getString(R.string.screen_share_prompt_always)) { always() } else null,
-                    confirm = DialogAction(getString(R.string.screen_share_prompt_allow), enabled = armed) { allow() },
+                    // The combined prompt: "View only" and "Always allow" beside the primary and Not now;
+                    extra = if (withControl) DialogAction(getString(R.string.screen_control_prompt_view_only)) { viewOnly() }
+                    else if (neutral) DialogAction(getString(R.string.screen_share_prompt_always)) { always() } else null,
+                    extra2 = if (withControl) DialogAction(getString(R.string.screen_share_prompt_always)) { always() } else null,
+                    confirm = DialogAction(getString(if (withControl) R.string.screen_control_prompt_allow else R.string.screen_share_prompt_allow), enabled = armed) { allow() },
                     dismiss = DialogAction(getString(R.string.screen_share_prompt_not_now)) { notNow() },
                 )
             }
@@ -69,13 +75,27 @@ class ScreenAskActivity : AppCompatActivity() {
 
     private fun allow() {
         answered = true
+        if (withControl) deviceId?.let { org.desklink.mobile.webrtc.ScreenExchange.Consent.markControl(it, true) }
         deviceId?.let { startActivity(ScreenControlPlugin.projectionIntent(this, it)) }
         finish()
     }
 
     private fun always() {
-        deviceId?.let { org.desklink.mobile.plugins.permissions.LocalPermissions.setScreenGrant(this, it, org.desklink.mobile.plugins.permissions.Grant.ON) }
+        deviceId?.let {
+            org.desklink.mobile.plugins.permissions.LocalPermissions.setScreenGrant(this, it, org.desklink.mobile.plugins.permissions.Grant.ON)
+            if (withControl) org.desklink.mobile.plugins.permissions.LocalPermissions.setControlGrant(this, it, org.desklink.mobile.plugins.permissions.Grant.ON)
+        }
         allow()
+    }
+
+    /** Sees but is not controlled: remembered for the session (10 minutes), then on to Android's own prompt. */
+    private fun viewOnly() {
+        answered = true
+        deviceId?.let {
+            org.desklink.mobile.webrtc.ScreenExchange.Consent.markControl(it, false)
+            startActivity(ScreenControlPlugin.projectionIntent(this, it))
+        }
+        finish()
     }
 
     private fun notNow() {
@@ -93,6 +113,7 @@ class ScreenAskActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_DEVICE_ID = "deviceId"
+        const val EXTRA_WITH_CONTROL = "withControl"
 
         /** The desk whose ask is on screen now, if any: the heads-up fallback is not posted over it. */
         @Volatile

@@ -73,6 +73,8 @@ fun DeskDialog(
     dismiss: DialogAction? = null,
     /** A third, quiet choice (text only) before the other two: "App info" beside Open and Cancel. */
     extra: DialogAction? = null,
+    /** A fourth, quiet choice after [extra] ("Always allow" beside "View only"). */
+    extra2: DialogAction? = null,
     properties: DialogProperties = DialogProperties(),
     /** Taps are dropped while another window covers this one (a dialog that sends or approves something on a tap). */
     protectTouches: Boolean = false,
@@ -81,7 +83,7 @@ fun DeskDialog(
     if (LocalInlineDialogs.current) {
         // A screenshot or a test draws the card where it is (a dialog window is not in the picture of the screen).
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)), contentAlignment = androidx.compose.ui.Alignment.Center) {
-            Box(Modifier.padding(24.dp)) { DeskDialogCardWith(title, confirm, dismiss, extra, text) }
+            Box(Modifier.padding(24.dp)) { DeskDialogCardWith(title, confirm, dismiss, extra, text, extra2) }
         }
         return
     }
@@ -91,7 +93,7 @@ fun DeskDialog(
             val view = androidx.compose.ui.platform.LocalView.current
             androidx.compose.runtime.SideEffect { view.filterTouchesWhenObscured = true }
         }
-        DeskDialogCardWith(title, confirm, dismiss, extra, text)
+        DeskDialogCardWith(title, confirm, dismiss, extra, text, extra2)
     }
 }
 
@@ -117,7 +119,7 @@ internal fun DeskDialogCard(title: String?, confirm: DialogAction?, dismiss: Dia
 /** [DeskDialogCard] with a third, quiet [extra] choice before the other two. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss: DialogAction?, extra: DialogAction?, text: (@Composable () -> Unit)?) {
+internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss: DialogAction?, extra: DialogAction?, text: (@Composable () -> Unit)?, extra2: DialogAction? = null) {
     val t = tokens
     val shape = DeskLinkShape.hero
     val inline = LocalInlineDialogs.current
@@ -150,9 +152,10 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
                     if (scroll.canScrollForward) ScrollCue(top = false, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 }
             }
-            if (confirm != null || dismiss != null || extra != null) {
+            if (confirm != null || dismiss != null || extra != null || extra2 != null) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     extra?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
+                    extra2?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     dismiss?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     confirm?.let {
                         StadiumButton(it.label, it.onClick, style = if (it.destructive) DeskButtonStyle.Danger else DeskButtonStyle.Primary, height = 48.dp, enabled = it.enabled)

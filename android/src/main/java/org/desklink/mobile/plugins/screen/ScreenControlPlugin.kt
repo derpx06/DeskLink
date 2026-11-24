@@ -63,6 +63,9 @@ class ScreenControlPlugin : Plugin() {
 
     /** The desktop's own coordinate space (its `screen-ready`), which input must
      * be mapped into. Zero until the desktop has reported it. */
+    /** The holder's neutral `control-denied` code behind [controlDenial] (`accessibility_off`, `not_allowed`, `not_supported`), when it sent one. */
+    var controlDenialCode by mutableStateOf<String?>(null)
+
     var remoteScreenWidth by mutableStateOf(0)
         private set
     var remoteScreenHeight by mutableStateOf(0)
@@ -234,6 +237,7 @@ class ScreenControlPlugin : Plugin() {
     }
 
     fun onRemoteControlGranted() {
+        controlDenialCode = null
         remoteControlEnabled = true
         remoteControlRefused = false
         controlDenial = null
@@ -244,8 +248,9 @@ class ScreenControlPlugin : Plugin() {
      * The computer refused control. A grant already held wins over a denial (the answer to an
      * earlier, repeated request arriving late), and the same refusal is announced once.
      */
-    fun onRemoteControlDenied(reason: String?) {
+    fun onRemoteControlDenied(reason: String?, code: String? = null) {
         if (remoteControlEnabled) return
+        controlDenialCode = code
         val text = reason?.takeIf(String::isNotBlank) ?: context.getString(R.string.remote_control_denied)
         if (remoteControlRefused && controlDenial == text) return
         remoteControlRefused = true
@@ -416,11 +421,11 @@ class ScreenControlPlugin : Plugin() {
      * coordinator): a flag of this plugin's own used to say "already sharing" after the share had been stopped by the phone's
      * own Desk screen or a reconnect, and every later ask from the desk was ignored with nothing shown (owner, 11-14).
      */
-    fun askForCapture(offered: Boolean, capturing: Boolean) {
+    fun askForCapture(offered: Boolean, capturing: Boolean, withControl: Boolean = false) {
         if (capturing) return
         phoneCaptureRequested = false
         screenSessionActive = true
-        promptForCapture(offered)
+        promptForCapture(offered, withControl)
     }
 
     /** The share ended, however (the phone's own stop, End, a reconnect): the next ask from a desk prompts again. */
@@ -437,11 +442,11 @@ class ScreenControlPlugin : Plugin() {
      * person is already in the app: Android's consent prompt at once. One per desk, gone when answered or after
      * [PROMPT_TIMEOUT_MS] (the desk's own wait).
      */
-    private fun promptForCapture(offered: Boolean) {
+    private fun promptForCapture(offered: Boolean, withControl: Boolean = false) {
         val now = android.os.SystemClock.elapsedRealtime()
         // Not twice within the window: a second prompt would stack on the first.
         if (promptedAt?.let { now - it < PROMPT_PENDING_MS } == true) {
-            if (ScreenAskActivity.showing != device.deviceId) postAsk(AskRoute.NOTICE)
+            if (ScreenAskActivity.showing != device.deviceId) postAsk(AskRoute.NOTICE, withControl)
             return
         }
         promptedAt = now
@@ -456,20 +461,20 @@ class ScreenControlPlugin : Plugin() {
             companion = hasCompanionAssociation(context),
         )
         Log.i(TAG, "The desk asks to see this screen: $route")
-        if (route != AskRoute.POPUP) return postAsk(route)
-        runCatching { context.startActivity(askIntent(context, device.deviceId)) }
+        if (route != AskRoute.POPUP) return postAsk(route, withControl)
+        runCatching { context.startActivity(askIntent(context, device.deviceId, withControl)) }
             .onFailure { Log.w(TAG, "Could not open the screen-sharing pop-up", it) }
         // Android may refuse a background start without a word: the notification then, unless the pop-up is up.
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (!ScreenAskActivity.shownSince(device.deviceId, now) && promptedAt == now) postAsk(AskRoute.NOTICE)
+            if (!ScreenAskActivity.shownSince(device.deviceId, now) && promptedAt == now) postAsk(AskRoute.NOTICE, withControl)
         }, POPUP_GRACE_MS)
     }
 
-    private fun postAsk(route: AskRoute) {
+    private fun postAsk(route: AskRoute, withControl: Boolean = false) {
         @android.annotation.SuppressLint("MissingPermission")
         fun post() = androidx.core.app.NotificationManagerCompat.from(context).notify(
             askTag(device.deviceId), PROMPT_NOTIFICATION_ID,
-            askNotice(context, device.deviceId, device.name),
+            askNotice(context, device.deviceId, device.name, withControl),
         )
         runCatching { post() }.onFailure { Log.w(TAG, "The screen-sharing prompt could not be shown (${it.javaClass.simpleName})") }
     }
@@ -564,20 +569,22 @@ class ScreenControlPlugin : Plugin() {
         }
 
         @JvmStatic
-        fun askIntent(context: android.content.Context, deviceId: String): Intent =
+        fun askIntent(context: android.content.Context, deviceId: String, withControl: Boolean = false): Intent =
             Intent(context, ScreenAskActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(ScreenAskActivity.EXTRA_DEVICE_ID, deviceId)
+                .putExtra(ScreenAskActivity.EXTRA_WITH_CONTROL, withControl)
 
         @JvmStatic
         fun cancelAsk(context: android.content.Context, deviceId: String) =
             androidx.core.app.NotificationManagerCompat.from(context).cancel(askTag(deviceId), PROMPT_NOTIFICATION_ID)
 
         @JvmStatic
-        fun projectionIntent(context: android.content.Context, deviceId: String): Intent =
+        fun projectionIntent(context: android.content.Context, deviceId: String, control: Boolean? = null): Intent =
             Intent(context, ScreenProjectionActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(ScreenProjectionActivity.EXTRA_DEVICE_ID, deviceId)
+                .also { i -> control?.let { i.putExtra(ScreenProjectionActivity.EXTRA_CONTROL_ANSWER, it) } }
 
         /** "<desk> wants to see your screen" with Allow (Android's own consent prompt next) and Not now. */
         @JvmStatic
@@ -585,30 +592,39 @@ class ScreenControlPlugin : Plugin() {
             context: android.content.Context,
             deviceId: String,
             deskName: String,
+            withControl: Boolean = false,
         ): android.app.Notification {
             val code = askTag(deviceId).hashCode()
             val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-            val allow = android.app.PendingIntent.getActivity(context, code, projectionIntent(context, deviceId), flags)
+            val allow = android.app.PendingIntent.getActivity(context, code, projectionIntent(context, deviceId, control = true.takeIf { withControl }), flags)
+            val viewOnly = android.app.PendingIntent.getActivity(context, code + 2, projectionIntent(context, deviceId, control = false), flags)
             val notNow = android.app.PendingIntent.getBroadcast(
                 context, code + 1,
                 Intent(context, AskReceiver::class.java).setAction(ACTION_NOT_NOW).putExtra(EXTRA_DEVICE, deviceId),
                 flags,
             )
-            val text = context.getString(R.string.screen_share_prompt_text)
+            val text = context.getString(if (withControl) R.string.screen_control_prompt_text else R.string.screen_share_prompt_text, deskName)
             val builder = androidx.core.app.NotificationCompat.Builder(context, org.desklink.mobile.helpers.NotificationHelper.Channels.REQUESTS)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(context.getString(R.string.screen_share_prompt_title, deskName))
+                .setContentTitle(context.getString(if (withControl) R.string.screen_control_prompt_title else R.string.screen_share_prompt_title, deskName))
                 .setContentText(text)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
                 // Heads-up: the channel is high importance; this is the same for Android 7.
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(allow)
                 .addAction(
-                    androidx.core.app.NotificationCompat.Action.Builder(0, context.getString(R.string.screen_share_prompt_allow), allow)
+                    androidx.core.app.NotificationCompat.Action.Builder(0, context.getString(if (withControl) R.string.screen_control_prompt_allow else R.string.screen_share_prompt_allow), allow)
                         // Never from the lock screen without unlocking: the desk would see this phone.
                         .setAuthenticationRequired(true)
                         .build(),
                 )
+                .also { b ->
+                    if (withControl) b.addAction(
+                        androidx.core.app.NotificationCompat.Action.Builder(0, context.getString(R.string.screen_control_prompt_view_only), viewOnly)
+                            .setAuthenticationRequired(true)
+                            .build(),
+                    )
+                }
                 .addAction(0, context.getString(R.string.screen_share_prompt_not_now), notNow)
                 .setAutoCancel(true)
                 .setTimeoutAfter(PROMPT_TIMEOUT_MS)

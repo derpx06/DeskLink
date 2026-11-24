@@ -70,6 +70,12 @@ abstract class LegacyShots : ShotTest() {
         OverPage { DeskDialog({}, title = stringResource(R.string.screen_share_prompt_title, "arch-desk"), text = { Text(stringResource(R.string.screen_share_prompt_text)) },
             confirm = DialogAction(stringResource(R.string.screen_share_prompt_allow)) {}, dismiss = DialogAction(stringResource(R.string.screen_share_prompt_not_now)) {}) }
     }
+    /** The one prompt for view and control: primary, View only, Always allow, Not now. */
+    @Test fun screenControlAsk() = shoot("lg-screen-control-ask") {
+        OverPage { DeskDialog({}, title = stringResource(R.string.screen_control_prompt_title, "arch-desk"), text = { Text(stringResource(R.string.screen_control_prompt_text, "arch-desk")) },
+            confirm = DialogAction(stringResource(R.string.screen_control_prompt_allow)) {}, dismiss = DialogAction(stringResource(R.string.screen_share_prompt_not_now)) {},
+            extra = DialogAction(stringResource(R.string.screen_control_prompt_view_only)) {}, extra2 = DialogAction(stringResource(R.string.screen_share_prompt_always)) {}) }
+    }
     @Test fun audioAsk() = shoot("lg-audio-ask") {
         OverPage { DeskDialog({}, title = stringResource(R.string.audio_consent_mic, "arch-desk"), text = { Text(stringResource(R.string.audio_consent_mic_text, "arch-desk")) },
             confirm = DialogAction(stringResource(R.string.audio_allow)) {}, dismiss = DialogAction(stringResource(R.string.audio_deny)) {}) }

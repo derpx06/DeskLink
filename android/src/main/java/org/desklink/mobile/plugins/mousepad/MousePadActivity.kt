@@ -163,7 +163,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         // How the screen starts; the top bar changes both for this session.
         // Fixed defaults: touch mode, the whole desktop shown (no longer settings).
         fillScreen = false
-        displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.requested(this, deviceId.orEmpty())
+        // Extend is a second monitor of a computer: a phone or tablet's screen is only ever shown as Mirror (a tablet's default is Extend).
+        displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(peerIsPhone(), org.desklink.mobile.plugins.screen.ScreenDisplay.requested(this, deviceId.orEmpty()))
         if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND) {
             controlMode = ControlMode.Touch
             fillScreen = false
@@ -872,11 +873,16 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 reason = denial,
                 noticeVisible = dismissedKey != noticeKey,
                 onDismissNotice = { dismissedKey = noticeKey },
-                onAllowControl = if (plugin?.remoteControlRefused == true) ({ requestDesktopScreen() }) else null,
+                // A holder that only needs Accessibility turned on is asked again with its own name for it: the new request makes the
+                // holder say it once more (a notification that opens the setup).
+                onAllowControl = if (plugin?.remoteControlRefused == true && plugin.controlDenialCode != org.desklink.mobile.webrtc.ScreenExchange.REASON_NOT_ALLOWED &&
+                    plugin.controlDenialCode != org.desklink.mobile.webrtc.ScreenExchange.REASON_NOT_SUPPORTED) ({ requestDesktopScreen() }) else null,
+                allowLabel = if (plugin?.controlDenialCode == org.desklink.mobile.webrtc.ScreenExchange.REASON_ACCESSIBILITY_OFF) stringResource(R.string.remote_ask_turn_on, deviceName()) else null,
                 // The same conditions as the asking loop: not while the password is asked for or was declined, nor in View.
                 asking = controlMode != ControlMode.View && !controlPasswordDeclined && plugin?.passwordPrompt == null,
                 hint = hint,
                 display = displayMode,
+                extendUnavailableOn = if (peerIsPhone()) deviceName() else null,
                 onDisplay = { mode ->
                     touch()
                     if (mode != displayMode) {

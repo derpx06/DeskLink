@@ -44,6 +44,15 @@ class ScreenControlPluginRemoteViewTest {
         assertFalse("a grant clears it", plugin.remoteControlRefused)
     }
 
+    /** A holder's neutral code is kept beside the words, so the chip names the right action; a grant clears it. */
+    @Test
+    fun `the holder's control-denied code is kept for the chip and a grant clears it`() {
+        plugin.onRemoteControlDenied("View only", code = "accessibility_off")
+        assertEquals("accessibility_off", plugin.controlDenialCode)
+        plugin.onRemoteControlGranted()
+        assertNull(plugin.controlDenialCode)
+    }
+
     /**
      * The owner's report: no keyboard when clicking a laptop text field. The desk's reports arrived
      * (`Desk text focus: editable=true` again and again), but the plugin kept a Boolean: a second

@@ -28,6 +28,9 @@ object ScreenExchange {
     const val REQUEST_TIMEOUT_SECONDS = 150L
     const val GRANTED_TIMEOUT_SECONDS = 30L
 
+    /** A viewer that sent `wantControl` waits this long after `screen-ready` for the holder's control answer before asking as before. */
+    const val VIEWER_GRACE_SECONDS = 3L
+
     /** Same-kind pairs (phone or tablet on both ends) speak `screenOf`; a desktop peer keeps the old direction names. */
     fun neutralPeer(peer: DeviceType): Boolean = peer == DeviceType.PHONE || peer == DeviceType.TABLET
 
@@ -112,6 +115,45 @@ object ScreenExchange {
         }
     }
 
+    /** Why a holder's `control-denied` says no (neutral reasons; anything else renders generically). */
+    const val REASON_ACCESSIBILITY_OFF = "accessibility_off"
+    const val REASON_NOT_SUPPORTED = "not_supported"
+
+    /** What the holder does about the control a viewer wanted with its view (`request-view{wantControl}`), decided once at screen-ready. */
+    sealed interface ControlDecision {
+        data object None : ControlDecision
+        data object Grant : ControlDecision
+        data class Deny(val reason: String) : ControlDecision
+    }
+
+    /**
+     * The control table (`screen_exchange.json` `control.decisions`), in order: not wanted -> none; not [supported] -> not_supported;
+     * grant `off` -> not_allowed; grant `ask` without [allowed] (the person said yes in the combined prompt, or within
+     * [CONSENT_WINDOW_MS]) -> not_allowed; no [hostCapable] (Accessibility running) -> accessibility_off; else grant.
+     */
+    fun controlDecision(wanted: Boolean, grant: Grant, allowed: Boolean, supported: Boolean, hostCapable: Boolean): ControlDecision = when {
+        !wanted -> ControlDecision.None
+        !supported -> ControlDecision.Deny(REASON_NOT_SUPPORTED)
+        grant == Grant.OFF || (grant == Grant.ASK && !allowed) -> ControlDecision.Deny(REASON_NOT_ALLOWED)
+        !hostCapable -> ControlDecision.Deny(REASON_ACCESSIBILITY_OFF)
+        else -> ControlDecision.Grant
+    }
+
+    /** The one DeskLink prompt the holder's person sees before the OS dialog. */
+    enum class HolderPrompt { DENY, NONE, VIEW, VIEW_AND_CONTROL }
+
+    /**
+     * `control.prompts`: [screen] `off` refuses; a viewer that [wanted] control while the control grant is `ask`, Accessibility is
+     * there ([hostCapable]) and no answer is remembered ([controlMemory] null) gets the combined prompt, whatever the screen grant;
+     * otherwise the screen plan decides (`ask` -> the view prompt, else none). A remembered answer never asks again.
+     */
+    fun holderPrompt(screen: Grant, control: Grant, wanted: Boolean, hostCapable: Boolean, controlMemory: Boolean?): HolderPrompt = when {
+        screen == Grant.OFF -> HolderPrompt.DENY
+        wanted && control == Grant.ASK && hostCapable && controlMemory == null -> HolderPrompt.VIEW_AND_CONTROL
+        screen == Grant.ASK -> HolderPrompt.VIEW
+        else -> HolderPrompt.NONE
+    }
+
     /** Consent and refusal remembered in memory per peer for this long (a process restart forgets, which is the safe side). */
     const val CONSENT_WINDOW_MS = 10 * 60_000L
 
@@ -124,7 +166,19 @@ object ScreenExchange {
         fun denied(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) = within(deniedAt, id, now)
         fun markAllowed(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) { allowedAt[id] = now; deniedAt.remove(id) }
         fun markDenied(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) { deniedAt[id] = now; allowedAt.remove(id) }
-        fun clear() { allowedAt.clear(); deniedAt.clear() }
+        private val controlAllowedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private val controlDeniedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /** The control answer for this peer: true yes, false no, null none within the window. A denial is never asked again. */
+        fun control(id: String, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean? = when {
+            within(controlAllowedAt, id, now) -> true
+            within(controlDeniedAt, id, now) -> false
+            else -> null
+        }
+        fun markControl(id: String, allowed: Boolean, now: Long = android.os.SystemClock.elapsedRealtime()) {
+            if (allowed) { controlAllowedAt[id] = now; controlDeniedAt.remove(id) } else { controlDeniedAt[id] = now; controlAllowedAt.remove(id) }
+        }
+        fun clear() { allowedAt.clear(); deniedAt.clear(); controlAllowedAt.clear(); controlDeniedAt.clear() }
     }
 
     /**

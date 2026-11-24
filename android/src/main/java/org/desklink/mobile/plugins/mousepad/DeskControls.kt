@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +166,8 @@ fun DeskControls(
     onDismissNotice: () -> Unit = {},
     /** Set once the computer has refused: asks it to share again (its permission prompt comes back). */
     onAllowControl: (() -> Unit)? = null,
+    /** The action's name when the holder only needs Accessibility turned on ("Ask <peer> to turn it on"); null = "Ask again". */
+    allowLabel: String? = null,
     /** Control is being asked for right now (not refused, declined, waiting for a password, or in View). */
     asking: Boolean = true,
     /** One-time line above the bottom bar saying what it is for. */
@@ -172,6 +175,8 @@ fun DeskControls(
     /** F2: "mirror" or "extend", and switching between them (re-asks the desk). */
     display: String = ScreenDisplay.MIRROR,
     onDisplay: (String) -> Unit = {},
+    /** The shared screen is a phone or tablet's: Extend (a second display) exists only on a computer, so it is greyed, saying where it is not available. */
+    extendUnavailableOn: String? = null,
     /** Edge to edge (true) or the whole desktop (false), and flipping it. */
     fill: Boolean = false,
     onFill: () -> Unit = {},
@@ -209,7 +214,7 @@ fun DeskControls(
                     else -> stringResource(R.string.remote_control_asking, deviceName)
                 },
                 reason = reason.takeIf { !controlEnabled },
-                actionLabel = if (!controlEnabled && onAllowControl != null) stringResource(R.string.remote_ask_again) else null,
+                actionLabel = if (!controlEnabled && onAllowControl != null) (allowLabel ?: stringResource(R.string.remote_ask_again)) else null,
                 onAction = { onAllowControl?.invoke() },
                 dismissLabel = stringResource(R.string.remote_notice_dismiss),
                 onDismiss = onDismissNotice,
@@ -257,17 +262,20 @@ fun DeskControls(
                         Row(Modifier.padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                             listOf(ScreenDisplay.MIRROR to R.string.remote_display_mirror, ScreenDisplay.EXTEND to R.string.remote_display_extend).forEach { (value, label) ->
                                 val selected = display == value
+                                val unavailable = value == ScreenDisplay.EXTEND && extendUnavailableOn != null
+                                val whyNot = if (unavailable) stringResource(R.string.remote_display_extend_unavailable, extendUnavailableOn.orEmpty()) else null
                                 Box(
                                     Modifier
                                         .heightIn(min = 48.dp)
-                                        .selectable(selected = selected, role = Role.RadioButton) { onDisplay(value) },
+                                        .selectable(selected = selected, enabled = !unavailable, role = Role.RadioButton) { onDisplay(value) }
+                                        .semantics { whyNot?.let { stateDescription = it } },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         stringResource(label),
                                         style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) c.onSelected else c.ink,
+                                        color = if (unavailable) c.off else if (selected) c.onSelected else c.ink,
                                         modifier = Modifier
                                             .background(if (selected) c.selected else Color.Transparent, SegmentShape)
                                             .padding(horizontal = 14.dp, vertical = 8.dp),

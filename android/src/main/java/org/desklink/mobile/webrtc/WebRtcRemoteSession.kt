@@ -120,6 +120,8 @@ data class WebRtcRemoteSessionControlMessage(
      */
     val maxDimension: Int? = null,
     val fps: Int? = null,
+    /** `request-view`: the viewer also wants control of the screen with the view (additive; absent = false = old behaviour). */
+    val wantControl: Boolean? = null,
     /** An audio control action (mute, unmute, volume). */
     val action: String? = null,
     /** F1 audio fields: "desk-to-phone"/"phone-to-desk" (sent as `direction`), the source, its format, a control value. */
@@ -212,6 +214,7 @@ data class WebRtcRemoteSessionControlMessage(
             password?.takeIf(String::isNotEmpty)?.let { value.put("password", it) }
             maxDimension?.let { value.put("maxDimension", it) }
             fps?.let { value.put("fps", it) }
+            if (wantControl == true) value.put("wantControl", true)
             action?.let { value.put("action", it) }
             audioDirection?.let { value.put("direction", it) }
             source?.let { value.put("source", it) }
@@ -273,6 +276,7 @@ data class WebRtcRemoteSessionControlMessage(
                 password = value.optString("password").takeIf(String::isNotEmpty),
                 maxDimension = value.takeIf { it.has("maxDimension") }?.getInt("maxDimension"),
                 fps = value.takeIf { it.has("fps") }?.getInt("fps"),
+                wantControl = value.optBoolean("wantControl", false).takeIf { it },
                 action = value.optString("action").takeIf(String::isNotEmpty),
                 audioDirection = if (kind.isAudio) value.optString("direction").takeIf(String::isNotEmpty) else null,
                 source = value.optString("source").takeIf(String::isNotEmpty),
@@ -371,6 +375,8 @@ class WebRtcRemoteSessionController(
     @Synchronized
     fun beginView(direction: WebRtcScreenDirection): String {
         controlQueued = false
+        controlWanted = false
+        readyAt = 0L
         clearLease()
         clearGeometry()
         val id = UUID.randomUUID().toString()
@@ -435,6 +441,22 @@ class WebRtcRemoteSessionController(
         (controlQueued && state == WebRtcRemoteSessionState.VIEWING).also { if (it) controlQueued = false }
 
     private var controlQueued = false
+
+    /** This view's `request-view` carried `wantControl`: the holder answers with control-granted/denied after screen-ready. */
+    private var controlWanted = false
+    private var readyAt = 0L
+
+    @Synchronized
+    fun wantControlWithView() { controlWanted = true }
+
+    /**
+     * The holder is still expected to push its control answer (wanted, unanswered, and within [ScreenExchange.VIEWER_GRACE_SECONDS]
+     * of screen-ready): the viewer sends no `request-control` of its own meanwhile. An old holder never answers; the grace ends.
+     */
+    @Synchronized
+    fun controlPendingPush(now: Long = System.currentTimeMillis()): Boolean =
+        controlWanted && state != WebRtcRemoteSessionState.CONTROLLING &&
+            (readyAt == 0L || now - readyAt < ScreenExchange.VIEWER_GRACE_SECONDS * 1000)
 
     @Synchronized
     fun markScreenReady(expectedDirection: WebRtcScreenDirection): String {
@@ -524,6 +546,7 @@ class WebRtcRemoteSessionController(
                 requireSession(message.remoteSessionId)
                 direction = requireNotNull(message.direction) { "DeskLink remote view has no direction" }
                 viewerEvent(if (message.kind == WebRtcRemoteSessionControlKind.SCREEN_READY) ScreenViewerEvent.ScreenReady else ScreenViewerEvent.ViewGranted)
+                if (message.kind == WebRtcRemoteSessionControlKind.SCREEN_READY && readyAt == 0L) readyAt = System.currentTimeMillis()
                 if (message.screenWidth != null && message.screenHeight != null) {
                     screenWidth = message.screenWidth
                     screenHeight = message.screenHeight
@@ -553,6 +576,7 @@ class WebRtcRemoteSessionController(
                     expiresAt = expiresAt,
                 )
                 state = WebRtcRemoteSessionState.CONTROLLING
+                controlWanted = false
             }
             WebRtcRemoteSessionControlKind.HEARTBEAT -> {
                 val current = lease ?: return false
@@ -595,6 +619,7 @@ class WebRtcRemoteSessionController(
                 // A grant wins over a denial that was answered to an earlier, repeated request:
                 // control already held stays held (and the caller must not announce a refusal).
                 if (state == WebRtcRemoteSessionState.CONTROLLING && lease != null) return false
+                controlWanted = false // answered: the viewer's own retries (and the person's Ask again) go on from here
                 // A denial is only about a control request: it does not promote a view still being
                 // requested, and does not un-pause a locked screen.
                 if (state != WebRtcRemoteSessionState.REQUESTING_CONTROL && state != WebRtcRemoteSessionState.VIEWING) return false
@@ -786,6 +811,7 @@ class WebRtcRemoteSessionController(
 
     private fun stopInternal(newState: WebRtcRemoteSessionState) {
         controlQueued = false
+        controlWanted = false
         clearLease()
         clearGeometry()
         sessionId = null
