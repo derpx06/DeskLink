@@ -1067,9 +1067,10 @@ mod compat_matrix {
 
     #[test]
     fn a_disabled_row_says_not_available_on_the_peer_and_a_report_cannot_override_it() {
-        // The desktop's own view of a phone: keep awake, unlock, terminals and Glide
-        // are not the phone's to host, so they are disabled with the reason, whatever
-        // the phone reports; calls and DND are the phone's to host.
+        // The desktop's own view of a phone: keep awake, unlock and terminals are not
+        // the phone's to host, so they are disabled with the reason, whatever the
+        // phone reports; Glide (the phone receives the pointer), calls and DND are
+        // the phone's.
         let phone = "matrix-view-phone";
         let mut info = DeviceInfo::local(phone.into(), "Pixel 9".into());
         info.device_type = "phone".into();
@@ -1083,7 +1084,7 @@ mod compat_matrix {
             json!({"keepAwake": "on", "unlock": "on", "terminals": "on", "glide": "on"}),
         );
         store::on_packet(phone, &report);
-        for key in [Key::KeepAwake, Key::Unlock, Key::Terminals, Key::Glide] {
+        for key in [Key::KeepAwake, Key::Unlock, Key::Terminals] {
             let shown = super::super::view::effective_for(phone, key);
             assert_eq!(shown, Effective::Disabled(Why::NotAvailable), "{key:?}");
             let Effective::Disabled(why) = shown else {
@@ -1092,7 +1093,7 @@ mod compat_matrix {
             assert_eq!(why.words("Pixel 9"), "Not available on Pixel 9");
             assert_eq!(why.wire(), "not_supported");
         }
-        for key in [Key::Calls, Key::Contacts, Key::Dnd, Key::Screen] {
+        for key in [Key::Glide, Key::Calls, Key::Contacts, Key::Dnd, Key::Screen] {
             assert!(
                 !matches!(
                     super::super::view::effective_for(phone, key),
@@ -1101,13 +1102,13 @@ mod compat_matrix {
                 "{key:?}"
             );
         }
-        // Two desktops: keep awake and Glide work, calls and DND do not (no host).
+        // Two desktops: keep awake works, Glide and calls and DND do not (no host).
         let desk = "matrix-view-desk";
         caps::record_peer(&DeviceInfo::local(desk.into(), "Desk".into()));
         crate::device_links::features::record_peer_profile(desk, &[], &[]);
         for (key, off) in [
             (Key::KeepAwake, false),
-            (Key::Glide, false),
+            (Key::Glide, true), // no desktop receives the pointer yet
             (Key::Calls, true),
             (Key::Contacts, true),
             (Key::Dnd, true),

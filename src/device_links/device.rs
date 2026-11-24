@@ -236,6 +236,10 @@ pub struct DeviceView {
     /// The phone shows this desk as a second display (F2), not a mirror.
     #[serde(default)]
     pub desktop_extended: bool,
+    /// What the device's build can do (`caps`), once its handover has said;
+    /// empty before that. See [`DeviceView::lacks`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub peer_caps: Vec<String>,
     /// The device says its screen is off and its OS has frozen it (the
     /// `dozing` report): its last round trip is stale, not a reading.
     #[serde(default)]
@@ -378,6 +382,7 @@ impl DeviceView {
             terminal_sessions_attached: 0,
             desktop_session: DesktopSession::None,
             desktop_extended: false,
+            peer_caps: Vec::new(),
             dozing: false,
             screen_view: None,
             screen_view_unsupported: None,
@@ -400,6 +405,13 @@ impl DeviceView {
             sound: None,
             capture: None,
         }
+    }
+
+    /// Whether the device is known not to have `cap` (a screen shows the
+    /// feature greyed out with "Not available on <name>"). Not known while its
+    /// handover has not said what it can do.
+    pub fn lacks(&self, cap: &str) -> bool {
+        !self.peer_caps.is_empty() && !self.peer_caps.iter().any(|known| known == cap)
     }
 
     pub fn apply_pair_state(&mut self, state: PairState) {

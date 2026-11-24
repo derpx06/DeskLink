@@ -153,6 +153,8 @@ pub(crate) struct PhoneFacts {
     pub asked: Vec<&'static str>,
     /// What it lets this computer do (`DeviceView::permissions`).
     pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
+    /// What its build can do (`DeviceView::peer_caps`); empty until known.
+    pub peer_caps: Vec<String>,
 }
 
 /// One feature only the phone can turn on.
@@ -207,6 +209,7 @@ impl PhoneFacts {
                 .map(|ask| ask.key)
                 .collect(),
             permissions: device.permissions.clone(),
+            peer_caps: device.peer_caps.clone(),
         }
     }
 }
@@ -678,6 +681,45 @@ pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
     }
 }
 
+/// "Not available on <peer>": the pair cannot do this at all (the
+/// compatibility matrix), so the tile or row stays, greyed, with this and no
+/// fix. Never hidden, never a button that is refused after a click.
+pub(crate) fn not_available(name: &str) -> Need {
+    Need {
+        id: "not-available",
+        on_phone: false,
+        title: format!("Not available on {name}"),
+        detail: format!("{name} cannot do this."),
+        fix: Fix::None,
+        allow: None,
+    }
+}
+
+/// The permission key a packet type is used for, where the matrix has a row.
+fn key_of_packet(packet: &str) -> Option<Key> {
+    use crate::device_links::packet::*;
+    Some(match packet {
+        PACKET_TYPE_SHARE_REQUEST => Key::Files,
+        PACKET_TYPE_CLIPBOARD => Key::Clipboard,
+        PACKET_TYPE_NOTIFICATION => Key::Notifications,
+        PACKET_TYPE_TELEPHONY_REQUEST => Key::Calls,
+        PACKET_TYPE_MPRIS_REQUEST => Key::Media,
+        PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST => Key::Glide,
+        PACKET_TYPE_LOCK_REQUEST => Key::Unlock,
+        PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS
+        | PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID => Key::Contacts,
+        _ => return None,
+    })
+}
+
+fn row_not_available(phone: &PhoneFacts, key: Key) -> bool {
+    use crate::device_links::permissions::{Effective, Why};
+    phone
+        .permissions
+        .iter()
+        .any(|row| row.key == key && row.effective == Effective::Disabled(Why::NotAvailable))
+}
+
 /// What an unavailable action is blocked by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Feature {
@@ -729,6 +771,23 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
         Reach::Ready => {}
     }
     match feature {
+        // The pair cannot do it at all: greyed with the reason, before any
+        // question of the phone's build or permission.
+        Feature::Send(packet)
+            if key_of_packet(packet).is_some_and(|key| row_not_available(phone, key))
+                || (packet == PACKET_TYPE_MOUSEPAD_REQUEST
+                    && row_not_available(phone, Key::Screen)) =>
+        {
+            Some(not_available(name))
+        }
+        // Hand off continues in a terminal the peer attaches to: a peer
+        // without the terminal client (a computer, for now) cannot.
+        Feature::HandOff
+            if !phone.peer_caps.is_empty()
+                && !phone.peer_caps.iter().any(|cap| cap == "terminal.client") =>
+        {
+            Some(not_available(name))
+        }
         Feature::Send(packet) if !phone.incoming.iter().any(|known| known == packet) => {
             Some(Need {
                 id: "phone-update",
@@ -766,6 +825,7 @@ pub(crate) fn short(need: &Need) -> &'static str {
         "reach" => "Can't reach",
         "phone-update" => "Needs an update",
         "terminal-access" => "Needs access",
+        "not-available" => "Not available",
         _ => "Needs a step",
     }
 }
@@ -1475,6 +1535,7 @@ mod tests {
             steps: Vec::new(),
             asked: Vec::new(),
             permissions: Vec::new(),
+            peer_caps: Vec::new(),
         }
     }
 
@@ -1932,6 +1993,45 @@ mod tests {
             }
         }
         None
+    }
+
+    /// A pair that cannot do a thing gets the tile greyed with "Not available on
+    /// <peer>" and no fix, and never a Finish-setting-up step: a desktop peer for
+    /// Glide and Hand off, a phone for what it has; "connecting" still comes first.
+    #[test]
+    fn a_feature_the_pair_cannot_do_is_not_available_not_a_step_to_fix() {
+        use crate::device_links::packet::PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST as GLIDE;
+        let mut desk = phone();
+        desk.name = "Studio PC".into();
+        desk.incoming = vec![GLIDE.into(), PACKET_TYPE_MOUSEPAD_REQUEST.into()];
+        desk.peer_caps = vec!["screen.share".into(), "terminal.host".into()];
+        let desk = with_permission(desk, Key::Glide, Effective::Disabled(Why::NotAvailable));
+        let need = blocker(Feature::Send(GLIDE), &desk).expect("greyed");
+        assert_eq!(need.id, "not-available");
+        assert_eq!(need.title, "Not available on Studio PC");
+        assert_eq!(need.fix, Fix::None);
+        assert_eq!(short(&need), "Not available");
+        // Hand off needs the peer to attach to a terminal: a computer cannot.
+        let hand_off = blocker(Feature::HandOff, &desk).expect("greyed");
+        assert_eq!(hand_off.id, "not-available");
+        // Never listed as something to set up.
+        assert!(permission_need(&desk, Key::Glide).is_none());
+
+        // A phone: Glide is its to receive, Hand off its to attach to.
+        let mut pixel = phone();
+        pixel.incoming = vec![GLIDE.into()];
+        pixel.peer_caps = vec!["glide.receive".into(), "terminal.client".into()];
+        let pixel = with_permission(pixel, Key::Glide, Effective::Enabled);
+        assert!(blocker(Feature::Send(GLIDE), &pixel).is_none());
+        assert!(blocker(Feature::HandOff, &pixel).is_none());
+        // A peer whose caps are not known yet is not judged.
+        let mut unknown = phone();
+        unknown.terminal_access = true;
+        assert!(blocker(Feature::HandOff, &unknown).is_none());
+        // Offline still says so first.
+        let mut away = desk.clone();
+        away.reach = Reach::Offline;
+        assert_eq!(blocker(Feature::HandOff, &away).unwrap().id, "reach");
     }
 
     /// The latency chip beside the device's status on Home: it appears when

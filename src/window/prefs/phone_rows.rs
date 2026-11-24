@@ -28,6 +28,16 @@ pub(super) fn bucket_row(device: &DeviceView) -> adw::SwitchRow {
     row
 }
 
+/// A row the peer cannot do: greyed with "Not available on <peer>", never
+/// hidden (the compatibility matrix, `docs/ANY-TO-ANY.md` section 8).
+fn grey_out(row: &impl IsA<adw::ActionRow>, device: &DeviceView) {
+    let words = format!("Not available on {}", device.name);
+    let row = row.upcast_ref::<adw::ActionRow>();
+    row.set_sensitive(false);
+    row.set_subtitle(&esc(&words));
+    row.update_property(&[gtk::accessible::Property::Description(&words)]);
+}
+
 /// Unlock with the phone: off unless turned on here, and explained.
 pub(super) fn unlock_nearby_row(
     daemon: &DaemonHandle,
@@ -59,6 +69,10 @@ pub(super) fn unlock_nearby_row(
         daemon.send(DaemonCommand::SetUnlockNearby(id.clone(), row.is_active()))
     });
     follow(&row, |settings, id| settings.unlocks_from(id));
+    // The peer approves the unlock: a computer cannot.
+    if device.lacks("unlock.approve") {
+        grey_out(&row, device);
+    }
     row
 }
 
@@ -125,6 +139,10 @@ pub(super) fn dnd_row(
         daemon.send(DaemonCommand::SetDndShare(id.clone(), row.is_active()))
     });
     follow(&row, |settings, id| settings.shares_dnd_with(id));
+    // The peer hosts the Do Not Disturb that is followed: a computer has none.
+    if device.lacks("dnd.host") {
+        grey_out(&row, device);
+    }
     row
 }
 
@@ -224,6 +242,11 @@ pub(super) fn terminal_access_row(daemon: &DaemonHandle, device: &DeviceView) ->
             row.is_active(),
         ));
     });
+    // The peer opens the terminal: it needs the terminal client, which a
+    // computer does not have yet.
+    if device.lacks("terminal.client") {
+        grey_out(&row, device);
+    }
     row
 }
 
@@ -440,6 +463,16 @@ pub(super) fn add_glide_rows(
     status: &crate::device_links::glide::Status,
 ) {
     use crate::device_links::glide::{Availability, Edge};
+    // The peer receives the pointer: a computer does not (yet).
+    if device.lacks("glide.receive") {
+        let row = adw::ActionRow::builder()
+            .title(esc(format!("Glide onto {}", device.name)))
+            .build();
+        with_icon(&row, "input-mouse-symbolic");
+        grey_out(&row, device);
+        group.add(&row);
+        return;
+    }
     match status.availability {
         Availability::Checking => return,
         Availability::Unavailable(reason) => {
@@ -629,5 +662,95 @@ pub(super) fn add_glide_rows(
             row.add_suffix(&ask);
         }
         group.add(&row);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn peer(name: &str, caps: &[&str]) -> DeviceView {
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            format!("rows-{name}-0123456789abcdef0123456789"),
+            name.into(),
+        );
+        let mut device = DeviceView::from_info(&info, String::new(), true);
+        device.peer_caps = caps.iter().map(|cap| cap.to_string()).collect();
+        device
+    }
+
+    /// The rows only a phone can do (approve an unlock, open a terminal on this
+    /// computer, follow Do Not Disturb) stay for a computer peer, greyed with
+    /// "Not available on <peer>"; for a phone they are live.
+    #[test]
+    fn rows_a_peer_cannot_do_are_greyed_with_the_reason_and_a_phones_are_live() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = DaemonHandle::detached();
+            let settings = crate::device_links::config::app_settings();
+            let phone = peer(
+                "Pixel",
+                &[
+                    "unlock.approve",
+                    "terminal.client",
+                    "dnd.host",
+                    "glide.receive",
+                ],
+            );
+            let desk = peer(
+                "Studio",
+                &["screen.share", "terminal.host", "keepawake.host"],
+            );
+            for (device, live) in [(&phone, true), (&desk, false)] {
+                let rows = [
+                    unlock_nearby_row(&daemon, &settings, device).upcast::<adw::ActionRow>(),
+                    terminal_access_row(&daemon, device).upcast(),
+                ];
+                for row in rows {
+                    assert_eq!(row.is_sensitive(), live, "{}", row.title());
+                    let subtitle = row.subtitle().map(|s| s.to_string()).unwrap_or_default();
+                    assert_eq!(
+                        subtitle == format!("Not available on {}", device.name),
+                        !live,
+                        "{}: {subtitle}",
+                        row.title()
+                    );
+                }
+                let dnd = dnd_row(&daemon, &settings, device);
+                if !live {
+                    assert!(!dnd.is_sensitive());
+                    assert_eq!(dnd.subtitle().unwrap(), "Not available on Studio");
+                }
+                // Glide: one greyed row for a computer, none of the phone's steps.
+                let group = adw::PreferencesGroup::new();
+                add_glide_rows(
+                    &group,
+                    &daemon,
+                    &settings,
+                    device,
+                    &crate::device_links::glide::status(),
+                );
+                if !live {
+                    let row = group.first_child();
+                    let mut count = 0;
+                    let mut stack = vec![group.clone().upcast::<gtk::Widget>()];
+                    while let Some(w) = stack.pop() {
+                        if let Some(row) = w.downcast_ref::<adw::ActionRow>() {
+                            count += 1;
+                            assert!(!row.is_sensitive());
+                            assert_eq!(row.subtitle().unwrap(), "Not available on Studio");
+                        }
+                        let mut c = w.first_child();
+                        while let Some(n) = c {
+                            c = n.next_sibling();
+                            stack.push(n);
+                        }
+                    }
+                    assert_eq!(count, 1, "one greyed row, never hidden");
+                    let _ = row;
+                }
+            }
+            // Caps not known yet: nothing is judged.
+            assert!(!peer("New", &[]).lacks("unlock.approve"));
+        });
     }
 }

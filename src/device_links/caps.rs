@@ -94,9 +94,8 @@ fn compute_local() -> Vec<String> {
 /// calls and contacts from a computer). A phone or tablet is never taken to
 /// have them, whatever it lists or sends: it behaves as the matrix says
 /// (`docs/ANY-TO-ANY.md` section 8), whether or not it is a tablet.
-const DESKTOP_ONLY: [&str; 8] = [
+const DESKTOP_ONLY: [&str; 7] = [
     "glide.send",
-    "glide.receive",
     KEEPAWAKE_HOST,
     UNLOCK_HOST,
     TERMINAL_HOST,
@@ -111,7 +110,10 @@ pub const KEEPAWAKE_HOST: &str = "keepawake.host";
 
 /// What only a phone or tablet is: it can be unlocked-approved from, host
 /// calls, contacts and Do Not Disturb, and attach to a terminal.
-const MOBILE_HALVES: [&str; 5] = [
+const MOBILE_HALVES: [&str; 6] = [
+    // The phone receives the desktop's pointer (its Accessibility service);
+    // no desktop receives one yet.
+    "glide.receive",
     "unlock.approve",
     "terminal.client",
     "telephony.host",
@@ -143,6 +145,8 @@ impl DeviceInfo {
         };
         if self.is_mobile() {
             caps.retain(|cap| !DESKTOP_ONLY.contains(&cap.as_str()));
+        } else {
+            caps.remove("glide.receive");
         }
         caps
     }
@@ -294,8 +298,8 @@ mod tests {
         ]);
         assert_eq!(
             info.effective_caps().into_iter().collect::<Vec<_>>(),
-            list(&["dnd.host", SCREEN_VIEW]),
-            "a phone hosts nothing a desktop hosts, tablet or not"
+            list(&["dnd.host", "glide.receive", SCREEN_VIEW]),
+            "a phone receives Glide and hosts nothing a desktop hosts, tablet or not"
         );
         // Without caps: the halves of its kind come with its lists.
         info.caps.clear();
