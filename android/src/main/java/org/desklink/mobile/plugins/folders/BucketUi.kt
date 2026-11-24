@@ -73,6 +73,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -386,7 +388,7 @@ class BucketUi(
                         onTurnOn = { pickFolder.launch(documentsUri()) },
                         onDecline = { BucketEngine.decline(deviceId) },
                     )
-                    else -> Content(view!!, desk, deviceId, path, selected, onFix = { fresh -> fixFresh = fresh; pickFix.launch(BucketActivity.fixUri()) }, onOpen = { path = it; selected = emptySet() }, onSelect = { p -> selected = if (p in selected) selected - p else selected + p })
+                    else -> Content(view!!, desk, deviceId, path, selected, onFix = { fresh -> fixFresh = fresh; pickFix.launch(BucketActivity.fixUri()) }, onOpen = { path = it; selected = emptySet() }, onSelect = { p -> selected = if (p in selected) selected - p else selected + p }, onSaveCopy = { p -> selected = setOf(p); pickDestination.launch(null) })
                 }
                 if (on && !selecting) {
                     Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) {
@@ -577,8 +579,11 @@ class BucketUi(
     }
 
     @Composable
-    private fun Content(view: BucketView, desk: String, deviceId: String, path: String, selected: Set<String>, onFix: (Boolean) -> Unit, onOpen: (String) -> Unit, onSelect: (String) -> Unit) {
+    private fun Content(view: BucketView, desk: String, deviceId: String, path: String, selected: Set<String>, onFix: (Boolean) -> Unit, onOpen: (String) -> Unit, onSelect: (String) -> Unit, onSaveCopy: (String) -> Unit) {
         val t = tokens
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        var previewFor by remember { mutableStateOf<BucketItem?>(null) }
+        var notYet by remember { mutableStateOf<BucketItem?>(null) }
         var menuFor by remember { mutableStateOf<BucketItem?>(null) }
         var renaming by remember { mutableStateOf<BucketItem?>(null) }
         var removing by remember { mutableStateOf<BucketItem?>(null) }
@@ -607,6 +612,7 @@ class BucketUi(
                 Tile(
                     tile, desk, deviceId, selected = tile.item.path in selected, selecting = selected.isNotEmpty(),
                     onMenu = { menuFor = tile.item }, onResolve = { resolving = tile.item },
+                    onOpenFile = { tapFile(tile.item, scope, onPreview = { previewFor = it }, onNotYet = { notYet = it }) },
                     onOpenFolder = { onOpen(tile.item.path) }, onToggle = { onSelect(tile.item.path) },
                 )
             }
@@ -614,7 +620,31 @@ class BucketUi(
         }
         }
         menuFor?.let { item ->
-            ItemMenu(item, onDismiss = { menuFor = null }, onRename = { renaming = item }, onRemove = { removing = item })
+            ItemMenu(
+                item, onDismiss = { menuFor = null }, onRename = { renaming = item }, onRemove = { removing = item },
+                onOpen = { tapFile(item, scope, onPreview = { previewFor = it }, onNotYet = { notYet = it }) },
+                onOpenWith = { if (item.uri == null) notYet = item else scope.launch { handOver(item, HandOver.CHOOSER) } },
+                onShare = { if (item.uri == null) notYet = item else scope.launch { handOver(item, HandOver.SHARE) } },
+                onSave = { if (item.uri == null) notYet = item else onSaveCopy(item.path) },
+                onSelect = { onSelect(item.path) },
+            )
+        }
+        previewFor?.let { item ->
+            val uri = item.uri
+            if (uri != null) BucketPreview(
+                item.name, uri, BucketOpen.plan(true, BucketOpen.kind(item.name)),
+                onClose = { previewFor = null },
+                onOpenWith = { previewFor = null; scope.launch { handOver(item, HandOver.CHOOSER) } },
+            )
+        }
+        notYet?.let { item ->
+            DeskDialog(
+                onDismissRequest = { notYet = null },
+                title = stringResource(R.string.bucket_not_yet_title, item.name),
+                text = { Text(stringResource(R.string.bucket_not_yet_body, desk)) },
+                confirm = DialogAction(stringResource(R.string.bucket_not_yet_retry)) { notYet = null; BucketEngine.retryGaveUp(deviceId); BucketEngine.syncNow(deviceId) },
+                dismiss = DialogAction(stringResource(R.string.bucket_not_yet_wait)) { notYet = null },
+            )
         }
         renaming?.let { item ->
             var name by remember(item.name) { mutableStateOf(item.name) }
@@ -842,7 +872,7 @@ class BucketUi(
 
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun Tile(tile: BucketTile, desk: String, deviceId: String, selected: Boolean, selecting: Boolean, onMenu: () -> Unit, onResolve: () -> Unit, onOpenFolder: () -> Unit, onToggle: () -> Unit) {
+    private fun Tile(tile: BucketTile, desk: String, deviceId: String, selected: Boolean, selecting: Boolean, onMenu: () -> Unit, onResolve: () -> Unit, onOpenFile: () -> Unit, onOpenFolder: () -> Unit, onToggle: () -> Unit) {
         val item = tile.item
         val t = tokens
         val context = LocalContext.current
@@ -871,13 +901,13 @@ class BucketUi(
         Column(
             Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .combinedClickable(role = Role.Button, onLongClick = onToggle, onLongClickLabel = stringResource(R.string.bucket_select)) {
-                    when {
-                        selecting -> onToggle()
-                        item.dir -> onOpenFolder()
-                        tile.state == BucketItem.State.CONFLICT -> onResolve()
-                        item.uri != null -> open(item)
-                        else -> onMenu()
+                // A tap opens (or says why it cannot); a long press is the menu, which has Select. While selecting both toggle.
+                .combinedClickable(role = Role.Button, onLongClick = if (selecting) onToggle else onMenu, onLongClickLabel = if (selecting) stringResource(R.string.bucket_select) else moreLabel) {
+                    when (BucketOpen.tap(selecting, item.dir, tile.state == BucketItem.State.CONFLICT)) {
+                        BucketOpen.Tap.TOGGLE -> onToggle()
+                        BucketOpen.Tap.OPEN_FOLDER -> onOpenFolder()
+                        BucketOpen.Tap.RESOLVE -> onResolve()
+                        BucketOpen.Tap.OPEN_FILE -> onOpenFile()
                     }
                 }
                 .semantics(mergeDescendants = true) {
@@ -970,17 +1000,19 @@ class BucketUi(
     }
 
     @Composable
-    private fun ItemMenu(item: BucketItem, onDismiss: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
+    private fun ItemMenu(item: BucketItem, onDismiss: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit, onOpen: () -> Unit = {}, onOpenWith: () -> Unit = {}, onShare: () -> Unit = {}, onSave: () -> Unit = {}, onSelect: () -> Unit = {}) {
         DeskDialog(
             onDismissRequest = onDismiss,
             title = item.name,
             text = {
                 Column {
-                    val uri = item.uri
+                    // A file always lists its actions: one that is not on this device yet answers with why, instead of being missing.
                     listOfNotNull(
-                        Triple(R.string.bucket_open, R.drawable.sym_open_in_new) { open(item) }.takeIf { uri != null },
-                        Triple(R.string.bucket_share, R.drawable.sym_share) { share(item) }.takeIf { uri != null },
-                        Triple(R.string.bucket_copy, R.drawable.sym_content_paste) { copy(item) }.takeIf { uri != null },
+                        Triple(R.string.bucket_open, R.drawable.sym_open_in_new) { onOpen() }.takeIf { !item.dir },
+                        Triple(R.string.bucket_open_with, R.drawable.sym_open_in_new) { onOpenWith() }.takeIf { !item.dir },
+                        Triple(R.string.bucket_share, R.drawable.sym_share) { onShare() }.takeIf { !item.dir },
+                        Triple(R.string.bucket_save_copy, R.drawable.sym_content_paste) { onSave() }.takeIf { !item.dir },
+                        Triple(R.string.bucket_select, R.drawable.sym_check_circle) { onSelect() },
                         Triple(R.string.bucket_rename, R.drawable.sym_edit) { onRename() },
                         Triple(R.string.bucket_remove, R.drawable.sym_delete) { onRemove() },
                     ).forEach { (label, icon, action) ->
@@ -1000,19 +1032,41 @@ class BucketUi(
         )
     }
 
-    private fun mime(name: String) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+    private fun mime(name: String) =
+        BucketOpen.mime(name, MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()))
 
-    private fun open(item: BucketItem) {
-        val uri = item.uri ?: return
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime(item.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        // The chooser lists every app that can open it (not only the default), as the Files tab's Open with does.
-        if (runCatching { startActivity(Intent.createChooser(view, item.name)) }.isFailure) toast(getString(R.string.bucket_no_app))
+    enum class HandOver { CHOOSER, SHARE }
+
+    /**
+     * A tap on a file, and "Open": a document not on this device yet is said ([onNotYet]); an image, PDF or text opens in the
+     * app ([onPreview]); anything else goes to another app through the chooser..
+     */
+    private fun tapFile(item: BucketItem, scope: kotlinx.coroutines.CoroutineScope, onPreview: (BucketItem) -> Unit, onNotYet: (BucketItem) -> Unit) {
+        when (BucketOpen.plan(item.uri != null, BucketOpen.kind(item.name))) {
+            BucketOpen.Plan.NOT_SYNCED -> onNotYet(item)
+            BucketOpen.Plan.EXTERNAL -> scope.launch { handOver(item, HandOver.CHOOSER) }
+            else -> onPreview(item)
+        }
     }
 
-    private fun share(item: BucketItem) {
-        val uri = item.uri ?: return
-        val send = Intent(Intent.ACTION_SEND).setType(mime(item.name)).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { startActivity(Intent.createChooser(send, item.name)) }
+    /** A cache copy shared by FileProvider with a read grant (the tree's own uri may not be readable by another app); every failure is a message. */
+    private suspend fun handOver(item: BucketItem, how: HandOver) {
+        val source = item.uri ?: return
+        val staged = withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { BucketOpen.stage(host, source, item.name) } }.getOrNull()
+        if (staged == null) return toast(getString(R.string.bucket_open_failed, item.name))
+        val type = mime(item.name)
+        val intent = when (how) {
+            HandOver.CHOOSER -> BucketOpen.viewIntent(staged, type, item.name, chooser = true)
+            HandOver.SHARE -> Intent.createChooser(
+                Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, staged).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).also { it.clipData = ClipData.newRawUri(item.name, staged) },
+                item.name,
+            ).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).also { it.clipData = ClipData.newRawUri(item.name, staged) }
+        }
+        when (runCatching { BucketOpen.start(host, intent) }.getOrNull()) {
+            BucketOpen.Started.OK -> Unit
+            BucketOpen.Started.NO_APP -> toast(getString(R.string.bucket_no_app_body, item.name))
+            null -> toast(getString(R.string.bucket_open_failed, item.name))
+        }
     }
 
     private fun copy(item: BucketItem) {

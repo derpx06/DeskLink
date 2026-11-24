@@ -22,4 +22,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <cache-path name="notes_open" path="notes-open/" />
     <!-- Notes 2K: a note shared as a Markdown file, replaced on the next share. -->
     <cache-path name="note_export" path="note-export/" />
+    <!-- Bucket: a file opened in or shared to another app (swept after ten minutes). -->
+    <cache-path name="bucket_open" path="bucket-open/" />
 </paths>
