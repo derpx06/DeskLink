@@ -40,6 +40,7 @@ class HandoverCapabilitiesTest {
         "desklink.notification.action",
         "desklink.notification.reply",
         "desklink.notification.request",
+        "desklink.permissions",
         "desklink.ping",
         "desklink.settings",
         // The desk asking the phone to turn a feature on (a prompt there, asks.json).
@@ -72,6 +73,7 @@ class HandoverCapabilitiesTest {
         "desklink.notes.meta.v1",
         "desklink.notification",
         "desklink.notification.request",
+        "desklink.permissions",
         "desklink.ping",
         // The phone's own report (asks.json features), and its changes and asks.
         "desklink.settings",

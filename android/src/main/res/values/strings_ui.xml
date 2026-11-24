@@ -367,6 +367,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- Stage D: desk features from the phone -->
     <string name="pref_plugin_desk_settings">Computer settings</string>
     <string name="pref_plugin_desk_settings_desc">Change the computer\'s DeskLink switches from this phone</string>
+    <string name="pref_plugin_permissions">What this device allows</string>
+    <string name="pref_plugin_permissions_desc">Tell paired devices what you allow them to do here, and read what they allow you</string>
     <string name="pref_plugin_desk_unlock">Unlock with this phone</string>
     <string name="pref_plugin_desk_unlock_desc">Confirm with your fingerprint to unlock the computer when it asks</string>
     <string name="pref_plugin_handoff">Hand off</string>
@@ -1211,6 +1213,25 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_blocked_desk_off">%1$s isn\'t available on %2$s.</string>
     <string name="home_blocked_same_wifi">%1$s works only on the same Wi-Fi as %2$s.</string>
     <string name="home_blocked_unlock_off">%1$s is off on %2$s.</string>
+    <string name="home_blocked_ask_peer">%1$s is off on %2$s. Only its owner can turn it on there.</string>
+    <string name="home_blocked_peer">%1$s can\'t be used on %2$s right now.</string>
+    <string name="peer_blocked_accessibility_off">%1$s needs Accessibility turned on at %2$s.</string>
+    <string name="peer_blocked_os_permission_missing">%1$s needs a permission that %2$s hasn\'t given DeskLink.</string>
+    <string name="peer_blocked_locked">%1$s waits until %2$s is unlocked.</string>
+    <string name="peer_blocked_needs_user_present">%1$s needs someone at %2$s to approve it.</string>
+    <string name="peer_blocked_not_supported">%2$s can\'t do %1$s.</string>
+    <string name="ask_peer_to_allow">Ask %1$s to allow</string>
+    <string name="home_needs_ask_peer">Needs %1$s to allow it</string>
+    <string name="home_needs_peer_fix">Needs a fix at %1$s</string>
+    <string name="device_kind_phone">Phone</string>
+    <string name="device_kind_tablet">Tablet</string>
+    <string name="device_kind_desktop">Desktop</string>
+    <string name="device_kind_laptop">Laptop</string>
+    <string name="device_kind_tv">TV</string>
+    <plurals name="home_computer_allows">
+        <item quantity="one">Allows %d thing</item>
+        <item quantity="other">Allows %d things</item>
+    </plurals>
     <string name="home_needs_update">Needs an update</string>
     <string name="home_needs_link">Needs %1$s connected</string>
     <string name="home_needs_turning_on">Needs turning on here</string>

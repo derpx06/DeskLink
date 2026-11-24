@@ -61,6 +61,7 @@ object GalleryWatcher {
             state(id).blocked = false
         }
         kick(context)
+        org.desklink.mobile.plugins.permissions.PermissionsReporter.changed(context, id)
     }
 
     /** Whether a gallery send cut by a lost link may carry on: the switch is on and the computer still accepts. */

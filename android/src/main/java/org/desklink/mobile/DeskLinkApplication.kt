@@ -413,6 +413,7 @@ class DeskLinkApplication : Application() {
     fun beginDeviceUnpair(device: Device) {
         webRtcCoordinators.remove(device.deviceId)?.closeForUnpair()
         org.desklink.mobile.webrtc.WebRtcFeatureProfile.forgetPeer(device.deviceId)
+        org.desklink.mobile.plugins.permissions.PeerPermissions.forget(device.deviceId)
         org.desklink.mobile.ui.SessionGate.forget(this, device.deviceId)
         sessionPasswords.remove(device.deviceId)?.set(null)
         screenResumes.remove(device.deviceId)?.set(false)

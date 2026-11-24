@@ -29,6 +29,7 @@
     "desklink.notification.request",
     "desklink.pair",
     "desklink.pair.qr",
+    "desklink.permissions",
     "desklink.ping",
     "desklink.screen.error",
     "desklink.screen.ready",

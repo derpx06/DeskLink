@@ -129,10 +129,10 @@ class SyncDigest(private val myInstance: () -> String) {
         private const val MAX_PEERS = 8
 
         /** The desk's features this phone reports in its `have`. */
-        val REPORTED = setOf("settings", "media")
+        val REPORTED = setOf("settings", "media", "permissions")
 
         /** The incoming packet types whose data a plugin keeps in memory, with the feature each one reports. */
-        private val REPORTED_TYPES = mapOf(DeskLinkProtocol.PACKET_TYPE_SETTINGS to "settings", DeskLinkProtocol.PACKET_TYPE_MPRIS to "media")
+        private val REPORTED_TYPES = mapOf(DeskLinkProtocol.PACKET_TYPE_SETTINGS to "settings", DeskLinkProtocol.PACKET_TYPE_MPRIS to "media", DeskLinkProtocol.PACKET_TYPE_PERMISSIONS to "permissions")
 
         const val NOTIFICATIONS = "notifications"
         const val CONTACTS = "contacts"
@@ -140,6 +140,7 @@ class SyncDigest(private val myInstance: () -> String) {
         const val NOTES = "notes"
         const val SNIPPETS = "snippets"
         const val SETTINGS = "settings"
+        const val PERMISSIONS = "permissions"
         const val ACTIVITY = "activity"
 
         /** The digested feature a snapshot packet belongs to, or null. */
@@ -150,6 +151,7 @@ class SyncDigest(private val myInstance: () -> String) {
             DeskLinkProtocol.PACKET_TYPE_NOTES -> NOTES
             DeskLinkProtocol.PACKET_TYPE_SNIPPETS -> SNIPPETS
             DeskLinkProtocol.PACKET_TYPE_SETTINGS -> SETTINGS
+            DeskLinkProtocol.PACKET_TYPE_PERMISSIONS -> PERMISSIONS
             else -> null
         }
 

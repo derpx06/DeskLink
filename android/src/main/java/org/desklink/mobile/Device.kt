@@ -1569,6 +1569,8 @@ class Device : PacketReceiver {
         if (!value) runCatching { loadedPlugins[pluginKey]?.onTurnedOff() }.onFailure { Log.w("DeskLink/Device", "$pluginKey could not send its empty state", it) }
         TrustedDevices.getDeviceSettings(context, deviceId).edit { putBoolean(pluginKey, value) }
         reloadPluginsFromSettings()
+        // A per-peer switch changed: the peer hears what this device now allows it.
+        org.desklink.mobile.plugins.permissions.PermissionsReporter.changed(this)
     }
 
     fun isPluginEnabled(pluginKey: String): Boolean {

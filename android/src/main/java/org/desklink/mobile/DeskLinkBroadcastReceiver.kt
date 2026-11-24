@@ -59,11 +59,14 @@ class DeskLinkBroadcastReceiver : BroadcastReceiver() {
             Intent.ACTION_SCREEN_OFF -> {
                 sendDozeState()
                 org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { DeskLinkApplication.getInstance().onScreenOff() } }
+                // The keyguard is about to show: control and Glide read "locked" to the peers.
+                org.desklink.mobile.plugins.permissions.PermissionsReporter.reportAll()
             }
 
             // Unlocked: Glide may be taken again, and the desks that heard "locked" hear so.
             Intent.ACTION_USER_PRESENT -> org.desklink.mobile.helpers.ThreadHelper.execute {
                 runCatching { org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll() }
+                org.desklink.mobile.plugins.permissions.PermissionsReporter.reportAll()
             }
 
             else -> Log.i("BroadcastReceiver", "Ignoring broadcast event: ${intent.action}")

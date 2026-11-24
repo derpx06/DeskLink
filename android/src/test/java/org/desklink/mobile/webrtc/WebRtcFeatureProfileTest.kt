@@ -38,6 +38,7 @@ class WebRtcFeatureProfileTest {
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",
@@ -52,6 +53,15 @@ class WebRtcFeatureProfileTest {
             ),
             WebRtcFeatureProfile.capabilities(ALL_PACKET_TYPES),
         )
+    }
+
+    /** The shared fixture `profile.json` (copied into both repos): this app's list is its `phone` array, sorted. */
+    @Test
+    fun theProfileIsTheSharedFixturesPhoneList() {
+        val text = javaClass.getResourceAsStream("/shared/profile.json")!!.bufferedReader().readText()
+        val phone = org.json.JSONObject(text).getJSONArray("phone").let { a -> (0 until a.length()).map { a.getString(it) } }
+        assertEquals(phone.sorted(), WebRtcFeatureProfile.all.sorted())
+        assertTrue(WebRtcFeatureProfile.allows(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS))
     }
 
     @Test
@@ -177,6 +187,7 @@ class WebRtcFeatureProfileTest {
             DeskLinkProtocol.PACKET_TYPE_NOTIFICATION_ACTION,
             DeskLinkProtocol.PACKET_TYPE_NOTIFICATION_REPLY,
             DeskLinkProtocol.PACKET_TYPE_NOTIFICATION_REQUEST,
+            DeskLinkProtocol.PACKET_TYPE_PERMISSIONS,
             DeskLinkProtocol.PACKET_TYPE_PING,
             DeskLinkProtocol.PACKET_TYPE_SCREEN_REQUEST,
             DeskLinkProtocol.PACKET_TYPE_HANDOFF,

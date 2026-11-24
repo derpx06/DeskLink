@@ -90,6 +90,7 @@ object Glide {
         PreferenceManager.getDefaultSharedPreferences(context).edit { putBoolean(key(deviceId), on) }
         // Turned on (from the prompt or the switch): any pending ask for it is answered.
         if (on) org.desklink.mobile.plugins.desksettings.Asks.forget(context, deviceId, SETTING_KEY)
+        org.desklink.mobile.plugins.permissions.PermissionsReporter.changed(context, deviceId)
     }
 
     /** The key of `desklink.settings.request {set: {glide: true}}`: the desk asks this phone to turn Glide on (mirrored desk side). */

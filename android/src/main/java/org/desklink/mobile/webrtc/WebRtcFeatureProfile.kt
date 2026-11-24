@@ -46,6 +46,7 @@ object WebRtcFeatureProfile {
         DeskLinkProtocol.PACKET_TYPE_NOTIFICATION_ACTION,
         DeskLinkProtocol.PACKET_TYPE_NOTIFICATION_REPLY,
         DeskLinkProtocol.PACKET_TYPE_NOTIFICATION_REQUEST,
+        DeskLinkProtocol.PACKET_TYPE_PERMISSIONS,
         DeskLinkProtocol.PACKET_TYPE_PING,
         DeskLinkProtocol.PACKET_TYPE_SETTINGS,
         DeskLinkProtocol.PACKET_TYPE_SETTINGS_REQUEST,

@@ -98,6 +98,22 @@ class SyncDigestTest {
     }
 
     @Test
+    fun aPeersPermissionsAreHeldAndReportedLikeItsSettings() {
+        val permissions = NetworkPacket(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS).apply { this["rev"] = "p1" }
+        assertEquals(SyncDigest.PERMISSIONS, SyncDigest.featureOf(permissions))
+        assertTrue(SyncDigest.PERMISSIONS in SyncDigest.REPORTED)
+        digest.record("desk-1", permissions)
+        assertEquals("p1", digest.havePacket("desk-1").getJSONObject("have")!!.getString(SyncDigest.PERMISSIONS))
+        // The peer holds this rev of ours: the snapshot is skipped, and sent again when it changes.
+        digest.onHave(have(mine, SyncDigest.PERMISSIONS to "p1"))
+        assertFalse(digest.shouldSend(SyncDigest.PERMISSIONS, "p1"))
+        assertTrue(digest.shouldSend(SyncDigest.PERMISSIONS, "p2"))
+        // A plugin that held it is gone: its rev must not be offered.
+        digest.forgetHeldBy(arrayOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS))
+        assertFalse(digest.havePacket("desk-1").getJSONObject("have")!!.has(SyncDigest.PERMISSIONS))
+    }
+
+    @Test
     fun onlyASnapshotNotificationCountsAsTheNotificationsFeature() {
         assertEquals(SyncDigest.NOTIFICATIONS, SyncDigest.featureOf(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_NOTIFICATION).apply { this["snapshot"] = true }))
         assertNull(SyncDigest.featureOf(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_NOTIFICATION)))
