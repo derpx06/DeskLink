@@ -154,7 +154,7 @@ A change to anything in this table is a **paired edit** (workspace `CLAUDE.md`, 
 
 | Concern | Desktop | Android | Pinned by |
 |---|---|---|---|
-| Packet type strings (42) | `device_links/packet.rs` | `protocol/desklinkv9/DeskLinkProtocol.kt` | `packet_types.json` (F): `packet::shared_fixture_tests`, phone constants test |
+| Packet type strings (42) | `core/packet.rs` | `protocol/desklinkv9/DeskLinkProtocol.kt` | `packet_types.json` (F): `packet::shared_fixture_tests`, phone constants test |
 | Envelope / channels | `device_links/webrtc/mod.rs` (`WebRtcEnvelope`, `WebRtcChannel`) | `webrtc/WebRtcEnvelope.kt`, `WebRtcChannel.kt` | `envelope.json` (F) |
 | Session ownership | `core/device_manager/` | `session/DeviceManager.kt` | per-side tests |
 | Transport boundary | `transport.rs` (`FeatureTransport`) | `transport/SessionTransport.kt` | |
@@ -205,6 +205,21 @@ window/ (GTK pages)  ──DaemonCommand──►  daemon/  ──►  features 
 * **No cycles between the parts of a module.** The one allowed exception is a type whose methods are split over several files by responsibility (`folders::Worker` over `worker`/`bucket`/`engine`, `DesklinkWindow` over `navigation`/`refresh`/`notices`, `DesktopWebRtcPeer` over `screen_share`/`audio_tracks`/`selected_pair`): one type in several files, documented in its module doc. `.tools/overnight/modtools/deps.py <dir>` lists the edges and any cycle.
 * Tests live in `tests.rs` (or topic files under `tests/`) and are declared **at the end** of `mod.rs` with `#[cfg(test)] mod tests;`.
 
+**Readiness layers (2026-11, `docs/READINESS-SCAN.md`).** The desk code is layered so a Windows or macOS app needs a new UI plus OS adapters only (`docs/ADDING-A-PLATFORM.md`):
+
+```
+window/ application/ (GTK4 + libadwaita; the only users of GTK, plus the listed glue)
+   │  DaemonHandle · DeviceView · DaemonEvent            (the whole UI boundary)
+device_links/ (engine: daemon, core/device_manager, features, webrtc coordinator)
+   │  Platform (Arc<dyn Trait> per OS service)      PeerBackend (the WebRTC connection)
+platform/linux.rs, platform/fake.rs                 webrtc/peer_connection (webrtcbin)
+core/ (packets, pairing QR, introductions; pure: std, serde, openssl)
+```
+
+* **Dependency rule.** Down only: UI, then engine, then adapters; `core/` depends on nothing of the app. The engine never imports `window` or `application`. OS facilities (portals, logind, bus services, GStreamer sources, clipboard, tray) are reached through `platform::Platform` (`power`, `lock`, `notifier`, `media`, `clipboard`, `pty`, `tray`, `capture`, `input`), built once in `DesklinkApplication::platform()` and given to `DaemonHandle::start`; the WebRTC peer is reached through `webrtc::PeerBackend` and made only by `create_peer`.
+* **Guards** (`src/readiness_guards.rs`, allowlists that only shrink, each entry with its reason): the pure modules import no GTK, GStreamer, D-Bus, logind or Linux path; GTK only under `window/`, `application/`, `main.rs` and listed glue; no branch on a `device_type` string except the listed ones; OS services only through `Platform` except the listed direct calls; only the seam names `DesktopWebRtcPeer`; `core/` and the engine import no UI.
+* **Pure modules** (`core/` and the `PURE` list): `core/{packet,pairing_qr,introductions}`, `caps`, `permissions/{model,effective}`, `webrtc/{remote_session/message,file_protocol,terminal_protocol}`, `folders/model`, `notes/{model,merge,wire}`. `core/mod.rs` has the plan to split them into a crate.
+
 **Tests that read the sources.** Several tests scan the code (window words and jargon, who may place a call, the by-hand instruction list, the per-device store list in `peers.rs`, the W7 session-password pin, the shell_dbus and pty pins). They all read through `source_scan::production` (blanks only `#[cfg(test)]` items, keeps line numbers) and skip test files with `source_scan::is_test_file`; a pin that must cover a whole directory module uses `source_scan::module_sources`, which fails when a file of the module is missing from its list. When you move code, run the full suite: these tests name files.
 
 **Where things live (split modules).**
@@ -220,7 +235,9 @@ window/ (GTK pages)  ──DaemonCommand──►  daemon/  ──►  features 
 | `device_links/webrtc/terminal_bridge/` | limits, events, audit | `bridge` (one device's state machine), `registry` |
 | `device_links/webrtc/transfer_manager` | engine | `send`, `recv`, `store`, `replay`; tests by topic under `tests/` |
 | `shell_dbus/` | interface, export + sender gate, properties | `model` (pure), `variants`, `methods`, `clients`, `extension`, `extension_files` |
-| `platform/` | types, report store, API, bus names | `rules` (`evaluate`, pure), `probe` (the only I/O) |
+| `platform/` | types, report store, API, bus names; the OS-service traits and `Platform` | `rules` (`evaluate`, pure), `probe` (the only I/O); `services` (traits), `linux` (adapters), `fake` (tests) |
+| `core/` | pure logic, no UI or OS | `packet`, `pairing_qr`, `introductions` (re-exported at `device_links::` paths) |
+| `device_links/webrtc/` peer seam | `peer_backend.rs`: `PeerBackend`, `create_peer` | `peer_connection/` is the webrtcbin implementation |
 | `window/` | page table, window type, shared helpers | `imp`, `navigation`/`refresh`/`notices` (one window type), `words`, `blocks`, `debug_verbs`, one module per page |
 | `window/prefs/` | live switches, pages, navigation | `groups`, `computer_rows`, `phone_rows`, `search` |
 | `window/bucket/` | the Bucket region and the open Bucket (list), offer and waiting states | `browse`, `live`, `toolbar`, `tiles` (list rows), `adding` |
@@ -239,9 +256,10 @@ Accepted large items: `platform::evaluate` and `window::debug_verbs::debug_ui_ve
 
 **How to add a feature (desk).**
 
-1. Wire constants first: add the packet type to `device_links/packet.rs` **and** `DeskLinkProtocol.kt` with the identical string (section 3.4); add a shared fixture if the body is non-trivial.
+1. Wire constants first: add the packet type to `core/packet.rs` **and** `DeskLinkProtocol.kt` with the identical string (section 3.4); add a shared fixture if the body is non-trivial.
 2. Create the feature module under `device_links/<feature>.rs` (or `<feature>/mod.rs` with parts once it grows past ~800 lines): state, wire handling, tests. Send only through `FeatureTransport`; dispatch on packet type, never on which body keys are present.
 3. Register it: incoming/outgoing types in `features/registry.rs` (`DESKTOP_INCOMING`, `DESKTOP_OUTGOING`, `WEBRTC_PROFILE`), mirrored by the phone's `WebRtcFeatureProfile.enabled`; route the type in `daemon/dispatcher.rs` / `packet_handler.rs`.
+3a. An OS service (something only the OS can do): add a method to the matching trait in `platform/services.rs` (or a new trait plus a field on `Platform`), implement it in `platform/linux.rs` and `platform/fake.rs`, and call it through the `Platform` you were given. Do not import a portal, a bus or a GTK type in the feature; the guards in `readiness_guards.rs` fail. Advertise a cap only where `Capture`/`InputInjector`/the registry say it works.
 4. A UI action: a `DaemonCommand` variant in `daemon/commands.rs`, handled in the daemon; the page reads `DeviceView` / events, never the network.
 5. Per-device state: forget it in `peers::forget_peer` (the store-list test fails until you list it).
 6. Settings: see "C. Add a setting" below; a page: "D. Add a desk page".
@@ -919,7 +937,7 @@ Release signing key; 24 h soak; recovery from a damaged identity key (default: a
 ### 15.3 How to extend
 
 **A. Add a packet type (paired edit).**
-1. Add the constant to **both** `DeskLink/src/device_links/packet.rs` (`pub const PACKET_TYPE_*: &str`) and `desklink-mobile/.../protocol/desklinkv9/DeskLinkProtocol.kt` with the identical string.
+1. Add the constant to **both** `DeskLink/src/core/packet.rs` (`pub const PACKET_TYPE_*: &str`) and `desklink-mobile/.../protocol/desklinkv9/DeskLinkProtocol.kt` with the identical string.
 2. Edit `protocol/testdata/desklink_v9/packet_types.json` **first** (sorted, unique), then copy it to `DeskLink/testdata/packet_types.json` and `desklink-mobile/src/test/resources/protocol/packet_types.json`; run `sh protocol/check-fixtures.sh`. The desk test `packet::shared_fixture_tests` and the phone constants test compare their constants to the fixture string for string.
 3. If it is a feature that crosses WebRTC: add it to `DESKTOP_INCOMING` and/or `DESKTOP_OUTGOING` and to `WEBRTC_PROFILE` (`features/registry.rs`), to `WebRtcFeatureProfile.enabled` on the phone, and to `profile.json` (update the count assertions); add an arm to `dispatch_webrtc_feature_packet` (`daemon/packet_handler.rs:747`). Dispatch on the type only.
 4. Mind the pinned equality: the desk/phone profile lists and the handover subset rule. Terminal, remote-session, file and handover messages are **not** packet types and must stay out of these lists.

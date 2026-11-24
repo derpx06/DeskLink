@@ -30,6 +30,45 @@
 //! `testdata/` to be reachable from the core crate (they are `include_str!`
 //! relative paths).
 //!
+//! # The modules
+//!
+//! **`packet`** (`NetworkPacket`, `PACKET_TYPE_*`, `PROTOCOL_VERSION`). In: a
+//! JSON line from a link or a body built by a feature. Out: a typed packet with
+//! `get`/`set` accessors and `serialize`. The strings mirror
+//! `DeskLinkProtocol.kt` and are pinned by `testdata/packet_types.json`.
+//!
+//! ```text
+//! let mut packet = NetworkPacket::new(PACKET_TYPE_PING);
+//! packet.set("message", "hello");
+//! let wire = packet.serialize();            // one JSON object
+//! ```
+//!
+//! **`pairing_qr`** (`parse_payload`, `proof`, `fingerprint`). In: the text of a
+//! `desklink://pair?...` code (v1 or v2), a certificate DER, both device ids.
+//! Out: the parsed payload (shower, optional scanner, fingerprint, secret,
+//! addresses) and the HMAC proof the scanner sends. Pinned by
+//! `testdata/qr_payload.json` and `qr_proof.json`.
+//!
+//! ```text
+//! let payload = pairing_qr::parse_payload(text)?;
+//! let proof = pairing_qr::proof(&secret, desktop_id, phone_id, &desktop_fp, &phone_fp)?;
+//! ```
+//!
+//! **`introductions`** (`packet`, `verify`, the in-memory book). In: a device
+//! id, the introduced device's name, fingerprint and a nonce, and a signing key.
+//! Out: a signed `desklink.introduce` packet; on the receiving side an offer
+//! the person accepts or declines, after which the normal pinned handshake runs.
+//! An introduction alone grants nothing. Pinned by `testdata/introduce.json`.
+//!
+//! ```text
+//! let packet = introductions::packet(&key, introducer_id, recipient_id, &intro)?;
+//! let intro = introductions::verify(&introducer_pem, introducer_id, recipient_id, &packet)?;
+//! ```
+//!
+//! Every other pure module documents itself the same way in its own `//!`
+//! header (what it does, inputs, outputs); `docs/ADDING-A-PLATFORM.md` lists
+//! them.
+//!
 //! May depend on: std and pure crates only (never `window`, `platform`,
 //! `device_links` internals).
 
