@@ -603,7 +603,7 @@ class ScreenControlPlugin : Plugin() {
                 Intent(context, AskReceiver::class.java).setAction(ACTION_NOT_NOW).putExtra(EXTRA_DEVICE, deviceId),
                 flags,
             )
-            val text = context.getString(if (withControl) R.string.screen_control_prompt_text else R.string.screen_share_prompt_text, deskName)
+            val text = if (withControl) context.getString(R.string.screen_control_prompt_text, deskName) else context.getString(R.string.screen_share_prompt_text)
             val builder = androidx.core.app.NotificationCompat.Builder(context, org.desklink.mobile.helpers.NotificationHelper.Channels.REQUESTS)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(if (withControl) R.string.screen_control_prompt_title else R.string.screen_share_prompt_title, deskName))
