@@ -1081,3 +1081,222 @@ fn the_files_page_asks_for_the_selected_phones_rows_only() {
         "no unfiltered list of every phone's transfers"
     );
 }
+
+/// The Phone Screen window builds and shows each named state over a made-up
+/// session (a picture for live, the waiting scene otherwise). With
+/// `DESKLINK_SHOT_DIR` set it also saves `phone-screen-<mode>.png` there.
+/// (Skipped without a display.)
+#[test]
+fn the_phone_screen_window_shows_each_state() {
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        // The app's look, as `install_brand_styles` loads it.
+        let display = gtk::gdk::Display::default().expect("a display");
+        for (name, priority) in [("style.css", 600), ("ui-kit.css", 600)] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, priority);
+        }
+        let palette = gtk::CssProvider::new();
+        let dark = std::env::var_os("DESKLINK_SHOT_LIGHT").is_none();
+        adw::StyleManager::default().set_color_scheme(if dark {
+            adw::ColorScheme::ForceDark
+        } else {
+            adw::ColorScheme::ForceLight
+        });
+        palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.present();
+        let pump = |ms: u64| {
+            let context = glib::MainContext::default();
+            for _ in 0..ms / 10 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let shot_dir = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from);
+        for (mode, wait) in [
+            ("live", 300),
+            ("connecting", 300),
+            ("viewonly", 300),
+            ("denied", 3600),
+            ("stopped", 3600),
+        ] {
+            crate::remote_control::debug_show(
+                daemon.clone(),
+                "shot-phone".into(),
+                &window,
+                "close",
+            );
+            let opened = std::time::Instant::now();
+            crate::remote_control::debug_show(daemon.clone(), "shot-phone".into(), &window, mode);
+            // First paint: mapped (a scene with the name is up) within a
+            // few main-loop turns, long before any video frame or tick.
+            let context = glib::MainContext::default();
+            let mapped = || {
+                gtk::Window::list_toplevels()
+                    .into_iter()
+                    .any(|w| w.has_css_class("remote-window") && w.is_mapped())
+            };
+            while !mapped() && opened.elapsed() < std::time::Duration::from_secs(2) {
+                context.iteration(false);
+            }
+            let first_paint = opened.elapsed();
+            eprintln!("[test] phone screen {mode}: mapped after {first_paint:?}");
+            assert!(
+                first_paint < std::time::Duration::from_millis(500),
+                "{mode} opened slowly"
+            );
+            pump(wait);
+            let remote = gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                .find(|w| w.has_css_class("remote-window"))
+                .expect("the phone screen window");
+            if let (Some(dir), Some(renderer)) = (&shot_dir, remote.renderer()) {
+                let paintable = gtk::WidgetPaintable::new(Some(&remote));
+                let snapshot = gtk::Snapshot::new();
+                paintable.snapshot(
+                    &snapshot,
+                    f64::from(remote.width()),
+                    f64::from(remote.height()),
+                );
+                let node = snapshot.to_node().expect("a render node");
+                renderer
+                    .render_texture(node, None)
+                    .save_to_png(dir.join(format!("phone-screen-{mode}.png")))
+                    .expect("the screenshot is saved");
+            }
+        }
+        crate::remote_control::debug_show(daemon, "shot-phone".into(), &window, "close");
+    });
+}
+
+/// Every descendant of `root`.
+fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(widget) = stack.pop() {
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+        found.push(widget);
+    }
+    found
+}
+
+/// The header's name and subtitle fit beside the route chip and the buttons
+/// at the default width, and at 1.3x text, without an ellipsis; the mute and
+/// full screen buttons answer a click; the phone's keys, with no control
+/// lease, are off and send nothing. (Skipped without a display.)
+#[test]
+fn the_phone_screen_header_fits_and_its_buttons_answer() {
+    use crate::device_links::daemon::DaemonCommand;
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let display = gtk::gdk::Display::default().expect("a display");
+        for name in ["style.css", "ui-kit.css"] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        let palette = gtk::CssProvider::new();
+        palette.load_from_string(&crate::window::ui_kit::tokens::css(true, true, false));
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, commands) = DaemonHandle::detached();
+        window.present();
+        let pump = |ms: u64| {
+            let context = glib::MainContext::default();
+            for _ in 0..ms / 10 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let settings = gtk::Settings::default().expect("settings");
+        let dpi = settings.gtk_xft_dpi();
+        for scale in [1.0, 1.3] {
+            settings.set_gtk_xft_dpi((f64::from(dpi) * scale) as i32);
+            crate::remote_control::debug_show(daemon.clone(), "fit-phone".into(), &window, "live");
+            pump(400);
+            let remote = gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                .find(|w| w.has_css_class("remote-window"))
+                .expect("the phone screen window");
+            let all = descendants(remote.upcast_ref());
+            let subtitle = all
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.has_css_class("subtitle") && l.label().contains("12:41"))
+                .expect("the subtitle");
+            assert!(
+                !subtitle.layout().is_ellipsized(),
+                "subtitle {:?} is cut at {scale}x in {} px",
+                subtitle.label(),
+                remote.width()
+            );
+            let title = all
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.label() == "Pixel 9")
+                .expect("the name");
+            assert!(!title.layout().is_ellipsized(), "name cut at {scale}x");
+            if scale == 1.0 {
+                // Mute: the click flips it and tells the daemon.
+                let mute = all
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::ToggleButton>())
+                    .next()
+                    .expect("the mute button");
+                while commands.try_recv().is_ok() {}
+                mute.emit_clicked();
+                assert!(mute.is_active());
+                assert!(matches!(
+                    commands.try_recv(),
+                    Ok(DaemonCommand::Sound(_, _, true))
+                ));
+                mute.emit_clicked();
+                while commands.try_recv().is_ok() {}
+                // Full screen: its handler asks the window (a window manager
+                // may refuse, and the test display has none, so the request
+                // itself is not observable; the button is there and enabled).
+                let full = all
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Button>())
+                    .find(|b| b.tooltip_text().as_deref() == Some("Full screen (F11)"))
+                    .expect("the full screen button");
+                assert!(full.is_sensitive());
+                full.emit_clicked();
+                full.emit_clicked();
+                // The phone's keys: off without control, and silent.
+                let keys: Vec<_> = all
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Button>())
+                    .filter(|b| b.has_css_class("phone-key"))
+                    .collect();
+                assert_eq!(keys.len(), 3);
+                for key in keys {
+                    assert!(!key.is_sensitive());
+                    key.emit_clicked();
+                }
+                assert!(commands.try_recv().is_err(), "no input without control");
+            }
+            crate::remote_control::debug_show(daemon.clone(), "fit-phone".into(), &window, "close");
+            pump(50);
+        }
+        settings.set_gtk_xft_dpi(dpi);
+    });
+}

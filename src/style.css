@@ -678,7 +678,16 @@ progressbar.thin > trough { background-color: @surface_2; }
   outline: 2px solid @dl_stage_ring;
   outline-offset: 2px;
 }
-/* The phone's Back, Home and Recent: a flat pill under the picture. */
+/* How the phone is connected: a dot plus words (colour is never alone). */
+.remote-window .route-dot { min-width: 8px; min-height: 8px; border-radius: 999px; }
+.remote-window .route-dot.lan { background-color: @dl_stage_ok; }
+.remote-window .route-dot.relay { background-color: @dl_stage_warn; }
+.remote-window .route-dot.checking { background-color: @dl_on_stage_dim; }
+/* 36 px and up to hit, in the header and on the phone's keys. */
+.remote-window headerbar button { min-width: 36px; min-height: 36px; }
+.remote-window .floating-toolbar button.phone-key { min-width: 40px; min-height: 40px; }
+.remote-window .loading-head { color: @dl_on_stage; }
+/* The phone's Back, Home and Recent: a flat pill over the picture's foot. */
 .remote-window .floating-toolbar {
   margin: 14px;
   padding: 4px 8px;
@@ -694,6 +703,10 @@ progressbar.thin > trough { background-color: @surface_2; }
 }
 .remote-window .floating-toolbar button:hover { background-color: alpha(@dl_on_stage, 0.12); }
 .remote-window .floating-toolbar button:disabled { opacity: 0.4; }
+/* Pressed states: the press shows at once, before the phone answers. */
+.remote-window .floating-toolbar button:active,
+.remote-window headerbar button:active { background-color: alpha(@dl_on_stage, 0.28); }
+.remote-window .floating-toolbar button.phone-key:active { transform: scale(0.92); }
 .remote-window .floating-toolbar .dim-label { color: @dl_on_stage_dim; }
 /* The strip above the picture ("View only: …", "Waiting for …"). */
 .remote-window banner > revealer > widget {
