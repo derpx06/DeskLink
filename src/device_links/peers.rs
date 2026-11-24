@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
-            "device_links/sync.rs:STATE",
+            "core/sync.rs:STATE",
             "device_links/folders/space.rs:HELD",
             "device_links/notes/att_hub.rs:HUB",
             "device_links/daemon/state.rs:ASKED",

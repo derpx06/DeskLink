@@ -72,7 +72,17 @@
 //! May depend on: std and pure crates only (never `window`, `platform`,
 //! `device_links` internals).
 
+pub mod caps;
+pub mod file_protocol;
+pub mod folders_model;
 pub mod introductions;
+pub mod limits;
 pub mod media;
+pub mod notes;
 pub mod packet;
 pub mod pairing_qr;
+pub mod permissions;
+pub mod remote_message;
+pub mod sync;
+pub mod terminal_protocol;
+pub mod wire;

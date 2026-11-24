@@ -62,13 +62,7 @@ pub(crate) fn listen_port() -> u16 {
 
 // ── Tokens ─────────────────────────────────────────────────────────────────
 
-/// 32 lowercase hex characters (128 random bits).
-pub(crate) fn token_is_well_formed(token: &str) -> bool {
-    token.len() == 32
-        && token
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
+pub(crate) use crate::core::wire::token_is_well_formed;
 
 fn new_token() -> String {
     let mut bytes = [0u8; 16];

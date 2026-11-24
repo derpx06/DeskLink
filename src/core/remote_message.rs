@@ -1,9 +1,34 @@
 //! The control messages on the wire: [`ScreenDirection`], [`ControlKind`] and
 //! [`ControlMessage`] with their parsing and encoding. Pure: no state.
 //!
-//! Sibling edges: none (the parent's constants and `cut_to_bytes`).
+//! May depend on: `core::wire`, `core::packet`, serde_json, uuid.
 
-use super::*;
+use serde_json::{Map, Value};
+use std::time::Duration;
+use uuid::Uuid;
+
+use super::wire::WebRtcWireBinding;
+
+pub const VERSION: i64 = 1;
+/// Widest clock skew the peer tolerates on a control message.
+pub const MAX_AGE: Duration = Duration::from_secs(60);
+/// The longest text a capture result may carry (the phone's cap, F3).
+pub const MAX_CAPTURE_TEXT_BYTES: usize = 32 * 1024;
+
+/// `text` cut at the last whole character within `max` bytes. A phone that
+/// counted characters (UTF-16 units) sends up to 32 K of them: for CJK text
+/// that is three times the bytes allowed, and refusing the whole message left
+/// the phone's capture closed as sent and this side waiting.
+pub fn cut_to_bytes(mut text: String, max: usize) -> String {
+    if text.len() > max {
+        let mut end = max;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    text
+}
 
 /// Neutral `screenOf` (`docs/ANY-TO-ANY.md` section 4): whose screen is the
 /// video, from the message sender's side.
@@ -546,9 +571,11 @@ impl ControlMessage {
         {
             return Err("Remote-session reason is too long".to_string());
         }
-        if self.password.as_ref().is_some_and(|password| {
-            password.len() > crate::device_links::session_lock::MAX_PASSWORD_BYTES
-        }) {
+        if self
+            .password
+            .as_ref()
+            .is_some_and(|password| password.len() > super::wire::MAX_PASSWORD_BYTES)
+        {
             return Err("Remote-session password is too long".to_string());
         }
         if let (Some(width), Some(height)) = (self.screen_width, self.screen_height) {

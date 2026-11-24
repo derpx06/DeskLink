@@ -26,7 +26,7 @@ use super::*;
 use crate::device_links::packet::PACKET_TYPE_NOTES_ATT_V1;
 
 /// The `folder` of an offer that carries a notes attachment.
-pub(crate) const FOLDER: &str = "notes-att";
+pub(crate) use crate::core::wire::ATT_FOLDER as FOLDER;
 
 /// Whether `peer` has the capability, both ways, and notes meta too.
 pub(crate) fn peer_has_att(peer: &str) -> bool {

@@ -9,33 +9,33 @@
 use super::*;
 
 /// The whole meta, canonical.
-pub(super) const MAX_META_BYTES: usize = 4096;
+pub const MAX_META_BYTES: usize = 4096;
 /// Unknown top-level note keys, canonical, in total.
-pub(super) const MAX_EXTRA_BYTES: usize = 256;
+pub const MAX_EXTRA_BYTES: usize = 256;
 const MAX_FIELDS: usize = 32;
 const MAX_ATT: usize = NOTE_MAX_ATTACHMENTS;
 const MAX_SAFE: i64 = 1 << 53;
 
 // ── Attachment limits (notes_att.json "limits", both apps enforce them) ────
 const MIB: i64 = 1 << 20;
-pub(crate) const IMAGE_MAX_BYTES: i64 = 10 * MIB;
-pub(crate) const VIDEO_MAX_BYTES: i64 = 50 * MIB;
-pub(crate) const AUDIO_MAX_BYTES: i64 = 25 * MIB;
-pub(crate) const AUDIO_MAX_MS: i64 = 20 * 60 * 1000;
-pub(crate) const FILE_MAX_BYTES: i64 = 50 * MIB;
-pub(crate) const NOTE_MAX_ATTACHMENTS: usize = 20;
-pub(crate) const NOTE_MAX_BYTES: i64 = 300 * MIB;
+pub const IMAGE_MAX_BYTES: i64 = 10 * MIB;
+pub const VIDEO_MAX_BYTES: i64 = 50 * MIB;
+pub const AUDIO_MAX_BYTES: i64 = 25 * MIB;
+pub const AUDIO_MAX_MS: i64 = 20 * 60 * 1000;
+pub const FILE_MAX_BYTES: i64 = 50 * MIB;
+pub const NOTE_MAX_ATTACHMENTS: usize = 20;
+pub const NOTE_MAX_BYTES: i64 = 300 * MIB;
 // ponytail: Phase 3 attachments use it; tests pin it now.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const STORE_CAP_BYTES: i64 = 2048 * MIB;
+pub const STORE_CAP_BYTES: i64 = 2048 * MIB;
 // UI-only on the wire: the pick limit and the drawing tool's own PNG limit.
-pub(crate) const PHOTO_PICK_MAX_BYTES: i64 = 30 * MIB;
+pub const PHOTO_PICK_MAX_BYTES: i64 = 30 * MIB;
 #[allow(dead_code)]
-pub(crate) const DRAWING_MAX_BYTES: i64 = 6 * MIB;
+pub const DRAWING_MAX_BYTES: i64 = 6 * MIB;
 
 /// Whether an entry of MIME `m`, size `s` and optional duration `d` is within
 /// its kind's limits (exactly at the cap is accepted).
-pub(crate) fn within_kind_limits(m: &str, s: i64, d: Option<i64>) -> bool {
+pub fn within_kind_limits(m: &str, s: i64, d: Option<i64>) -> bool {
     let (cap, ms) = if m.starts_with("image/") {
         (IMAGE_MAX_BYTES, None)
     } else if m.starts_with("video/") {
@@ -51,14 +51,14 @@ pub(crate) fn within_kind_limits(m: &str, s: i64, d: Option<i64>) -> bool {
 /// Whether attachments of these sizes fit one note.
 // ponytail: Phase 3 attachments use it; tests pin it now.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn within_note_limits(sizes: &[i64]) -> bool {
+pub fn within_note_limits(sizes: &[i64]) -> bool {
     sizes.len() <= NOTE_MAX_ATTACHMENTS && sizes.iter().sum::<i64>() <= NOTE_MAX_BYTES
 }
 
 // ponytail: Phase 3 attachments use it; tests pin it now.
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum StoreVerdict {
+pub enum StoreVerdict {
     Ok,
     /// At or past 80 % (`(used + new) * 5 >= cap * 4`).
     Warn,
@@ -68,12 +68,12 @@ pub(crate) enum StoreVerdict {
 /// What adding `add` bytes to a store holding `used` does.
 // ponytail: Phase 3 attachments use it; tests pin it now.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn store_verdict(used: i64, add: i64) -> StoreVerdict {
+pub fn store_verdict(used: i64, add: i64) -> StoreVerdict {
     store_verdict_in(used, add, STORE_CAP_BYTES)
 }
 
 /// [`store_verdict`] for a store of `cap` bytes.
-pub(crate) fn store_verdict_in(used: i64, add: i64, cap: i64) -> StoreVerdict {
+pub fn store_verdict_in(used: i64, add: i64, cap: i64) -> StoreVerdict {
     let total = used.saturating_add(add);
     if total > cap {
         StoreVerdict::Refuse
@@ -87,20 +87,20 @@ pub(crate) fn store_verdict_in(used: i64, add: i64, cap: i64) -> StoreVerdict {
 /// The reasons of `attnone`; anything else is ignored.
 // ponytail: Phase 3 attachments use it; tests pin it now.
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn valid_attnone_reason(reason: &str) -> bool {
+pub fn valid_attnone_reason(reason: &str) -> bool {
     matches!(reason, "gone" | "full" | "toolarge")
 }
 
 /// Capability marker: this build reads, merges and sends meta.
-pub(super) const CAPABILITY: &str = crate::device_links::packet::PACKET_TYPE_NOTES_META_V1;
+pub const CAPABILITY: &str = crate::core::packet::PACKET_TYPE_NOTES_META_V1;
 
 /// `meta`: `f` fields `[value, ts]`, `att` manifest (entry objects), `x`
 /// unknown. Empty is not stored (a note holds `None`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Meta {
-    pub(crate) f: BTreeMap<String, (Value, i64)>,
-    pub(crate) att: BTreeMap<String, Value>,
-    pub(crate) x: BTreeMap<String, Value>,
+pub struct Meta {
+    pub f: BTreeMap<String, (Value, i64)>,
+    pub att: BTreeMap<String, Value>,
+    pub x: BTreeMap<String, Value>,
 }
 
 /// Appends the canonical JSON of `value`; `false` when it has a float or an
@@ -166,7 +166,7 @@ fn write_canonical(value: &Value, out: &mut String) -> bool {
 }
 
 /// Canonical JSON of `value`, or `None` when it is not canonicalisable.
-pub(crate) fn canonical(value: &Value) -> Option<String> {
+pub fn canonical(value: &Value) -> Option<String> {
     let mut out = String::new();
     write_canonical(value, &mut out).then_some(out)
 }
@@ -235,7 +235,7 @@ fn valid_att(hash: &str, entry: &Value) -> bool {
         && canonical(entry).is_some()
 }
 
-pub(crate) fn valid_hash(hash: &str) -> bool {
+pub fn valid_hash(hash: &str) -> bool {
     hash.len() == 64
         && hash
             .bytes()
@@ -256,12 +256,12 @@ fn sorted(value: Option<&Value>) -> BTreeMap<&String, &Value> {
 }
 
 impl Meta {
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.f.is_empty() && self.att.is_empty() && self.x.is_empty()
     }
 
     /// The wire object (`{"v":1,...}`, empty parts omitted).
-    pub(crate) fn to_value(&self) -> Value {
+    pub fn to_value(&self) -> Value {
         let mut o = serde_json::Map::new();
         o.insert("v".into(), json!(1));
         if !self.f.is_empty() {
@@ -287,13 +287,13 @@ impl Meta {
         Value::Object(o)
     }
 
-    pub(crate) fn canonical(&self) -> String {
+    pub fn canonical(&self) -> String {
         canon_or_empty(&self.to_value())
     }
 
     /// `mh`: the first 8 bytes of SHA-256 of the canonical meta, 16 lowercase
     /// hex. `None` for an empty meta.
-    pub(crate) fn mh(&self) -> Option<String> {
+    pub fn mh(&self) -> Option<String> {
         (!self.is_empty()).then(|| {
             openssl::sha::sha256(self.canonical().as_bytes())[..8]
                 .iter()
@@ -305,7 +305,7 @@ impl Meta {
     /// Reads a received meta leniently (section 3): `v` must be 1, unknown
     /// top-level keys go, bad fields and attachments are dropped one by one,
     /// over 4096 bytes canonical is ignored whole. Empty comes back `None`.
-    pub(crate) fn parse(value: &Value) -> Option<Meta> {
+    pub fn parse(value: &Value) -> Option<Meta> {
         let o = value.as_object()?;
         if o.get("v")?.as_i64() != Some(1) {
             return None;
@@ -346,7 +346,7 @@ impl Meta {
     }
 
     /// `merge(self, other)`: commutative, idempotent (section 3).
-    pub(crate) fn merge(&self, other: &Meta) -> Meta {
+    pub fn merge(&self, other: &Meta) -> Meta {
         let mut m = Meta::default();
         for name in self.f.keys().chain(other.f.keys()) {
             let pick = match (self.f.get(name), other.f.get(name)) {
@@ -395,7 +395,7 @@ impl Meta {
     /// Writes field `name`; its `ts` is `max(now, previous + 1)`.
     // ponytail: for the editors (D1); only tests call it in Phase 0.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn set(&mut self, name: &str, value: Value, now: i64) {
+    pub fn set(&mut self, name: &str, value: Value, now: i64) {
         let ts = self.f.get(name).map_or(now, |(_, p)| now.max(p + 1));
         self.f.insert(name.to_string(), (value, ts));
     }
@@ -408,7 +408,7 @@ impl Serialize for Meta {
 }
 
 /// `merge` over optional metas (`None` = nothing).
-pub(super) fn merge_opt(a: &Option<Meta>, b: &Option<Meta>) -> Option<Meta> {
+pub fn merge_opt(a: &Option<Meta>, b: &Option<Meta>) -> Option<Meta> {
     match (a, b) {
         (Some(a), Some(b)) => Some(a.merge(b)),
         (Some(x), None) | (None, Some(x)) => Some(x.clone()),
@@ -417,12 +417,12 @@ pub(super) fn merge_opt(a: &Option<Meta>, b: &Option<Meta>) -> Option<Meta> {
 }
 
 /// `mh` of an optional meta.
-pub(super) fn mh_of(meta: &Option<Meta>) -> Option<String> {
+pub fn mh_of(meta: &Option<Meta>) -> Option<String> {
     meta.as_ref().and_then(Meta::mh)
 }
 
 /// A well-formed `mh`: 16 lowercase hex.
-pub(super) fn valid_mh(mh: &str) -> bool {
+pub fn valid_mh(mh: &str) -> bool {
     mh.len() == 16
         && mh
             .bytes()
@@ -431,12 +431,12 @@ pub(super) fn valid_mh(mh: &str) -> bool {
 
 /// Size of the unknown top-level note keys (verbatim, floats allowed: spec
 /// open point 5), measured against [`MAX_EXTRA_BYTES`].
-pub(super) fn extra_size(extra: &BTreeMap<String, Value>) -> usize {
+pub fn extra_size(extra: &BTreeMap<String, Value>) -> usize {
     serde_json::to_string(extra).map_or(usize::MAX, |s| s.len())
 }
 
 /// `extra` union, the incoming key wins; ours alone when the union is too big.
-pub(super) fn merge_extra(
+pub fn merge_extra(
     ours: &BTreeMap<String, Value>,
     theirs: &BTreeMap<String, Value>,
 ) -> BTreeMap<String, Value> {
@@ -450,7 +450,7 @@ pub(super) fn merge_extra(
 }
 
 /// `deserialize_with` for `Note.meta`: lenient, never fails the note.
-pub(super) fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Meta>, D::Error> {
+pub fn lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Meta>, D::Error> {
     let value = Value::deserialize(d)?;
     Ok(Meta::parse(&value).filter(|m| !m.is_empty()))
 }

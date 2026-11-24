@@ -17,9 +17,8 @@
 //! - [`effective`]: the one pure function every screen reads (negotiated,
 //!   peer grant, local OS), and [`view`], which feeds it for a live peer.
 
-pub mod effective;
+pub use crate::core::permissions::{effective, model};
 pub mod local;
-pub mod model;
 pub mod store;
 pub mod view;
 

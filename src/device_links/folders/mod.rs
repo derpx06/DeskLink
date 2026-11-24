@@ -45,7 +45,8 @@ mod bucket;
 mod disk;
 mod engine;
 mod import;
-mod model;
+use crate::core::folders_model as model;
+pub(crate) use model::{MAX_BUCKET_DEPTH, MAX_FILES, MAX_NAME_BYTES};
 mod report;
 mod scan;
 mod space;
@@ -80,13 +81,9 @@ pub(crate) use worker::start;
 // Limits. Each bounds what a peer, or a huge folder, can make this hold or do.
 /// Pairs per phone.
 pub(crate) const MAX_PAIRS_PER_DEVICE: usize = 8;
-/// Manifest entries per pair (live and tombstones).
-const MAX_FILES: usize = 20_000;
 /// F8c: a file larger than this can't go in the Bucket (1 GiB; "1 GiB" to
 /// the user).
 pub(crate) const MAX_FILE_BYTES: u64 = 1 << 30;
-/// F8c: folder levels in a Bucket: folders `A` and `A/B`, with files in any.
-pub(crate) const MAX_BUCKET_DEPTH: usize = 2;
 /// F8c: transfers in flight per direction; the rest read "Waiting…". One:
 /// the other slot of the two per direction is kept for what the person
 /// chose (a share, insert-from-phone), and the phone mirrors it.
@@ -95,8 +92,6 @@ pub(crate) const MAX_IN_FLIGHT: usize = super::webrtc::file_protocol::BUCKET_SLO
 /// items and bytes; the rest are left out and the user is told.
 pub(crate) const MAX_ADD_ITEMS: usize = 500;
 pub(crate) const MAX_ADD_BYTES: u64 = 5 << 30;
-/// F8c: a name (one path segment) is at most this many bytes.
-pub(crate) const MAX_NAME_BYTES: usize = 255;
 /// F8c: a file is sent once its size and mtime have held this long (a
 /// download still being written is not).
 pub(crate) const STABLE_FOR: Duration = Duration::from_secs(2);
@@ -108,7 +103,6 @@ const MAX_PARTS: usize = 256;
 /// Paths per `request`, and outstanding requested paths per pair.
 const REQUEST_PATHS: usize = 64;
 const MAX_OUTSTANDING: usize = 256;
-const TOMBSTONE_DAYS: i64 = 30;
 /// Directories watched per pair (beyond it, the periodic rescan covers).
 const MAX_WATCHED_DIRS: usize = 2048;
 /// A leftover `.desklink-*.tmp` in a synced folder older than this is

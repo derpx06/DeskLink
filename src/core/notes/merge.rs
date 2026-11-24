@@ -8,11 +8,11 @@ use super::*;
 
 // ── Validation (on receipt: over a bound is dropped, not truncated) ────────
 
-pub(super) fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.chars().count() <= MAX_ID_CHARS && !id.chars().any(char::is_control)
 }
 
-pub(super) fn valid_snippet(snippet: &Snippet) -> bool {
+pub fn valid_snippet(snippet: &Snippet) -> bool {
     valid_id(&snippet.id)
         && snippet.text.len() <= MAX_SNIPPET_BYTES
         && snippet.title.chars().count() <= MAX_SNIPPET_TITLE_CHARS
@@ -20,7 +20,7 @@ pub(super) fn valid_snippet(snippet: &Snippet) -> bool {
         && snippet.modified > 0
 }
 
-pub(super) fn valid_note(note: &Note) -> bool {
+pub fn valid_note(note: &Note) -> bool {
     valid_id(&note.id)
         && note.ancestors.len() <= MAX_ANCESTORS
         && note.body.len() <= MAX_NOTE_BYTES
@@ -31,7 +31,7 @@ pub(super) fn valid_note(note: &Note) -> bool {
 // ── Merging ────────────────────────────────────────────────────────────────
 
 /// S2: the newer snippet wins. Whether `incoming` was taken.
-pub(super) fn merge_snippet(shelf: &mut Shelf, incoming: Snippet) -> bool {
+pub fn merge_snippet(shelf: &mut Shelf, incoming: Snippet) -> bool {
     match shelf.snippets.get(&incoming.id) {
         Some(local) if local.modified >= incoming.modified => false,
         _ => {
@@ -43,7 +43,7 @@ pub(super) fn merge_snippet(shelf: &mut Shelf, incoming: Snippet) -> bool {
 
 /// What a received note did.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Merged {
+pub enum Merged {
     /// Ours stays; the peer has an older version (send it ours).
     KeptOurs,
     Taken,
@@ -54,13 +54,13 @@ pub(super) enum Merged {
 }
 
 /// N2, for a note that came from no particular phone (a retry after an unreadable start).
-pub(super) fn merge_note(shelf: &mut Shelf, incoming: Note) -> Merged {
+pub fn merge_note(shelf: &mut Shelf, incoming: Note) -> Merged {
     merge_note_from(shelf, incoming, "")
 }
 
 /// Whether merging `incoming` over `local` makes no conflict copy: the same
 /// version, or one is an ancestor of the other. Only siblings make a copy.
-pub(super) fn not_siblings(local: &Note, incoming: &Note) -> bool {
+pub fn not_siblings(local: &Note, incoming: &Note) -> bool {
     (local.modified == incoming.modified && local.same_content(incoming))
         || incoming.parent == local.modified
         || incoming.ancestors.contains(&local.modified)
@@ -73,7 +73,7 @@ pub(super) fn not_siblings(local: &Note, incoming: &Note) -> bool {
 /// surviving id's meta becomes `merge(ours, theirs)` and its extra the union
 /// (section 3). A tombstone has neither, and a conflict copy keeps the
 /// loser's as it was.
-pub(super) fn merge_note_from(shelf: &mut Shelf, mut incoming: Note, peer: &str) -> Merged {
+pub fn merge_note_from(shelf: &mut Shelf, mut incoming: Note, peer: &str) -> Merged {
     if incoming.deleted {
         incoming.meta = None;
         incoming.extra.clear();
@@ -172,7 +172,7 @@ fn merge_content(shelf: &mut Shelf, incoming: Note, peer: &str) -> Merged {
 /// Phone `peer` holds `modified` of note `id` (it took it, or listed it): the
 /// version our next edit names as its `parent`, if it is one of ours and newer
 /// than what that phone was known to hold. Whether anything moved.
-pub(super) fn acknowledge(shelf: &mut Shelf, id: &str, modified: i64, peer: &str) -> bool {
+pub fn acknowledge(shelf: &mut Shelf, id: &str, modified: i64, peer: &str) -> bool {
     let Some(note) = shelf.notes.get(id) else {
         return false;
     };
@@ -208,7 +208,7 @@ fn copy_base(id: &str) -> Option<&str> {
         .then_some(base)
 }
 
-pub(super) fn is_copy(note: &Note) -> bool {
+pub fn is_copy(note: &Note) -> bool {
     copy_base(&note.id).is_some() && note.title.ends_with(COPY_SUFFIX)
 }
 
@@ -216,7 +216,7 @@ pub(super) fn is_copy(note: &Note) -> bool {
 /// or a note's whole title (its label when it has none), and the body. Whole
 /// titles, not the 80-character label: two titles that only agree up to there
 /// are different.
-pub(super) fn content_key(note: &Note) -> (String, &str) {
+pub fn content_key(note: &Note) -> (String, &str) {
     let mut title = note.title.as_str();
     if is_copy(note) {
         while let Some(rest) = title.strip_suffix(COPY_SUFFIX) {
@@ -238,7 +238,7 @@ pub(super) fn content_key(note: &Note) -> (String, &str) {
 /// identical copy of the same note. A copy whose text is anywhere else unique is
 /// never listed. Each key is computed once, and only for the notes whose body is
 /// as long as some copy's.
-pub(super) fn duplicate_copies(shelf: &Shelf, everywhere: bool) -> Vec<(String, String)> {
+pub fn duplicate_copies(shelf: &Shelf, everywhere: bool) -> Vec<(String, String)> {
     let copies: Vec<&Note> = shelf
         .notes
         .values()
@@ -284,7 +284,7 @@ pub(super) fn duplicate_copies(shelf: &Shelf, everywhere: bool) -> Vec<(String, 
 /// Deletes (as the person would: a tombstone that syncs) the copies
 /// [`duplicate_copies`] lists. A pinned copy pins the note that stays, so a pin
 /// is never lost. The ids changed (to send).
-pub(super) fn remove_duplicates_in(shelf: &mut Shelf, everywhere: bool) -> Vec<String> {
+pub fn remove_duplicates_in(shelf: &mut Shelf, everywhere: bool) -> Vec<String> {
     let doomed: std::collections::BTreeMap<String, String> =
         duplicate_copies(shelf, everywhere).into_iter().collect();
     let mut to_pin = std::collections::BTreeSet::new();
@@ -321,7 +321,7 @@ pub(super) fn remove_duplicates_in(shelf: &mut Shelf, everywhere: bool) -> Vec<S
 /// if the stored note has moved on since (the other side's edit landed while
 /// the person was typing), what arrived is kept as a "(conflicted copy)"
 /// instead of being overwritten silently. Also returns the copy's id.
-pub(super) fn edit_from_in_shelf(
+pub fn edit_from_in_shelf(
     shelf: &mut Shelf,
     id: &str,
     loaded: Option<i64>,

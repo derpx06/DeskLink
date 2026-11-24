@@ -21,26 +21,28 @@ use std::path::{Path, PathBuf};
 const PURE: &[&str] = &[
     "core/packet.rs",
     "core/media.rs",
-    "device_links/caps.rs",
-    "device_links/permissions/model.rs",
-    "device_links/permissions/effective.rs",
-    "device_links/webrtc/remote_session/message.rs",
-    "device_links/webrtc/file_protocol.rs",
-    "device_links/folders/model.rs",
-    "device_links/notes/model.rs",
-    "device_links/notes/merge.rs",
-    "device_links/notes/wire.rs",
+    "core/wire.rs",
+    "core/sync.rs",
+    "core/caps.rs",
+    "core/permissions/model.rs",
+    "core/permissions/effective.rs",
+    "core/remote_message.rs",
+    "core/file_protocol.rs",
+    "core/folders_model.rs",
+    "core/notes/model.rs",
+    "core/notes/merge.rs",
+    "core/notes/wire.rs",
+    "core/notes/meta.rs",
+    "core/notes/mod.rs",
+    "core/limits.rs",
     "core/introductions/mod.rs",
     "core/pairing_qr.rs",
-    "device_links/webrtc/terminal_protocol.rs",
+    "core/terminal_protocol.rs",
 ];
 
 /// (a) violations of the pure modules: (file, token, why). Only shrinks.
-const PURE_ALLOW: &[(&str, &str, &str)] = &[(
-    "device_links/caps.rs",
-    "gst::",
-    "compute_local probes GStreamer for the screen halves; moves behind the platform Capture trait",
-)];
+/// Empty: every pure module is free of UI and OS code.
+const PURE_ALLOW: &[(&str, &str, &str)] = &[];
 
 /// (b) GTK outside `window/`: (path or directory prefix, why). Only shrinks.
 /// Permanent UI glue first, then imaging helpers and leaks to remove.
@@ -399,6 +401,14 @@ fn core_imports_nothing_of_the_app() {
             "crate::application",
         ] {
             assert!(!code.contains(word), "{rel} uses {word}: core must not");
+        }
+        // Every `crate::` path stays inside core, so the crate split is a move.
+        for (at, _) in code.match_indices("crate::") {
+            assert!(
+                code[at + 7..].starts_with("core::"),
+                "{rel} reaches outside core: {}",
+                &code[at..(at + 40).min(code.len())]
+            );
         }
     }
 }

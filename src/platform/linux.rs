@@ -167,7 +167,7 @@ struct PortalCapture;
 
 impl Capture for PortalCapture {
     fn screen_halves(&self) -> ScreenHalves {
-        crate::device_links::caps::probe_screen_halves()
+        probe_screen_halves()
     }
     fn virtual_display_supported(&self) -> bool {
         crate::device_links::webrtc::virtual_display::supported()
@@ -182,5 +182,16 @@ impl InputInjector for PortalInput {
     }
     fn preauthorize(&self, device_id: &str) -> Result<bool, String> {
         crate::device_links::webrtc::remote_desktop_portal::preauthorize_remote_control(device_id)
+    }
+}
+
+/// What screen media this computer can do: the GStreamer elements the share
+/// (VP8 encode) and the view (VP8 decode and the GTK sink) need.
+fn probe_screen_halves() -> ScreenHalves {
+    let _ = gst::init();
+    let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
+    ScreenHalves {
+        share: found("vp8enc"),
+        view: found("vp8dec") && found("gtk4paintablesink"),
     }
 }

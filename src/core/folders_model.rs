@@ -6,12 +6,25 @@
 //! Sibling edges: `state` (none other). Outside: `file_protocol`
 //! (`validate_relpath`, `is_bidi`); the parent's limits.
 
-use super::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use super::file_protocol::validate_relpath;
+
+// Limits that bound the model.
+/// Manifest entries per pair (live and tombstones).
+pub const MAX_FILES: usize = 20_000;
+/// F8c: folder levels in a Bucket: folders `A` and `A/B`, with files in any.
+pub const MAX_BUCKET_DEPTH: usize = 2;
+/// F8c: a name (one path segment) is at most this many bytes.
+pub const MAX_NAME_BYTES: usize = 255;
+pub const TOMBSTONE_DAYS: i64 = 30;
 
 // ── The model ──────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Side {
+pub enum Side {
     Desk,
     Phone,
 }
@@ -21,20 +34,20 @@ pub(crate) enum Side {
 /// The Bucket is hub-and-spoke (a pair is this desk and one other device),
 /// so the desk relays what one device did to the next.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Vv(BTreeMap<String, u64>);
+pub struct Vv(BTreeMap<String, u64>);
 
 /// The two ends of a pair: this desk's id and the other device's, and which
 /// one is acting. The desk's version keeps the name in a conflict.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Ctx {
-    pub(crate) side: Side,
-    pub(crate) desk: String,
-    pub(crate) phone: String,
+pub struct Ctx {
+    pub side: Side,
+    pub desk: String,
+    pub phone: String,
 }
 
 impl Ctx {
     /// This computer acting in its pair with `phone`.
-    pub(super) fn desk(desk: &str, phone: &str) -> Ctx {
+    pub fn desk(desk: &str, phone: &str) -> Ctx {
         Ctx {
             side: Side::Desk,
             desk: desk.to_string(),
@@ -42,7 +55,7 @@ impl Ctx {
         }
     }
 
-    pub(super) fn id_of(&self, side: Side) -> &str {
+    pub fn id_of(&self, side: Side) -> &str {
         match side {
             Side::Desk => &self.desk,
             Side::Phone => &self.phone,
@@ -50,21 +63,21 @@ impl Ctx {
     }
 
     /// The counter id this side bumps.
-    pub(super) fn me(&self) -> &str {
+    pub fn me(&self) -> &str {
         self.id_of(self.side)
     }
 }
 
 impl Vv {
-    pub(super) fn get(&self, id: &str) -> u64 {
+    pub fn get(&self, id: &str) -> u64 {
         self.0.get(id).copied().unwrap_or(0)
     }
 
-    pub(super) fn dominates(&self, other: &Vv) -> bool {
+    pub fn dominates(&self, other: &Vv) -> bool {
         self != other && other.0.iter().all(|(id, n)| self.get(id) >= *n)
     }
 
-    pub(super) fn max(&self, other: &Vv) -> Vv {
+    pub fn max(&self, other: &Vv) -> Vv {
         let mut merged = self.clone();
         for (id, n) in &other.0 {
             let slot = merged.0.entry(id.clone()).or_default();
@@ -73,7 +86,7 @@ impl Vv {
         merged
     }
 
-    pub(super) fn bumped(mut self, id: &str) -> Vv {
+    pub fn bumped(mut self, id: &str) -> Vv {
         let slot = self.0.entry(id.to_string()).or_default();
         *slot = slot.saturating_add(1);
         self
@@ -82,7 +95,7 @@ impl Vv {
     /// What a peer without `bucket.vv2` reads: `phone` is its own counter,
     /// `desk` is everything the others did added up (so a third device's
     /// edit still reads as newer to it).
-    pub(super) fn legacy(&self, phone: &str) -> (u64, u64) {
+    pub fn legacy(&self, phone: &str) -> (u64, u64) {
         let desk = self
             .0
             .iter()
@@ -94,7 +107,7 @@ impl Vv {
     /// Reads a legacy `{desk, phone}` pair of `phone`'s, given what we held
     /// for the entry: the phone's counter is its own, and what its `desk` slot
     /// says beyond what we already counted from the others goes to the desk.
-    pub(super) fn from_legacy(desk: u64, phone_n: u64, ours: &Vv, ctx: &Ctx) -> Vv {
+    pub fn from_legacy(desk: u64, phone_n: u64, ours: &Vv, ctx: &Ctx) -> Vv {
         let (held, _) = ours.legacy(&ctx.phone);
         let mut map: BTreeMap<String, u64> = ours
             .0
@@ -115,7 +128,7 @@ impl Vv {
 
     /// The pre-P6 stored form `{desk, phone}` (the keys are not ids), keyed by
     /// the ids of the pair it was stored for. Anything else is left as it is.
-    pub(super) fn migrated(&self, ctx: &Ctx) -> Vv {
+    pub fn migrated(&self, ctx: &Ctx) -> Vv {
         let legacy = |k| self.0.get(k).copied().unwrap_or(0);
         let only_legacy = !self.0.is_empty() && self.0.keys().all(|k| k == "desk" || k == "phone");
         if !only_legacy {
@@ -125,17 +138,17 @@ impl Vv {
     }
 
     /// A peer's vector is bounded: a few devices, ids of pair-id size.
-    pub(super) fn sane(&self) -> bool {
+    pub fn sane(&self) -> bool {
         self.0.len() <= 16 && self.0.keys().all(|id| !id.is_empty() && id.len() <= 64)
     }
 
-    pub(super) fn retain_nonzero(&mut self) {
+    pub fn retain_nonzero(&mut self) {
         self.0.retain(|_, n| *n > 0);
     }
 
     /// For tests and fixtures: `[("id", n), ..]`.
     #[cfg(test)]
-    pub(super) fn of(pairs: &[(&str, u64)]) -> Vv {
+    pub fn of(pairs: &[(&str, u64)]) -> Vv {
         Vv(pairs
             .iter()
             .filter(|(_, n)| *n > 0)
@@ -152,21 +165,19 @@ fn is_false(value: &bool) -> bool {
 /// `\` or `:`, no control characters, no trailing dot or space; and no bidi
 /// override (`invoice<U+202E>fdp.exe` shows as `invoiceexe.pdf`), which
 /// Downloads strips too (`sanitize_filename`).
-pub(crate) fn name_ok(segment: &str) -> bool {
+pub fn name_ok(segment: &str) -> bool {
     !segment.is_empty()
         && segment.len() <= MAX_NAME_BYTES
         && !matches!(segment, "." | "..")
         && !segment.ends_with(['.', ' '])
         && !segment.chars().any(|c| {
-            c.is_control()
-                || crate::device_links::webrtc::file_protocol::is_bidi(c)
-                || matches!(c, '/' | '\\' | ':')
+            c.is_control() || super::file_protocol::is_bidi(c) || matches!(c, '/' | '\\' | ':')
         })
 }
 
 /// A path the Bucket holds: valid names, at most [`MAX_BUCKET_DEPTH`] folder
 /// levels (a folder `A/B`, a file `A/B/c`).
-pub(super) fn bucket_path_ok(path: &str, dir: bool) -> bool {
+pub fn bucket_path_ok(path: &str, dir: bool) -> bool {
     let segments = path.split('/').count();
     validate_relpath(path).is_ok()
         && segments <= MAX_BUCKET_DEPTH + usize::from(!dir)
@@ -174,49 +185,49 @@ pub(super) fn bucket_path_ok(path: &str, dir: bool) -> bool {
 }
 
 /// The folder `path` is in ("" for the top).
-pub(crate) fn parent_of(path: &str) -> &str {
+pub fn parent_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)
 }
 
 /// Folder levels a path has above it (`a` 0, `A/a` 1).
-pub(super) fn levels(path: &str) -> usize {
+pub fn levels(path: &str) -> usize {
     path.matches('/').count()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Entry {
+pub struct Entry {
     #[serde(default)]
-    pub(crate) size: u64,
+    pub size: u64,
     #[serde(default)]
-    pub(crate) mtime: i64,
+    pub mtime: i64,
     #[serde(default)]
-    pub(crate) sha256: String,
+    pub sha256: String,
     #[serde(default, skip_serializing_if = "is_false")]
-    pub(crate) deleted: bool,
+    pub deleted: bool,
     /// F8c: a folder (`dir: true` on the wire): no size or hash; only that
     /// it exists.
     #[serde(default, skip_serializing_if = "is_false")]
-    pub(crate) dir: bool,
+    pub dir: bool,
     /// Wire and disk name `vv2` (`vv` is the legacy `{desk, phone}`); a stored
     /// `vv` still reads (as keys `desk`/`phone`, which `Book::migrate` re-keys).
     #[serde(rename = "vv2", alias = "vv")]
-    pub(crate) vv: Vv,
+    pub vv: Vv,
 }
 
-pub(super) type Manifest = BTreeMap<String, Entry>;
+pub type Manifest = BTreeMap<String, Entry>;
 
 /// A local file's size and mtime (ms), from a scan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Stat {
-    pub(crate) size: u64,
-    pub(crate) mtime: i64,
+pub struct Stat {
+    pub size: u64,
+    pub mtime: i64,
     /// A folder.
-    pub(crate) dir: bool,
+    pub dir: bool,
 }
 
 /// One step of a plan, for the side that made it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Step {
+pub enum Step {
     /// Record the other side's entry (a tombstone, or the same content).
     Take { path: String, entry: Entry },
     /// Remove the local file; record `entry` (a tombstone).
@@ -267,7 +278,7 @@ fn utc_date(secs: i64) -> String {
 
 /// `<stem> (conflict from <phone> <YYYY-MM-DD>)<.ext>`, beside `path`; the
 /// date is `mtime`'s, UTC.
-pub(super) fn conflict_name(path: &str, phone: &str, mtime: i64) -> String {
+pub fn conflict_name(path: &str, phone: &str, mtime: i64) -> String {
     let (dir, name) = match path.rsplit_once('/') {
         Some((dir, name)) => (format!("{dir}/"), name),
         None => (String::new(), path),
@@ -292,7 +303,7 @@ pub(super) fn conflict_name(path: &str, phone: &str, mtime: i64) -> String {
 }
 
 /// P3: what `local_side` does with the other side's complete manifest.
-pub(super) fn plan(ctx: &Ctx, local: &Manifest, remote: &Manifest, phone_name: &str) -> Vec<Step> {
+pub fn plan(ctx: &Ctx, local: &Manifest, remote: &Manifest, phone_name: &str) -> Vec<Step> {
     let local_side = ctx.side;
     let mut steps = Vec::new();
     for (path, theirs) in remote {
@@ -453,7 +464,7 @@ fn renames_by_hash(local: &Manifest, steps: Vec<Step>) -> Vec<Step> {
 /// Folds a scan into the manifest for `side`: new or changed files bump
 /// its counter (hashing only what changed), vanished ones become
 /// tombstones. Whether anything changed.
-pub(super) fn apply_scan(
+pub fn apply_scan(
     ctx: &Ctx,
     manifest: &mut Manifest,
     found: &BTreeMap<String, Stat>,
@@ -550,7 +561,7 @@ pub(super) fn apply_scan(
 }
 
 /// P5, for one path relative to the root.
-pub(super) fn ignored(path: &str, include_hidden: bool, patterns: &[String]) -> bool {
+pub fn ignored(path: &str, include_hidden: bool, patterns: &[String]) -> bool {
     path.split('/').any(|segment| {
         segment == ".git"
             || segment == "node_modules"

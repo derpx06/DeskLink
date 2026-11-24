@@ -13,59 +13,11 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use super::device_info::DeviceInfo;
-use super::packet::*;
 
-pub const SCREEN_SHARE: &str = "screen.share";
-pub const SCREEN_VIEW: &str = "screen.view";
-pub const CONTROL_HOST: &str = "control.host";
-pub const CONTROL_CLIENT: &str = "control.client";
-/// Bucket version vectors keyed by device id (`vv2`, `docs/ANY-TO-ANY.md` section 9).
-pub const BUCKET_VV2: &str = "bucket.vv2";
-
-/// The caps implied by the packet lists of a peer that sends none.
-pub fn derive(incoming: &[String], outgoing: &[String]) -> BTreeSet<String> {
-    let has = |list: &[String], packet: &str| list.iter().any(|known| known == packet);
-    let either = |packet: &str| has(incoming, packet) || has(outgoing, packet);
-    let mut caps = BTreeSet::new();
-    let mut add = |on: bool, cap: &str| {
-        if on {
-            caps.insert(cap.to_string());
-        }
-    };
-    // The screen packet types exist so a peer's screen plugin loads: any of
-    // them means both halves of the exchange.
-    let screen = [
-        PACKET_TYPE_SCREEN_REQUEST,
-        PACKET_TYPE_SCREEN_READY,
-        PACKET_TYPE_SCREEN_ERROR,
-        PACKET_TYPE_SCREEN_STOP,
-    ]
-    .iter()
-    .any(|packet| either(packet));
-    add(screen, SCREEN_SHARE);
-    add(screen, SCREEN_VIEW);
-    add(has(incoming, PACKET_TYPE_MOUSEPAD_REQUEST), CONTROL_HOST);
-    add(has(outgoing, PACKET_TYPE_MOUSEPAD_REQUEST), CONTROL_CLIENT);
-    add(has(outgoing, PACKET_TYPE_NOTIFICATION), "notify.send");
-    add(has(incoming, PACKET_TYPE_NOTIFICATION), "notify.receive");
-    add(either(PACKET_TYPE_SHARE_REQUEST), "files");
-    add(either(PACKET_TYPE_NOTES), "notes");
-    add(either(PACKET_TYPE_CLIPBOARD), "clipboard");
-    add(either(PACKET_TYPE_MPRIS), "media");
-    add(
-        has(outgoing, PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST),
-        "glide.send",
-    );
-    add(
-        has(incoming, PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST),
-        "glide.receive",
-    );
-    caps
-}
+pub use crate::core::caps::*;
 
 /// This computer's caps: its packet lists, with the screen halves added only
-/// where the media can really work (VP8 encode to share, a VP8 decoder and
-/// the GTK sink to view).
+/// where the media can really work (the platform `Capture` service says).
 pub fn local() -> Vec<String> {
     static LOCAL: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     LOCAL.get_or_init(compute_local).clone()
@@ -73,75 +25,13 @@ pub fn local() -> Vec<String> {
 
 fn compute_local() -> Vec<String> {
     let registry = super::features::FeatureRegistry::desktop();
-    let mut caps = derive(
+    let halves = crate::platform::Platform::current().capture.screen_halves();
+    local_caps(
         registry.incoming_capabilities(),
         registry.outgoing_capabilities(),
-    );
-    caps.remove(SCREEN_SHARE);
-    caps.remove(SCREEN_VIEW);
-    caps.extend(kind_halves(false).into_iter().map(String::from));
-    caps.insert(BUCKET_VV2.to_string());
-    let halves = probe_screen_halves();
-    if halves.share {
-        caps.insert(SCREEN_SHARE.to_string());
-    }
-    if halves.view {
-        caps.insert(SCREEN_VIEW.to_string());
-    }
-    caps.into_iter().collect()
-}
-
-/// What screen media this computer can do (the platform `Capture` service
-/// answers with this; the GStreamer probe is the only OS-facing code here).
-pub(crate) fn probe_screen_halves() -> crate::platform::ScreenHalves {
-    let _ = gst::init();
-    let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
-    crate::platform::ScreenHalves {
-        share: found("vp8enc"),
-        view: found("vp8dec") && found("gtk4paintablesink"),
-    }
-}
-
-/// Halves only a desktop has (its pointer leaving for a peer or arriving,
-/// being kept awake or unlocked, hosting terminals, driving a phone's DND,
-/// calls and contacts from a computer). A phone or tablet is never taken to
-/// have them, whatever it lists or sends: it behaves as the matrix says
-/// (`docs/ANY-TO-ANY.md` section 8), whether or not it is a tablet.
-const DESKTOP_ONLY: [&str; 7] = [
-    "glide.send",
-    KEEPAWAKE_HOST,
-    UNLOCK_HOST,
-    TERMINAL_HOST,
-    "dnd.client",
-    "telephony.client",
-    "contacts.client",
-];
-
-pub const TERMINAL_HOST: &str = "terminal.host";
-pub const UNLOCK_HOST: &str = "unlock.host";
-pub const KEEPAWAKE_HOST: &str = "keepawake.host";
-
-/// What only a phone or tablet is: it can be unlocked-approved from, host
-/// calls, contacts and Do Not Disturb, and attach to a terminal.
-const MOBILE_HALVES: [&str; 6] = [
-    // The phone receives the desktop's pointer (its Accessibility service);
-    // no desktop receives one yet.
-    "glide.receive",
-    "unlock.approve",
-    "terminal.client",
-    "telephony.host",
-    "contacts.host",
-    "dnd.host",
-];
-
-/// The halves a peer of this kind has when it sent no `caps` (its lists say
-/// nothing of them): a phone's, or a desktop's.
-fn kind_halves(mobile: bool) -> Vec<&'static str> {
-    if mobile {
-        MOBILE_HALVES.to_vec()
-    } else {
-        DESKTOP_ONLY.to_vec()
-    }
+        halves.share,
+        halves.view,
+    )
 }
 
 impl DeviceInfo {
@@ -149,19 +39,12 @@ impl DeviceInfo {
     /// lists plus the halves of its kind. A phone or tablet never has a
     /// desktop-only one.
     pub fn effective_caps(&self) -> BTreeSet<String> {
-        let mut caps: BTreeSet<String> = if self.caps.is_empty() {
-            let mut caps = derive(&self.incoming_capabilities, &self.outgoing_capabilities);
-            caps.extend(kind_halves(self.is_mobile()).into_iter().map(String::from));
-            caps
-        } else {
-            self.caps.iter().cloned().collect()
-        };
-        if self.is_mobile() {
-            caps.retain(|cap| !DESKTOP_ONLY.contains(&cap.as_str()));
-        } else {
-            caps.remove("glide.receive");
-        }
-        caps
+        effective(
+            &self.caps,
+            &self.incoming_capabilities,
+            &self.outgoing_capabilities,
+            self.is_mobile(),
+        )
     }
 
     /// Phones and tablets: the only peers that read the legacy screen
@@ -271,20 +154,6 @@ mod tests {
 
     fn list(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
-    }
-
-    #[test]
-    fn an_old_phone_gets_its_caps_from_its_lists_and_a_desktop_does_not_depend_on_one_side() {
-        let phone = derive(
-            &list(&[PACKET_TYPE_SCREEN_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST]),
-            &list(&[PACKET_TYPE_SCREEN_READY]),
-        );
-        assert!(phone.contains(SCREEN_SHARE) && phone.contains(SCREEN_VIEW));
-        assert!(phone.contains(CONTROL_HOST) && !phone.contains(CONTROL_CLIENT));
-        // One-sided lists (a screen type only in `outgoing`) still count.
-        let one_sided = derive(&[], &list(&[PACKET_TYPE_SCREEN_STOP]));
-        assert!(one_sided.contains(SCREEN_SHARE));
-        assert!(derive(&[], &[]).is_empty());
     }
 
     #[test]

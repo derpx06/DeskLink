@@ -7,7 +7,7 @@ use super::*;
 
 /// The ids in a peer's index we should fetch. `capable`: the peer has notes
 /// meta, so a different `mh` (absent = none) also means fetch.
-pub(super) fn wanted(shelf: &Shelf, kind: Kind, index: &[Value], capable: bool) -> Vec<String> {
+pub fn wanted(shelf: &Shelf, kind: Kind, index: &[Value], capable: bool) -> Vec<String> {
     index
         .iter()
         .filter_map(|entry| {
@@ -39,7 +39,7 @@ pub(super) fn wanted(shelf: &Shelf, kind: Kind, index: &[Value], capable: bool) 
 /// Whether to fetch a note we hold (`ours`, with our `mh`) that a peer lists
 /// as `modified` with `theirs` (section 5): a different version, or, from a
 /// peer with the capability only, a different meta (absent = none).
-pub(super) fn wants_note(
+pub fn wants_note(
     ours: i64,
     our_mh: Option<String>,
     modified: i64,
@@ -59,7 +59,7 @@ fn index_mh(entry: &Value) -> Option<String> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub enum Kind {
     Snippets,
     Notes,
 }
@@ -72,7 +72,7 @@ impl Kind {
         }
     }
 
-    pub(super) fn from_packet(packet_type: &str) -> Option<Self> {
+    pub fn from_packet(packet_type: &str) -> Option<Self> {
         match packet_type {
             PACKET_TYPE_SNIPPETS => Some(Kind::Snippets),
             PACKET_TYPE_NOTES => Some(Kind::Notes),
@@ -84,11 +84,11 @@ impl Kind {
 /// The most JSON bytes of index entries in one packet (the phone splits the
 /// same way): over about 570 entries one packet no longer fitted the 64 KiB
 /// wire message and the phone never got the desk's index.
-pub(super) const INDEX_BUDGET: usize = 40 * 1024;
+pub const INDEX_BUDGET: usize = 40 * 1024;
 
 /// The index of `kind` as one or more packets, each within [`INDEX_BUDGET`]
 /// (at least one, even for an empty shelf).
-pub(super) fn index_packets(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<NetworkPacket> {
+pub fn index_packets(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<NetworkPacket> {
     let entries = index_entries(shelf, kind, capable);
     let mut parts: Vec<Vec<Value>> = vec![Vec::new()];
     let mut size = 0;
@@ -115,7 +115,7 @@ pub(super) fn index_packets(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<Net
 }
 
 #[cfg(test)]
-pub(super) fn index_packet(shelf: &Shelf, kind: Kind) -> NetworkPacket {
+pub fn index_packet(shelf: &Shelf, kind: Kind) -> NetworkPacket {
     let mut parts = index_packets(shelf, kind, false);
     assert_eq!(parts.len(), 1, "a test index fits one packet");
     parts.remove(0)
@@ -130,7 +130,7 @@ fn is_blank_new(note: &Note) -> bool {
         && trim_note(&note.body).is_empty()
 }
 
-pub(super) fn index_entries(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<Value> {
+pub fn index_entries(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<Value> {
     match kind {
         Kind::Snippets => shelf
             .snippets
@@ -156,7 +156,7 @@ pub(super) fn index_entries(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<Val
 }
 
 /// `items` packets for `values`, split to stay under the size bound.
-pub(super) fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket> {
+pub fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket> {
     let mut packets = Vec::new();
     let mut batch: Vec<Value> = Vec::new();
     let mut size = 0;
@@ -173,7 +173,7 @@ pub(super) fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket
         // One that cannot fit any packet is never sent (edits are refused
         // before they get this big; see `fits_one_packet`).
         if length > MAX_PACKET_BYTES - PACKET_OVERHEAD {
-            crate::device_links::limits::log_limited(
+            crate::core::limits::log_limited(
                 "notes-item-size",
                 "An item too large to sync was skipped",
             );
@@ -192,7 +192,7 @@ pub(super) fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket
 
 /// The items for `ids`; toward a peer without the capability a note is exactly
 /// what older builds send (no meta, no unknown keys).
-pub(super) fn item_values(shelf: &Shelf, kind: Kind, ids: &[String], capable: bool) -> Vec<Value> {
+pub fn item_values(shelf: &Shelf, kind: Kind, ids: &[String], capable: bool) -> Vec<Value> {
     ids.iter()
         .filter_map(|id| match kind {
             Kind::Snippets => shelf
@@ -212,23 +212,19 @@ pub(super) fn item_values(shelf: &Shelf, kind: Kind, ids: &[String], capable: bo
 
 /// [`handle_from`] for a packet from no particular phone.
 #[cfg(test)]
-pub(super) fn handle(
-    shelf: &mut Shelf,
-    kind: Kind,
-    packet: &NetworkPacket,
-) -> (Vec<NetworkPacket>, bool) {
-    handle_from(shelf, kind, packet, "")
+pub fn handle(shelf: &mut Shelf, kind: Kind, packet: &NetworkPacket) -> (Vec<NetworkPacket>, bool) {
+    handle_with(shelf, kind, packet, "", false)
 }
 
 /// A packet from phone `peer`: what to send back. `changed` says whether the
 /// shelf changed (to save).
-pub(super) fn handle_from(
+pub fn handle_with(
     shelf: &mut Shelf,
     kind: Kind,
     packet: &NetworkPacket,
     peer: &str,
+    capable: bool,
 ) -> (Vec<NetworkPacket>, bool) {
-    let capable = peer_is_capable(peer);
     match packet.get_str("op") {
         Some("index") => {
             let index: Vec<Value> = packet
@@ -327,7 +323,7 @@ pub(super) fn handle_from(
                         if !shelf.snippets.contains_key(&id)
                             && shelf.snippets.len() >= MAX_SNIPPET_ENTRIES
                         {
-                            crate::device_links::limits::log_limited(
+                            crate::core::limits::log_limited(
                                 "snippets-full",
                                 "Snippets are full; one was refused",
                             );
@@ -375,7 +371,7 @@ pub(super) fn handle_from(
                             .get(&id)
                             .is_some_and(|local| super::merge::not_siblings(local, &note));
                         if !adds_no_entry && shelf.notes.len() >= MAX_NOTE_ENTRIES {
-                            crate::device_links::limits::log_limited(
+                            crate::core::limits::log_limited(
                                 "notes-full",
                                 "Notes are full; one was refused",
                             );
@@ -443,15 +439,9 @@ pub(super) fn handle_from(
     }
 }
 
-/// Whether `peer` has notes meta: both lists of its recorded handover carry the
-/// marker (none recorded, or an unknown peer: not capable).
-pub(super) fn peer_is_capable(peer: &str) -> bool {
-    !peer.is_empty() && crate::device_links::features::peer_has_capability(peer, meta::CAPABILITY)
-}
-
 /// Notes `ids` are going to phone `peer`: it will hold that version, or the one
 /// it held, so later edits keep both among their ancestors.
-pub(super) fn sent_to(shelf: &mut Shelf, kind: Kind, ids: &[String], peer: &str) {
+pub fn sent_to(shelf: &mut Shelf, kind: Kind, ids: &[String], peer: &str) {
     if kind != Kind::Notes || peer.is_empty() {
         return;
     }

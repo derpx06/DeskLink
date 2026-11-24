@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::WebRtcWireBinding;
+use super::wire::WebRtcWireBinding;
 
 pub const TERMINAL_PROTOCOL_VERSION: u32 = 1;
 pub const TERMINAL_CONTROL_MESSAGE_TYPE: &str = "desklink.terminal.control.v1";
@@ -258,9 +258,11 @@ impl TerminalControl {
         if let Some(command) = &self.command {
             validate_command(command)?;
         }
-        if self.password.as_ref().is_some_and(|password| {
-            password.len() > crate::device_links::session_lock::MAX_PASSWORD_BYTES
-        }) {
+        if self
+            .password
+            .as_ref()
+            .is_some_and(|password| password.len() > super::wire::MAX_PASSWORD_BYTES)
+        {
             return Err("DeskLink terminal password is too long".to_string());
         }
         if self.error.as_ref().is_some_and(|error| error.len() > 1024) {
@@ -764,34 +766,5 @@ mod tests {
             };
             assert!(chunk.encode().is_err(), "{id:?} should be refused");
         }
-    }
-
-    /// The wire frame is larger than [`MAX_TERMINAL_CHUNK_BYTES`]: base64 and
-    /// the envelope add roughly 37%. Nothing this module can encode may be
-    /// refused by the transport for size, or the sender's pump would stop.
-    #[test]
-    fn every_frame_fits_the_envelope_limit() {
-        use super::super::{WebRtcChannel, WebRtcEnvelope, MAX_ENVELOPE_BYTES, MAX_PAYLOAD_BYTES};
-
-        let chunk = TerminalChunk {
-            kind: ChunkKind::Output,
-            terminal_id: "x".repeat(128),
-            offset: u64::MAX,
-            data: vec![0xff; MAX_TERMINAL_CHUNK_BYTES],
-        };
-        let payload = chunk.encode().unwrap();
-        assert!(payload.len() <= MAX_PAYLOAD_BYTES);
-        let envelope = WebRtcEnvelope::create(
-            &wire(),
-            WebRtcChannel::Terminal,
-            TERMINAL_CHUNK_MESSAGE_TYPE,
-            &payload,
-            i64::MAX,
-        )
-        .unwrap();
-        let text = envelope.to_json().unwrap().len();
-        assert!(text < 24 * 1024, "a full frame is {text} bytes of text");
-        assert!(text < 64 * 1024, "over GStreamer's default message size");
-        assert!(text <= MAX_ENVELOPE_BYTES);
     }
 }

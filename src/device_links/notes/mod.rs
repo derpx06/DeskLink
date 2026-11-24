@@ -12,28 +12,31 @@
 //! snippet and note types, `merge` taking what a peer sends, `wire` the
 //! packets, `edits` the window's changes. No cycles.
 
+#[cfg(test)]
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+#[cfg(test)]
+use serde_json::json;
+use serde_json::Value;
 
-use super::packet::{NetworkPacket, PACKET_TYPE_NOTES, PACKET_TYPE_SNIPPETS};
+#[cfg(test)]
+use super::packet::PACKET_TYPE_SNIPPETS;
+use super::packet::{NetworkPacket, PACKET_TYPE_NOTES};
+use crate::core::notes::*;
+use crate::core::notes::{merge, meta, model, wire};
 
 mod att;
 mod att_hub;
 mod att_store;
 mod att_sync;
 mod edits;
-mod merge;
-mod meta;
-mod model;
-mod wire;
 #[cfg(test)]
 use edits::*;
 use merge::*;
+#[cfg(test)]
 use meta::Meta;
 use model::*;
 use wire::*;
@@ -57,10 +60,26 @@ pub(crate) use att_hub::{
     arrived as att_arrived, blobs as att_blobs, close as att_close, connected as att_connected,
     freeable as att_freeable, offer_verdict as att_offer_verdict, open as att_open,
     receive_ended as att_receive_ended, retry as att_retry, sent as att_sent,
-    status_of as att_status_of, sweep as att_sweep, FOLDER as ATT_FOLDER,
+    status_of as att_status_of, sweep as att_sweep,
 };
 pub(crate) use att_sync::{Progress as AttProgress, Verdict as AttVerdict};
 pub(crate) use meta::PHOTO_PICK_MAX_BYTES;
+
+/// Whether `peer` has notes meta: both lists of its recorded handover carry the
+/// marker (none recorded, or an unknown peer: not capable).
+pub(super) fn peer_is_capable(peer: &str) -> bool {
+    !peer.is_empty() && crate::device_links::features::peer_has_capability(peer, meta::CAPABILITY)
+}
+
+/// [`wire::handle_with`] for a packet from phone `peer`, capable as recorded.
+pub(super) fn handle_from(
+    shelf: &mut Shelf,
+    kind: Kind,
+    packet: &NetworkPacket,
+    peer: &str,
+) -> (Vec<NetworkPacket>, bool) {
+    wire::handle_with(shelf, kind, packet, peer, peer_is_capable(peer))
+}
 
 /// The clock the editor's saves use (ms).
 pub(crate) fn now_for_edits() -> i64 {
@@ -92,42 +111,6 @@ pub(crate) fn set_field_in_test(note: &mut Note, name: &str, value: Value) {
 pub(crate) fn meta_for_test() -> meta::Meta {
     meta::Meta::default()
 }
-
-/// The note keys older builds know (everything else is meta or `extra`).
-const NOTE_KEYS: [&str; 9] = [
-    "id",
-    "title",
-    "body",
-    "pinned",
-    "created",
-    "modified",
-    "parent",
-    "ancestors",
-    "deleted",
-];
-const MAX_ID_CHARS: usize = 128;
-const MAX_SNIPPETS: usize = 500;
-const MAX_SNIPPET_BYTES: usize = 16 * 1024;
-const MAX_SNIPPET_TITLE_CHARS: usize = 120;
-const MAX_NOTES: usize = 2000;
-const MAX_NOTE_TITLE_CHARS: usize = 200;
-/// A note's body: its JSON (escaped) must fit one packet on the wire, so
-/// half the packet budget.
-const MAX_NOTE_BYTES: usize = 20 * 1024;
-/// ids per `fetch`.
-const FETCH_IDS: usize = 100;
-/// One `items` packet stays one data-channel message once enveloped.
-const MAX_PACKET_BYTES: usize = crate::device_links::webrtc::MAX_FEATURE_PACKET_BYTES;
-const TOMBSTONE_DAYS: i64 = 90;
-/// Entries kept, live and tombstones: a peer cannot grow the shelf past
-/// these (new ids are refused, logged).
-const MAX_SNIPPET_ENTRIES: usize = MAX_SNIPPETS * 2;
-const MAX_NOTE_ENTRIES: usize = MAX_NOTES * 2;
-/// Items read from one `items` or `index` packet.
-const MAX_ITEMS_PER_PACKET: usize = 200;
-const MAX_INDEX_ENTRIES: usize = MAX_NOTE_ENTRIES;
-/// Snippet and note packets accepted per phone per minute.
-const PACKETS_PER_MINUTE: u32 = 240;
 
 // ── The store ──────────────────────────────────────────────────────────────
 
@@ -429,17 +412,7 @@ fn push(kind: Kind, ids: Vec<String>) {
     });
 }
 
-/// What the editor says when a note passes its size bound.
-pub(crate) const TOO_LONG: &str =
-    "This note is too long to save (20 KiB at most). Shorten it: the last changes are not saved yet.";
-
-/// The `items` packet's own JSON around its items.
-const PACKET_OVERHEAD: usize = 256;
-
-/// Whether `item` can go in an `items` packet at all.
-fn fits_one_packet(item: &impl Serialize) -> bool {
-    serde_json::to_string(item).is_ok_and(|json| json.len() < MAX_PACKET_BYTES - PACKET_OVERHEAD)
-}
+pub(crate) use crate::core::notes::TOO_LONG;
 
 #[cfg(test)]
 mod att_tests;

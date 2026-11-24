@@ -16,11 +16,13 @@
 //! Integrity is per block; the file hash is the SHA-256 of the block hashes,
 //! so neither side ever re-reads a file to verify or resume it.
 
+#![allow(dead_code)] // the whole protocol surface is kept, pinned by the shared fixtures
+
 use openssl::sha::sha256;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::WebRtcWireBinding;
+use super::wire::WebRtcWireBinding;
 
 pub const FILE_PROTOCOL_VERSION: u32 = 2;
 pub const FILE_CONTROL_MESSAGE_TYPE: &str = "desklink.file.control.v2";
@@ -183,7 +185,7 @@ impl LaneField {
         if self
             .token
             .as_deref()
-            .is_some_and(|token| !super::file_lane::token_is_well_formed(token))
+            .is_some_and(|token| !super::wire::token_is_well_formed(token))
         {
             return Err("Invalid DeskLink file lane token".to_string());
         }
@@ -287,7 +289,7 @@ impl FolderRef {
     /// A notes attachment (notes-att-v1), not a file of the Bucket: no
     /// Transfers or Bucket row, two at a time rather than the Bucket's one.
     pub fn is_notes_att(&self) -> bool {
-        self.folder == crate::device_links::notes::ATT_FOLDER
+        self.folder == super::wire::ATT_FOLDER
     }
 }
 
@@ -847,7 +849,7 @@ mod tests {
     #[test]
     fn the_lane_fields_are_the_shared_vectors() {
         let vectors: serde_json::Value =
-            serde_json::from_str(include_str!("../../../testdata/filelane_bodies.json")).unwrap();
+            serde_json::from_str(include_str!("../../testdata/filelane_bodies.json")).unwrap();
         let field = |name: &str| -> LaneField {
             serde_json::from_value(vectors[name]["lane"].clone()).unwrap()
         };
@@ -1184,7 +1186,7 @@ mod tests {
     #[test]
     fn received_names_are_cleaned_like_the_shared_vectors() {
         let f: serde_json::Value =
-            serde_json::from_str(include_str!("../../../testdata/filenames.json")).unwrap();
+            serde_json::from_str(include_str!("../../testdata/filenames.json")).unwrap();
         for case in f["sanitize"].as_array().unwrap() {
             let (raw, out) = (case["in"].as_str().unwrap(), case["out"].as_str().unwrap());
             assert_eq!(sanitize_filename(raw), out, "{raw:?}");

@@ -5,7 +5,7 @@ pub(crate) mod audio_session;
 pub(crate) mod capture;
 pub(crate) mod coordinator;
 pub(crate) mod file_lane;
-pub(crate) mod file_protocol;
+pub(crate) use crate::core::file_protocol;
 mod handover;
 pub(crate) mod ice;
 mod peer_backend;
@@ -19,7 +19,7 @@ pub(crate) mod remote_session;
 pub(crate) mod screen;
 mod signaling;
 pub(crate) mod terminal_bridge;
-pub(crate) mod terminal_protocol;
+pub(crate) use crate::core::terminal_protocol;
 pub(crate) mod text_focus;
 pub(crate) mod transfer_board;
 pub(crate) mod transfer_manager;
@@ -66,7 +66,7 @@ pub const MAX_WIRE_MESSAGE_BYTES: usize = 64 * 1024;
 /// What a feature packet's JSON may take so that, enveloped (base64 ×4/3 and
 /// about half a kilobyte of fields), it always fits one wire message. Every
 /// sender that packs a list splits or trims to this.
-pub const MAX_FEATURE_PACKET_BYTES: usize = 40 * 1024;
+pub use crate::core::wire::MAX_FEATURE_PACKET_BYTES;
 
 /// A message on the liveness channel is a heartbeat: a larger inbound one is
 /// dropped and logged (the channel stays). Mirrored by Android.
@@ -197,37 +197,7 @@ impl WebRtcChannel {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WebRtcWireBinding {
-    pub sender_device_id: String,
-    pub peer_device_id: String,
-    pub session_id: u64,
-    pub generation: u64,
-}
-
-impl WebRtcWireBinding {
-    pub fn from_attempt(
-        sender_device_id: impl Into<String>,
-        peer_device_id: impl Into<String>,
-        attempt_id: &str,
-    ) -> Result<Self, String> {
-        let session_id = Self::session_id_from_attempt(attempt_id)?;
-        Ok(Self {
-            sender_device_id: sender_device_id.into(),
-            peer_device_id: peer_device_id.into(),
-            session_id,
-            generation: 1,
-        })
-    }
-
-    pub fn session_id_from_attempt(attempt_id: &str) -> Result<u64, String> {
-        let parsed = Uuid::parse_str(attempt_id)
-            .map_err(|_| "WebRTC session attempt ID must be a UUID".to_string())?;
-        let compact = parsed.simple().to_string();
-        u64::from_str_radix(&compact[..15], 16)
-            .map_err(|_| "WebRTC session attempt ID could not be converted".to_string())
-    }
-}
+pub use crate::core::wire::WebRtcWireBinding;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -722,6 +692,33 @@ mod shared_envelope_tests {
     use super::*;
 
     const FIXTURE: &str = include_str!("../../../testdata/envelope.json");
+
+    /// The wire frame is larger than [`crate::core::terminal_protocol::MAX_TERMINAL_CHUNK_BYTES`]: base64 and
+    /// the envelope add roughly 37%. Nothing this module can encode may be
+    /// refused by the transport for size, or the sender's pump would stop.
+    #[test]
+    fn every_frame_fits_the_envelope_limit() {
+        let chunk = crate::core::terminal_protocol::TerminalChunk {
+            kind: crate::core::terminal_protocol::ChunkKind::Output,
+            terminal_id: "x".repeat(128),
+            offset: u64::MAX,
+            data: vec![0xff; crate::core::terminal_protocol::MAX_TERMINAL_CHUNK_BYTES],
+        };
+        let payload = chunk.encode().unwrap();
+        assert!(payload.len() <= MAX_PAYLOAD_BYTES);
+        let envelope = WebRtcEnvelope::create(
+            &binding(),
+            WebRtcChannel::Terminal,
+            crate::core::terminal_protocol::TERMINAL_CHUNK_MESSAGE_TYPE,
+            &payload,
+            i64::MAX,
+        )
+        .unwrap();
+        let text = envelope.to_json().unwrap().len();
+        assert!(text < 24 * 1024, "a full frame is {text} bytes of text");
+        assert!(text < 64 * 1024, "over GStreamer's default message size");
+        assert!(text <= MAX_ENVELOPE_BYTES);
+    }
 
     fn binding() -> WebRtcWireBinding {
         WebRtcWireBinding {

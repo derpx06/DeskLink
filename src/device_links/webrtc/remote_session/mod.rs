@@ -25,22 +25,28 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde_json::{Map, Value};
+#[cfg(test)]
+use serde_json::Value;
 use uuid::Uuid;
 
+#[cfg(test)]
 use super::WebRtcWireBinding;
 
-mod message;
 mod session;
 
 // The crate-facing surface (everything else stays inside).
 #[cfg(test)]
-pub(crate) use message::ScreenOf;
-pub(crate) use message::{ControlKind, ControlMessage, ScreenDirection};
+pub(crate) use crate::core::remote_message::ScreenOf;
+#[cfg(test)]
+pub use crate::core::remote_message::MAX_CAPTURE_TEXT_BYTES;
+#[cfg(test)]
+use crate::core::remote_message::VERSION;
+pub(crate) use crate::core::remote_message::{
+    cut_to_bytes, ControlKind, ControlMessage, ScreenDirection,
+};
 pub(crate) use session::{RemoteSession, SessionState, ViewerState};
 
 pub const MESSAGE_TYPE: &str = "desklink.remote-session.v1";
-pub const VERSION: i64 = 1;
 
 /// How long a control lease survives without a heartbeat or inbound input.
 pub const LEASE_LIFETIME: Duration = Duration::from_secs(30);
@@ -53,27 +59,6 @@ pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
 pub const VIEW_REQUEST_TIMEOUT: Duration = Duration::from_secs(150);
 /// How long a request for control (or the host's decision on one) may wait.
 pub const CONTROL_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Widest clock skew the peer tolerates on a control message.
-const MAX_AGE: Duration = Duration::from_secs(60);
-
-/// The longest text a capture result may carry (the phone's cap, F3).
-pub const MAX_CAPTURE_TEXT_BYTES: usize = 32 * 1024;
-
-/// `text` cut at the last whole character within `max` bytes. A phone that
-/// counted characters (UTF-16 units) sends up to 32 K of them: for CJK text
-/// that is three times the bytes allowed, and refusing the whole message left
-/// the phone's capture closed as sent and this side waiting.
-pub(crate) fn cut_to_bytes(mut text: String, max: usize) -> String {
-    if text.len() > max {
-        let mut end = max;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-    }
-    text
-}
-
 /// Body keys the peer requires on remote-input packets during a session.
 pub const FIELD_REMOTE_SESSION_ID: &str = "desklinkRemoteSessionId";
 pub const FIELD_LEASE_ID: &str = "desklinkLeaseId";
