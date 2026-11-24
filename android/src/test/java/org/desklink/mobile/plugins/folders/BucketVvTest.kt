@@ -50,6 +50,12 @@ class BucketVvTest {
         assertEquals(vv(c.getJSONObject("taken_vv")), taken.entry.vv)
     }
 
+    @Test fun theIdentityCapsCarryTheCapAndTheDeskDerivedSet() {
+        val caps = org.desklink.mobile.protocol.desklinkv9.Caps.local(setOf("desklink.notes", "desklink.screen.request"), setOf("desklink.notes"))
+        assertTrue(caps.containsAll(setOf("bucket.vv2", "notes", "screen.share", "screen.view", "terminal.client")))
+        assertFalse("a phone never has the desktop's halves", caps.any { it == "terminal.host" || it == "glide.send" })
+    }
+
     @Test fun boundsIgnoreAnEntry() {
         val many = JSONObject().also { j -> (0..16).forEach { j.put("d$it", 1) } }
         assertNull(BucketVvWire.parseMap(many))
