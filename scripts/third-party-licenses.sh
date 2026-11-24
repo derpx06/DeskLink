@@ -62,8 +62,12 @@ for text, crates in sorted(texts.values(), key=lambda t: t[1][0]):
     print("Used by: " + ", ".join(crates))
     print("-" * 72)
     print(text)
-# Not crates: assets the app bundles.
+# Not crates: assets and fonts the app bundles.
 print("\n== Bundled assets ==\n")
 print(open("src/icons/MATERIAL-SYMBOLS-LICENSE.txt").read().rstrip())
+print("\n== Fonts ==\n")
+print("JetBrains Mono (SIL OFL 1.1), bundled for technical text: src/fonts/JetBrainsMono-OFL.txt")
+print("Fraunces (SIL OFL 1.1, Copyright 2018 The Fraunces Project Authors), bundled as the display face")
+print("of the phone name on Home: src/fonts/Fraunces-OFL.txt (https://github.com/undercasetype/Fraunces)")
 ' > "$out"
 echo "wrote $out ($(wc -l < "$out") lines)"
