@@ -96,9 +96,32 @@ object Asks {
     /** asks.json toDesk: what this phone may ask a desk to turn on. Never one of the desk's settable keys. */
     val TO_DESK = listOf("terminalAccess", "unlockNearby", "galleryAccepted", "keepAwakeAllowed", "dndSync", "glide", "control")
 
-    /** The keys a desk's request asks to turn on (`true` only; anything else asks nothing). */
-    fun askedKeys(set: JSONObject?): List<Feature> =
-        set?.keys()?.asSequence()?.filter { set.opt(it) == true }?.mapNotNull(Feature::of)?.toList().orEmpty()
+    /** Every key a peer can be asked for, in the vocabulary of either kind of peer (a desk's toDesk, a phone's toPhone). */
+    val askableKeys: List<String> = (TO_DESK + Feature.entries.map { it.key }).distinct()
+
+    /**
+     * The key to send in `settings.request` to a [peer] of that kind: a desk may be an older build that knows only the legacy
+     * names, a phone or tablet takes the neutral ones (and, like a new desk, accepts either).
+     */
+    fun wireKey(key: String, peer: org.desklink.mobile.DeviceType): String {
+        val neutral = org.desklink.mobile.plugins.permissions.Neutral.fromWire(key) ?: return key
+        return if (peer == org.desklink.mobile.DeviceType.PHONE || peer == org.desklink.mobile.DeviceType.TABLET) neutral
+        else org.desklink.mobile.plugins.permissions.Neutral.legacyAskKey(neutral)
+    }
+
+    /**
+     * Whether a peer of kind [peer] can be asked for [wireKey] (a name from [wireKey]): a desk for one of asks.json toDesk, a phone
+     * or tablet for one of its toPhone features. Neither list holds a settable key, which the phone changes directly instead.
+     */
+    fun mayAsk(wireKey: String, peer: org.desklink.mobile.DeviceType): Boolean =
+        if (peer == org.desklink.mobile.DeviceType.PHONE || peer == org.desklink.mobile.DeviceType.TABLET) Feature.of(wireKey) != null else wireKey in TO_DESK
+
+    /**
+     * The features a peer's request asks to turn on (`true` only; anything else asks nothing). A key of either vocabulary counts
+     * (`galleryAccepted` is `photos`); a key this phone has no feature for (`terminalAccess`) asks nothing.
+     */
+    fun askedKeys(set: JSONObject?): List<Feature> = set?.keys()?.asSequence()?.filter { set.opt(it) == true }
+        ?.mapNotNull { org.desklink.mobile.plugins.permissions.Neutral.fromWire(it) }?.mapNotNull(Feature::of)?.distinct()?.toList().orEmpty()
 
     // ---- the phone's state ------------------------------------------------------------------------------------------------
 
@@ -290,6 +313,7 @@ object Asks {
         device.reloadIfAccessGranted {
             runCatching {
                 device.getPlugin(DeskSettingsPlugin::class.java)?.sendReport(force = true)
+                device.getPlugin(org.desklink.mobile.plugins.permissions.PermissionsPlugin::class.java)?.sendReport()
                 device.getPlugin(org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin::class.java)?.reportAllowed()
             }
         }
@@ -300,7 +324,12 @@ object Asks {
         val devices = runCatching { DeskLinkApplication.getInstance().devices.values.filter { it.isPaired } }.getOrDefault(emptyList())
         if (devices.isEmpty()) return
         // Back from Android's settings: access granted there loads its plugin before the report is made.
-        devices.forEach { device -> device.reloadIfAccessGranted { runCatching { device.getPlugin(DeskSettingsPlugin::class.java)?.sendReport() } } }
+        devices.forEach { device ->
+            device.reloadIfAccessGranted {
+                runCatching { device.getPlugin(DeskSettingsPlugin::class.java)?.sendReport() }
+                runCatching { device.getPlugin(org.desklink.mobile.plugins.permissions.PermissionsPlugin::class.java)?.sendReport() }
+            }
+        }
     }
 
     /** Not now on the prompt. Not exported: no other app may answer for the person. */

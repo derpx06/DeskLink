@@ -13,6 +13,10 @@ import org.desklink.mobile.NetworkPacket
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
+import org.desklink.mobile.plugins.permissions.Grant
+import org.desklink.mobile.plugins.permissions.Neutral
+import org.desklink.mobile.plugins.permissions.PeerPermissions
+import org.desklink.mobile.plugins.permissions.PermissionReport
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.json.JSONObject
 
@@ -41,6 +45,11 @@ data class DeskSettingsState(
     val features: Map<String, Boolean>? = null,
     /** asks.json prompts: false when the desk's notifications cannot show an ask (it waits in its window instead). */
     val prompts: Boolean = true,
+    /**
+     * Whether the peer reported the desk-only keys above. False for a phone or tablet: its report carries only the generic parts
+     * (features, prompts, declined) and every desk-only value here is a placeholder to ignore.
+     */
+    val fromDesk: Boolean = true,
 )
 
 /**
@@ -80,20 +89,32 @@ class DeskSettingsPlugin : Plugin() {
         private set
 
     /** Where the ask for [key] stands; null when there is none (or the desk reports it on). */
-    fun askState(key: String): AskBook.State? = book.state(key, promptsOff = settings?.prompts == false)
+    fun askState(key: String): AskBook.State? = book.state(wire(key), promptsOff = settings?.prompts == false)
 
-    /** Whether this desk can be asked for [key] (a desk that reports its asks.json features) and it is off there. */
-    fun askable(key: String): Boolean = settings?.features?.get(key) == false
+    /** [key] (either vocabulary) in the one name this peer's asks, reports and answers use: the ask book is keyed by it. */
+    private fun wire(key: String) = Asks.wireKey(key, device.deviceType)
+
+    /**
+     * Whether this peer can be asked for [key] (either vocabulary) and it is off there: its asks.json features say so, or its own
+     * `desklink.permissions` report has the key off without a reason that asking cannot fix.
+     */
+    fun askable(key: String): Boolean {
+        if (settings?.features?.get(wire(key)) == false) return true
+        val neutral = Neutral.fromWire(key) ?: return false
+        val report = PeerPermissions.get(device.deviceId)?.takeIf { !it.legacy } ?: return false
+        return report.grantOf(neutral) == Grant.OFF && report.blockedReason(neutral) == null
+    }
 
     /** The desk's settings report says [key] is on (it reports it on every change). */
-    fun reportedOn(key: String): Boolean = settings?.features?.get(key) == true
+    fun reportedOn(key: String): Boolean = settings?.features?.get(wire(key)) == true
 
     /**
      * "Ask on computer" (or Ask again): `desklink.settings.request {set: {<key>: true}}`, a request the desk shows its person; it
      * never turns anything on by itself. One pending per key; [manual] false (nobody pressed) at most every [Asks.REASK_MS].
      */
-    fun askDesk(key: String, manual: Boolean = true): Boolean {
-        if (key !in Asks.TO_DESK || key in SETTABLE || !book.mayAsk(key, manual)) return false
+    fun askDesk(requested: String, manual: Boolean = true): Boolean {
+        val key = wire(requested)
+        if (!Asks.mayAsk(key, device.deviceType) || !book.mayAsk(key, manual)) return false
         if (!device.hasActiveWebRtcFeatureTransport) {
             // Not lost: said ("Couldn't reach"), and sent once the link is ready.
             book.asked(key, delivered = false)
@@ -156,7 +177,9 @@ class DeskSettingsPlugin : Plugin() {
             pending = emptyMap()
             book.onReport(it.features.orEmpty(), np.getStringList("declined", null).orEmpty())
             asksChanged++
-            device.getPlugin(org.desklink.mobile.plugins.battery.BatteryPlugin::class.java)?.deskDndChanged(it.dndSync == true, it.dnd)
+            // A report is only that: the neutral view of it (an older peer has no `desklink.permissions`) is all it changes.
+            PeerPermissions.putLegacy(device.deviceId, legacyReport(it))
+            if (it.fromDesk) device.getPlugin(org.desklink.mobile.plugins.battery.BatteryPlugin::class.java)?.deskDndChanged(it.dndSync == true, it.dnd)
             org.desklink.mobile.plugins.gallery.GalleryWatcher.kick(context)
             org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
         }
@@ -199,10 +222,24 @@ class DeskSettingsPlugin : Plugin() {
          */
         val SETTABLE = setOf(KEEP_AWAKE, CLIPBOARD, NOTIFICATIONS, COMMAND_ALERTS)
 
-        /** A report with any key missing is ignored: the desk always sends all of them. */
+        private val DESK_ONLY = listOf(KEEP_AWAKE, CLIPBOARD, NOTIFICATIONS, "relayConfigured", RELAY, COMMAND_ALERTS, "unlockNearby")
+
+        /**
+         * A desk's report carries every desk-only key or none is trusted (a partial one is ignored). A report with none of them (a
+         * phone's or tablet's: features, prompts, declined) still updates the generic parts and never leaves the state null.
+         */
         fun parse(np: NetworkPacket): DeskSettingsState? {
-            val keys = listOf(KEEP_AWAKE, CLIPBOARD, NOTIFICATIONS, "relayConfigured", RELAY, COMMAND_ALERTS, "unlockNearby")
-            if (keys.any { !np.has(it) }) return null
+            val present = DESK_ONLY.count { np.has(it) }
+            if (present != 0 && present != DESK_ONLY.size) return null
+            val features = np.getJSONObject("features")?.let { f -> Asks.askableKeys.filter { f.opt(it) is Boolean }.associateWith { f.getBoolean(it) } }
+            val prompts = np.getString("prompts", "on") != "off"
+            if (present == 0) {
+                if (features == null && !np.has("prompts") && !np.has("declined")) return null
+                return DeskSettingsState(
+                    keepAwake = false, clipboard = false, notifications = false, relayConfigured = false, relay = false,
+                    commandAlerts = false, unlockNearby = false, features = features, prompts = prompts, fromDesk = false,
+                )
+            }
             return DeskSettingsState(
                 keepAwake = np.getBoolean(KEEP_AWAKE),
                 clipboard = np.getBoolean(CLIPBOARD),
@@ -216,13 +253,36 @@ class DeskSettingsPlugin : Plugin() {
                 galleryAccepted = if (np.has("galleryAccepted")) np.getBoolean("galleryAccepted") else null,
                 dndSync = if (np.has("dndSync")) np.getBoolean("dndSync") else null,
                 dnd = if (np.has("dndSync") && np.getBoolean("dndSync") && np.has("dnd")) np.getBoolean("dnd") else null,
-                features = np.getJSONObject("features")?.let { f -> Asks.TO_DESK.filter { f.opt(it) is Boolean }.associateWith { f.getBoolean(it) } },
-                prompts = np.getString("prompts", "on") != "off",
+                features = features,
+                prompts = prompts,
             )
         }
 
+        /**
+         * The neutral view of an older peer's report (asks.json `features`, and a desk's own switches), through the shared legacy
+         * table. The peer's own switches win over its `features` where both say something.
+         */
+        fun legacyReport(state: DeskSettingsState): PermissionReport {
+            val grants = LinkedHashMap<String, Grant>()
+            fun put(wireKey: String, on: Boolean?) {
+                val key = Neutral.fromWire(wireKey) ?: return
+                if (on != null) grants[key] = if (on) Grant.ON else Grant.OFF
+            }
+            state.features?.forEach { (key, on) -> put(key, on) }
+            if (state.fromDesk) {
+                put("clipboard", state.clipboard)
+                put("notifications", state.notifications)
+                put("unlockNearby", state.unlockNearby)
+                put("keepAwakeAllowed", state.keepAwakeAllowed)
+                put("galleryAccepted", state.galleryAccepted)
+                put("dndSync", state.dndSync)
+            }
+            return PermissionReport.of(grants, legacy = true)
+        }
+
         /** The phone may ask the desk to stay awake only when the desk says it is allowed (false and absent both mean no). */
-        fun keepAwakeUsable(state: DeskSettingsState?): Boolean = state?.keepAwakeAllowed == true
+        fun keepAwakeUsable(state: DeskSettingsState?, report: PermissionReport? = null): Boolean =
+            if (report != null && !report.legacy) report.grantOf(Neutral.KEEP_AWAKE) != Grant.OFF else state?.keepAwakeAllowed == true
 
         /** What a switch shows: the asked value while pending, else the desk's. */
         fun shown(key: String, reported: Boolean, pending: Map<String, Boolean>): Boolean = pending[key] ?: reported
