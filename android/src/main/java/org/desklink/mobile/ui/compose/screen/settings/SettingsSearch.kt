@@ -37,6 +37,8 @@ object SettingsIndex {
         Row(SettingsPage.DEVICE, R.string.settings_connect_on_startup, R.string.settings_connect_on_startup_summary, keywords = R.string.kw_settings_connect_on_startup),
         Row(SettingsPage.DEVICE, R.string.settings_keep_awake, R.string.settings_keep_awake_summary, needsDesk = true, keywords = R.string.kw_settings_keep_awake),
         Row(SettingsPage.DEVICE, R.string.home_pair_another, R.string.sum_home_pair_another, keywords = R.string.kw_home_pair_another),
+        Row(SettingsPage.DEVICE, R.string.show_code_title, R.string.sum_show_code, keywords = R.string.kw_show_code),
+        Row(SettingsPage.DEVICE, R.string.your_devices_title, R.string.sum_your_devices, keywords = R.string.kw_your_devices),
         Row(SettingsPage.DEVICE, R.string.settings_theme, R.string.sum_settings_theme, keywords = R.string.kw_settings_theme),
         Row(SettingsPage.DEVICE, R.string.setting_dynamic_colors, R.string.settings_dynamic_colors_summary, keywords = R.string.kw_setting_dynamic_colors),
         Row(SettingsPage.DEVICE, R.string.setting_persistent_notification_oreo, R.string.setting_persistent_notification_description, keywords = R.string.kw_setting_persistent_notification_oreo),
