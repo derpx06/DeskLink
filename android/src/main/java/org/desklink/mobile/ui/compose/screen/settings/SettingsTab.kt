@@ -312,8 +312,7 @@ private fun SettingsList(
                     onClick = { onOpen(page.route) },
                 )
             }
-            GroupRow(stringResource(R.string.guide_open), icon = R.drawable.sym_info.takeIf { roomy }, subtitle = stringResource(R.string.guide_open_summary), plain = true, wide = true, onClick = onGuide,
-                modifier = if (guideSelected) Modifier.background(t.glassStrong, androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).semantics { this.selected = true } else Modifier) { Chevron() }
+            GuideRow(roomy, guideSelected, onGuide)
         }
         if (desk != null && !split) {
             Column {
@@ -427,6 +426,27 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, badge: 
             else Chevron()
         }
         if (!selected) Box(Modifier.fillMaxWidth().padding(start = if (roomy) 74.dp else 12.dp, end = 12.dp).height(1.dp).background(t.hairline))
+    }
+}
+
+/** "Get started guide" laid out as the section rows above it (tile, title, summary, chevron), so the list reads as one column. */
+@Composable
+private fun GuideRow(roomy: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val t = tokens
+    val rowShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    Row(
+        Modifier.fillMaxWidth().then(if (selected) Modifier.background(t.glassStrong, rowShape).border(1.dp, t.hairline, rowShape) else Modifier)
+            .clip(rowShape).semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (roomy) Box(Modifier.size(48.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.sym_info), contentDescription = null, tint = if (selected) t.accentText else t.text, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.guide_open), style = DeskLinkType.rowTitle, color = t.text)
+            Text(stringResource(R.string.guide_open_summary), style = DeskLinkType.rowSummary, color = t.textDim)
+        }
+        Chevron()
     }
 }
 
@@ -556,18 +576,7 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
         }
     }
     RowGroup {
-        desk?.let {
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = actions.onEncryptionInfo).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(it.name, style = org.desklink.mobile.ui.compose.DeskLinkType.lead)
-                    Text(stringResource(R.string.settings_paired_key, it.key), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
-                }
-            }
-        }
+        // The computer's name and key are the card at the top of Settings (and Privacy has the encryption row): not said twice here.
         GroupRow(stringResource(R.string.home_pair_another), icon = R.drawable.sym_add, subtitle = stringResource(R.string.sum_home_pair_another), onClick = actions.onPairAnother) { Chevron() }
     }
     val invalidName = stringResource(R.string.invalid_device_name)

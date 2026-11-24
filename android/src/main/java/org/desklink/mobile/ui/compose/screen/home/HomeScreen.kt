@@ -204,10 +204,11 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                         if (two) {
                             Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                                    greeting(); setup(); computer(); shortcuts()
+                                    greeting(); setup(); computer()
                                     if (quiet) ThingsToCheck(state)
                                 }
-                                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) { going() }
+                                // The second column takes the shortcuts under the notes and files, so neither column ends in empty space.
+                                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) { going(); shortcuts() }
                             }
                         } else {
                             greeting(); setup(); computer(); shortcuts(); going()
