@@ -128,8 +128,10 @@ object Attachments {
     fun sweep(context: Context, now: Long = System.currentTimeMillis(), immediate: Boolean = false): Int {
         val s = store(context)
         val referenced = NotesStore.with(context) { sh -> AttGc.referenced(sh.notes.values) to false }
-        val busy = AttStatus.items.value.keys + AttHub.sending()
-        val plan = AttGc.plan(referenced, s.list(), orphans(context), busy, now, immediate)
+        val held = s.list()
+        // A blob put in the last [AttGc.FRESH_MS] may be waiting for its note to be saved: never swept, "Free space" included.
+        val busy = AttStatus.items.value.keys + AttHub.sending() + held.filter { s.touchedWithin(it, AttGc.FRESH_MS, now) }
+        val plan = AttGc.plan(referenced, held, orphans(context), busy, now, immediate)
         plan.delete.forEach(s::delete)
         saveOrphans(context, plan.orphanedAt)
         return plan.delete.size

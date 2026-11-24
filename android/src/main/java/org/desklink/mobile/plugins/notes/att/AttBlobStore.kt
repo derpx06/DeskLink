@@ -50,6 +50,9 @@ class AttBlobStore(private val dir: File, private val key: () -> SecretKey) {
     /** Sum of the plaintext sizes. */
     fun used(): Long = list().sumOf { size(it) ?: 0L }
 
+    /** The blob was written or put again within [ms] of [now]: whoever put it may not have saved its reference yet. */
+    fun touchedWithin(hash: String, ms: Long, now: Long = System.currentTimeMillis()): Boolean = now - file(hash).lastModified() < ms
+
     fun delete(hash: String): Boolean = file(hash).delete()
 
     /** Removes leftovers of interrupted writes. */
@@ -100,7 +103,10 @@ class AttBlobStore(private val dir: File, private val key: () -> SecretKey) {
             if (expectedSize != null && expectedSize != total) throw AttException("mismatch")
             if (!tmp.exists() || tmp.length() != blobLength(total)) throw AttException("unreadable")
             val target = file(hash)
-            if (size(hash) != null) return hash // already held
+            if (size(hash) != null) { // already held: touched, so a sweep keeps it while the caller saves the note that now refers to it
+                target.setLastModified(System.currentTimeMillis())
+                return hash
+            }
             if (used() + total > cap) throw AttException("full")
             if (!tmp.renameTo(target)) throw AttException("unreadable")
             done = true

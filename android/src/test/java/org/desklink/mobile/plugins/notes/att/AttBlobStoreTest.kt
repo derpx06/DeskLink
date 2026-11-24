@@ -33,6 +33,15 @@ class AttBlobStoreTest {
     private fun put(b: ByteArray, max: Long = 100L shl 20) = store.put(ByteArrayInputStream(b), max)
     private fun read(h: String) = store.open(h).use { it.readBytes() }
 
+    @Test fun aBlobPutAgainCountsAsJustWritten() {
+        val b = bytes(50)
+        val h = put(b)
+        File(dir, "$h.blob").setLastModified(System.currentTimeMillis() - 3_600_000)
+        assertFalse(store.touchedWithin(h, AttGc.FRESH_MS))
+        put(b) // the same picture attached again, its note not saved yet
+        assertTrue(store.touchedWithin(h, AttGc.FRESH_MS))
+    }
+
     @Test fun roundTripsAtChunkBoundaries() {
         val c = AttBlobStore.CHUNK
         for (n in listOf(0, 1, 100, c - 1, c, c + 1, 2 * c, 2 * c + 7)) {

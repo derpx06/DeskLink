@@ -5,6 +5,7 @@ import org.desklink.mobile.plugins.notes.Note
 
 /** Blob GC (notes-att-v1 section 7): device-local; a blob goes [GRACE_MS] after the last live reference vanished. */
 object AttGc {
+    const val FRESH_MS = 10L * 60 * 1000
     const val GRACE_MS = 7L * 24 * 3600 * 1000
 
     /** Hashes a live note (trashed included, tombstones excluded) holds as live manifest entries. */
