@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,6 +100,7 @@ import org.desklink.mobile.ui.compose.tokens
 internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Boolean, onTagClick: (String) -> Unit, onDone: () -> Unit) {
     val t = tokens
     val context = LocalContext.current
+    val res = LocalResources.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var id by rememberSaveable { mutableStateOf(start.takeIf { it != NEW }) }
     val first = remember { id?.let { NotesStore.note(context, it) } }
@@ -247,7 +249,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     fun duplicate() {
         save()
         val current = id ?: return
-        val copy = NotesStore.duplicate(context, current, context.getString(R.string.notes_copy_suffix))
+        val copy = NotesStore.duplicate(context, current, res.getString(R.string.notes_copy_suffix))
         if (copy == null) DeskToast.show(context, R.string.notes_full) else { DeskToast.show(context, R.string.ne_duplicated); editing.value = copy }
     }
 

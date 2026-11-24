@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Home, the redesign (docs/design/home-design.html) -->
     <string name="home_shortcuts">Shortcuts</string>
     <string name="home_all">All</string>

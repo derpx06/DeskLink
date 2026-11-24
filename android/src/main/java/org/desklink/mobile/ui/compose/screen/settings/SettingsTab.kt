@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -864,6 +865,7 @@ private fun SoundGroup(desk: DeskSettings?, actions: SettingsActions) {
 @Composable
 private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: android.content.SharedPreferences, changed: () -> Unit) {
     val context = LocalContext.current
+    val res = LocalResources.current
     if (desk == null) return NoComputer()
     var choosingSpeed by rememberSaveable { mutableStateOf(false) }
     val speedKey = stringResource(R.string.mousepad_sensitivity_key)
@@ -889,7 +891,7 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
             // One coherent state: on only when Glide is allowed AND the service can act; otherwise a tap fixes it.
             checked = glideHere && desk.glideOn && desk.accessibilityOn,
             enabled = glideHere,
-            onDisabledClick = if (glideHere) null else ({ actions.onMessage(context.getString(R.string.settings_not_available_on, desk.name)) }),
+            onDisabledClick = if (glideHere) null else ({ actions.onMessage(res.getString(R.string.settings_not_available_on, desk.name)) }),
             onClick = {
                 if (desk.glideOn && !desk.accessibilityOn) AccessibilitySetupActivity.open(context)
                 else {

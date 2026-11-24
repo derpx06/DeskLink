@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="notes_sort">Sort notes</string>
     <string name="notes_sort_modified">Last changed</string>
     <string name="notes_sort_created">Created</string>

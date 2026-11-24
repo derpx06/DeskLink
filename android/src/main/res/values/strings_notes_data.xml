@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Appended to a duplicated note's title: "Shopping (copy)". -->
     <string name="notes_copy_suffix">(copy)</string>
     <string name="notes_view_all">All notes</string>

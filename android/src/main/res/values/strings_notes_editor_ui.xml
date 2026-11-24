@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="ne_tool_underline">Underline</string>
     <string name="ne_tip_underline">Underline (Ctrl+U)</string>
     <string name="ne_tool_highlight">Highlight</string>

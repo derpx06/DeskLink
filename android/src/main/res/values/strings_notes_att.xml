@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Notes attachments (notes-att-v1): the attach menu, the cards in a note, the viewer, the gallery and the sync line. -->
     <string name="att_tool_attach">Attach</string>
     <string name="att_tip_attach">Attach a photo, video or file</string>
@@ -21,7 +21,7 @@
     <string name="att_err_unreadable">Couldn\'t read that file.</string>
     <string name="att_err_no_camera">No camera app is available.</string>
     <string name="att_err_no_note">The note could not be saved, so nothing was attached.</string>
-    <string name="att_warn_store">Attachment storage is 80% full.</string>
+    <string name="att_warn_store">Attachment storage is 80%% full.</string>
 
     <string name="att_unavailable">Attachment unavailable</string>
     <string name="att_state_waiting">Waiting to sync</string>

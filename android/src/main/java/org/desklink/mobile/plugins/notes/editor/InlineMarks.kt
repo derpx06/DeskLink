@@ -76,9 +76,9 @@ object InlineMarks {
                     val top = stack.lastOrNull()
                     val closer = !ws(pos - 1)
                     if (top?.first == Mark.Italic && closer) {
-                        val o = stack.removeLast().second; out += Span(Mark.Italic, o, o + 1, pos, pos + 1); pos++; left--
+                        val o = stack.removeAt(stack.lastIndex).second; out += Span(Mark.Italic, o, o + 1, pos, pos + 1); pos++; left--
                     } else if (top?.first == Mark.Bold && left >= 2 && closer) {
-                        val o = stack.removeLast().second; out += Span(Mark.Bold, o, o + 2, pos, pos + 2); pos += 2; left -= 2
+                        val o = stack.removeAt(stack.lastIndex).second; out += Span(Mark.Bold, o, o + 2, pos, pos + 2); pos += 2; left -= 2
                     } else if (left >= 2 && !ws(pos + 2)) { stack += Mark.Bold to pos; pos += 2; left -= 2 }
                     else if (!ws(pos + 1)) { stack += Mark.Italic to pos; pos++; left-- }
                     else break
@@ -88,7 +88,7 @@ object InlineMarks {
             if ((c == '~' || c == '=') && i + 1 < t.length && t[i + 1] == c) {
                 val mk = if (c == '~') Mark.Strike else Mark.Highlight
                 val top = stack.lastOrNull()
-                if (top?.first == mk && !ws(i - 1)) { val o = stack.removeLast().second; out += Span(mk, o, o + 2, i, i + 2) }
+                if (top?.first == mk && !ws(i - 1)) { val o = stack.removeAt(stack.lastIndex).second; out += Span(mk, o, o + 2, i, i + 2) }
                 else if (stack.none { it.first == mk } && !ws(i + 2)) stack += mk to i
                 i += 2; continue
             }

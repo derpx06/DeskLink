@@ -228,7 +228,7 @@ class InputDevicesReceiverPlugin : Plugin() {
             .setContentIntent(open)
             .addAction(R.drawable.sym_mouse, context.getString(R.string.glide_fix_action), open)
             .build()
-        runCatching { manager.notify(1741, n) }
+        try { manager.notify(1741, n) } catch (_: SecurityException) { /* POST_NOTIFICATIONS revoked since the check above */ }
     }
 
     /** `desklink.shareinputdevices {allowed: true, entered: true}`: a state report that also answers the enter. */

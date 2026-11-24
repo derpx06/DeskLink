@@ -132,3 +132,12 @@ owner decided (2026-11-17) that screenshots, screen recording, the desk's Phone 
 recents tile must work there, and accepted that their content can appear in Recents thumbnails and
 captures. The terminal keyboard is never a password variation (ColorOS blanks every capture while one
 has the keyboard). `SecureWindowTest` pins the list; there is no debug switch any more.
+
+## Lint policy
+
+`lintDebug` has `abortOnError = true`: any error not in `lint-baseline.xml` fails it (warnings never do).
+
+New English-only strings are intended: the ~40 locale folders fall back to English until a screen is translated. So every
+new `values/strings_*.xml` file starts with `<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">`
+(as `strings_update.xml` does); a file that is fully translated drops the attribute. Do not switch MissingTranslation off
+globally and do not regenerate the baseline to hide new errors. In a string with a literal percent sign write `%%`.

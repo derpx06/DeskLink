@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -83,6 +84,7 @@ import org.desklink.mobile.ui.compose.tokens
 @Composable
 fun rememberAttPickers(env: AttEnv) {
     val context = LocalContext.current
+    val res = LocalResources.current
     var replacing by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf<String?>(null) }
     var camera by remember { mutableStateOf<java.io.File?>(null) }
@@ -104,7 +106,7 @@ fun rememberAttPickers(env: AttEnv) {
         saving = null
         if (uri != null) env.scope.launch {
             val ok = withContext(Dispatchers.IO) { AttExternal.save(context, h, uri) }
-            env.toast(context.getString(if (ok) R.string.att_saved else R.string.att_err_unreadable))
+            env.toast(res.getString(if (ok) R.string.att_saved else R.string.att_err_unreadable))
         }
     }
     env.launch = { what ->
@@ -114,7 +116,7 @@ fun rememberAttPickers(env: AttEnv) {
             "camera" -> {
                 val f = AttExternal.cameraFile(context)
                 camera = f
-                runCatching { shot.launch(AttExternal.cameraUri(context, f)) }.onFailure { f.delete(); camera = null; env.toast(context.getString(R.string.att_err_no_camera)) }
+                runCatching { shot.launch(AttExternal.cameraUri(context, f)) }.onFailure { f.delete(); camera = null; env.toast(res.getString(R.string.att_err_no_camera)) }
             }
             "paste" -> clipboardImage(context)?.let { env.attach(listOf(it)) }
         }
@@ -198,6 +200,7 @@ private fun stateLabel(p: AttProgress?): String? = when (p?.state) {
 fun AttachmentRow(env: AttEnv, ref: AttRef, readOnly: Boolean, modifier: Modifier = Modifier, extraActions: List<CustomAccessibilityAction> = emptyList()) {
     val t = tokens
     val context = LocalContext.current
+    val res = LocalResources.current
     val entry = AttManifest.live(env.meta)[ref.hash]
     if (entry == null) {
         Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp).background(t.surface2, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,13 +230,13 @@ fun AttachmentRow(env: AttEnv, ref: AttRef, readOnly: Boolean, modifier: Modifie
         when {
             !have -> if (progress?.state == AttProgress.State.FAILED) AttHub.retry()
             kind == AttLimits.Kind.IMAGE -> env.viewing = ref.hash
-            else -> if (!AttExternal.open(context, ref.hash, entry["n"] as? String ?: name, mime)) env.toast(context.getString(R.string.att_no_app))
+            else -> if (!AttExternal.open(context, ref.hash, entry["n"] as? String ?: name, mime)) env.toast(res.getString(R.string.att_no_app))
         }
     }
     val actions = buildList {
-        add(CustomAccessibilityAction(context.getString(R.string.att_open)) { open(); true })
-        add(CustomAccessibilityAction(context.getString(R.string.att_share)) { AttExternal.share(context, ref.hash, entry["n"] as? String ?: name, mime); true })
-        if (!readOnly) add(CustomAccessibilityAction(context.getString(R.string.att_remove)) { env.remove(ref.hash); true })
+        add(CustomAccessibilityAction(res.getString(R.string.att_open)) { open(); true })
+        add(CustomAccessibilityAction(res.getString(R.string.att_share)) { AttExternal.share(context, ref.hash, entry["n"] as? String ?: name, mime); true })
+        if (!readOnly) add(CustomAccessibilityAction(res.getString(R.string.att_remove)) { env.remove(ref.hash); true })
         addAll(extraActions)
     }
     Box(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -253,7 +256,7 @@ fun AttachmentRow(env: AttEnv, ref: AttRef, readOnly: Boolean, modifier: Modifie
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.att_open)) }, onClick = { menu = false; open() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.att_share)) }, onClick = { menu = false; if (!AttExternal.share(context, ref.hash, entry["n"] as? String ?: name, mime)) env.toast(context.getString(R.string.att_no_app)) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.att_share)) }, onClick = { menu = false; if (!AttExternal.share(context, ref.hash, entry["n"] as? String ?: name, mime)) env.toast(res.getString(R.string.att_no_app)) })
             DropdownMenuItem(text = { Text(stringResource(R.string.att_save)) }, onClick = { menu = false; env.save(ref.hash) })
             if (!readOnly) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.att_rename)) }, onClick = { menu = false; env.renameTarget = ref.hash to name })
@@ -409,6 +412,7 @@ fun AttSyncLine(env: AttEnv, modifier: Modifier = Modifier) {
 fun AttViewer(env: AttEnv, hash: String, readOnly: Boolean) {
     val t = tokens
     val context = LocalContext.current
+    val res = LocalResources.current
     val entry = env.meta.att[hash] ?: return
     val mime = entry["m"] as? String ?: ""
     val name = entry["n"] as? String ?: ""
@@ -437,7 +441,7 @@ fun AttViewer(env: AttEnv, hash: String, readOnly: Boolean) {
             Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DeskIconButton(R.drawable.sym_close, stringResource(R.string.att_close), onClick = { env.viewing = null }, tint = t.terminalFg)
                 Spacer(Modifier.weight(1f))
-                DeskIconButton(R.drawable.sym_share, stringResource(R.string.att_share), onClick = { if (!AttExternal.share(context, hash, name, mime)) env.toast(context.getString(R.string.att_no_app)) }, tint = t.terminalFg)
+                DeskIconButton(R.drawable.sym_share, stringResource(R.string.att_share), onClick = { if (!AttExternal.share(context, hash, name, mime)) env.toast(res.getString(R.string.att_no_app)) }, tint = t.terminalFg)
                 DeskIconButton(R.drawable.sym_download, stringResource(R.string.att_save), onClick = { env.save(hash) }, tint = t.terminalFg)
                 if (!readOnly) DeskIconButton(R.drawable.sym_delete, stringResource(R.string.att_remove), onClick = { env.viewing = null; env.remove(hash) }, tint = t.terminalFg)
             }
@@ -450,6 +454,7 @@ fun AttViewer(env: AttEnv, hash: String, readOnly: Boolean) {
 fun AttGallery(env: AttEnv, readOnly: Boolean) {
     val t = tokens
     val context = LocalContext.current
+    val res = LocalResources.current
     val live = AttManifest.live(env.meta).toList()
     var freeable by remember { mutableStateOf(0L) }
     LaunchedEffect(live.size) { freeable = withContext(Dispatchers.IO) { Attachments.freeable(context) } }
@@ -469,7 +474,7 @@ fun AttGallery(env: AttEnv, readOnly: Boolean) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(role = Role.Button, onClick = {
                     env.scope.launch {
                         val n = withContext(Dispatchers.IO) { Attachments.sweep(context, immediate = true); freeable }
-                        env.toast(context.getString(R.string.att_freed, AttMessages.size(context, n)))
+                        env.toast(res.getString(R.string.att_freed, AttMessages.size(context, n)))
                         freeable = 0
                     }
                 }), contentAlignment = Alignment.Center) {

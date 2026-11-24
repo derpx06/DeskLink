@@ -2,6 +2,7 @@
 package org.desklink.mobile.ui.shots
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import org.desklink.mobile.ui.compose.screen.home.HomeActions
@@ -30,8 +31,8 @@ abstract class NowPlayingShots : ShotTest() {
         subtitleFallback = "On manas-82xf", vibrant = 0xFFC0392B.toInt(),
     )
 
-    @Test fun withCover() = shoot("np-cover") { NowPlayingOverlay(media(cover()), noop, mutableStateOf(null), true) {} }
-    @Test fun noCover() = shoot("np-nocover") { NowPlayingOverlay(media(null, long = true), noop, mutableStateOf(null), true) {} }
+    @Test fun withCover() = shoot("np-cover") { NowPlayingOverlay(media(cover()), noop, remember { mutableStateOf(null) }, true) {} }
+    @Test fun noCover() = shoot("np-nocover") { NowPlayingOverlay(media(null, long = true), noop, remember { mutableStateOf(null) }, true) {} }
 }
 
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")

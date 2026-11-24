@@ -331,6 +331,8 @@ private fun ExtraActionRow(e: ExtraAction, state: HomeState, divider: Boolean, h
 
 internal class Built(val items: List<PaletteItem>, val files: Map<String, org.desklink.mobile.plugins.share.TransferRecord>, val snippets: Map<String, String>)
 
+// peer = (name, lower-case kind, Kind): lint cannot count a spread array, so it sees one argument.
+@Suppress("StringFormatMatches")
 internal fun buildItems(context: android.content.Context, state: HomeState, notes: List<org.desklink.mobile.plugins.notes.Note>, snippets: List<org.desklink.mobile.plugins.notes.Snippet>): Built {
     val items = mutableListOf<PaletteItem>()
     val name = state.name

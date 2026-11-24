@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Slash menu: sections and the advanced items -->
     <string name="nr_group_basic">Basic blocks</string>
     <string name="nr_group_advanced">Advanced</string>

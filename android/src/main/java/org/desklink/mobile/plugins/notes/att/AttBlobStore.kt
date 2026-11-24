@@ -138,7 +138,7 @@ class AttBlobStore(private val dir: File, private val key: () -> SecretKey) {
     }
 
     /** Reads every chunk and checks its tag: true when the blob is whole and untampered. */
-    fun verify(hash: String): Boolean = runCatching { open(hash).use { s -> s.copyTo(java.io.OutputStream.nullOutputStream()) }; true }.getOrDefault(false)
+    fun verify(hash: String): Boolean = runCatching { open(hash).use { s -> s.copyTo(object : java.io.OutputStream() { override fun write(b: Int) {} }) }; true }.getOrDefault(false)
 
     internal class Header(val size: Long, val prefix: ByteArray)
 
