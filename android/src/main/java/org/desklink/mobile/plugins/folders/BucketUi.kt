@@ -953,7 +953,8 @@ class BucketUi(
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
                 // Every tile's caption is the same size, so a row of tiles stays level: the name always has two lines (a short one
                 // leaves the second empty, a long one is cut in the middle) and the line under it says one thing, the most urgent.
-                Text(item.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), minLines = 2, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                // A zero-width space after "-" and "_" lets a long name wrap there, not in the middle of a word.
+                Text(item.name.replace(Regex("([-_])(?=.)"), "$1\u200B"), style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), minLines = 2, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
                 val second = when {
                     progressLine != null -> progressLine to t.accentText
                     item.restored -> stringResource(R.string.bucket_restored_note, desk) to t.textDim
