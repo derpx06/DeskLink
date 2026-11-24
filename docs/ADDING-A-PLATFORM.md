@@ -8,7 +8,7 @@ A port needs **a new UI plus OS adapters**. The engine (pairing, links, WebRTC n
 
 | Layer | Where | Port work |
 |---|---|---|
-| Core logic (packets, pairing QR, introductions; the pure set in `src/readiness_guards.rs` `PURE`) | `src/core/`, plus the pure modules named in `core/mod.rs` | none; guarded to stay free of UI and OS code |
+| Core logic: the `desklink-core` crate (packets, pairing QR, introductions, wire binding, caps data, permissions model, remote-session and file and terminal protocols, folders model, notes model/merge/wire, neutral screen and audio request types) | `core/` (its `src/lib.rs` header lists every module) | none; its own crate, so it cannot import the app; guarded to stay free of UI and OS code. A port depends on it with `desklink-core = { path = "core" }` |
 | Engine | `src/device_links/` | none for the logic; OS calls go through `Platform` and `PeerBackend` |
 | Shared fixtures | `testdata/*.json`, `../protocol/check-fixtures.sh` | none |
 | UI | `src/window/`, `src/application/` (GTK4, libadwaita) | **new UI**; talk only to `DaemonHandle`, `DeviceView`, `DaemonEvent` |
@@ -17,7 +17,7 @@ The UI boundary is enforced: only `window/`, `application/`, `main.rs` and the l
 
 ## Adapters to implement
 
-All traits live in `src/platform/services.rs` (read the doc comment of each: it is the contract). The Linux adapters are in `src/platform/linux.rs`; `src/platform/fake.rs` has test fakes to copy from. Build the set once at start-up (`Platform::linux()` today; add `Platform::windows()` or `macos()` and choose in `Platform`'s constructor by `cfg`) and hand it to `DaemonHandle::start`.
+All traits live in `src/platform/services.rs` (read the doc comment of each: it is the contract). The Linux adapters are in `src/platform/linux.rs`; `src/platform/fake.rs` has test fakes to copy from. The set is built once by `Platform::current()` (today `Platform::linux()`; add `Platform::windows()` or `macos()` and choose in `current()` by `cfg`): the daemon is handed it and every other caller asks `Platform::current()`, so no OS call is reached any other way (`readiness_guards::os_services_are_reached_through_the_platform_except_the_allowlist`, whose allowlist is empty).
 
 | # | Trait | What the OS must do | Linux adapter uses | Windows hint | macOS hint |
 |---|---|---|---|---|---|
@@ -39,7 +39,9 @@ Rules for every adapter:
 * A trait is `Send + Sync`; only `TrayHandle` and `LockControl::watch_resume` are main-thread.
 * Add a fake or reuse one from `fake.rs` and a test through `Platform`.
 
-Not yet behind a trait (still Linux code the port must replace or stub; each is a `DIRECT_OS_CALLS` entry in `readiness_guards.rs` and shrinks as call sites move): the lock queries in `desktop_env.rs`, `glide/worker.rs`, `walk_away.rs`, `window/calls.rs`; player pausing in `calls.rs`; clipboard placing in the transfer, remote-session and packet paths; the screen-share session start in `share_worker.rs` (portal or X11); GTK imaging helpers (`thumbnails.rs`, `media_art.rs`); `send_to` (file-manager menus); autostart and the GNOME top-bar extension. Glide and the GNOME extension are simply not advertised on another OS.
+Not behind a trait (Linux code the port replaces or stubs): the lock-screen implementation `desktop_env.rs` (locker programs, screensavers: the `LockControl` adapter's richer sibling); the screen-share session start in `share_worker.rs` (portal or X11: it builds a neutral `ScreenSource::approved(handle, ...)` or `WholeScreen`, and the backend turns it into its own source); GTK imaging helpers (`thumbnails.rs`, `media_art.rs`, `daemon/clipboard.rs` pixbuf encode: the `GTK_ALLOW` list); `send_to` (file-manager menus); autostart and the GNOME top-bar extension. Glide and the GNOME extension are simply not advertised on another OS.
+
+For a `PeerBackend` the screen and audio calls take `core::media` types, never a PipeWire fd or a GStreamer description: `ScreenSource::Approved { handle, stream_id, serial, virtual_size }` carries an opaque handle only the backend that made it can read, `ScreenSource::WholeScreen` means "read the whole screen yourself", and `ScreenRequest`, `AudioOutput`, `AudioSource` are plain values.
 
 ## Which caps an OS advertises
 
@@ -55,7 +57,7 @@ A peer decides what it offers the user from this computer's `caps` (identity pac
 | `glide.send` | the OS can capture and forward its pointer (Linux GNOME only today) |
 | `media`, `clipboard`, `notify.*`, `files`, `notes` | derived from the registered packet lists (`features/registry.rs`); remove a type from the lists and the cap disappears |
 
-Add the OS's own `cfg` where `device_links/caps.rs` (`compute_local`) and `features/registry.rs` build the lists. Never add a branch on `device_type` strings: the guard `nothing_branches_on_device_type_strings_but_the_allowlist` fails.
+Add the OS's own `cfg` where `device_links/caps.rs` (`compute_local`, which feeds `core::caps::local_caps` the registry lists and `Capture::screen_halves`) and `features/registry.rs` build the lists. Never add a branch on `device_type` strings: the guard `nothing_branches_on_device_type_strings_but_the_allowlist` fails.
 
 ## Identity and storage
 
@@ -73,7 +75,9 @@ The frozen identifiers (`org.desklink.mobile`, `derx06.desklink.com`, the `deskl
 cd DeskLink
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test                                # includes the shared fixtures under testdata/
+cargo test                                # the app, including the fixtures under testdata/
+cargo test --manifest-path core/Cargo.toml   # the core crate and the fixtures that need nothing of the app
+(cd core && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
 cargo test readiness                      # the boundary guards
 ../protocol/check-fixtures.sh             # the desk and phone copies equal the workspace master
 ```
