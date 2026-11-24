@@ -365,6 +365,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_right_click">Right</string>
     <string name="remote_left_click_description">Left click</string>
     <string name="remote_right_click_description">Right click</string>
+    <string name="remote_toolbar_label_touch">Controls for %1$s: Back, Home, Recents and keyboard</string>
+    <string name="remote_key_back">Back</string>
+    <string name="remote_key_home">Home</string>
+    <string name="remote_key_recents">Recents</string>
+    <string name="remote_key_back_description">Back on %1$s</string>
+    <string name="remote_key_home_description">Home on %1$s</string>
+    <string name="remote_key_recents_description">Recents on %1$s</string>
     <string name="remote_key_super">Super key</string>
     <string name="remote_zoom_reset">Reset zoom</string>
     <!-- UI v4: transfers -->

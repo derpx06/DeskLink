@@ -71,6 +71,7 @@ class ActivitiesBehaviourTest {
         asking: Boolean = true,
         reason: String? = null,
         display: String = "mirror",
+        touchHolder: Boolean = false,
     ) = compose.setContent {
         DeskLinkDarkTheme(compose.activity) {
             DeskControls(
@@ -80,6 +81,7 @@ class ActivitiesBehaviourTest {
                 reason = reason, onAllowControl = if (askAgain) ({ log += "ask-again" }) else null, asking = asking,
                 onDismissNotice = { log += "dismiss" },
                 display = display, onDisplay = { log += "display:$it" },
+                touchHolder = touchHolder, onBackKey = { log += "key-back" }, onHome = { log += "key-home" }, onRecents = { log += "key-recents" },
                 onFill = { log += "fill" }, onSound = { log += "sound" },
             )
         }
@@ -107,6 +109,25 @@ class ActivitiesBehaviourTest {
         compose.onNodeWithText("Extend").performClick()
         compose.onNodeWithText("Mirror").performClick()
         assertEquals(listOf("mode:Trackpad", "mode:View", "display:extend", "display:mirror"), log)
+    }
+
+    @Test fun aPhoneOrTabletHolderGetsTouchWordsNotAMouse() {
+        val log = mutableListOf<String>()
+        desk(log, touchHolder = true)
+        for (gone in listOf("Left click", "Right click")) compose.onNodeWithContentDescription(gone).assertDoesNotExist()
+        for (gone in listOf("Touchpad", "Mirror", "Extend")) compose.onNodeWithText(gone).assertDoesNotExist()
+        compose.onNodeWithText("Touch").assertExists()
+        compose.onNodeWithContentDescription("Back on arch-desk").performClick()
+        compose.onNodeWithContentDescription("Home on arch-desk").performClick()
+        compose.onNodeWithContentDescription("Recents on arch-desk").performClick()
+        assertEquals(listOf("key-back", "key-home", "key-recents"), log)
+    }
+
+    @Test fun aComputerHolderKeepsTheMouseWords() {
+        desk()
+        compose.onNodeWithContentDescription("Left click").assertExists()
+        compose.onNodeWithText("Touchpad").assertExists()
+        compose.onNodeWithContentDescription("Back on arch-desk").assertDoesNotExist()
     }
 
     @Test fun extendHasNoModeSwitchAndNoFit() {

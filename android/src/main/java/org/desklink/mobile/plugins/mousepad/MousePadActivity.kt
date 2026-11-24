@@ -282,7 +282,20 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         }
     }
 
+    /** Leaving the viewer hands the orientation back at once (the phone must not stay on its side); also in [onDestroy]. */
+    override fun finish() {
+        restoreOrientation()
+        super.finish()
+    }
+
+    private fun restoreOrientation() {
+        if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     override fun onDestroy() {
+        if (isFinishing) restoreOrientation()
         backgroundHandler.removeCallbacks(endInBackground)
         prefs.unregisterOnSharedPreferenceChangeListener(this)
         org.desklink.mobile.ui.compose.SecureWindows.leave(this)
@@ -749,6 +762,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             onCtrl = { onUsed(); stickyModifiers.ctrl = !stickyModifiers.ctrl },
             onAlt = { onUsed(); stickyModifiers.alt = !stickyModifiers.alt },
             modifier = modifier,
+            showSuper = !peerIsPhone(),
         )
     }
 
@@ -882,6 +896,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 asking = controlMode != ControlMode.View && !controlPasswordDeclined && plugin?.passwordPrompt == null,
                 hint = hint,
                 display = displayMode,
+                touchHolder = peerIsPhone(),
+                onBackKey = { touch(); mousePadPlugin()?.sendBackClick() },
+                onHome = { touch(); mousePadPlugin()?.sendMiddleClick() },
+                onRecents = { touch(); mousePadPlugin()?.sendForwardClick() },
                 extendUnavailableOn = if (peerIsPhone()) deviceName() else null,
                 onDisplay = { mode ->
                     touch()

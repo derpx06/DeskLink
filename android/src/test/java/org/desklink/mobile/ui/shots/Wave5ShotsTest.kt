@@ -171,14 +171,14 @@ abstract class Wave5Shots : ShotTest() {
         }
     }
 
-    private fun controls(mode: ControlMode, granted: Boolean, visible: Boolean = true, fill: Boolean = false, soundOn: Boolean = false, keys: Boolean = false, reason: String? = null, allowLabel: String? = null, extendUnavailableOn: String? = null) = @Composable {
+    private fun controls(mode: ControlMode, granted: Boolean, visible: Boolean = true, fill: Boolean = false, soundOn: Boolean = false, keys: Boolean = false, reason: String? = null, allowLabel: String? = null, extendUnavailableOn: String? = null, touchHolder: Boolean = false) = @Composable {
         Box(
             Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF4A5B86), Color(0xFF151A28)))),
         ) {
             DeskControls(
                 visible = visible, deviceName = desk, rttMs = 12, live = true, controlEnabled = granted, mode = mode,
                 onMode = {}, onBack = {}, onEnd = {}, onLeft = {}, onRight = {}, onKeyboard = {}, onMore = {},
-                reason = reason, onAllowControl = if (!granted) ({}) else null, allowLabel = allowLabel, extendUnavailableOn = extendUnavailableOn, display = "mirror",
+                reason = reason, onAllowControl = if (!granted) ({}) else null, allowLabel = allowLabel, extendUnavailableOn = extendUnavailableOn, touchHolder = touchHolder, display = "mirror",
                 fill = fill, soundOn = soundOn,
                 keys = { if (keys) androidx.compose.foundation.layout.Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     KeyCap("esc", null, granted) {}; KeyCap("tab", null, granted) {}; KeyCap("ctrl", null, granted, selected = true) {}; KeyCap("alt", null, granted) {}
@@ -194,6 +194,8 @@ abstract class Wave5Shots : ShotTest() {
     @Test fun deskAccessibilityOff() = shoot("w5-desk-accessibility", controls(ControlMode.Touch, granted = false, reason = "View only: $desk hasn't turned on Accessibility", allowLabel = "Ask $desk to turn it on"))
     /** A phone or tablet's screen: Extend is greyed (it is a second monitor of a computer). */
     @Test fun deskExtendGreyed() = shoot("w5-desk-extend-greyed", controls(ControlMode.Touch, granted = true, extendUnavailableOn = desk))
+    /** A phone or tablet's screen: Back, Home, Recents instead of the mouse buttons; no Mirror/Extend or Touchpad. */
+    @Test fun touchHolderBar() = shoot("w5-touch-holder", controls(ControlMode.Touch, granted = true, touchHolder = true))
     @Test fun deskViewOnly() = shoot("w5-desk-view", controls(ControlMode.View, granted = true, fill = true))
     @Test fun deskKeyboardUp() = shoot("w5-desk-keys", controls(ControlMode.Trackpad, granted = true, keys = true))
     @Test fun deskHidden() = shoot("w5-desk-hidden", controls(ControlMode.Touch, granted = true, visible = false))

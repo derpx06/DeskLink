@@ -177,6 +177,11 @@ fun DeskControls(
     onDisplay: (String) -> Unit = {},
     /** The shared screen is a phone or tablet's: Extend (a second display) exists only on a computer, so it is greyed, saying where it is not available. */
     extendUnavailableOn: String? = null,
+    /** The shared screen is a phone or tablet's: touch wording (Back, Home, Recents, no Touchpad, no Mirror/Extend) instead of a computer's mouse buttons. */
+    touchHolder: Boolean = false,
+    onBackKey: () -> Unit = {},
+    onHome: () -> Unit = {},
+    onRecents: () -> Unit = {},
     /** Edge to edge (true) or the whole desktop (false), and flipping it. */
     fill: Boolean = false,
     onFill: () -> Unit = {},
@@ -257,8 +262,8 @@ fun DeskControls(
                         }
                     }
                     if (nameOwnRow) Bar(Modifier.fillMaxWidth()) { NameBar(deviceName, rttMs, live, extend, bigText = bigText) }
-                    // F2: Mirror | Extend, under the name.
-                    Bar {
+                    // F2: Mirror | Extend, under the name (a computer's shares only: a phone or tablet is only ever mirrored).
+                    if (!touchHolder) Bar {
                         Row(Modifier.padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                             listOf(ScreenDisplay.MIRROR to R.string.remote_display_mirror, ScreenDisplay.EXTEND to R.string.remote_display_extend).forEach { (value, label) ->
                                 val selected = display == value
@@ -292,10 +297,17 @@ fun DeskControls(
                         Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = c.ink, modifier = Modifier.background(c.bar, ButtonShape).padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                     Bar {
-                        val toolbarLabel = stringResource(R.string.remote_toolbar_label, deviceName)
+                        val toolbarLabel = stringResource(if (touchHolder) R.string.remote_toolbar_label_touch else R.string.remote_toolbar_label, deviceName)
                         val rest: @Composable () -> Unit = {
-                            PillText(stringResource(R.string.remote_left_click), input, description = stringResource(R.string.remote_left_click_description), onClick = onLeft)
-                            PillText(stringResource(R.string.remote_right_click), input, description = stringResource(R.string.remote_right_click_description), onClick = onRight)
+                            if (touchHolder) {
+                                // These map to the holder's Accessibility global actions (middleclick = Home, forwardclick = Recents, backclick = Back).
+                                PillText(stringResource(R.string.remote_key_back), input, description = stringResource(R.string.remote_key_back_description, deviceName), onClick = onBackKey)
+                                PillText(stringResource(R.string.remote_key_home), input, description = stringResource(R.string.remote_key_home_description, deviceName), onClick = onHome)
+                                PillText(stringResource(R.string.remote_key_recents), input, description = stringResource(R.string.remote_key_recents_description, deviceName), onClick = onRecents)
+                            } else {
+                                PillText(stringResource(R.string.remote_left_click), input, description = stringResource(R.string.remote_left_click_description), onClick = onLeft)
+                                PillText(stringResource(R.string.remote_right_click), input, description = stringResource(R.string.remote_right_click_description), onClick = onRight)
+                            }
                             ToolChip(R.drawable.sym_keyboard, stringResource(R.string.remote_key_keyboard), enabled = input, onClick = onKeyboard)
                             if (!compact) {
                                 // Switches with fixed names: a screen reader says "Desk sound, on", not a label that flips with the state.
@@ -310,7 +322,7 @@ fun DeskControls(
                         if (compact) {
                             // A narrow screen (a portrait phone, a split window): the mode switch has a row of its own and the tools wrap under it, so none hides behind a scroll.
                             Column(Modifier.padding(3.dp).semantics { contentDescription = toolbarLabel }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (!extend) ModeSwitch(mode, onMode, condensed = bigText)
+                                if (!extend) ModeSwitch(mode, onMode, condensed = bigText, touchHolder = touchHolder)
                                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.Center) { rest() }
                             }
@@ -318,7 +330,7 @@ fun DeskControls(
                             val scroll = rememberScrollState()
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(horizontal = 3.dp).semantics { contentDescription = toolbarLabel }) {
                                 if (!extend) {
-                                    ModeSwitch(mode, onMode, condensed = false)
+                                    ModeSwitch(mode, onMode, condensed = false, touchHolder = touchHolder)
                                     Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 22.dp).background(c.edge))
                                 }
                                 rest()
@@ -561,6 +573,8 @@ fun DeskKeyRow(
     onCtrl: () -> Unit,
     onAlt: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A phone or tablet has no Super key. */
+    showSuper: Boolean = true,
 ) {
     val scroll = rememberScrollState()
     Row(
@@ -572,7 +586,7 @@ fun DeskKeyRow(
         KeyCap("tab", null, enabled) { onKey(DeskKey.TAB) }
         KeyCap("ctrl", null, enabled, selected = ctrl) { onCtrl() }
         KeyCap("alt", null, enabled, selected = alt) { onAlt() }
-        KeyCap("super", stringResource(R.string.remote_key_super), enabled) { onKey(DeskKey.SUPER) }
+        if (showSuper) KeyCap("super", stringResource(R.string.remote_key_super), enabled) { onKey(DeskKey.SUPER) }
         KeyCap(null, stringResource(R.string.terminal_key_left), enabled, R.drawable.sym_arrow_back) { onKey(DeskKey.LEFT) }
         KeyCap(null, stringResource(R.string.terminal_key_up), enabled, R.drawable.sym_arrow_upward) { onKey(DeskKey.UP) }
         KeyCap(null, stringResource(R.string.terminal_key_down), enabled, R.drawable.sym_arrow_downward) { onKey(DeskKey.DOWN) }
@@ -607,13 +621,15 @@ internal fun PillIcon(@DrawableRes icon: Int, description: String, enabled: Bool
 
 /** Touchpad, Touch or View (nothing is sent), as one segmented control. */
 @Composable
-private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condensed: Boolean = false) {
+private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condensed: Boolean = false, touchHolder: Boolean = false) {
     val c = chrome()
     val modes = listOf(
         Triple(ControlMode.Trackpad, R.string.remote_mode_trackpad, R.drawable.sym_touchpad_mouse),
         Triple(ControlMode.Touch, R.string.remote_mode_touch, R.drawable.sym_touch_app),
         Triple(ControlMode.View, R.string.remote_mode_view, R.drawable.sym_visibility),
     )
+    // A touch screen has no pointer to steer: Touch or View only.
+    val shown = if (touchHolder) modes.filter { it.first != ControlMode.Trackpad } else modes
     Row(
         Modifier
             .padding(start = 6.dp)
@@ -625,7 +641,7 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condens
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        modes.forEach { (m, label, icon) ->
+        shown.forEach { (m, label, icon) ->
             val selected = mode == m
             val modeName = stringResource(label)
             Box(

@@ -39,4 +39,14 @@ class BackgroundViewTest {
         val destroy = source.substringAfter("override fun onDestroy()").substringBefore("override fun onSharedPreferenceChanged")
         assertEquals(true, Regex("""isFinishing && !isChangingConfigurations\)\s*\{\s*sendStopScreen\(\)""").containsMatchIn(destroy))
     }
+
+    @Test
+    fun theLandscapeLockIsHandedBackWhenTheViewerFinishes() {
+        val finish = source.substringAfter("override fun finish()").substringBefore("private fun restoreOrientation")
+        assertEquals(true, finish.contains("restoreOrientation()"))
+        val restore = source.substringAfter("private fun restoreOrientation()").substringBefore("override fun onDestroy()")
+        assertEquals(true, restore.contains("SCREEN_ORIENTATION_UNSPECIFIED"))
+        val destroy = source.substringAfter("override fun onDestroy()").substringBefore("override fun onSharedPreferenceChanged")
+        assertEquals(true, destroy.contains("restoreOrientation()"))
+    }
 }

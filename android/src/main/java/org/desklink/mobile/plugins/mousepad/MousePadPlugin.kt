@@ -110,6 +110,19 @@ class MousePadPlugin : Plugin() {
         sendPacket(np)
     }
 
+    /** Back and Recents of a phone or tablet holder (its `backclick` / `forwardclick` are the Accessibility global actions). */
+    fun sendBackClick() {
+        val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+        np["backclick"] = true
+        sendPacket(np)
+    }
+
+    fun sendForwardClick() {
+        val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+        np["forwardclick"] = true
+        sendPacket(np)
+    }
+
     fun sendRightClick() {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["rightclick"] = true
