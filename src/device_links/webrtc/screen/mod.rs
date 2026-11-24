@@ -293,74 +293,8 @@ pub(crate) fn negotiated_payload_in(
     None
 }
 
-/// Parameters a peer asked for when requesting a screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ScreenRequest {
-    pub max_dimension: i32,
-    pub fps: i32,
-    /// A second display (F2): the phone's view in pixels. `None` mirrors.
-    pub extend: Option<(i32, i32)>,
-}
-
-impl ScreenRequest {
-    /// What the desk serves when the phone asked nothing (older phones):
-    /// 1280 px, 30 fps.
-    pub(crate) const FALLBACK: Self = Self {
-        max_dimension: 1280,
-        fps: 30,
-        extend: None,
-    };
-
-    /// The phone's `maxDimension` (its real landscape long side) and `fps`,
-    /// each when given, clamped to what this desk serves (contract V1).
-    pub(crate) fn from_parts(max_dimension: Option<i64>, fps: Option<i64>) -> Self {
-        Self {
-            max_dimension: max_dimension
-                .unwrap_or(i64::from(Self::FALLBACK.max_dimension))
-                .clamp(MIN_DIMENSION, MAX_DIMENSION) as i32,
-            fps: fps
-                .unwrap_or(i64::from(Self::FALLBACK.fps))
-                .clamp(1, MAX_FPS) as i32,
-            extend: None,
-        }
-    }
-
-    /// What is served for a screen `width`×`height`: software VP8 cannot
-    /// keep up with 60 fps above 1920 px, so a larger picture runs at 30.
-    pub(crate) fn served(self, width: i32, height: i32) -> Self {
-        let long_side = self.max_dimension.min(width.max(height));
-        Self {
-            max_dimension: self.max_dimension,
-            fps: if long_side > 1920 {
-                self.fps.min(30)
-            } else {
-                self.fps
-            },
-            extend: self.extend,
-        }
-    }
-
-    /// Reads a request body, clamping to what this desktop will actually serve.
-    ///
-    /// The values arrive from the paired device, so they are bounds-checked
-    /// rather than trusted: an unclamped `fps` or dimension would size a real
-    /// encoder pipeline from a remote number.
-    pub fn from_body(packet: &crate::device_links::packet::NetworkPacket) -> Self {
-        Self::from_parts(packet.get_i64("maxDimension"), packet.get_i64("fps"))
-    }
-}
-
-impl Default for ScreenRequest {
-    fn default() -> Self {
-        Self::FALLBACK
-    }
-}
-
-/// The encoded picture's long side, at least and at most (contract V1).
-const MIN_DIMENSION: i64 = 640;
-const MAX_DIMENSION: i64 = 2560;
-/// The highest frame rate served.
-const MAX_FPS: i64 = 60;
+pub use crate::core::media::ScreenRequest;
+use crate::core::media::{MAX_DIMENSION, MAX_FPS, MIN_DIMENSION};
 
 /// Applies a property given as a string, only when the element has it. The
 /// string form avoids guessing an enum's or flags' Rust type; the guard is

@@ -49,7 +49,6 @@ use super::remote_desktop_portal::{
     input_actions, DesktopSession, PortalInputAction, RemoteDesktopPortal,
 };
 use super::remote_session;
-use super::screen::DesktopSource;
 use super::terminal_bridge::{self, TerminalEvent};
 use super::terminal_protocol::{TERMINAL_CHUNK_MESSAGE_TYPE, TERMINAL_CONTROL_MESSAGE_TYPE};
 use super::transfer_manager::{FileLink, WebRtcTransferManager};
@@ -58,6 +57,7 @@ use super::{
     PeerBackend, PeerEvent, SignalingMessageType, WebRtcChannel, WebRtcEnvelope,
     WebRtcPacketBridge, WebRtcSignalingMessage, WebRtcWireBinding, HANDOVER_MESSAGE_TYPE,
 };
+use crate::core::media::ScreenSource;
 use crate::device_links::daemon::state::mark_error;
 
 mod desktop_input;

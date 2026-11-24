@@ -39,23 +39,7 @@ pub(crate) const MICROPHONE_NODE_DESCRIPTION: &str = "DeskLink Microphone";
 /// A 10 ms PipeWire quantum: small buffers, low latency.
 const NODE_LATENCY: &str = "480/48000";
 
-/// Where incoming audio goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Output {
-    /// The default output (the phone's own sound).
-    Speakers,
-    /// A PipeWire `Audio/Source` every app can pick ("DeskLink Microphone").
-    Microphone,
-}
-
-/// What outgoing audio is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Source {
-    /// Everything this computer plays (the default sink's monitor).
-    System,
-    /// This computer's default microphone.
-    Mic,
-}
+pub(crate) use crate::core::media::{AudioOutput as Output, AudioSource as Source};
 
 fn make(factory: &str) -> Result<gst::Element, String> {
     gst::ElementFactory::make(factory)

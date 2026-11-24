@@ -73,5 +73,6 @@
 //! `device_links` internals).
 
 pub mod introductions;
+pub mod media;
 pub mod packet;
 pub mod pairing_qr;

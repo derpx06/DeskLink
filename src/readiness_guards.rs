@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 /// The pure-logic modules: files or directories relative to `src/`.
 const PURE: &[&str] = &[
     "core/packet.rs",
+    "core/media.rs",
     "device_links/caps.rs",
     "device_links/permissions/model.rs",
     "device_links/permissions/effective.rs",
@@ -357,6 +358,26 @@ fn only_the_peer_backend_seam_names_the_webrtcbin_peer() {
             allowed || !code.contains("DesktopWebRtcPeer"),
             "{rel} names DesktopWebRtcPeer: talk to PeerBackend"
         );
+    }
+}
+
+/// (e2) The `PeerBackend` call surface is neutral: no GStreamer, PipeWire or
+/// screen/audio module type appears in it (the webrtcbin conversions live in
+/// `screen/desktop_capture.rs`).
+#[test]
+fn the_peer_backend_surface_is_backend_neutral() {
+    let (_, code) = sources()
+        .into_iter()
+        .find(|(rel, _)| rel == "device_links/webrtc/peer_backend.rs")
+        .unwrap();
+    for word in [
+        "DesktopSource",
+        "gst::",
+        "PipeWire",
+        "super::screen",
+        "super::audio",
+    ] {
+        assert!(!code.contains(word), "peer_backend.rs names `{word}`");
     }
 }
 

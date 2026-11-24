@@ -214,12 +214,12 @@ fn start_extended_display(
         start(
             &**peer,
             id,
-            DesktopSource::PipeWire {
-                fd: dup_pipewire_fd(&source.fd)?,
-                node_id: source.node_id,
-                serial: source.pipewire_serial,
-                virtual_size: Some(pixels),
-            },
+            ScreenSource::approved(
+                dup_pipewire_fd(&source.fd)?,
+                source.node_id,
+                source.pipewire_serial,
+                Some(pixels),
+            ),
             pixels.0,
             pixels.1,
             request,
@@ -409,7 +409,7 @@ fn run_desktop_portal_worker(
                 let screen = desk.active();
                 peer.start_desktop_screen_capture(
                     id,
-                    DesktopSource::X11,
+                    ScreenSource::WholeScreen,
                     screen.width,
                     screen.height,
                     request,
@@ -462,12 +462,12 @@ fn run_desktop_portal_worker(
                 start(
                     &*peer,
                     id,
-                    DesktopSource::PipeWire {
-                        fd: dup_pipewire_fd(&source.fd)?,
-                        node_id: source.node_id,
-                        serial: source.pipewire_serial,
-                        virtual_size: None,
-                    },
+                    ScreenSource::approved(
+                        dup_pipewire_fd(&source.fd)?,
+                        source.node_id,
+                        source.pipewire_serial,
+                        None,
+                    ),
                     source.width,
                     source.height,
                     request,
@@ -621,15 +621,14 @@ fn run_desktop_portal_worker(
     // (Re)starts capture of `stream` on the share's PipeWire connection.
     let capture = |stream: crate::device_links::webrtc::remote_desktop_portal::PortalStream| -> Result<(), String> {
         let source = match &switch_fd {
-            Some(fd) => DesktopSource::PipeWire {
-                fd: fd
-                    .try_clone()
+            Some(fd) => ScreenSource::approved(
+                fd.try_clone()
                     .map_err(|error| format!("Could not reuse the PipeWire connection: {error}"))?,
-                node_id: stream.node_id,
-                serial: stream.pipewire_serial,
-                virtual_size: request.extend,
-            },
-            None => DesktopSource::X11,
+                stream.node_id,
+                stream.pipewire_serial,
+                request.extend,
+            ),
+            None => ScreenSource::WholeScreen,
         };
         // An extended display is captured at its pixel size, not the
         // logical one the phone maps its taps into.

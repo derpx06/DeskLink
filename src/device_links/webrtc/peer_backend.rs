@@ -9,21 +9,20 @@
 //! no `a=ssrc` in the video SDP, the colour rewrite) stay inside the
 //! implementation. Every method is callable from any thread.
 //!
-//! Known coupling: the screen and audio calls take the screen module's
-//! `DesktopSource`, `ScreenRequest` and the audio `Output`/`Source` types, which
-//! carry a PipeWire fd or a GStreamer-shaped description. A second backend
-//! maps them; they are the part of this surface that is not yet OS-neutral.
+//! The screen and audio calls take the neutral `core::media` types
+//! ([`ScreenSource`], [`ScreenRequest`], [`AudioOutput`], [`AudioSource`]); the
+//! webrtcbin implementation turns them into PipeWire/X11 sources and GStreamer
+//! sinks at this boundary (`DesktopSource: TryFrom<ScreenSource>`).
 //!
 //! Sibling edges: `peer_connection` (the implementation), `ice`, `signaling`.
 
 use std::sync::mpsc::Sender;
 
-use super::audio::{Output, Source};
 use super::ice::IceServerConfig;
 use super::peer_connection::{DesktopWebRtcPeer, PathReading, PeerEvent, SelectedPair};
-use super::screen::{DesktopSource, ScreenRequest};
 use super::signaling::SignalingMessageType;
 use super::WebRtcChannel;
+use crate::core::media::{AudioOutput, AudioSource, ScreenRequest, ScreenSource};
 
 /// One WebRTC connection to one device.
 pub trait PeerBackend: Send + Sync {
@@ -70,7 +69,7 @@ pub trait PeerBackend: Send + Sync {
     fn start_desktop_screen_capture(
         &self,
         owner: u64,
-        source: DesktopSource,
+        source: ScreenSource,
         width: i32,
         height: i32,
         request: ScreenRequest,
@@ -80,7 +79,7 @@ pub trait PeerBackend: Send + Sync {
     fn retry_desktop_screen_capture(
         &self,
         owner: u64,
-        source: DesktopSource,
+        source: ScreenSource,
         width: i32,
         height: i32,
         request: ScreenRequest,
@@ -93,14 +92,14 @@ pub trait PeerBackend: Send + Sync {
 
     /// Whether the connection has a live audio section.
     fn audio_negotiated(&self) -> bool;
-    fn start_audio_playback(&self, output: Output, phone: &str) -> Result<(), String>;
+    fn start_audio_playback(&self, output: AudioOutput, phone: &str) -> Result<(), String>;
     fn set_audio_muted(&self, muted: bool);
     fn audio_muted(&self) -> bool;
-    fn audio_playback(&self) -> Option<Output>;
+    fn audio_playback(&self) -> Option<AudioOutput>;
     fn audio_received(&self) -> u64;
     fn stop_audio_playback(&self);
-    fn start_audio_send(&self, source: Source) -> Result<(), String>;
-    fn audio_sending(&self) -> Option<Source>;
+    fn start_audio_send(&self, source: AudioSource) -> Result<(), String>;
+    fn audio_sending(&self) -> Option<AudioSource>;
     fn audio_sent(&self) -> u64;
     fn stop_audio_send(&self);
 }
@@ -177,22 +176,36 @@ impl PeerBackend for DesktopWebRtcPeer {
     fn start_desktop_screen_capture(
         &self,
         owner: u64,
-        source: DesktopSource,
+        source: ScreenSource,
         width: i32,
         height: i32,
         request: ScreenRequest,
     ) -> Result<(), String> {
-        DesktopWebRtcPeer::start_desktop_screen_capture(self, owner, source, width, height, request)
+        DesktopWebRtcPeer::start_desktop_screen_capture(
+            self,
+            owner,
+            source.try_into()?,
+            width,
+            height,
+            request,
+        )
     }
     fn retry_desktop_screen_capture(
         &self,
         owner: u64,
-        source: DesktopSource,
+        source: ScreenSource,
         width: i32,
         height: i32,
         request: ScreenRequest,
     ) -> Result<(), String> {
-        DesktopWebRtcPeer::retry_desktop_screen_capture(self, owner, source, width, height, request)
+        DesktopWebRtcPeer::retry_desktop_screen_capture(
+            self,
+            owner,
+            source.try_into()?,
+            width,
+            height,
+            request,
+        )
     }
     fn stop_desktop_screen_capture(&self) {
         DesktopWebRtcPeer::stop_desktop_screen_capture(self)
@@ -209,7 +222,7 @@ impl PeerBackend for DesktopWebRtcPeer {
     fn audio_negotiated(&self) -> bool {
         DesktopWebRtcPeer::audio_negotiated(self)
     }
-    fn start_audio_playback(&self, output: Output, phone: &str) -> Result<(), String> {
+    fn start_audio_playback(&self, output: AudioOutput, phone: &str) -> Result<(), String> {
         DesktopWebRtcPeer::start_audio_playback(self, output, phone)
     }
     fn set_audio_muted(&self, muted: bool) {
@@ -218,7 +231,7 @@ impl PeerBackend for DesktopWebRtcPeer {
     fn audio_muted(&self) -> bool {
         DesktopWebRtcPeer::audio_muted(self)
     }
-    fn audio_playback(&self) -> Option<Output> {
+    fn audio_playback(&self) -> Option<AudioOutput> {
         DesktopWebRtcPeer::audio_playback(self)
     }
     fn audio_received(&self) -> u64 {
@@ -227,10 +240,10 @@ impl PeerBackend for DesktopWebRtcPeer {
     fn stop_audio_playback(&self) {
         DesktopWebRtcPeer::stop_audio_playback(self)
     }
-    fn start_audio_send(&self, source: Source) -> Result<(), String> {
+    fn start_audio_send(&self, source: AudioSource) -> Result<(), String> {
         DesktopWebRtcPeer::start_audio_send(self, source)
     }
-    fn audio_sending(&self) -> Option<Source> {
+    fn audio_sending(&self) -> Option<AudioSource> {
         DesktopWebRtcPeer::audio_sending(self)
     }
     fn audio_sent(&self) -> u64 {
