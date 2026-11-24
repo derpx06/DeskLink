@@ -78,6 +78,7 @@ mod autostart;
 mod bidi;
 mod bucket_progress;
 mod config;
+mod core;
 mod dbus_names;
 mod desk_menu;
 mod desktop_env;

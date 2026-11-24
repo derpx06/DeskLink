@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 /// The pure-logic modules: files or directories relative to `src/`.
 const PURE: &[&str] = &[
-    "device_links/packet.rs",
+    "core/packet.rs",
     "device_links/caps.rs",
     "device_links/permissions/model.rs",
     "device_links/permissions/effective.rs",
@@ -29,8 +29,8 @@ const PURE: &[&str] = &[
     "device_links/notes/model.rs",
     "device_links/notes/merge.rs",
     "device_links/notes/wire.rs",
-    "device_links/introductions/mod.rs",
-    "device_links/pairing_qr.rs",
+    "core/introductions/mod.rs",
+    "core/pairing_qr.rs",
     "device_links/webrtc/terminal_protocol.rs",
 ];
 
@@ -403,5 +403,27 @@ fn only_the_peer_backend_seam_names_the_webrtcbin_peer() {
             allowed || !code.contains("DesktopWebRtcPeer"),
             "{rel} names DesktopWebRtcPeer: talk to PeerBackend"
         );
+    }
+}
+
+/// (f) `core/` depends on nothing of the app: no `crate::` path to the UI,
+/// the platform or the engine.
+#[test]
+fn core_imports_nothing_of_the_app() {
+    let all = sources();
+    let core: Vec<_> = all
+        .iter()
+        .filter(|(rel, _)| rel.starts_with("core/"))
+        .collect();
+    assert!(core.len() >= 3, "core/ is missing");
+    for (rel, code) in core {
+        for word in [
+            "crate::device_links",
+            "crate::window",
+            "crate::platform",
+            "crate::application",
+        ] {
+            assert!(!code.contains(word), "{rel} uses {word}: core must not");
+        }
     }
 }

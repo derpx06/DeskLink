@@ -105,7 +105,7 @@ mod tests {
             "device_links/asks.rs:REPORTS",
             "device_links/permissions/store.rs:PEERS",
             "device_links/caps.rs:PEERS",
-            "device_links/introductions/mod.rs:BOOK",
+            "core/introductions/mod.rs:BOOK",
             "device_links/daemon/discovery.rs:KNOWN",
             "device_links/daemon/discovery.rs:PERSISTED",
             "device_links/daemon/clipboard.rs:LAST_SENT_BY_DEVICE",
