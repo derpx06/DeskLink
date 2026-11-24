@@ -22,7 +22,7 @@ use super::packet::{NetworkPacket, PACKET_TYPE_SYNC_HAVE};
 
 /// The features that are digested; battery, telephony, lock and ping are
 /// always sent. Fixed set, each key at most [`MAX_FEATURE_CHARS`].
-pub(crate) const FEATURES: [&str; 8] = [
+pub const FEATURES: [&str; 8] = [
     "notifications",
     "activity",
     "contacts",
@@ -33,17 +33,17 @@ pub(crate) const FEATURES: [&str; 8] = [
     "permissions",
 ];
 /// How long own initial snapshots wait for the peer's `have`.
-pub(crate) const SYNC_WAIT: Duration = Duration::from_millis(1000);
-pub(crate) const MAX_REV_CHARS: usize = 64;
-pub(crate) const MAX_FEATURE_CHARS: usize = 32;
-pub(crate) const MAX_HAVE_ENTRIES: usize = 8;
+pub const SYNC_WAIT: Duration = Duration::from_millis(1000);
+pub const MAX_REV_CHARS: usize = 64;
+pub const MAX_FEATURE_CHARS: usize = 32;
+pub const MAX_HAVE_ENTRIES: usize = 8;
 
 /// What the peer said it has (its `have` of this connection).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Theirs {
+pub struct Theirs {
     /// The instance id of the process of ours its revs were received from.
-    pub(crate) peer_instance: String,
-    pub(crate) have: BTreeMap<String, String>,
+    pub peer_instance: String,
+    pub have: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default)]
@@ -81,7 +81,7 @@ fn with<T>(device_id: &str, job: impl FnOnce(&mut PeerSync) -> T) -> Option<T> {
 
 /// The `rev` of `packets` (one snapshot): a SHA-256 prefix of their types and
 /// bodies, without any `rev` and without the volatile `skip` keys.
-pub(crate) fn rev_of(packets: &[NetworkPacket], skip: &[&str]) -> String {
+pub fn rev_of(packets: &[NetworkPacket], skip: &[&str]) -> String {
     let mut bytes = Vec::new();
     for packet in packets {
         bytes.extend_from_slice(packet.packet_type.as_bytes());
@@ -102,7 +102,7 @@ pub(crate) fn rev_of(packets: &[NetworkPacket], skip: &[&str]) -> String {
 }
 
 /// Puts `rev` on every part of a snapshot.
-pub(crate) fn stamp(packets: &mut [NetworkPacket], rev: &str) {
+pub fn stamp(packets: &mut [NetworkPacket], rev: &str) {
     for packet in packets {
         packet.set("rev", rev);
     }
@@ -111,7 +111,7 @@ pub(crate) fn stamp(packets: &mut [NetworkPacket], rev: &str) {
 /// A snapshot received from the peer is fully applied: remembered, unless it
 /// is not a feature we digest or the rev is malformed. A different `instance`
 /// than before means the peer restarted: what was remembered is forgotten.
-pub(crate) fn note_received(
+pub fn note_received(
     device_id: &str,
     instance: Option<&str>,
     feature: &str,
@@ -144,7 +144,7 @@ fn record(peer: &mut PeerSync, instance: &str, feature: &str, rev: &str) {
 /// (a live change, or a snapshot only partly applied): forgotten, so the next
 /// `have` does not claim it. A remembered rev that outlives the state it
 /// described would suppress the very snapshot that repairs it.
-pub(crate) fn forget_feature(device_id: &str, feature: &str) {
+pub fn forget_feature(device_id: &str, feature: &str) {
     with(device_id, |peer| {
         peer.have.remove(feature);
         peer.pending.remove(feature);
@@ -155,7 +155,7 @@ pub(crate) fn forget_feature(device_id: &str, feature: &str) {
 /// notifications' ids, then their bodies): its rev is remembered once every
 /// id in `missing` has arrived, not before. What was remembered of the
 /// feature goes at once: the list was replaced.
-pub(crate) fn note_when_complete(
+pub fn note_when_complete(
     device_id: &str,
     instance: Option<&str>,
     feature: &str,
@@ -192,7 +192,7 @@ pub(crate) fn note_when_complete(
 /// `None`). If it is one a pending snapshot was waiting for, that snapshot
 /// may now be complete and is remembered. Anything else is a live change to
 /// the list: whatever was remembered, or pending, is forgotten.
-pub(crate) fn item_changed(device_id: &str, feature: &str, id: Option<&str>) {
+pub fn item_changed(device_id: &str, feature: &str, id: Option<&str>) {
     with(device_id, |peer| {
         let waiting = peer
             .pending
@@ -217,7 +217,7 @@ pub(crate) fn item_changed(device_id: &str, feature: &str, id: Option<&str>) {
 }
 
 /// Forgets everything about `device_id` (unpaired).
-pub(crate) fn forget_device(device_id: &str) {
+pub fn forget_device(device_id: &str) {
     if let Ok(mut all) = state().lock() {
         all.remove(device_id);
     }
@@ -226,7 +226,7 @@ pub(crate) fn forget_device(device_id: &str) {
 /// The connection to `device_id` ended: what the peer said it had is stale.
 /// (What was received stays: a quick reconnect of the same process resends
 /// only what changed.)
-pub(crate) fn forget_connection(device_id: &str) {
+pub fn forget_connection(device_id: &str) {
     with(device_id, |peer| {
         peer.theirs = None;
         peer.waiting = None;
@@ -238,7 +238,7 @@ pub(crate) fn forget_connection(device_id: &str) {
 /// The `desklink.sync.have` this side sends first on feature-ready:
 /// the revs held from `peer_instance`, or none when the peer is another
 /// process than the one they came from.
-pub(crate) fn have_packet(device_id: &str, peer_instance: Option<&str>) -> NetworkPacket {
+pub fn have_packet(device_id: &str, peer_instance: Option<&str>) -> NetworkPacket {
     let (instance, have) = with(device_id, |peer| {
         match (peer_instance, &peer.received_from) {
             (Some(now), Some(then)) if now == then => (now.to_string(), peer.have.clone()),
@@ -255,7 +255,7 @@ pub(crate) fn have_packet(device_id: &str, peer_instance: Option<&str>) -> Netwo
 
 /// A peer's `have`, bounded: at most [`MAX_HAVE_ENTRIES`] known features
 /// with sane revs; anything else is ignored.
-pub(crate) fn parse_have(packet: &NetworkPacket) -> Option<Theirs> {
+pub fn parse_have(packet: &NetworkPacket) -> Option<Theirs> {
     let peer_instance = packet.get_str("peerInstance")?.to_string();
     let have = packet
         .body
@@ -278,7 +278,7 @@ pub(crate) fn parse_have(packet: &NetworkPacket) -> Option<Theirs> {
 
 /// A `have` arrived: remembered for this connection. Whether a send was
 /// waiting for it (and so is released now).
-pub(crate) fn on_have(device_id: &str, packet: &NetworkPacket) -> bool {
+pub fn on_have(device_id: &str, packet: &NetworkPacket) -> bool {
     let Some(theirs) = parse_have(packet) else {
         return false;
     };
@@ -291,7 +291,7 @@ pub(crate) fn on_have(device_id: &str, packet: &NetworkPacket) -> bool {
 
 /// Starts waiting for the peer's `have`. `None` when it already came (the
 /// snapshots can go now); else the token the timer releases with.
-pub(crate) fn begin_wait(device_id: &str) -> Option<u64> {
+pub fn begin_wait(device_id: &str) -> Option<u64> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     with(device_id, |peer| {
         if peer.theirs.is_some() {
@@ -306,7 +306,7 @@ pub(crate) fn begin_wait(device_id: &str) -> Option<u64> {
 
 /// The wait ended without a `have`: whether `token` was still waiting (so the
 /// snapshots go now, all of them).
-pub(crate) fn release_wait(device_id: &str, token: u64) -> bool {
+pub fn release_wait(device_id: &str, token: u64) -> bool {
     with(device_id, |peer| {
         if peer.waiting == Some(token) {
             peer.waiting = None;
@@ -318,18 +318,13 @@ pub(crate) fn release_wait(device_id: &str, token: u64) -> bool {
     .unwrap_or(false)
 }
 
-pub(crate) fn theirs(device_id: &str) -> Option<Theirs> {
+pub fn theirs(device_id: &str) -> Option<Theirs> {
     with(device_id, |peer| peer.theirs.clone()).flatten()
 }
 
 /// Whether a snapshot of `feature` with `rev` is sent: unless the peer's
 /// `have` is for this very process of ours and already holds this rev.
-pub(crate) fn should_send(
-    theirs: Option<&Theirs>,
-    own_instance: &str,
-    feature: &str,
-    rev: &str,
-) -> bool {
+pub fn should_send(theirs: Option<&Theirs>, own_instance: &str, feature: &str, rev: &str) -> bool {
     match theirs {
         None => true,
         Some(theirs) if theirs.peer_instance != own_instance => true,
@@ -578,10 +573,9 @@ mod tests {
             .map(|f| (*f, "x".repeat(MAX_REV_CHARS)))
             .collect();
         let pairs: Vec<(&str, &str)> = all.iter().map(|(a, b)| (*a, b.as_str())).collect();
-        assert!(crate::device_links::webrtc::fits_on_wire(&have(
-            "i".repeat(64).as_str(),
-            &pairs
-        )));
+        // (that this fits one data-channel message is asserted in the app's
+        // `sync_have_fits_the_wire` test, which owns the envelope.)
+        assert!(have("i".repeat(64).as_str(), &pairs).serialize().is_ok());
         assert!(FEATURES.len() <= MAX_HAVE_ENTRIES);
         assert!(FEATURES
             .iter()

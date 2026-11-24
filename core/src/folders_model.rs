@@ -1,10 +1,11 @@
 //! The sync model and its planner: version vectors, manifest entries, path and
 //! name rules, conflict names, [`plan`] and [`apply_scan`]. No I/O and no
-//! threads (glib only formats the date in a conflict name), so it is tested
+//! threads (a plain seam formats the date in a conflict name), so it is tested
 //! directly and by `property_tests`.
 //!
-//! Sibling edges: `state` (none other). Outside: `file_protocol`
-//! (`validate_relpath`, `is_bidi`); the parent's limits.
+//! Part of `desklink-core`: it uses `file_protocol` (`validate_relpath`,
+//! `is_bidi`) and owns the limits it plans with. The app's `device_links::folders`
+//! imports it as its `model` part.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -147,7 +148,7 @@ impl Vv {
     }
 
     /// For tests and fixtures: `[("id", n), ..]`.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn of(pairs: &[(&str, u64)]) -> Vv {
         Vv(pairs
             .iter()

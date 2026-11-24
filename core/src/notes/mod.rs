@@ -46,7 +46,7 @@ pub const MAX_NOTE_BYTES: usize = 20 * 1024;
 /// ids per `fetch`.
 pub const FETCH_IDS: usize = 100;
 /// One `items` packet stays one data-channel message once enveloped.
-pub const MAX_PACKET_BYTES: usize = crate::core::wire::MAX_FEATURE_PACKET_BYTES;
+pub const MAX_PACKET_BYTES: usize = crate::wire::MAX_FEATURE_PACKET_BYTES;
 pub const TOMBSTONE_DAYS: i64 = 90;
 /// Entries kept, live and tombstones: a peer cannot grow the shelf past
 /// these (new ids are refused, logged).
@@ -69,3 +69,26 @@ pub fn fits_one_packet(item: &impl Serialize) -> bool {
 /// What the editor says when a note passes its size bound.
 pub const TOO_LONG: &str =
     "This note is too long to save (20 KiB at most). Shorten it: the last changes are not saved yet.";
+
+/// The shared (run by `core/tests/shared_fixtures.rs`) `notes_merge.json` case: `local` (or null) meets `incoming`;
+/// the outcome as the fixture names it.
+pub fn merge_for_fixture(local: &serde_json::Value, incoming: &serde_json::Value) -> String {
+    let note = |value: &serde_json::Value| -> model::Note {
+        let mut value = value.clone();
+        let object = value.as_object_mut().unwrap();
+        object.entry("created").or_insert(serde_json::json!(1));
+        serde_json::from_value(value).unwrap()
+    };
+    let mut shelf = model::Shelf::default();
+    if !local.is_null() {
+        let local = note(local);
+        shelf.notes.insert(local.id.clone(), local);
+    }
+    match merge::merge_note(&mut shelf, note(incoming)) {
+        merge::Merged::Taken => "taken",
+        merge::Merged::KeptOurs => "keptOurs",
+        merge::Merged::Same => "same",
+        merge::Merged::Conflict => "conflict",
+    }
+    .to_string()
+}

@@ -301,7 +301,7 @@ const MAX_MESSAGE_CHARS: usize = 4096;
 
 /// F8 P2: a path relative to a pair's root: `/`-separated valid filenames,
 /// at most 32 of them and 1024 bytes. Never absolute, never `.` or `..`.
-pub(crate) fn validate_relpath(value: &str) -> Result<(), String> {
+pub fn validate_relpath(value: &str) -> Result<(), String> {
     let segments: Vec<&str> = value.split('/').collect();
     if value.is_empty() || value.len() > MAX_RELPATH_BYTES || segments.len() > MAX_RELPATH_SEGMENTS
     {
@@ -609,8 +609,8 @@ pub struct FrameHeader {
     pub length: u32,
 }
 
-pub(crate) const MAGIC: &[u8; 4] = b"DLF2";
-pub(crate) const FLAG_LAST_OF_BLOCK: u8 = 1;
+pub const MAGIC: &[u8; 4] = b"DLF2";
+pub const FLAG_LAST_OF_BLOCK: u8 = 1;
 
 impl FrameHeader {
     /// Appends the 40 header bytes (big-endian) to `out`.
@@ -737,7 +737,7 @@ fn validate_token(value: &str) -> Result<(), String> {
 /// dropped, an empty result, `.` or `..` becomes `file`, and at most 255 UTF-8
 /// bytes stay. Mirrored by `sanitizeFilename` on Android; both pass
 /// `testdata/filenames.json`.
-pub(crate) fn is_bidi(c: char) -> bool {
+pub fn is_bidi(c: char) -> bool {
     matches!(
         c,
         '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{2028}' | '\u{2029}'
@@ -745,7 +745,7 @@ pub(crate) fn is_bidi(c: char) -> bool {
         || ('\u{2066}'..='\u{2069}').contains(&c)
 }
 
-pub(crate) fn sanitize_filename(raw: &str) -> String {
+pub fn sanitize_filename(raw: &str) -> String {
     let mut name: String = raw
         .chars()
         .filter(|c| !c.is_control() && !is_bidi(*c))
@@ -764,7 +764,7 @@ pub(crate) fn sanitize_filename(raw: &str) -> String {
     }
 }
 
-pub(crate) fn validate_filename(value: &str) -> Result<(), String> {
+pub fn validate_filename(value: &str) -> Result<(), String> {
     if value.is_empty()
         || value.len() > 255
         || matches!(value, "." | "..")

@@ -120,12 +120,12 @@ fn matches_retired(
 }
 
 /// Tests that use the one live code take this first: they share it.
-#[cfg(test)]
-pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
+#[cfg(any(test, feature = "test-support"))]
+pub static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 /// The live code's secret, for a test to compute a phone's proof.
-#[cfg(test)]
-pub(crate) fn live_secret() -> Option<[u8; 32]> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn live_secret() -> Option<[u8; 32]> {
     PENDING.lock().ok()?.as_ref().map(|pending| pending.secret)
 }
 
@@ -449,8 +449,8 @@ pub fn verify(
 }
 
 /// Tests: the live code runs out now.
-#[cfg(test)]
-pub(crate) fn expire_live_for_test() {
+#[cfg(any(test, feature = "test-support"))]
+pub fn expire_live_for_test() {
     if let Ok(mut pending) = PENDING.lock() {
         if let Some(live) = pending.as_mut() {
             live.expires_at = Instant::now() - Duration::from_secs(1);

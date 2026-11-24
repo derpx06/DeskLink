@@ -12,7 +12,7 @@
 /// Whether `path` is a test module of its own (`tests.rs`, `*_tests.rs`, or
 /// any file under a module's `tests/` directory): the `#[cfg(test)]` is on
 /// its `mod` line in the parent, so the whole file is test code.
-pub(crate) fn is_test_file(path: &std::path::Path) -> bool {
+pub fn is_test_file(path: &std::path::Path) -> bool {
     // Only directories below `src/` count, so a checkout under some `tests`
     // folder does not turn every file into a test file.
     let in_tests_dir = path.parent().is_some_and(|dir| {
@@ -35,8 +35,10 @@ pub(crate) fn is_test_file(path: &std::path::Path) -> bool {
 /// `src/`; `files` pairs each file name with its `include_str!`. Panics when
 /// the directory holds a non-test file `files` does not name, so a new file
 /// cannot escape the pin.
-pub(crate) fn module_sources(dir: &str, files: &[(&str, &str)]) -> String {
+pub fn module_sources(dir: &str, files: &[(&str, &str)]) -> String {
+    // The app's `src/`, next to this crate (`DeskLink/core`, `DeskLink/src`).
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
         .join("src")
         .join(dir);
     let mut present: Vec<String> = std::fs::read_dir(&path)
@@ -62,7 +64,7 @@ pub(crate) fn module_sources(dir: &str, files: &[(&str, &str)]) -> String {
 /// `thread_local!`, a block, or a one-line `mod x;`/`use` declaration (with the
 /// item's other attributes and docs). Code after a test item, and
 /// `#[cfg(not(test))]` code, is kept.
-pub(crate) fn production(text: &str) -> String {
+pub fn production(text: &str) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let mut keep = vec![true; lines.len()];
     let mut at = 0;
@@ -120,7 +122,7 @@ pub(crate) fn production(text: &str) -> String {
 
 /// A split module: its test module is declared at the top, production
 /// code follows, and test-only items sit in the middle.
-pub(crate) const SPLIT_FIXTURE: &str = concat!(
+pub const SPLIT_FIXTURE: &str = concat!(
     "use super::*;\n",
     "\n",
     "#[cfg(test)]\n",
@@ -132,7 +134,7 @@ pub(crate) const SPLIT_FIXTURE: &str = concat!(
     "\n",
     "#[cfg(test)]\n",
     "/// Tests: a fake.\n",
-    "pub(crate) fn fake() -> &'static str {\n",
+    "pub fn fake() -> &'static str {\n",
     "    \"test-only words\"\n",
     "}\n",
     "\n",

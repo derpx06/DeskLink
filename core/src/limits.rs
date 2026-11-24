@@ -13,13 +13,13 @@ const MAX_KEYS: usize = 256;
 /// Writes `line` unless a line of `kind` went out in the last
 /// [`LOG_EVERY`]; the next one says how many were skipped. Never put
 /// personal data (text, names, paths) in `line`.
-pub(crate) fn log_limited(kind: &'static str, line: &str) {
+pub fn log_limited(kind: &'static str, line: &str) {
     log_limited_every(kind, line, LOG_EVERY);
 }
 
 /// [`log_limited`] with its own period (a status line that should be a
 /// summary, not a stream).
-pub(crate) fn log_limited_every(kind: &'static str, line: &str, every: Duration) {
+pub fn log_limited_every(kind: &'static str, line: &str, every: Duration) {
     static LAST: Mutex<Option<HashMap<&'static str, (Instant, u64)>>> = Mutex::new(None);
     let Ok(mut last) = LAST.lock() else {
         return;
@@ -43,14 +43,14 @@ pub(crate) fn log_limited_every(kind: &'static str, line: &str, every: Duration)
 }
 
 /// `max` per `per` for each key (a device id), refilled whole each period.
-pub(crate) struct Buckets {
+pub struct Buckets {
     max: u32,
     per: Duration,
     keys: Mutex<Option<HashMap<String, (Instant, u32)>>>,
 }
 
 impl Buckets {
-    pub(crate) const fn new(max: u32, per: Duration) -> Self {
+    pub const fn new(max: u32, per: Duration) -> Self {
         Self {
             max,
             per,
@@ -59,7 +59,7 @@ impl Buckets {
     }
 
     /// Takes one token for `key`; false when it has none left this period.
-    pub(crate) fn allow(&self, key: &str) -> bool {
+    pub fn allow(&self, key: &str) -> bool {
         let Ok(mut keys) = self.keys.lock() else {
             return false;
         };

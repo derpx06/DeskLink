@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::core::packet::{NetworkPacket, PACKET_TYPE_PERMISSIONS};
-use crate::core::sync::MAX_REV_CHARS;
+use crate::packet::{NetworkPacket, PACKET_TYPE_PERMISSIONS};
+use crate::sync::MAX_REV_CHARS;
 
 /// Most entries a peer's `grants` or `blocked` may hold: far above the 14
 /// keys, so a longer one is not this protocol.
@@ -248,7 +248,7 @@ impl Report {
         let mut packet = NetworkPacket::new(PACKET_TYPE_PERMISSIONS);
         packet.set("grants", Value::Object(grants));
         packet.set("blocked", Value::Object(blocked));
-        let rev = crate::core::sync::rev_of(std::slice::from_ref(&packet), &[]);
+        let rev = crate::sync::rev_of(std::slice::from_ref(&packet), &[]);
         packet.set("rev", rev);
         packet
     }

@@ -114,7 +114,7 @@ pub fn index_packets(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<NetworkPac
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn index_packet(shelf: &Shelf, kind: Kind) -> NetworkPacket {
     let mut parts = index_packets(shelf, kind, false);
     assert_eq!(parts.len(), 1, "a test index fits one packet");
@@ -173,10 +173,7 @@ pub fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket> {
         // One that cannot fit any packet is never sent (edits are refused
         // before they get this big; see `fits_one_packet`).
         if length > MAX_PACKET_BYTES - PACKET_OVERHEAD {
-            crate::core::limits::log_limited(
-                "notes-item-size",
-                "An item too large to sync was skipped",
-            );
+            crate::limits::log_limited("notes-item-size", "An item too large to sync was skipped");
             continue;
         }
         if size + length > MAX_PACKET_BYTES - PACKET_OVERHEAD {
@@ -211,7 +208,7 @@ pub fn item_values(shelf: &Shelf, kind: Kind, ids: &[String], capable: bool) -> 
 }
 
 /// [`handle_from`] for a packet from no particular phone.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn handle(shelf: &mut Shelf, kind: Kind, packet: &NetworkPacket) -> (Vec<NetworkPacket>, bool) {
     handle_with(shelf, kind, packet, "", false)
 }
@@ -323,7 +320,7 @@ pub fn handle_with(
                         if !shelf.snippets.contains_key(&id)
                             && shelf.snippets.len() >= MAX_SNIPPET_ENTRIES
                         {
-                            crate::core::limits::log_limited(
+                            crate::limits::log_limited(
                                 "snippets-full",
                                 "Snippets are full; one was refused",
                             );
@@ -371,7 +368,7 @@ pub fn handle_with(
                             .get(&id)
                             .is_some_and(|local| super::merge::not_siblings(local, &note));
                         if !adds_no_entry && shelf.notes.len() >= MAX_NOTE_ENTRIES {
-                            crate::core::limits::log_limited(
+                            crate::limits::log_limited(
                                 "notes-full",
                                 "Notes are full; one was refused",
                             );

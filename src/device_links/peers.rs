@@ -279,6 +279,13 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found = Vec::new();
         scan(&root, &root, &mut found);
+        // The core crate's sources are `core/src/x.rs`, listed as `core/x.rs`.
+        let core_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("core")
+            .join("src");
+        let mut in_core = Vec::new();
+        scan(&core_root, &core_root, &mut in_core);
+        found.extend(in_core.into_iter().map(|name| format!("core/{name}")));
         found.sort();
         let mut known: Vec<&str> = FORGOTTEN.iter().chain(KEPT).copied().collect();
         known.sort_unstable();

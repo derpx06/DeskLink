@@ -13,6 +13,7 @@ arboard = "3.6.1"
 base64 = "0.22"
 # Relay protocol types only (no server code).
 desklink-relay = { path = "relay", default-features = false }
+desklink-core = { path = "core" }
 dirs = "6"
 # Bundled gtk4paintablesink, registered only where the distro ships none
 # (Ubuntu 24.04 has no gstreamer1.0-gtk4 package).
@@ -77,6 +78,7 @@ version = "0.7"
 features = ["v1_5"]
 
 [dev-dependencies]
+desklink-core = { path = "core", features = ["test-support"] }
 # The full relay, to test the client against a real server.
 desklink-relay = { path = "relay" }
 

@@ -688,6 +688,36 @@ mod priority_tests {
 }
 
 #[cfg(test)]
+mod sync_have_tests {
+    use crate::core::packet::{NetworkPacket, PACKET_TYPE_SYNC_HAVE};
+    use crate::core::sync::{FEATURES, MAX_REV_CHARS};
+
+    /// A `desklink.sync.have` with every feature and 64-char revs still fits
+    /// one enveloped data-channel message.
+    #[test]
+    fn a_full_sync_have_fits_the_wire() {
+        let all: Vec<(&str, String)> = FEATURES
+            .iter()
+            .map(|f| (*f, "x".repeat(MAX_REV_CHARS)))
+            .collect();
+        let pairs: Vec<(&str, &str)> = all.iter().map(|(a, b)| (*a, b.as_str())).collect();
+        let mut packet = NetworkPacket::new(PACKET_TYPE_SYNC_HAVE);
+        packet.set("peerInstance", "i".repeat(64));
+        packet.set(
+            "have",
+            serde_json::to_value(
+                pairs
+                    .iter()
+                    .map(|(f, r)| (f.to_string(), r.to_string()))
+                    .collect::<std::collections::BTreeMap<_, _>>(),
+            )
+            .unwrap(),
+        );
+        assert!(super::fits_on_wire(&packet));
+    }
+}
+
+#[cfg(test)]
 mod shared_envelope_tests {
     use super::*;
 

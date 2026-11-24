@@ -78,7 +78,8 @@ mod autostart;
 mod bidi;
 mod bucket_progress;
 mod config;
-mod core;
+// The core crate (`core/`): protocol, pairing, permissions, notes and folder models.
+pub(crate) use desklink_core as core;
 mod dbus_names;
 mod desk_menu;
 mod desktop_env;
@@ -102,7 +103,7 @@ mod shared_fixtures;
 mod shell_dbus;
 mod signals;
 #[cfg(test)]
-mod source_scan;
+pub(crate) use desklink_core::source_scan;
 mod terminal_previews;
 mod terminal_spans;
 #[cfg(test)]

@@ -1,0 +1,32 @@
+[package]
+name = "desklink-core"
+version = "0.3.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "The part of the DeskLink desk app that knows nothing of a UI toolkit or an operating system: the wire protocol, pairing, permissions, notes and folder models"
+publish = false
+rust-version = "1.85"
+
+# Standalone like `relay`: the app's manifest one directory up is not a
+# workspace (a root workspace would absorb `relay`, which has its own), so the
+# core's tests run with `cargo test --manifest-path core/Cargo.toml`.
+[workspace]
+
+[lib]
+name = "desklink_core"
+path = "src/lib.rs"
+
+# std, serde, base64, openssl and uuid only. Nothing here may depend on GTK,
+# GStreamer, D-Bus or the app crate (the guard tests in the app enforce it).
+[dependencies]
+base64 = "0.22"
+openssl = "0.10"
+qrcode = { version = "0.14", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+
+# Helpers the app's own tests use (a pairing code lock, an in-memory shelf);
+# the app enables it for its tests only.
+[features]
+test-support = []

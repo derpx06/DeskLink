@@ -236,3 +236,31 @@ pub fn now_ms() -> i64 {
         .map(|elapsed| elapsed.as_millis() as i64)
         .unwrap_or(0)
 }
+
+impl Note {
+    /// The value of meta field `name`.
+    pub fn field(&self, name: &str) -> Option<&Value> {
+        self.meta.as_ref()?.f.get(name).map(|(value, _)| value)
+    }
+
+    pub fn field_bool(&self, name: &str) -> bool {
+        self.field(name).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    pub fn field_str(&self, name: &str) -> &str {
+        self.field(name).and_then(Value::as_str).unwrap_or("")
+    }
+
+    /// When the note went to the trash (ms); 0 = not in the trash.
+    pub fn trashed_at(&self) -> i64 {
+        self.field("trashed").and_then(Value::as_i64).unwrap_or(0)
+    }
+
+    pub fn is_trashed(&self) -> bool {
+        self.trashed_at() > 0
+    }
+
+    pub fn is_archived(&self) -> bool {
+        self.field_bool("archived")
+    }
+}

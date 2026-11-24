@@ -301,6 +301,7 @@ version = "0.3.0"
 dependencies = [
  "arboard",
  "base64",
+ "desklink-core",
  "desklink-relay",
  "dirs",
  "gettext-rs",
@@ -327,6 +328,18 @@ dependencies = [
  "vt100",
  "vte4",
  "x11rb",
+]
+
+[[package]]
+name = "desklink-core"
+version = "0.3.0"
+dependencies = [
+ "base64",
+ "openssl",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

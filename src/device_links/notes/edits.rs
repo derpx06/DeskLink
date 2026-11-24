@@ -290,34 +290,6 @@ pub(crate) fn remove_duplicate_copies() -> usize {
 /// and an hour of grace (`docs/protocol/notes-meta-v1.md` section 8).
 pub(crate) const TRASH_KEEP_MS: i64 = (30 * 24 + 1) * 3600 * 1000;
 
-impl Note {
-    /// The value of meta field `name`.
-    pub(crate) fn field(&self, name: &str) -> Option<&Value> {
-        self.meta.as_ref()?.f.get(name).map(|(value, _)| value)
-    }
-
-    pub(crate) fn field_bool(&self, name: &str) -> bool {
-        self.field(name).and_then(Value::as_bool).unwrap_or(false)
-    }
-
-    pub(crate) fn field_str(&self, name: &str) -> &str {
-        self.field(name).and_then(Value::as_str).unwrap_or("")
-    }
-
-    /// When the note went to the trash (ms); 0 = not in the trash.
-    pub(crate) fn trashed_at(&self) -> i64 {
-        self.field("trashed").and_then(Value::as_i64).unwrap_or(0)
-    }
-
-    pub(crate) fn is_trashed(&self) -> bool {
-        self.trashed_at() > 0
-    }
-
-    pub(crate) fn is_archived(&self) -> bool {
-        self.field_bool("archived")
-    }
-}
-
 /// Writes meta field `name` of note `id` (`ts = max(now, previous + 1)`);
 /// it syncs like any meta edit and never moves `modified`. A value equal to
 /// the stored one is not written (so nothing is sent for it).

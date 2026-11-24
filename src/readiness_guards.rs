@@ -156,17 +156,23 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Every non-test source: (path relative to `src/`, production text without
 /// comment lines).
 fn sources() -> Vec<(String, String)> {
+    let core_src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("core")
+        .join("src");
     let mut files = Vec::new();
     rs_files(&src(), &mut files);
+    rs_files(&core_src, &mut files);
     files.sort();
     files
         .into_iter()
         .map(|path| {
-            let rel = path
-                .strip_prefix(src())
-                .unwrap()
-                .to_string_lossy()
-                .into_owned();
+            // The core crate's `core/src/x.rs` is `core/x.rs` here.
+            let rel = match path.strip_prefix(&core_src) {
+                Ok(inside) => Path::new("core").join(inside),
+                Err(_) => path.strip_prefix(src()).unwrap().to_path_buf(),
+            }
+            .to_string_lossy()
+            .into_owned();
             let text = production(&std::fs::read_to_string(&path).unwrap());
             let code = text
                 .lines()
@@ -402,14 +408,13 @@ fn core_imports_nothing_of_the_app() {
         ] {
             assert!(!code.contains(word), "{rel} uses {word}: core must not");
         }
-        // Every `crate::` path stays inside core, so the crate split is a move.
-        for (at, _) in code.match_indices("crate::") {
-            assert!(
-                code[at + 7..].starts_with("core::"),
-                "{rel} reaches outside core: {}",
-                &code[at..(at + 40).min(code.len())]
-            );
-        }
+        // The core is its own crate: no path may name the app, and `crate::`
+        // inside it is the core itself (never `crate::core::`).
+        assert!(
+            !code.contains("crate::core::"),
+            "{rel}: inside the core crate a path is `crate::x`, not `crate::core::x`"
+        );
+        assert!(!code.contains("desklink::"), "{rel} names the app crate");
     }
 }
 

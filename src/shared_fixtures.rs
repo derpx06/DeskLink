@@ -28,55 +28,6 @@ fn byte_filled(value: &Value, key: &str) -> u8 {
 }
 
 #[test]
-fn the_qr_proof_is_the_phones() {
-    let f = load(include_str!("../testdata/qr_proof.json"));
-    let proof = crate::device_links::pairing_qr::proof(
-        &[byte_filled(&f, "secretByte"); 32],
-        f["desk"].as_str().unwrap(),
-        f["phone"].as_str().unwrap(),
-        &[byte_filled(&f, "nonceDeskByte"); 32],
-        &[byte_filled(&f, "noncePhoneByte"); 32],
-    )
-    .unwrap();
-    assert_eq!(hex(&proof), f["proofHex"].as_str().unwrap());
-}
-
-#[test]
-fn the_qr_payload_shapes_are_the_phones() {
-    use crate::device_links::pairing_qr::parse_payload;
-    let f = load(include_str!("../testdata/qr_payload.json"));
-    for case in f["valid"].as_array().unwrap() {
-        let name = case["name"].as_str().unwrap();
-        let got =
-            parse_payload(case["uri"].as_str().unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(
-            got.version as u64,
-            case["version"].as_u64().unwrap(),
-            "{name}"
-        );
-        assert_eq!(got.shower_id, case["showerId"].as_str().unwrap(), "{name}");
-        assert_eq!(
-            got.scanner_id.as_deref(),
-            case["scannerId"].as_str(),
-            "{name}"
-        );
-        assert_eq!(got.fp, [byte_filled(&f, "fpByte"); 32], "{name}");
-        assert_eq!(got.secret, [byte_filled(&f, "secretByte"); 32], "{name}");
-        assert_eq!(got.host.as_deref(), case["host"].as_str(), "{name}");
-        let addresses: Vec<String> = got.addresses.iter().map(|a| a.to_string()).collect();
-        assert_eq!(addresses, strings(&case["addresses"]), "{name}");
-        assert_eq!(got.port.map(u64::from), case["port"].as_u64(), "{name}");
-    }
-    for case in f["refused"].as_array().unwrap() {
-        assert!(
-            parse_payload(case["uri"].as_str().unwrap()).is_err(),
-            "{}",
-            case["name"]
-        );
-    }
-}
-
-#[test]
 fn the_relay_end_to_end_vector_is_the_phones() {
     use crate::device_links::relay_link::crypto::{
         derive_keys, seal, transcript, Ephemeral, Role, Transcript,
@@ -293,21 +244,6 @@ fn screen_requests_are_served_as_written() {
                 case["maxDimension"].as_i64().unwrap(),
                 case["fps"].as_i64().unwrap()
             ),
-            "{}",
-            case["name"]
-        );
-    }
-}
-
-#[test]
-fn notes_merge_as_written() {
-    let f = load(include_str!("../testdata/notes_merge.json"));
-    for case in f["cases"].as_array().unwrap() {
-        let outcome =
-            crate::device_links::notes::merge_for_fixture(&case["local"], &case["incoming"]);
-        assert_eq!(
-            outcome,
-            case["outcome"].as_str().unwrap(),
             "{}",
             case["name"]
         );

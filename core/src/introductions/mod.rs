@@ -277,7 +277,7 @@ impl Book {
     }
 
     /// What waits for this device's person.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn offers(&self) -> Vec<Offer> {
         self.offers.clone()
     }
@@ -378,7 +378,7 @@ pub fn now_secs() -> i64 {
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
-pub(crate) fn forget_peer(device_id: &str) {
+pub fn forget_peer(device_id: &str) {
     lock(global()).forget_peer(device_id);
 }
 

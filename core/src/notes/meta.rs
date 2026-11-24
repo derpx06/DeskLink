@@ -92,7 +92,7 @@ pub fn valid_attnone_reason(reason: &str) -> bool {
 }
 
 /// Capability marker: this build reads, merges and sends meta.
-pub const CAPABILITY: &str = crate::core::packet::PACKET_TYPE_NOTES_META_V1;
+pub const CAPABILITY: &str = crate::packet::PACKET_TYPE_NOTES_META_V1;
 
 /// `meta`: `f` fields `[value, ts]`, `att` manifest (entry objects), `x`
 /// unknown. Empty is not stored (a note holds `None`).
