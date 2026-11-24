@@ -89,6 +89,44 @@ object ScreenExchange {
         Grant.ON -> HolderAnswer.SKIP_OWN_PROMPT
     }
 
+    /** What the holder does for one request for its screen (docs/ANY-TO-ANY.md section 4, "Prompts"). */
+    enum class HolderPlan { NOTHING, DENY, SYSTEM_DIALOG, ASK_THEN_SYSTEM }
+
+    /**
+     * The whole decision, pure. Android's own capture consent can never be skipped or reused (API 34+: a MediaProjection result
+     * is single use), so the most any plan removes is DeskLink's own prompt in front of it.
+     * - grant `off` denies first, then [capturing] (the share is live): nothing to ask again.
+     * - [offeredHere]: the person offered it from this device; that tap was the consent.
+     * - grant `off` denies without UI; `on`, or a consent still valid ([recentAllow]), goes straight to the system dialog;
+     *   a denial of this session ([recentDeny], `ask` grant) is refused without asking again; else ONE prompt.
+     * [neutral] false (a desktop peer has no `screen` grant): `ask`.
+     */
+    fun holderPlan(neutral: Boolean, grant: Grant, offeredHere: Boolean, capturing: Boolean, recentAllow: Boolean, recentDeny: Boolean): HolderPlan {
+        val g = if (neutral) grant else Grant.ASK
+        return when {
+            g == Grant.OFF -> HolderPlan.DENY
+            capturing -> HolderPlan.NOTHING
+            offeredHere || g == Grant.ON || recentAllow -> HolderPlan.SYSTEM_DIALOG
+            neutral && recentDeny -> HolderPlan.DENY
+            else -> HolderPlan.ASK_THEN_SYSTEM
+        }
+    }
+
+    /** Consent and refusal remembered in memory per peer for this long (a process restart forgets, which is the safe side). */
+    const val CONSENT_WINDOW_MS = 10 * 60_000L
+
+    object Consent {
+        private val allowedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private val deniedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private fun within(map: Map<String, Long>, id: String, now: Long) = map[id]?.let { now - it in 0 until CONSENT_WINDOW_MS } == true
+
+        fun allowed(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) = within(allowedAt, id, now)
+        fun denied(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) = within(deniedAt, id, now)
+        fun markAllowed(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) { allowedAt[id] = now; deniedAt.remove(id) }
+        fun markDenied(id: String, now: Long = android.os.SystemClock.elapsedRealtime()) { deniedAt[id] = now; allowedAt.remove(id) }
+        fun clear() { allowedAt.clear(); deniedAt.clear() }
+    }
+
     /**
      * Neutral `reason` on a holder's `screen-stopped` (additive: any other string renders generically, an old peer ignores it).
      * The holder sends one whenever its capture ends, for any cause.

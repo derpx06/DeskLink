@@ -17,7 +17,7 @@ import org.desklink.mobile.R
 
 /**
  * A desk's ask to see this screen, as a pop-up over whatever app is open: "<desk> wants to see your screen", Allow / Not now.
- * Allow goes straight on to Android's own consent prompt (which cannot be skipped) and the share starts when that is accepted;
+ * Allow goes straight on to Android's own consent prompt (which cannot be skipped; "Always allow" also sets the peer's grant to on) and the share starts when that is accepted;
  * Not now (or Back) tells the desk. Nothing is allowed without the person's tap here. Not exported.
  */
 class ScreenAskActivity : AppCompatActivity() {
@@ -34,6 +34,7 @@ class ScreenAskActivity : AppCompatActivity() {
         showing = id
         shown = id to android.os.SystemClock.elapsedRealtime()
         ScreenControlPlugin.cancelAsk(this, id)
+        val neutral = org.desklink.mobile.webrtc.ScreenExchange.neutralPeer(device.deviceType)
         val title = getString(R.string.screen_share_prompt_title, device.name)
         val message = getString(R.string.screen_share_prompt_text)
         setContent {
@@ -46,6 +47,8 @@ class ScreenAskActivity : AppCompatActivity() {
                     protectTouches = true,
                     properties = DialogProperties(dismissOnClickOutside = false),
                     text = { Text(message) },
+                    // One prompt, then Android's own: "Always allow" writes the per-peer grant (neutral peers read it) and goes on.
+                    extra = if (neutral) DialogAction(getString(R.string.screen_share_prompt_always)) { always() } else null,
                     confirm = DialogAction(getString(R.string.screen_share_prompt_allow), enabled = armed) { allow() },
                     dismiss = DialogAction(getString(R.string.screen_share_prompt_not_now)) { notNow() },
                 )
@@ -68,6 +71,11 @@ class ScreenAskActivity : AppCompatActivity() {
         answered = true
         deviceId?.let { startActivity(ScreenControlPlugin.projectionIntent(this, it)) }
         finish()
+    }
+
+    private fun always() {
+        deviceId?.let { org.desklink.mobile.plugins.permissions.LocalPermissions.setScreenGrant(this, it, org.desklink.mobile.plugins.permissions.Grant.ON) }
+        allow()
     }
 
     private fun notNow() {

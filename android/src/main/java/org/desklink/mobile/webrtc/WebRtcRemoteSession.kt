@@ -405,6 +405,10 @@ class WebRtcRemoteSessionController(
     fun answersOffer(remoteSessionId: String, direction: WebRtcScreenDirection?, anyId: Boolean = false): Boolean =
         (direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && offered != null && (anyId || offered == remoteSessionId)).also { if (it) offered = null }
 
+    /** [answersOffer] without consuming the offer. */
+    fun peekAnswersOffer(remoteSessionId: String, direction: WebRtcScreenDirection?, anyId: Boolean = false): Boolean =
+        direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && offered != null && (anyId || offered == remoteSessionId)
+
     private var offered: String? = null
 
     /**

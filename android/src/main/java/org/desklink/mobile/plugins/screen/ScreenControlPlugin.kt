@@ -475,6 +475,9 @@ class ScreenControlPlugin : Plugin() {
     }
 
     fun onPhoneCapturePermissionFinished(granted: Boolean) {
+        // Android's consent result is single use (API 34+): it cannot be kept for the next share. What is kept, for
+        // ScreenExchange.CONSENT_WINDOW_MS, is that the person just said yes, so DeskLink's own prompt does not repeat.
+        if (granted) org.desklink.mobile.webrtc.ScreenExchange.Consent.markAllowed(device.deviceId)
         promptedAt = null
         phoneCaptureRequested = granted
         screenSessionActive = granted
@@ -616,6 +619,8 @@ class ScreenControlPlugin : Plugin() {
         @JvmStatic
         fun declined(context: android.content.Context, deviceId: String) {
             cancelAsk(context, deviceId)
+            // Not asked again this session (ScreenExchange.holderPlan: a repeat is refused as not_allowed).
+            org.desklink.mobile.webrtc.ScreenExchange.Consent.markDenied(deviceId)
             val app = org.desklink.mobile.DeskLinkApplication.getInstance()
             app.getDevicePlugin(deviceId, ScreenControlPlugin::class.java)?.onPhoneCaptureEnded()
             org.desklink.mobile.helpers.ThreadHelper.execute {

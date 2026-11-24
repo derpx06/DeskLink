@@ -2170,12 +2170,11 @@ class WebRtcSessionCoordinator(
                 if (message.direction == WebRtcScreenDirection.PHONE_TO_DESKTOP) {
                     // The plugin starts Android's explicit MediaProjection flow, unless the capture really runs. An answer
                     // to this phone's own offer was asked for here: no "the desk wants your screen" prompt.
-                    // A neutral peer's `screen` grant of `on` skips only this app's prompt, never Android's consent sheet.
-                    val grantOn = message.neutral &&
-                        ScreenExchange.holderAnswer(org.desklink.mobile.plugins.permissions.LocalPermissions.screenGrant(context, device.deviceId)) ==
-                        ScreenExchange.HolderAnswer.SKIP_OWN_PROMPT
+                    // The plan (ScreenExchange.holderPlan): a `screen` grant of `on`, or a consent given within 10 minutes, skips only
+                    // this app's prompt, never Android's consent sheet (single use on API 34+).
+                    val plan = holderPlanFor(message.neutral, offeredHere)
                     device.getPlugin(ScreenControlPlugin::class.java)
-                        ?.askForCapture(offeredHere || grantOn, capturing = transport?.isCapturingScreen() == true)
+                        ?.askForCapture(plan == ScreenExchange.HolderPlan.SYSTEM_DIALOG, capturing = transport?.isCapturingScreen() == true)
                 }
             }
             WebRtcRemoteSessionControlKind.REQUEST_CONTROL,
@@ -2321,6 +2320,18 @@ class WebRtcSessionCoordinator(
         )
     }
 
+    private fun holderPlanFor(neutral: Boolean, offeredHere: Boolean) = ScreenExchange.holderPlan(
+        neutral = neutral,
+        grant = org.desklink.mobile.plugins.permissions.LocalPermissions.screenGrant(context, device.deviceId),
+        offeredHere = offeredHere,
+        capturing = transport?.isCapturingScreen() == true,
+        recentAllow = ScreenExchange.Consent.allowed(device.deviceId),
+        recentDeny = ScreenExchange.Consent.denied(device.deviceId),
+    )
+
+    private fun snapshotOfferedHere(message: WebRtcRemoteSessionControlMessage) =
+        remoteSession.peekAnswersOffer(message.remoteSessionId, message.direction, anyId = message.neutral)
+
     /**
      * A request or offer from a phone or tablet (never a desktop: those keep their old path). Returns true when it is answered
      * here and must not reach the controller. A request for this screen is checked against this device's per-peer `screen`
@@ -2353,8 +2364,7 @@ class WebRtcSessionCoordinator(
                 // "Show me yours" is the only request; a request for the sender's own screen is not a thing.
                 if (message.direction != WebRtcScreenDirection.PHONE_TO_DESKTOP) return deny("not_supported")
                 if (ScreenExchange.busy(true, snapshot, message.remoteSessionId, WebRtcScreenDirection.PHONE_TO_DESKTOP)) return deny(ScreenExchange.REASON_BUSY)
-                val answer = ScreenExchange.holderAnswer(org.desklink.mobile.plugins.permissions.LocalPermissions.screenGrant(context, device.deviceId))
-                if (answer == ScreenExchange.HolderAnswer.DENY) return deny(ScreenExchange.REASON_NOT_ALLOWED)
+                if (holderPlanFor(true, snapshotOfferedHere(message)) == ScreenExchange.HolderPlan.DENY) return deny(ScreenExchange.REASON_NOT_ALLOWED)
                 return false
             }
             else -> return false
