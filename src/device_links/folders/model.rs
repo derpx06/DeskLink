@@ -245,6 +245,26 @@ pub(super) enum Step {
     Conflict { path: String, copy: String },
 }
 
+/// `YYYY-MM-DD` (UTC) of a unix time in seconds; years 1 to 9999 like GLib's
+/// `DateTime`, `1970-01-01` outside that. Pure, so the planner needs no GLib.
+fn utc_date(secs: i64) -> String {
+    // Howard Hinnant's civil-from-days.
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    if (1..=9999).contains(&year) {
+        format!("{year:04}-{month:02}-{day:02}")
+    } else {
+        "1970-01-01".into()
+    }
+}
+
 /// `<stem> (conflict from <phone> <YYYY-MM-DD>)<.ext>`, beside `path`; the
 /// date is `mtime`'s, UTC.
 pub(super) fn conflict_name(path: &str, phone: &str, mtime: i64) -> String {
@@ -258,11 +278,7 @@ pub(super) fn conflict_name(path: &str, phone: &str, mtime: i64) -> String {
         }
         _ => (name, String::new()),
     };
-    let date = gtk::glib::DateTime::from_unix_utc(mtime.div_euclid(1000))
-        .ok()
-        .and_then(|date| date.format("%Y-%m-%d").ok())
-        .map(|date| date.to_string())
-        .unwrap_or_else(|| "1970-01-01".into());
+    let date = utc_date(mtime.div_euclid(1000));
     let phone: String = phone
         .chars()
         .filter(|c| !matches!(c, '/' | '\\' | '\0' | ':') && !c.is_control())

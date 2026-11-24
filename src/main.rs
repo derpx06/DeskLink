@@ -90,6 +90,8 @@ mod peer_words;
 mod phone_mpris;
 mod platform;
 mod protocol;
+#[cfg(test)]
+mod readiness_guards;
 mod remote_control;
 mod search_provider;
 mod send_to;
