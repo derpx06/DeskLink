@@ -2,7 +2,7 @@
 
 The manifest is `../derx06.desklink.com.json`. It builds offline from a git tag:
 crates come from `cargo-sources.json`, generated from `Cargo.lock`. The
-`relay/` crate is a path dependency inside the checkout, so it needs no entry.
+`relay/` and `core/` crates are path dependencies inside the checkout, so they need no entry.
 
 The runtime is GNOME 51 (GTK 4.24, libadwaita 1.10, GStreamer 1.28: the
 `webrtcbin` the file-transfer frame size was measured against). The build

@@ -38,7 +38,8 @@ jobs:
             ~/.cargo/git
             target
             relay/target
-          key: cargo-${{ hashFiles('Cargo.lock', 'relay/Cargo.lock') }}
+            core/target
+          key: cargo-${{ hashFiles('Cargo.lock', 'relay/Cargo.lock', 'core/Cargo.lock') }}
           restore-keys: cargo-
 
       - name: Desktop app
@@ -58,6 +59,13 @@ jobs:
 
       - name: Flatpak manifest agrees with the version and SECURITY.md
         run: python3 flatpak/check-manifest.py
+
+      - name: Core crate
+        working-directory: core
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
 
       - name: Relay
         working-directory: relay

@@ -13,6 +13,14 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+Core crate (`core/`, standalone like the relay):
+
+```sh
+cargo fmt --check --manifest-path core/Cargo.toml
+cargo clippy --all-targets --manifest-path core/Cargo.toml -- -D warnings
+cargo test --manifest-path core/Cargo.toml
+```
+
 Relay (in `relay/`):
 
 ```sh

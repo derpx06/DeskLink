@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes THIRD_PARTY_LICENSES: every crate in Cargo.lock (the app and the
-# relay types it links) with its licence expression and the licence texts
+# relay types and core crate it links) with its licence expression and the licence texts
 # found in its source, each distinct text once. Offline: `cargo metadata`
 # reads the crates already in ~/.cargo/registry (run `cargo fetch` first on a
 # fresh machine). Usage: scripts/third-party-licenses.sh [output]
@@ -31,7 +31,7 @@ meta = {"packages": list(packages.values())}
 texts = {}      # sha -> (text, [crates])
 rows = []
 for pkg in sorted(meta["packages"], key=lambda p: (p["name"], p["version"])):
-    if pkg["name"] in ("desklink", "desklink-relay"):
+    if pkg["name"] in ("desklink", "desklink-relay", "desklink-core"):
         continue
     directory = os.path.dirname(pkg["manifest_path"])
     files = []
