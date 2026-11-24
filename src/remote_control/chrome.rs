@@ -91,18 +91,23 @@ impl Route {
     }
 }
 
-/// `quiet`: the link is up but silent (the desk says "Checking…").
-pub(crate) fn route_chip(path: Option<&str>, quiet: bool) -> Option<(Route, String)> {
+/// The chip's short word (the header has little room beside the title and
+/// subtitle) and its full sentence for the tooltip. `quiet`: the link is up
+/// but silent (the desk says "Checking…").
+pub(crate) fn route_chip(path: Option<&str>, quiet: bool) -> Option<(Route, &'static str, String)> {
     if quiet {
-        return Some((Route::Checking, "Checking connection\u{2026}".into()));
+        return Some((
+            Route::Checking,
+            "Checking\u{2026}",
+            "Checking connection\u{2026}".into(),
+        ));
     }
-    let text = crate::device_links::device::connection_path_label(path?)?;
-    let route = if crate::device_links::device::shown_path(path?) == "lan" {
-        Route::Lan
+    let full = crate::device_links::device::connection_path_label(path?)?;
+    Some(if crate::device_links::device::shown_path(path?) == "lan" {
+        (Route::Lan, "LAN", full.into())
     } else {
-        Route::Relay
-    };
-    Some((route, text.into()))
+        (Route::Relay, "Relay", full.into())
+    })
 }
 
 #[cfg(test)]

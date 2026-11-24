@@ -251,6 +251,7 @@ pub fn show_remote_control_dialog(
     if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
         title.set_title(&view.name);
     }
+    title.set_tooltip_text(Some("Time on the phone, and its battery level"));
     header.set_title_widget(Some(&title));
     // How the phone is connected: local network, direct, or relayed.
     let route = gtk::Label::builder()
@@ -271,7 +272,8 @@ pub fn show_remote_control_dialog(
     route_chip_box.append(&route);
     #[cfg(debug_assertions)]
     if debug_name().is_some() {
-        route.set_label("Local network");
+        route.set_label("LAN");
+        route.set_visible(!text_over(17.5));
         route_dot.set_css_classes(&["route-dot", "lan"]);
         route_chip_box.set_visible(true);
     }
@@ -280,8 +282,9 @@ pub fn show_remote_control_dialog(
         .icon_name("desklink-device-phone-symbolic")
         .valign(gtk::Align::Center)
         .build();
-    header.pack_start(&kind);
     header.pack_start(&route_chip_box);
+    // Sound and full screen side by side, tight: the title needs the room.
+    let header_tools = gtk::Box::builder().spacing(0).build();
     toolbar.add_top_bar(&header);
 
     // The phone's navigation keys in a floating pill under the picture, where
@@ -351,7 +354,7 @@ pub fn show_remote_control_dialog(
             ));
         });
     }
-    header.pack_end(&speaker);
+    header_tools.append(&speaker);
     // Full screen: F11, and Esc leaves it. The header and the buttons come
     // back whenever the pointer moves, so there is always a way back.
     let fullscreen_button = gtk::Button::builder()
@@ -368,7 +371,8 @@ pub fn show_remote_control_dialog(
             }
         }
     });
-    header.pack_end(&fullscreen_button);
+    header_tools.append(&fullscreen_button);
+    header.pack_start(&header_tools);
     // The phone's keys sit over the picture's bottom edge and fade away when
     // the pointer rests; moving it (or a key's focus) brings them back.
     let keys_revealer = gtk::Revealer::builder()
@@ -644,10 +648,12 @@ pub fn show_remote_control_dialog(
                                 chrome::route_chip(view.connection_path.as_deref(), view.quiet);
                             // At large text the phone's name needs the room.
                             chip.set_visible(shown.is_some() && !crate::window::large_text());
-                            if let Some((kind, text)) = shown {
-                                route.set_label(&text);
+                            if let Some((kind, short, full)) = shown {
+                                route.set_label(short);
+                                // Dot alone at larger text: the title needs the room.
+                                route.set_visible(!crate::window::large_text() && !text_over(17.5));
                                 dot.set_css_classes(&["route-dot", kind.css()]);
-                                chip.set_tooltip_text(Some(&text));
+                                chip.set_tooltip_text(Some(&full));
                             }
                         }
                         title.set_subtitle(&phone_status_line(
@@ -1319,19 +1325,28 @@ impl Drop for PaintWatch {
     }
 }
 
+/// Whether the UI font is over `px` pixels (the default is about 15).
+fn text_over(px: f64) -> bool {
+    let Some(settings) = gtk::Settings::default() else {
+        return false;
+    };
+    let Some(name) = settings.gtk_font_name() else {
+        return false;
+    };
+    let points =
+        gtk::pango::FontDescription::from_string(&name).size() as f64 / gtk::pango::SCALE as f64;
+    points * f64::from(settings.gtk_xft_dpi()) / 1024.0 / 72.0 > px
+}
+
 fn phone_status_line(
     battery: Option<&crate::device_links::device::BatteryStatus>,
     time: &str,
 ) -> String {
     match battery.filter(|battery| battery.current_charge >= 0) {
         Some(battery) => format!(
-            "{time} · Battery {}%{}",
+            "{time} · {}%{}",
             battery.current_charge,
-            if battery.is_charging {
-                " ⚡ charging"
-            } else {
-                ""
-            }
+            if battery.is_charging { " ⚡" } else { "" }
         ),
         None => time.to_string(),
     }
@@ -1663,7 +1678,7 @@ pub(crate) fn debug_show(
         ),
         "typing" => (SessionState::Viewing, None, Some("no-field"), None, true),
         "stopped" => (SessionState::Stopped, None, None, Some("stopped"), false),
-        "denied" => (SessionState::Stopped, None, None, Some("not-now"), false),
+        "denied" => (SessionState::Stopped, None, None, Some("declined"), false),
         _ => (SessionState::RequestingView, None, None, None, false),
     };
     if let Ok(mut all) = sessions().lock() {
@@ -1672,7 +1687,7 @@ pub(crate) fn debug_show(
         all.insert(device.clone(), session);
     }
     DEBUG_NAME.with(|name| {
-        name.replace(Some(("Pixel 9".into(), "12:41 \u{b7} Battery 82%".into())));
+        name.replace(Some(("Pixel 9".into(), "12:41 \u{b7} 82%".into())));
     });
     DEBUG_PICTURE.with(|slot| {
         slot.replace(picture.then(|| lock_screen().upcast()));
@@ -1716,13 +1731,13 @@ fn lock_screen() -> gdk::MemoryTexture {
 mod tests {
     use super::*;
 
-    /// The sound switch is in the header (with the window's own Minimise,
+    /// The sound switch is in the header, at its start so the title is centred in the room left (with the window's own Minimise,
     /// Maximise and Close), the phone's own keys alone in the floating pill
     /// under the picture, which is flat and in the stage's colours.
     #[test]
     fn the_header_holds_sound_and_the_pill_only_the_phone_keys() {
         let production = crate::source_scan::production(include_str!("remote_control.rs"));
-        assert!(production.contains("header.pack_end(&speaker);"));
+        assert!(production.contains("header_tools.append(&speaker);"));
         assert!(!production.contains("keys.append(&speaker);"));
         assert!(production.contains(".decoration_layout(\":minimize,maximize,close\")"));
         let css = include_str!("style.css");
@@ -2358,11 +2373,11 @@ mod tests {
         };
         assert_eq!(
             phone_status_line(Some(&battery(22, true)), "14:39"),
-            "14:39 · Battery 22% ⚡ charging"
+            "14:39 · 22% ⚡"
         );
         assert_eq!(
             phone_status_line(Some(&battery(80, false)), "14:39"),
-            "14:39 · Battery 80%"
+            "14:39 · 80%"
         );
         assert_eq!(
             phone_status_line(Some(&battery(-1, false)), "14:39"),
