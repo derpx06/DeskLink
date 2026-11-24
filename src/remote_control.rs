@@ -15,11 +15,17 @@ use std::rc::Rc;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::webrtc::remote_session::SessionState;
 
+mod chrome;
 mod strip;
 pub(crate) use strip::*;
 
 /// A press that moves less than this (in window pixels) is a tap, not a swipe.
 const TAP_SLOP: f64 = 8.0;
+/// The phone's keys and (full screen) the header fade after the pointer rests this long.
+/// The window's state poll: ten a second. It reads state only; input, drawing
+/// and resizing never wait for it, and nothing in it runs per video frame.
+const TICK: std::time::Duration = std::time::Duration::from_millis(100);
+const CHROME_IDLE: std::time::Duration = std::time::Duration::from_millis(2500);
 /// A still press held this long is a long-press.
 const LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(500);
 
@@ -241,17 +247,33 @@ pub fn show_remote_control_dialog(
         title.set_title(&name);
         title.set_subtitle(&line);
     }
+    // The phone's name from the first paint, not after the first tick.
+    if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
+        title.set_title(&view.name);
+    }
     header.set_title_widget(Some(&title));
     // How the phone is connected: local network, direct, or relayed.
     let route = gtk::Label::builder()
         .css_classes(["caption", "dim-label"])
         .valign(gtk::Align::Center)
+        .build();
+    let route_dot = gtk::Box::builder()
+        .css_classes(["route-dot", "checking"])
+        .valign(gtk::Align::Center)
+        .build();
+    let route_chip_box = gtk::Box::builder()
+        .spacing(6)
+        .css_classes(["route-chip"])
+        .valign(gtk::Align::Center)
         .visible(false)
         .build();
+    route_chip_box.append(&route_dot);
+    route_chip_box.append(&route);
     #[cfg(debug_assertions)]
     if debug_name().is_some() {
-        route.set_label("Wi-Fi \u{b7} 14 ms");
-        route.set_visible(true);
+        route.set_label("Local network");
+        route_dot.set_css_classes(&["route-dot", "lan"]);
+        route_chip_box.set_visible(true);
     }
     // Which kind of device this is: phone, tablet, …
     let kind = gtk::Image::builder()
@@ -259,7 +281,7 @@ pub fn show_remote_control_dialog(
         .valign(gtk::Align::Center)
         .build();
     header.pack_start(&kind);
-    header.pack_start(&route);
+    header.pack_start(&route_chip_box);
     toolbar.add_top_bar(&header);
 
     // The phone's navigation keys in a floating pill under the picture, where
@@ -268,18 +290,11 @@ pub fn show_remote_control_dialog(
         .spacing(6)
         .halign(gtk::Align::Center)
         .css_classes(["toolbar", "osd", "floating-toolbar"])
+        .tooltip_text("The phone\u{2019}s own navigation keys")
         .build();
     keys.update_property(&[gtk::accessible::Property::Label(
         "Phone buttons: Back, Home, Recent apps",
     )]);
-    // What this bar is: the phone's own navigation keys, not the computer's.
-    keys.append(
-        &gtk::Label::builder()
-            .label("Phone buttons")
-            .css_classes(["caption", "dim-label"])
-            .margin_start(6)
-            .build(),
-    );
     let mut nav_buttons = Vec::new();
     for (icon, tooltip, name) in [
         (
@@ -301,7 +316,7 @@ pub fn show_remote_control_dialog(
         let button = gtk::Button::builder()
             .icon_name(icon)
             .tooltip_text(tooltip)
-            .css_classes(["circular"])
+            .css_classes(["circular", "phone-key"])
             .sensitive(false)
             .build();
         button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
@@ -337,7 +352,33 @@ pub fn show_remote_control_dialog(
         });
     }
     header.pack_end(&speaker);
-    toolbar.add_bottom_bar(&keys);
+    // Full screen: F11, and Esc leaves it. The header and the buttons come
+    // back whenever the pointer moves, so there is always a way back.
+    let fullscreen_button = gtk::Button::builder()
+        .icon_name("view-fullscreen-symbolic")
+        .tooltip_text("Full screen (F11)")
+        .css_classes(["flat"])
+        .build();
+    fullscreen_button.update_property(&[gtk::accessible::Property::Label("Full screen")]);
+    fullscreen_button.connect_clicked({
+        let window = window.downgrade();
+        move |_| {
+            if let Some(window) = window.upgrade() {
+                window.set_fullscreened(!window.is_fullscreen());
+            }
+        }
+    });
+    header.pack_end(&fullscreen_button);
+    // The phone's keys sit over the picture's bottom edge and fade away when
+    // the pointer rests; moving it (or a key's focus) brings them back.
+    let keys_revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::Crossfade)
+        .transition_duration(100)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::End)
+        .reveal_child(true)
+        .child(&keys)
+        .build();
 
     let picture = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Contain)
@@ -367,13 +408,23 @@ pub fn show_remote_control_dialog(
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build();
-    loading.append(
-        &gtk::Spinner::builder()
-            .spinning(true)
-            .width_request(32)
-            .height_request(32)
-            .build(),
-    );
+    let loading_spinner = gtk::Spinner::builder()
+        .spinning(true)
+        .width_request(32)
+        .height_request(32)
+        .build();
+    loading.append(&loading_spinner);
+    let loading_icon = gtk::Image::builder()
+        .pixel_size(48)
+        .visible(false)
+        .css_classes(["dim-label"])
+        .build();
+    loading.append(&loading_icon);
+    let loading_head = gtk::Label::builder()
+        .css_classes(["title-3", "loading-head"])
+        .justify(gtk::Justification::Center)
+        .build();
+    loading.append(&loading_head);
     let loading_label = gtk::Label::builder()
         .wrap(true)
         .justify(gtk::Justification::Center)
@@ -392,6 +443,87 @@ pub fn show_remote_control_dialog(
     loading.append(&ask_again);
     let overlay = gtk::Overlay::builder().child(&picture).build();
     overlay.add_overlay(&loading);
+    overlay.add_overlay(&keys_revealer);
+    {
+        let hover = Rc::new(Cell::new(false));
+        let pill = gtk::EventControllerMotion::new();
+        pill.connect_enter({
+            let hover = Rc::clone(&hover);
+            move |_, _, _| hover.set(true)
+        });
+        pill.connect_leave({
+            let hover = Rc::clone(&hover);
+            move |_| hover.set(false)
+        });
+        keys.add_controller(pill);
+        let held_focus = Rc::new(Cell::new(false));
+        let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
+        let held_poke = Rc::clone(&held_focus);
+        let poke = {
+            let (revealer, toolbar, window, pending) = (
+                keys_revealer.downgrade(),
+                toolbar.downgrade(),
+                window.downgrade(),
+                Rc::clone(&pending),
+            );
+            Rc::new(move || {
+                let (Some(revealer), Some(toolbar)) = (revealer.upgrade(), toolbar.upgrade())
+                else {
+                    return;
+                };
+                revealer.set_reveal_child(true);
+                toolbar.set_reveal_top_bars(true);
+                if let Some(id) = pending.borrow_mut().take() {
+                    id.remove();
+                }
+                let (revealer, toolbar, window, slot) = (
+                    revealer.downgrade(),
+                    toolbar.downgrade(),
+                    window.clone(),
+                    Rc::clone(&pending),
+                );
+                let (hover, held_focus) = (Rc::clone(&hover), Rc::clone(&held_poke));
+                let id = glib::timeout_add_local_once(CHROME_IDLE, move || {
+                    slot.borrow_mut().take();
+                    let (Some(revealer), Some(toolbar)) = (revealer.upgrade(), toolbar.upgrade())
+                    else {
+                        return;
+                    };
+                    let focused = held_focus.get();
+                    if hover.get() || focused {
+                        return;
+                    }
+                    revealer.set_reveal_child(false);
+                    if window.upgrade().is_some_and(|w| w.is_fullscreen()) {
+                        toolbar.set_reveal_top_bars(false);
+                    }
+                });
+                *pending.borrow_mut() = Some(id);
+            })
+        };
+        let motion = gtk::EventControllerMotion::new();
+        motion.set_propagation_phase(gtk::PropagationPhase::Capture);
+        motion.connect_motion({
+            let poke = Rc::clone(&poke);
+            move |_, _, _| poke()
+        });
+        overlay.add_controller(motion);
+        // A key's focus (keyboard) shows them too.
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_contains_focus_notify({
+            let (poke, held_focus) = (Rc::clone(&poke), Rc::clone(&held_focus));
+            move |focus| {
+                held_focus.set(focus.contains_focus());
+                poke();
+            }
+        });
+        keys.add_controller(focus);
+        window.connect_fullscreened_notify({
+            let poke = Rc::clone(&poke);
+            move |_| poke()
+        });
+        poke();
+    }
     toolbar.set_content(Some(&overlay));
 
     // A screen the phone offered is already being started under its id.
@@ -455,7 +587,7 @@ pub fn show_remote_control_dialog(
         .map(|(button, tooltip)| (button.downgrade(), tooltip))
         .collect();
 
-    // State, picture and status, refreshed ~30 times a second.
+    // State, picture and status, refreshed ten times a second ([`TICK`]).
     {
         let device = Rc::clone(&device);
         let daemon = daemon.clone();
@@ -474,17 +606,22 @@ pub fn show_remote_control_dialog(
         let control_on_was = Cell::new(false);
         let title = title.downgrade();
         let route = route.downgrade();
+        let route_chip_box = route_chip_box.downgrade();
+        let route_dot = route_dot.downgrade();
+        let loading_icon = loading_icon.downgrade();
+        let loading_head = loading_head.downgrade();
+        let loading_spinner = loading_spinner.downgrade();
         let kind = kind.downgrade();
         let tick = Cell::new(0u32);
         let lease_was = Cell::new(false);
         let (keys, im) = (keys.downgrade(), im.downgrade());
         let paint_watch: RefCell<Option<PaintWatch>> = RefCell::default();
-        glib::timeout_add_local(std::time::Duration::from_millis(33), move || {
+        glib::timeout_add_local(TICK, move || {
             let (Some(picture), Some(status)) = (picture.upgrade(), status.upgrade()) else {
                 return glib::ControlFlow::Break;
             };
             tick.set(tick.get().wrapping_add(1));
-            if tick.get() % 30 == 1 {
+            if tick.get() % 10 == 1 {
                 if let Some(title) = title.upgrade() {
                     if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
                         link_ready.set(view.feature_transport_ready);
@@ -498,14 +635,20 @@ pub fn show_remote_control_dialog(
                                 &view.device_type,
                             )));
                         }
-                        if let Some(route) = route.upgrade() {
-                            let text = view
-                                .connection_path
-                                .as_deref()
-                                .and_then(crate::device_links::device::connection_path_label);
+                        if let (Some(chip), Some(route), Some(dot)) = (
+                            route_chip_box.upgrade(),
+                            route.upgrade(),
+                            route_dot.upgrade(),
+                        ) {
+                            let shown =
+                                chrome::route_chip(view.connection_path.as_deref(), view.quiet);
                             // At large text the phone's name needs the room.
-                            route.set_visible(text.is_some() && !crate::window::large_text());
-                            route.set_label(text.unwrap_or_default());
+                            chip.set_visible(shown.is_some() && !crate::window::large_text());
+                            if let Some((kind, text)) = shown {
+                                route.set_label(&text);
+                                dot.set_css_classes(&["route-dot", kind.css()]);
+                                chip.set_tooltip_text(Some(&text));
+                            }
                         }
                         title.set_subtitle(&phone_status_line(
                             view.battery_status.as_ref(),
@@ -655,6 +798,25 @@ pub fn show_remote_control_dialog(
             if let (Some(loading), Some(label)) = (loading.upgrade(), loading_label.upgrade()) {
                 loading.set_visible(waiting);
                 label.set_label(notice.as_ref().map_or(&connecting, |n| &n.text));
+                let named = chrome::screen_state(&Seen {
+                    state,
+                    gave_up,
+                    timed_out: restarter.borrow().timed_out(),
+                    has_picture: paintable.is_some(),
+                    ended: ended.as_deref(),
+                    ..Seen::default()
+                });
+                if let (Some(head), Some(icon), Some(spinner)) = (
+                    loading_head.upgrade(),
+                    loading_icon.upgrade(),
+                    loading_spinner.upgrade(),
+                ) {
+                    head.set_label(named.heading());
+                    icon.set_icon_name(named.icon());
+                    icon.set_visible(named.is_final());
+                    spinner.set_visible(!named.is_final());
+                    spinner.set_spinning(waiting && !named.is_final());
+                }
             }
             let strip = !waiting && notice.is_some();
             if strip != status.is_revealed() {
@@ -969,6 +1131,21 @@ pub fn show_remote_control_dialog(
         }
         let (send, device, sent) = (Rc::clone(&send), Rc::clone(&device), Rc::clone(&sent));
         keys.connect_key_pressed(move |controller, keyval, _, state| {
+            // This window's own: full screen on F11, Esc leaves it (Esc is
+            // the phone's only when the window is not full screen).
+            if let Some(window) = controller
+                .widget()
+                .and_then(|widget| widget.downcast::<gtk::Window>().ok())
+            {
+                if keyval == Key::F11 {
+                    window.set_fullscreened(!window.is_fullscreen());
+                    return glib::Propagation::Stop;
+                }
+                if keyval == Key::Escape && window.is_fullscreen() {
+                    window.set_fullscreened(false);
+                    return glib::Propagation::Stop;
+                }
+            }
             if !remote_control_lease_active(device.as_str()) {
                 let focus_on_button = controller
                     .widget()
@@ -1555,23 +1732,20 @@ mod tests {
         assert!(production.contains("Play the phone\\u{2019}s sound here"));
     }
 
-    /// The window is a normal, maximisable one: true full screen (which hid
-    /// the header, the only way back, with no way to minimise) is gone, and
-    /// nothing hides the header, so it stays revealed when maximised too.
+    /// Full screen (F11, or the header button) used to be refused because it
+    /// hid the header, the only way back. It is allowed now only with a way
+    /// back that needs no header: Esc and F11 leave it, and the header and the
+    /// phone's keys return with any pointer motion.
     #[test]
-    fn the_window_never_goes_full_screen_or_hides_its_header() {
+    fn full_screen_always_has_a_way_back() {
         let production = crate::source_scan::production(include_str!("remote_control.rs"));
-        for gone in [
-            ".fullscreen()",
-            "unfullscreen",
-            "is_fullscreen",
-            "fullscreened",
-            "set_reveal_top_bars",
-            "view-fullscreen",
-        ] {
-            assert!(!production.contains(gone), "{gone}");
-        }
-        assert!(!production.contains("\"Full screen\""));
+        assert!(production.contains("keyval == Key::F11"));
+        assert!(production.contains("keyval == Key::Escape && window.is_fullscreen()"));
+        assert!(production.contains("connect_motion"));
+        assert!(production.contains("toolbar.set_reveal_top_bars(true)"));
+        // Hidden only after the pointer rested, and only when full screen.
+        assert!(production.contains("w.is_fullscreen()"));
+        assert!(production.contains(".decoration_layout(\":minimize,maximize,close\")"));
     }
 
     /// (A COPY-2 pin for this window's own buttons; the rest of the desk is

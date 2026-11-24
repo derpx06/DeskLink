@@ -1080,3 +1080,99 @@ fn the_files_page_asks_for_the_selected_phones_rows_only() {
         "no unfiltered list of every phone's transfers"
     );
 }
+
+/// The Phone Screen window builds and shows each named state over a made-up
+/// session (a picture for live, the waiting scene otherwise). With
+/// `DESKLINK_SHOT_DIR` set it also saves `phone-screen-<mode>.png` there.
+/// (Skipped without a display.)
+#[test]
+fn the_phone_screen_window_shows_each_state() {
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        // The app's look, as `install_brand_styles` loads it.
+        let display = gtk::gdk::Display::default().expect("a display");
+        for (name, priority) in [("style.css", 600), ("ui-kit.css", 600)] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, priority);
+        }
+        let palette = gtk::CssProvider::new();
+        let dark = std::env::var_os("DESKLINK_SHOT_LIGHT").is_none();
+        adw::StyleManager::default().set_color_scheme(if dark {
+            adw::ColorScheme::ForceDark
+        } else {
+            adw::ColorScheme::ForceLight
+        });
+        palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.present();
+        let pump = |ms: u64| {
+            let context = glib::MainContext::default();
+            for _ in 0..ms / 10 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let shot_dir = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from);
+        for (mode, wait) in [
+            ("live", 300),
+            ("connecting", 300),
+            ("viewonly", 300),
+            ("denied", 3600),
+            ("stopped", 3600),
+        ] {
+            crate::remote_control::debug_show(
+                daemon.clone(),
+                "shot-phone".into(),
+                &window,
+                "close",
+            );
+            let opened = std::time::Instant::now();
+            crate::remote_control::debug_show(daemon.clone(), "shot-phone".into(), &window, mode);
+            // First paint: mapped (a scene with the name is up) within a
+            // few main-loop turns, long before any video frame or tick.
+            let context = glib::MainContext::default();
+            let mapped = || {
+                gtk::Window::list_toplevels()
+                    .into_iter()
+                    .any(|w| w.has_css_class("remote-window") && w.is_mapped())
+            };
+            while !mapped() && opened.elapsed() < std::time::Duration::from_secs(2) {
+                context.iteration(false);
+            }
+            let first_paint = opened.elapsed();
+            eprintln!("[test] phone screen {mode}: mapped after {first_paint:?}");
+            assert!(
+                first_paint < std::time::Duration::from_millis(500),
+                "{mode} opened slowly"
+            );
+            pump(wait);
+            let remote = gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                .find(|w| w.has_css_class("remote-window"))
+                .expect("the phone screen window");
+            if let (Some(dir), Some(renderer)) = (&shot_dir, remote.renderer()) {
+                let paintable = gtk::WidgetPaintable::new(Some(&remote));
+                let snapshot = gtk::Snapshot::new();
+                paintable.snapshot(
+                    &snapshot,
+                    f64::from(remote.width()),
+                    f64::from(remote.height()),
+                );
+                let node = snapshot.to_node().expect("a render node");
+                renderer
+                    .render_texture(node, None)
+                    .save_to_png(dir.join(format!("phone-screen-{mode}.png")))
+                    .expect("the screenshot is saved");
+            }
+        }
+        crate::remote_control::debug_show(daemon, "shot-phone".into(), &window, "close");
+    });
+}

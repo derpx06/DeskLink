@@ -146,6 +146,9 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_on_stage_dim", "#b4b4bd", "#b4b4bd"),
     ("dl_stage_raised", "#1d1e22", "#1d1e22"),
     ("dl_stage_ring", "#a9b8ff", "#a9b8ff"),
+    // Status dots on the stage (the stage is dark in both styles).
+    ("dl_stage_ok", "#7ddc9c", "#7ddc9c"),
+    ("dl_stage_warn", "#e8c166", "#e8c166"),
 ];
 
 /// A named look ("Theme" in Settings): the palette of grounds, surfaces,
