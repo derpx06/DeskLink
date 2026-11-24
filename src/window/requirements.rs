@@ -1968,9 +1968,23 @@ mod tests {
                 w.widget_name() == "finish-setup" && w.is_mapped()
             })
             .expect("the Finish setting up card");
+            // Terminal access is the card's first step, so it is the line itself
+            // (the title and its own fix button), which the list under it does not
+            // repeat; it would be a named row only if another step came first.
             assert!(
-                find(&card, &|w| w.widget_name() == "terminal-access").is_some(),
-                "terminal access is listed"
+                find(&card, &|w| w
+                    .downcast_ref::<gtk::Label>()
+                    .is_some_and(|l| l.label() == "Terminal access is off for Pixel 9"))
+                .is_some()
+                    || find(&card, &|w| w.widget_name() == "terminal-access").is_some(),
+                "terminal access is listed, as the line or a row"
+            );
+            assert!(
+                find(&card, &|w| w
+                    .downcast_ref::<gtk::Label>()
+                    .is_some_and(|l| l.label() == "Open Privacy and security"))
+                .is_some(),
+                "and its fix is one click from the line"
             );
             // Keyboard: Tab goes from fix to fix, not through every line of words.
             assert!(
