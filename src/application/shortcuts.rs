@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(find.keys, "Ctrl+K");
         assert_eq!(
             find.subtitle.as_deref(),
-            Some("Actions, pages, phones, files, notes, settings")
+            Some("Actions, pages, devices, files, notes, settings")
         );
         let help = general
             .items

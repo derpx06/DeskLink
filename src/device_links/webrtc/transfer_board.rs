@@ -953,7 +953,7 @@ mod tests {
         let token = super::super::file_lane::issue_token(id, device).unwrap();
         assert!(begin(row(id, device, false, 9 << 20)));
         set_retry_source(id, PathBuf::from("/tmp/x"));
-        finish_device(device, "The phone was unpaired");
+        finish_device(device, "The device was unpaired");
         assert!(!super::super::file_lane::spend_token_for_test(
             &token, id, device
         ));

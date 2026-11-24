@@ -162,7 +162,7 @@ fn jargon_is_found_as_whole_words_and_capitals() {
     assert!(!super::has_jargon("Turn on Bluetooth and Wi-Fi"));
     assert!(!super::has_jargon("Lock the screen when the ice melts"));
     assert!(
-        !super::has_jargon("Unpaired peerless phones"),
+        !super::has_jargon("Unpaired peerless devices"),
         "whole words only"
     );
     let found = shown_strings(

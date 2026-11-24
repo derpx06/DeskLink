@@ -454,7 +454,7 @@ fn waiting_card(view: &PairView, device: &DeviceView) -> gtk::Box {
         "desklink-directory-sync-symbolic",
         &format!("Waiting for {}", device.name),
         Some(
-            "Open DeskLink on the phone and choose where its Bucket goes. You can add things \
+            "Open DeskLink on the device and choose where its Bucket goes. You can add things \
              here already.",
         ),
     );

@@ -32,7 +32,7 @@ fn the_connection_banners_wrap_instead_of_cutting_their_words() {
     crate::test_display::run(|| {
         let info = crate::device_links::device_info::DeviceInfo::local(
             "p".into(),
-            "A phone with a name that goes on and on and on".into(),
+            "A device with a name that goes on and on and on".into(),
         );
         let device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
         let banner = reconnecting_row(&device);

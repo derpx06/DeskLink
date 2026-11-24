@@ -500,7 +500,7 @@ impl ObjectImpl for DesklinkWindow {
                         return;
                     }
                     let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) else {
-                        window.show_feature_toast("Pair a phone to send files");
+                        window.show_feature_toast("Pair a device to send files");
                         return;
                     };
                     let device = window
@@ -520,7 +520,7 @@ impl ObjectImpl for DesklinkWindow {
                                 None => pick_and_send_files(&daemon, &id, window),
                             }
                         }
-                        _ => window.show_feature_toast("Pair a phone to send files"),
+                        _ => window.show_feature_toast("Pair a device to send files"),
                     }
                 })
                 .build(),

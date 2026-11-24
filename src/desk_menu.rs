@@ -92,7 +92,7 @@ pub(crate) fn tooltip(devices: &[DeviceView]) -> String {
         .map(header_words)
         .collect();
     if lines.is_empty() {
-        "No phone paired".to_string()
+        "No device paired".to_string()
     } else {
         lines.join("\n")
     }
@@ -194,8 +194,11 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
             .icon("audio-volume-high-symbolic"),
     );
     menu.push(
-        TrayEntry::action("Lock phone", format!("lock:{}", phone.id))
-            .icon("system-lock-screen-symbolic"),
+        TrayEntry::action(
+            format!("Lock {}", crate::peer_words::peer_noun(&phone.device_type)),
+            format!("lock:{}", phone.id),
+        )
+        .icon("system-lock-screen-symbolic"),
     );
     menu.push(
         TrayEntry::action("Send files…", format!("send-files:{}", phone.id))
@@ -211,8 +214,11 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST,
     ) {
         menu.push(
-            TrayEntry::action("Phone screen…", format!("show-screen:{}", phone.id))
-                .icon("video-display-symbolic"),
+            TrayEntry::action(
+                format!("Screen of {}…", phone.name),
+                format!("show-screen:{}", phone.id),
+            )
+            .icon("video-display-symbolic"),
         );
     }
     if let Some(media) = phone
@@ -365,7 +371,7 @@ pub(crate) fn entries(
     let phones: Vec<&DeviceView> = devices.iter().filter(|device| device.trusted).collect();
     if phones.is_empty() {
         menu.push(TrayEntry::Header {
-            label: "No phone paired".into(),
+            label: "No device paired".into(),
             icon: "phone-symbolic".into(),
         });
         menu.push(TrayEntry::Separator);
@@ -983,7 +989,7 @@ mod tests {
             !offered
                 .iter()
                 .any(|action| action.ends_with(":p2") && action.starts_with("ring")),
-            "not for a phone that is away"
+            "not for a device that is away"
         );
         assert!(menu.contains(&TrayEntry::Header {
             label: "Phone p1 · Connected · 82% ⚡".into(),
@@ -997,7 +1003,7 @@ mod tests {
                 .count(),
             2
         );
-        assert_eq!(tooltip(&[]), "No phone paired");
+        assert_eq!(tooltip(&[]), "No device paired");
         assert_eq!(tray_icon(&[phone("p9", true)]), crate::tray::ICON_CONNECTED);
         assert_eq!(tray_icon(&[phone("p9", false)]), crate::tray::ICON_OFFLINE);
     }

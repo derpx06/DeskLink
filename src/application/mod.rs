@@ -682,7 +682,7 @@ pub(crate) fn session_line(device: &crate::device_links::device::DeviceView) -> 
         match (sound.sending.as_deref(), sound.hearing.as_deref()) {
             (Some("mic"), _) => Some("sending its microphone"),
             (Some(_), _) => Some("sending its sound"),
-            (None, Some(_)) if sound.hearing_live => Some("playing the phone's sound"),
+            (None, Some(_)) if sound.hearing_live => Some("playing the device's sound"),
             _ => None,
         }
     });

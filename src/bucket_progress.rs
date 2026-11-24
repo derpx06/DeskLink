@@ -248,7 +248,7 @@ impl Summary {
     /// "12 MB/s · about 4 min left", "12 MB/s", "Waiting…", "Paused".
     pub(crate) fn rate_line(&self) -> String {
         if self.paused {
-            return "Paused · resumes when the phone is back".to_string();
+            return "Paused · resumes when the device is back".to_string();
         }
         if self.speed < 1.0 {
             return "Waiting…".to_string();
@@ -591,7 +591,7 @@ fn tick(app: &crate::application::DesklinkApplication) -> bool {
                     .find(|device| device.id == sync.device)
             })
             .map(|device| device.name)
-            .unwrap_or_else(|| "your phone".to_string());
+            .unwrap_or_else(|| "your device".to_string());
         let notification = gio::Notification::new("Bucket up to date");
         notification.set_body(Some(&ended_words(sync, &name)));
         notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));

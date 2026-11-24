@@ -178,8 +178,8 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
 fn all_actions_tile() -> gtk::Button {
     let all = quick_tile("desklink-more-horiz-symbolic", "All actions", "grey");
     all.set_widget_name("home-see-all");
-    describe(&all, "Every action DeskLink has for this phone");
-    all.set_tooltip_text(Some("Every action DeskLink has for this phone"));
+    describe(&all, "Every action DeskLink has for this device");
+    all.set_tooltip_text(Some("Every action DeskLink has for this device"));
     all.set_action_name(Some("win.show-page"));
     all.set_action_target_value(Some(&"actions".to_variant()));
     all

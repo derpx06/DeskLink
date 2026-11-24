@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(
             info.effective_caps().into_iter().collect::<Vec<_>>(),
             list(&["dnd.host", "glide.receive", SCREEN_VIEW]),
-            "a phone receives Glide and hosts nothing a desktop hosts, tablet or not"
+            "a device receives Glide and hosts nothing a desktop hosts, tablet or not"
         );
         // Without caps: the halves of its kind come with its lists.
         info.caps.clear();

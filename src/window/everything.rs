@@ -350,7 +350,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             Group::Screen,
             "desklink-mobile-screen-share-symbolic",
             format!("{} screen", facts.kind),
-            format!("See and control {name} in a window here. The phone asks you first."),
+            format!("See and control {name} in a window here. The device asks you first."),
             screen
                 .clone()
                 .or_else(|| need("plugins"))
@@ -653,7 +653,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "widgets",
         Group::Computer,
         "desklink-device-phone-symbolic",
-        "Tiles and widgets (on the phone)".into(),
+        "Tiles and widgets (on the device)".into(),
         format!(
             "On {name}: touch and hold the home screen to add DeskLink widgets, and edit Quick \
              Settings to add its tiles."
@@ -666,8 +666,8 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "pair",
         Group::Help,
         "desklink-qr-code-scanner-symbolic",
-        "Pair another phone".into(),
-        "Add a phone or tablet: this computer shows a code to scan.".into(),
+        "Pair another device".into(),
+        "Add a device: this computer shows a code to scan.".into(),
         open("Show a code", Target::Action(Action::PairAnother)),
     );
     add(
@@ -683,14 +683,14 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         Group::Help,
         "desklink-wifi-symbolic",
         "Can't connect?".into(),
-        "Put both on the same Wi-Fi and keep DeskLink open on the phone.".into(),
+        "Put both on the same Wi-Fi and keep DeskLink open on the device.".into(),
         if phone.reach == Reach::Offline {
             ready(
                 "Try again",
                 Go::Do(Do::Fix(Fix::Reconnect(phone.id.clone()))),
             )
         } else {
-            ready("Search for phones", Go::Do(Do::Discover))
+            ready("Search for devices", Go::Do(Do::Discover))
         },
     );
     add(
@@ -698,7 +698,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         Group::Help,
         "desklink-schedule-symbolic",
         "Connection history".into(),
-        "When your phones connected.".into(),
+        "When your devices connected.".into(),
         open("Open history", Target::Action(Action::History)),
     );
     add(
@@ -1798,7 +1798,7 @@ mod tests {
             ("copy on one", "Clipboard"),
             ("notes on both", "Notes"),
             ("terminals on both", "Terminals"),
-            ("quick settings tiles", "Tiles and widgets (on the phone)"),
+            ("quick settings tiles", "Tiles and widgets (on the device)"),
             ("alerts on", "This computer's notifications on Pixel 9"),
             ("music", "Music and videos"),
             ("ping", "Send a nudge"),

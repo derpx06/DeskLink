@@ -502,7 +502,7 @@ impl DesktopWebRtcPeer {
                     Ok(())
                 } else {
                     Err(
-                        "The connection to the phone is too busy; try again in a moment"
+                        "The connection to the device is too busy; try again in a moment"
                             .to_string(),
                     )
                 };

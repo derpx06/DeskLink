@@ -708,7 +708,7 @@ impl Worker {
                     if copy.exists() && !trash(&copy) {
                         tell(&Report {
                             refused: Some(
-                                "There is no trash to put the phone's copy in, so it was kept as a file here."
+                                "There is no trash to put the device's copy in, so it was kept as a file here."
                                     .to_string(),
                             ),
                             ..Report::default()

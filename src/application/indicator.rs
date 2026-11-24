@@ -93,12 +93,14 @@ impl DesklinkApplication {
                         .devices()
                         .into_iter()
                         .find(|device| device.id == offer.device)
-                        .map_or(offer.name.clone(), |device| device.name);
+                        .map_or(offer.name.clone(), |device| {
+                            crate::peer_words::peer_label(&device.name, &device.device_type)
+                        });
                     let notification = crate::application::desk_notification(&format!(
                         "{phone} wants to share a Bucket"
                     ));
                     notification.set_body(Some(
-                        "One place for files, pictures, text and links on the phone and the computer.",
+                        "One place for files, pictures, text and links on the device and the computer.",
                     ));
                     notification.add_button_with_target_value(
                         "Turn on",
@@ -125,7 +127,10 @@ impl DesklinkApplication {
                         .devices()
                         .into_iter()
                         .find(|known| known.id == device)
-                        .map_or_else(|| "A phone".to_string(), |known| known.name);
+                        .map_or_else(
+                            || "A device".to_string(),
+                            |known| crate::peer_words::peer_label(&known.name, &known.device_type),
+                        );
                     let notification =
                         gio::Notification::new(&format!("{phone} wants to show this screen"));
                     notification.set_body(Some("Approve it in the window that just opened."));
@@ -144,7 +149,10 @@ impl DesklinkApplication {
                         .devices()
                         .into_iter()
                         .find(|known| known.id == device)
-                        .map_or_else(|| "the phone".to_string(), |known| known.name);
+                        .map_or_else(
+                            || "the device".to_string(),
+                            |known| crate::peer_words::peer_label(&known.name, &known.device_type),
+                        );
                     let notification = gio::Notification::new(&format!(
                         "This screen couldn't be shown on {phone}"
                     ));
@@ -157,7 +165,7 @@ impl DesklinkApplication {
                 // on: it cannot report text fields until restarted. Said once.
                 if crate::device_links::webrtc::text_focus::take_restart_hint() {
                     let notification =
-                        gio::Notification::new("Restart Chrome once for the phone keyboard");
+                        gio::Notification::new("Restart Chrome once for the device keyboard");
                     notification.set_body(Some(
                         "Chrome and apps like VS Code that were already open can't tell DeskLink \
                          when you click a text field. Restart them once and the phone keyboard \
@@ -183,7 +191,10 @@ impl DesklinkApplication {
                         .devices()
                         .into_iter()
                         .find(|known| known.id == device)
-                        .map_or_else(|| "your phone".to_string(), |known| known.name);
+                        .map_or_else(
+                            || "your device".to_string(),
+                            |known| crate::peer_words::peer_label(&known.name, &known.device_type),
+                        );
                     let notification = gio::Notification::new(&format!(
                         "DeskLink is asking to move your mouse to {phone} (Glide)"
                     ));
@@ -231,7 +242,12 @@ impl DesklinkApplication {
                         .devices()
                         .into_iter()
                         .find(|device| device.id == ask.device)
-                        .map_or_else(|| "Your phone".to_string(), |device| device.name);
+                        .map_or_else(
+                            || "Your device".to_string(),
+                            |device| {
+                                crate::peer_words::peer_label(&device.name, &device.device_type)
+                            },
+                        );
                     let Some(title) = crate::device_links::asks::prompt(&phone, ask.key) else {
                         continue;
                     };
@@ -340,10 +356,10 @@ impl DesklinkApplication {
         notices.set_seen(seen);
         notices.set_lanes(board::lanes());
         let name_of = |id: &str| {
-            devices
-                .iter()
-                .find(|device| device.id == id)
-                .map_or_else(|| "your phone".to_string(), |device| device.name.clone())
+            devices.iter().find(|device| device.id == id).map_or_else(
+                || "your device".to_string(),
+                |device| crate::peer_words::peer_label(&device.name, &device.device_type),
+            )
         };
         let actions = notices.look(std::time::Instant::now(), &rows, &news, &name_of, &|id| {
             board::note(id)

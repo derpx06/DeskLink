@@ -507,7 +507,7 @@ pub(crate) fn phone_released(device_id: &str, packet: &NetworkPacket) {
     };
     static RELEASES: Buckets = Buckets::new(RELEASES_PER_SECOND, Duration::from_secs(1));
     if !RELEASES.allow(device_id) {
-        log_limited("release-rate", "Too many releases from a phone; dropped");
+        log_limited("release-rate", "Too many releases from a device; dropped");
         return;
     }
     send_command(Command::Released {

@@ -151,7 +151,7 @@ impl X11Desktop {
             .map_err(|error| format!("Could not read the X keyboard mapping: {error}"))?;
         if !xtest {
             eprintln!(
-                "[DeskLink] This X server has no XTest extension: the phone can watch this desktop but not control it"
+                "[DeskLink] This X server has no XTest extension: the device can watch this desktop but not control it"
             );
         }
         Ok(Self {
@@ -188,7 +188,9 @@ impl X11Desktop {
 
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<(), String> {
         if !self.xtest {
-            return Err("This X server has no XTest extension, so the phone can only watch".into());
+            return Err(
+                "This X server has no XTest extension, so the device can only watch".into(),
+            );
         }
         self.sent(
             self.conn

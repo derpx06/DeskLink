@@ -1035,7 +1035,7 @@ mod tests {
             assert_eq!(
                 watcher.join().unwrap(),
                 (40, 120),
-                "round {round}: the claim was seen released with the phone's size"
+                "round {round}: the claim was seen released with the device's size"
             );
         }
     }

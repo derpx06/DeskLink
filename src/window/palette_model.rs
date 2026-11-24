@@ -72,7 +72,7 @@ impl Group {
             Self::Actions => "Actions",
             Self::Pages => "Go to",
             Self::Features => "Features",
-            Self::Phones => "Phones",
+            Self::Phones => "Devices",
             Self::Terminals => "Terminals",
             Self::Files => "Recent files",
             Self::Notes => "Notes",
@@ -739,8 +739,8 @@ fn desk_action(action: Action) -> Item {
             Some("<control><shift>d"),
         ),
         Action::PairAnother => (
-            "Pair another phone",
-            "Add a phone or tablet",
+            "Pair another device",
+            "Add a device",
             "desklink-add-symbolic",
             "connect new device qr code",
             Some("<control>n"),
@@ -754,7 +754,7 @@ fn desk_action(action: Action) -> Item {
         ),
         Action::History => (
             "Connection history",
-            "When your phones connected",
+            "When your devices connected",
             "desklink-history-symbolic",
             "log connections",
             Some("<control>h"),
@@ -1219,7 +1219,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
     let phone = sources
         .phone
         .as_ref()
-        .map_or("your phone", |phone| &phone.name);
+        .map_or("your device", |phone| &phone.name);
     for row in &super::prefs::ROWS {
         let Some(page) = sources.settings.iter().find(|page| page.index == row.group) else {
             continue;
@@ -1261,8 +1261,8 @@ pub(crate) fn scope_line(paired: bool, phone: Option<&PhoneState>) -> String {
                 .clone()
                 .unwrap_or_else(|| format!("{} is away", phone.name)),
         ),
-        None if paired => "No phone is selected".to_string(),
-        None => "Pair a phone to send it files and use its actions".to_string(),
+        None if paired => "No device is selected".to_string(),
+        None => "Pair a device to send it files and use its actions".to_string(),
     }
 }
 
@@ -1568,7 +1568,7 @@ mod tests {
             "Lock phone",
             "New note",
             "New terminal",
-            "Pair another phone",
+            "Pair another device",
         ] {
             assert!(
                 actions.contains(&wanted.to_string()),
@@ -1612,7 +1612,7 @@ mod tests {
                 .find(|item| item.title == "Send files")
                 .unwrap();
             assert_eq!(send.subtitle, why, "the row says it");
-            for desk in ["New note", "New terminal", "Pair another phone"] {
+            for desk in ["New note", "New terminal", "Pair another device"] {
                 assert!(!blocked.iter().any(|(title, _)| title == desk), "{desk}");
             }
             let line = scope_line(true, Some(&phone));
@@ -1698,7 +1698,7 @@ mod tests {
                 "New note",
                 "New terminal",
                 "Dial a number",
-                "Pair another phone",
+                "Pair another device",
                 "Get started",
                 "Connection history",
                 "Keyboard shortcuts",
@@ -1710,7 +1710,7 @@ mod tests {
             titles_of(&items, Group::Pages),
             ["Notes & clipboard", "Settings"]
         );
-        assert!(scope_line(false, None).starts_with("Pair a phone"));
+        assert!(scope_line(false, None).starts_with("Pair a device"));
     }
 
     #[test]
@@ -1740,7 +1740,7 @@ mod tests {
         assert_eq!(first("find my"), "Ring phone", "by a keyword");
         assert_eq!(first("hand"), "Hand off");
         assert_eq!(first("shell"), "New terminal");
-        assert_eq!(first("pair"), "Pair another phone");
+        assert_eq!(first("pair"), "Pair another device");
     }
 
     #[test]
@@ -1913,7 +1913,7 @@ mod tests {
                 .and_then(|i| i.accel)
         };
         assert_eq!(accel_of("Send files"), Some("<control>o"));
-        assert_eq!(accel_of("Pair another phone"), Some("<control>n"));
+        assert_eq!(accel_of("Pair another device"), Some("<control>n"));
         assert_eq!(accel_of("Connection history"), Some("<control>h"));
         assert_eq!(accel_of("Keyboard shortcuts"), Some("<control>question"));
     }

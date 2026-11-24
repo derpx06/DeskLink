@@ -729,7 +729,7 @@ mod tests {
         forget_peer(peer);
         assert!(
             !peer_blocked(peer, now),
-            "a phone paired again starts clean"
+            "a device paired again starts clean"
         );
         assert_eq!(
             grants()

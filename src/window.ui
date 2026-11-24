@@ -52,7 +52,7 @@
                       <object class="AdwHeaderBar">
                         <property name="title-widget">
                           <object class="AdwWindowTitle">
-                            <property name="title" translatable="yes">Pair a phone</property>
+                            <property name="title" translatable="yes">Pair a device</property>
                           </object>
                         </property>
                         <child type="start">
@@ -433,11 +433,11 @@
   <menu id="primary_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Pair a phone…</attribute>
+        <attribute name="label" translatable="yes">_Pair a device…</attribute>
         <attribute name="action">win.pair-new</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Search for phones</attribute>
+        <attribute name="label" translatable="yes">_Search for devices</attribute>
         <attribute name="action">win.discover</attribute>
       </item>
     </section>

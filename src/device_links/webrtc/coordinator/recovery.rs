@@ -258,7 +258,7 @@ fn sign(
     );
     thread::spawn(move || {
         if let Err(error) = start_initiator(binding, sessions, config, devices, events) {
-            eprintln!("[DeskLink] Reconnecting at a sign of the phone failed: {error}");
+            eprintln!("[DeskLink] Reconnecting at a sign of the device failed: {error}");
         }
     });
 }

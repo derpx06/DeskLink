@@ -272,7 +272,7 @@ impl DesklinkWindow {
         for done in &finished {
             let device = names
                 .get(&done.device_id)
-                .map_or("your phone", String::as_str);
+                .map_or("your device", String::as_str);
             self.announce_transfer(done, device);
         }
         // "Received here" has a new entry.

@@ -11,7 +11,10 @@
 /// itself, and its files, are the trust store's own business
 /// (`Config::untrust_device`).
 pub(crate) fn forget_peer(device_id: &str) {
-    crate::device_links::webrtc::transfer_board::finish_device(device_id, "The phone was unpaired");
+    crate::device_links::webrtc::transfer_board::finish_device(
+        device_id,
+        "The device was unpaired",
+    );
     forget_identity_state(device_id);
     forget_live_and_connection_state(device_id);
 }

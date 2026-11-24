@@ -168,7 +168,7 @@ fn a_standing_problem_stays_in_the_banner_until_it_is_dismissed_or_fixed() {
         // Another problem still shows, and a fix hides its banner.
         broken(true, false);
         assert!(window.assert_sticky_notice());
-        assert!(banner.title().contains("Phones cannot connect"));
+        assert!(banner.title().contains("Devices cannot connect"));
         // What to install is behind the button, never in the words.
         assert!(!banner.title().contains("Install:") && !banner.title().contains("sudo"));
         assert!(banner.title().contains(INSTALL_HINT));
@@ -371,7 +371,7 @@ fn daemon_errors_read_as_plain_words() {
 
     let (refused, lasting) =
         friendly_error("connect 10.0.0.2:1716: Connection refused (os error 111)");
-    assert!(refused.starts_with("The phone refused"), "{refused}");
+    assert!(refused.starts_with("The device refused"), "{refused}");
     assert!(!lasting);
     assert!(friendly_error("Refusing downgraded protocol from Pixel: 8")
         .0
@@ -453,7 +453,7 @@ fn every_device_type_has_its_own_glyph_and_name() {
         .map(|kind| device_kind(kind))
         .collect();
     let glyphs: std::collections::HashSet<_> = kinds.iter().map(|(glyph, _)| glyph).collect();
-    assert_eq!(glyphs.len(), 6, "a tablet must not look like a phone");
+    assert_eq!(glyphs.len(), 6, "a tablet must not look like a device");
     assert_eq!(device_kind("tablet").1, "Tablet");
     assert_eq!(device_kind("TV").1, "TV");
     assert_eq!(device_kind("toaster"), device_kind("unknown"));
@@ -517,7 +517,7 @@ fn the_page_shortcuts_follow_the_sidebar_and_the_dialog_lists_them() {
         "Send files",
         "&lt;Control&gt;o",
         "&lt;Control&gt;comma",
-        "Pair another phone",
+        "Pair another device",
     ] {
         assert!(dialog.contains(words), "{words}");
     }
@@ -863,7 +863,7 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
         .collect();
         assert!(texts.len() >= 4);
         // The probe sees a cut when there is one: the old, long sentence.
-        let long = "View only: DeskLink\u{2019}s accessibility service is not running on Pixel 9 (some phones turn it off after an update or a force stop). Turn it on again there (off and on, if it still shows on).";
+        let long = "View only: DeskLink\u{2019}s accessibility service is not running on Pixel 9 (some devices turn it off after an update or a force stop). Turn it on again there (off and on, if it still shows on).";
         {
             let banner = adw::Banner::builder()
                 .use_markup(false)
@@ -1158,7 +1158,7 @@ fn the_phone_screen_window_shows_each_state() {
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Window>().ok())
                 .find(|w| w.has_css_class("remote-window"))
-                .expect("the phone screen window");
+                .expect("the device screen window");
             if let (Some(dir), Some(renderer)) = (&shot_dir, remote.renderer()) {
                 let paintable = gtk::WidgetPaintable::new(Some(&remote));
                 let snapshot = gtk::Snapshot::new();
@@ -1235,7 +1235,7 @@ fn the_phone_screen_header_fits_and_its_buttons_answer() {
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Window>().ok())
                 .find(|w| w.has_css_class("remote-window"))
-                .expect("the phone screen window");
+                .expect("the device screen window");
             let all = descendants(remote.upcast_ref());
             let subtitle = all
                 .iter()

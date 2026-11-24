@@ -348,7 +348,7 @@ fn forward(note: &DeskNote) {
         note.id,
         note.app_key,
         if allowed {
-            "sent to the phones"
+            "sent to the devices"
         } else {
             "not chosen, kept here"
         }
@@ -391,7 +391,7 @@ pub(crate) fn close_from_phone(id: &str) {
     .flatten() else {
         return;
     };
-    debug_log!("[Notifications] {id} dismissed on the phone: closing it here");
+    debug_log!("[Notifications] {id} dismissed on the device: closing it here");
     // On the desk-features thread, blocking: this runs on a peer's event
     // worker, where gio's async call panics (GTK owns the main context).
     super::desk_features::run_later(move || close_on_the_server(&note));
@@ -907,7 +907,7 @@ mod tests {
         ]);
         assert!(
             from_gtk(&ours, |_| None).is_none(),
-            "the phone's own, mirrored here"
+            "the device's own, mirrored here"
         );
     }
 

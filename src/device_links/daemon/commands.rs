@@ -245,7 +245,7 @@ impl DaemonWorker {
                 crate::device_links::webrtc::capture::notify(
                     super::handle::DaemonEvent::CaptureNotice {
                         device_id: id,
-                        message: "This phone cannot read text from a picture".to_string(),
+                        message: "This device cannot read text from a picture".to_string(),
                     },
                 );
             }
@@ -952,11 +952,11 @@ impl DaemonWorker {
                     .lock()
                     .ok()
                     .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-                    .unwrap_or_else(|| "The phone".to_string());
+                    .unwrap_or_else(|| "The device".to_string());
                 push_error(
                     &self.errors,
                     if failure == CommandFailure::Unsupported {
-                        format!("{name} doesn't support this yet (update DeskLink on the phone).")
+                        format!("{name} doesn't support this yet (update DeskLink on the device).")
                     } else if failure == CommandFailure::Unreachable {
                         format!("Can't reach {name}. Check that it's on and on your network.")
                     } else {

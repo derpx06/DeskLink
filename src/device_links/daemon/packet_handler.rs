@@ -157,7 +157,7 @@ fn open_link_from_phone(
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<(), String> {
     if !openable_link(url) {
-        return Err("DeskLink refused a link it does not open from a phone".to_string());
+        return Err("DeskLink refused a link it does not open from a device".to_string());
     }
     if opens_silently(url) {
         let held = LINKS
@@ -269,14 +269,14 @@ pub(crate) fn take_held_link(device_id: &str, url: &str) -> bool {
 /// Opens `url` in its default handler (after the check, or the person's yes).
 pub(crate) fn open_link_now(url: &str) -> Result<(), String> {
     if !openable_link(url) {
-        return Err("DeskLink refused a link it does not open from a phone".to_string());
+        return Err("DeskLink refused a link it does not open from a device".to_string());
     }
     let url = url.to_string();
     gtk::glib::MainContext::default().invoke(move || {
         if let Err(error) =
             gtk::gio::AppInfo::launch_default_for_uri(&url, gtk::gio::AppLaunchContext::NONE)
         {
-            eprintln!("[DeskLink] Could not open the phone's link: {error}");
+            eprintln!("[DeskLink] Could not open the device's link: {error}");
         }
     });
     Ok(())

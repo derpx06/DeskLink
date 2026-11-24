@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(
             ours(false, true, "b", "a"),
             "a",
-            "the phone sees the same survivor"
+            "the device sees the same survivor"
         );
         // Same dialer twice, or a link after the window: replaces as before.
         assert_eq!(link_race(true, MS(200), true, "a", "b"), NotARace);

@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(
             tick_for(false, true),
             crate::device_links::daemon::LIVE_HIDDEN_TICK_SECONDS,
-            "a phone is live, nothing shown: not a 1 Hz poll"
+            "a device is live, nothing shown: not a 1 Hz poll"
         );
         assert_eq!(tick_for(false, false), IDLE_TICK_SECONDS);
         const { assert!(IDLE_TICK_SECONDS > 1) };

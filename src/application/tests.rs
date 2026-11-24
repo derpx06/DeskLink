@@ -231,7 +231,7 @@ fn the_session_line_includes_sound() {
     device.terminal_sessions_attached = 2;
     assert_eq!(
         session_line(&device).as_deref(),
-        Some("Pixel — using 2 terminals, playing the phone's sound")
+        Some("Pixel — using 2 terminals, playing the device's sound")
     );
     // Asked for but not flowing yet: nothing to indicate.
     device.terminal_sessions_attached = 0;

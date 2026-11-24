@@ -827,7 +827,7 @@ fn a_phone_that_hands_the_pointer_back_gets_nothing_and_the_edge_rests() {
     );
     assert!(
         sent(&outs).is_empty(),
-        "nothing is said to a phone that said no"
+        "nothing is said to a device that said no"
     );
     assert!(outs.contains(&Out::Gliding(false)));
     assert_eq!(count_refused(&outs), 1, "one toast");

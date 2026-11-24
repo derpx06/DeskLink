@@ -168,7 +168,7 @@ fn tiles() -> gtk::Box {
     line.append(&tile(
         "desklink-content-paste-symbolic",
         "Paste",
-        Some("From the phone"),
+        Some("From the device"),
         TileKind::Normal,
     ));
     line.append(&tile(
@@ -206,7 +206,7 @@ fn lists() -> gtk::Box {
         "desklink-notifications-symbolic",
         Tone::Accent,
         "Notifications",
-        Some("Show what the phone shows, and reply from here"),
+        Some("Show what the device shows, and reply from here"),
     );
     notifications.add_suffix(&gtk::Switch::builder().valign(gtk::Align::Center).build());
     let files = list_row(
@@ -412,13 +412,13 @@ pub(crate) fn present_empties(
         (
             K::Notes,
             "No notes yet",
-            "Notes you write here also appear on your phone.",
+            "Notes you write here also appear on your device.",
         ),
         (K::NoResults, "No matching notes", "Try other words."),
         (
             K::NotificationsQuiet,
             "You're all caught up",
-            "Your phone's notifications show up here.",
+            "Your device's notifications show up here.",
         ),
         (
             K::NotificationsOff,
@@ -433,37 +433,37 @@ pub(crate) fn present_empties(
         (
             K::Terminals,
             "No terminals open",
-            "Start one here and pick it up on the phone.",
+            "Start one here and pick it up on the device.",
         ),
         (
             K::TerminalsLocked,
             "Terminal access is off",
-            "Turn on access to open terminals from the phone.",
+            "Turn on access to open terminals from the device.",
         ),
         (
             K::Contacts,
             "No contacts yet",
-            "Contacts from the phone show here.",
+            "Contacts from the device show here.",
         ),
         (
             K::ContactsLocked,
             "Contacts are off",
-            "Allow contacts on the phone to see them here.",
+            "Allow contacts on the device to see them here.",
         ),
         (
             K::Clipboard,
             "Nothing copied yet",
-            "Text you copy here or on the phone appears here.",
+            "Text you copy here or on the device appears here.",
         ),
         (
             K::NoPhone,
-            "No phone paired",
-            "Pair a phone to send files and more.",
+            "No device paired",
+            "Pair a device to send files and more.",
         ),
         (
             K::Searching,
-            "Looking for phones\u{2026}",
-            "Open DeskLink on your phone, on the same Wi-Fi.",
+            "Looking for devices\u{2026}",
+            "Open DeskLink on your device, on the same Wi-Fi.",
         ),
         (
             K::Offline,
@@ -478,7 +478,7 @@ pub(crate) fn present_empties(
         (
             K::TransferFailed,
             "photo.jpg wasn't sent",
-            "The phone went to sleep. Wake it and try again.",
+            "The device went to sleep. Wake it and try again.",
         ),
         (
             K::UpdateFailed,
@@ -488,12 +488,12 @@ pub(crate) fn present_empties(
         (
             K::FileMissing,
             "This file is gone",
-            "It was moved or deleted on the phone.",
+            "It was moved or deleted on the device.",
         ),
         (
             K::Activity,
             "No activity yet",
-            "Connections from your phones are listed here.",
+            "Connections from your devices are listed here.",
         ),
     ];
     let flow = gtk::FlowBox::builder()

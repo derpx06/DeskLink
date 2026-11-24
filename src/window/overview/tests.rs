@@ -832,7 +832,7 @@ fn the_sidebar_is_a_narrow_rail_on_a_middling_window() {
         assert_eq!(home.tooltip_text().as_deref(), Some("Home (Ctrl+1)"));
         let words = switcher_words();
         assert!(
-            words.iter().any(|(text, _)| text == "Pair another phone"),
+            words.iter().any(|(text, _)| text == "Pair another device"),
             "the pair row exists: {words:?}"
         );
         assert!(
@@ -858,7 +858,7 @@ fn the_sidebar_is_a_narrow_rail_on_a_middling_window() {
         assert_eq!(home.tooltip_text().as_deref(), Some("Home (Ctrl+1)"));
         assert_eq!(
             imp.device_card.tooltip_text().as_deref(),
-            Some("Switch phone")
+            Some("Switch device")
         );
         window.close();
     });
@@ -1608,7 +1608,7 @@ fn the_track_line_names_the_artist_and_the_app() {
     assert_eq!(
         track_source(&media, "Pixel 9"),
         "Pixel 9",
-        "no app: the phone"
+        "no app: the device"
     );
 }
 
@@ -1642,7 +1642,7 @@ fn the_card_says_when_the_phone_has_its_music_controls_off() {
         assert_eq!(
             named_widgets(card.upcast_ref(), "device-media-off").len(),
             1,
-            "off on the phone: the card says so"
+            "off on the device: the card says so"
         );
         assert!(named_widgets(card.upcast_ref(), "now-playing").is_empty());
         report(true);

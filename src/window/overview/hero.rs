@@ -157,7 +157,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     }
     let rtt = text("", &["dl-mono", "dl-caption", "dl-rtt"]);
     rtt.set_widget_name("hero-rtt");
-    rtt.set_tooltip_text(Some("Round trip to the phone"));
+    rtt.set_tooltip_text(Some("Round trip to the device"));
     rtt.set_valign(gtk::Align::Center);
     rtt.set_visible(false);
     band_line.append(&rtt);
@@ -331,7 +331,7 @@ fn media_off_hint(device: &DeviceView) -> Option<gtk::Box> {
         let ask = button(ButtonKind::Text, label, None);
         ask.connect_clicked(move |button| {
             crate::device_links::asks::ask_phone(&id, key, true);
-            toast_from(button, "Asked. Tap Allow on the phone");
+            toast_from(button, "Asked. Tap Allow on the device");
         });
         row.append(&ask);
     }

@@ -162,7 +162,7 @@ pub(super) fn accept_dropped_files_hover(
             }
         };
         let Some((daemon, id)) = resolve() else {
-            say("Files can be sent once the phone is connected.");
+            say("Files can be sent once the device is connected.");
             // Said: handled. (false would pass the drop to a target around
             // this one, which says it again.)
             return true;

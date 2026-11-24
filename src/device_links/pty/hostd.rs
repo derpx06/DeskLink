@@ -715,7 +715,7 @@ mod tests {
         assert_eq!(list[0].id, id);
         assert_eq!(list[0].owner, "phone-1");
         let again = second.session(&list[0]);
-        assert_eq!(again.size(), (30, 50), "the size the phone claimed");
+        assert_eq!(again.size(), (30, 50), "the size the device claimed");
         assert_eq!(again.claim_holder().as_deref(), Some("phone-1"));
         match again.resync(Some(0), 1 << 20).unwrap() {
             Resync::Bytes { data, .. } | Resync::Snapshot { data, .. } => {

@@ -324,7 +324,7 @@ pub(super) fn sync_header(win: &DesklinkWindow) {
 
 /// Every label under `widget`, not those in a popover of it (the phone
 /// switcher belongs to the card but is not part of its face: its names and
-/// "Pair another phone" must stay).
+/// "Pair another device" must stay).
 fn labels_in(widget: &gtk::Widget) -> Vec<gtk::Label> {
     let mut out = Vec::new();
     let mut stack = vec![widget.clone()];
@@ -589,10 +589,10 @@ impl Sidebar {
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["switcher-list"])
             .build();
-        switcher.update_property(&[gtk::accessible::Property::Label("Paired phones")]);
+        switcher.update_property(&[gtk::accessible::Property::Label("Paired devices")]);
         let pair = button(
             ButtonKind::Text,
-            "Pair another phone",
+            "Pair another device",
             Some("desklink-add-symbolic"),
         );
         pair.set_action_name(Some("win.pair-new"));
@@ -787,7 +787,7 @@ impl Sidebar {
         let tip = if rail {
             self.card_label.borrow().clone()
         } else {
-            "Switch phone".to_string()
+            "Switch device".to_string()
         };
         imp.device_card.set_tooltip_text(Some(&tip));
         // Names coming back after a rail: from transparent to opaque in
@@ -872,7 +872,7 @@ impl Sidebar {
     /// the reason is its tooltip and its description for a screen reader.
     fn update_send(&self, device: &DeviceView) {
         let reason = if !device.trusted {
-            Some("Connect a phone to send files".to_string())
+            Some("Connect a device to send files".to_string())
         } else if !super::can_send_feature(
             device,
             crate::device_links::packet::PACKET_TYPE_SHARE_REQUEST,
@@ -906,7 +906,7 @@ impl Sidebar {
         win.imp()
             .device_card
             .update_property(&[gtk::accessible::Property::Label(&format!(
-                "{}, {}. Switch phone",
+                "{}, {}. Switch device",
                 device.name,
                 words.spoken()
             ))]);
@@ -1101,8 +1101,8 @@ impl Sidebar {
             .replace(Some((lines.upcast(), bars.upcast(), ring.upcast())));
         let card = &win.imp().device_card;
         card.set_child(Some(&content));
-        let label = format!("{}, {}. Switch phone", device.name, words.spoken());
-        card.set_tooltip_text(Some("Switch phone"));
+        let label = format!("{}, {}. Switch device", device.name, words.spoken());
+        card.set_tooltip_text(Some("Switch device"));
         card.update_property(&[gtk::accessible::Property::Label(&label)]);
         self.card_label.replace(label);
     }
@@ -1248,7 +1248,7 @@ impl Sidebar {
                 row.set_tooltip_text(Some(&format!("{missing}. Open Settings to fix it")));
             }
             if name == "terminals" && shared && !sessions.is_empty() {
-                end.append(&presence_dot("A phone is attached"));
+                end.append(&presence_dot("A device is attached"));
             }
             match badge {
                 Some(words::Badge::Count(n)) => {
@@ -1266,7 +1266,7 @@ impl Sidebar {
             }
             let mut label = words::row_name(title, name, badge);
             if name == "terminals" && shared && !sessions.is_empty() {
-                label.push_str(", a phone is attached");
+                label.push_str(", a device is attached");
             }
             if name == "files" && moving > 0 && bucket_asked {
                 label.push_str(", a question is waiting");
@@ -1925,7 +1925,7 @@ mod tests {
             enter(&target);
             assert!(
                 !window.imp().device_card.has_css_class("drop-target"),
-                "no ring for a phone that cannot take files"
+                "no ring for a device that cannot take files"
             );
             let value = list(&[&file]);
             // Said (a toast) and handled: it does not fall through to the

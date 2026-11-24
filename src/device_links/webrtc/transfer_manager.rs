@@ -964,7 +964,7 @@ impl Engine {
                     Some(if too_big {
                         "That file is over 4 GiB, which DeskLink does not receive."
                     } else {
-                        "The phone sent a file DeskLink could not accept."
+                        "The device sent a file DeskLink could not accept."
                     }),
                 );
                 let mut refusal = net.msg(

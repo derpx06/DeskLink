@@ -138,7 +138,7 @@ fn request_background(enabled: bool) -> Result<(), String> {
     let options = glib::VariantDict::new(None);
     options.insert_value(
         "reason",
-        &"Keep this computer reachable from your phone".to_variant(),
+        &"Keep this computer reachable from your device".to_variant(),
     );
     options.insert_value("autostart", &enabled.to_variant());
     options.insert_value(

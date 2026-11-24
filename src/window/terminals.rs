@@ -258,7 +258,7 @@ impl Page {
             ui_kit::banner::BannerKind::Warn,
             "desklink-lock-symbolic",
             "Terminal access is off",
-            Some("Turn it on under Privacy and security to open these on the phone."),
+            Some("Turn it on under Privacy and security to open these on the device."),
         );
         access.root.set_visible(false);
         let open_settings = ui_kit::button(ButtonKind::Tonal, "Open settings", None);
@@ -268,7 +268,7 @@ impl Page {
         let empty = super::clipboard::empty_state(
             super::ui_kit::empty_scenes::EmptyKind::Terminals,
             "No terminals open",
-            "Start one here and pick it up on the phone.",
+            "Start one here and pick it up on the device.",
         );
         empty.root.add_css_class("dl-term-empty");
         let start = ui_kit::button(ButtonKind::Primary, "New terminal", None);
@@ -280,7 +280,7 @@ impl Page {
         let off = super::clipboard::empty_state(
             super::ui_kit::empty_scenes::EmptyKind::TerminalsLocked,
             "Terminal access is off",
-            "Terminals still work here. Turn on access to open them from the phone too.",
+            "Terminals still work here. Turn on access to open them from the device too.",
         );
         let turn_on = ui_kit::button(ButtonKind::Primary, "Open settings", None);
         turn_on.set_halign(gtk::Align::Center);
@@ -507,7 +507,7 @@ impl Page {
         let access_off = !device.terminal_access;
         self.access.set_text(
             &format!("Terminal access is off for {}", device.name),
-            Some("Turn it on under Privacy and security to open these on the phone."),
+            Some("Turn it on under Privacy and security to open these on the device."),
         );
         let whole = format!("Detach {} from its terminals", device.name);
         self.detach.set_tooltip_text(Some(&whole));
@@ -1158,7 +1158,7 @@ fn end_session(button: &gtk::Button, id: &str) {
     confirm(
         button,
         &format!("End {name}?"),
-        "Whatever runs in it stops, here and on every phone.",
+        "Whatever runs in it stops, here and on every device.",
         "_End session",
         move || {
             crate::terminal_previews::close(&id);
@@ -1201,7 +1201,7 @@ fn preview_screen(info: &SessionInfo) -> gtk::ScrolledWindow {
 
 /// The size the bar says: "132 × 36" (columns by rows), and whose it is when
 /// a phone holds the size claim (typing at the desk takes it back): that
-/// phone's name, or "a phone" when it is not a known one.
+/// phone's name, or "a device" when it is not a known one.
 fn size_words(info: &SessionInfo, known: &[(String, String)]) -> String {
     let size = crate::bidi::ltr_run(&format!("{} \u{d7} {}", info.cols, info.rows));
     if !info.phone_size {
@@ -1211,7 +1211,7 @@ fn size_words(info: &SessionInfo, known: &[(String, String)]) -> String {
         .phone_holder
         .as_ref()
         .and_then(|id| known.iter().find(|(known, _)| known == id))
-        .map_or("a phone", |(_, name)| name.as_str());
+        .map_or("a device", |(_, name)| name.as_str());
     format!("{size} \u{b7} set by {holder}")
 }
 
@@ -1220,7 +1220,7 @@ fn fill_bar(parts: &Detail, known: &[(String, String)], info: &SessionInfo) {
     parts.title.set_label(&display_title(&info.title));
     parts.size.set_label(&size_words(info, known));
     parts.size.set_tooltip_text(Some(if info.phone_size {
-        "The phone sets this terminal's size. Typing here takes it back."
+        "The device sets this terminal's size. Typing here takes it back."
     } else {
         "Columns by rows"
     }));
@@ -1271,7 +1271,7 @@ fn fill_side(
         let name = names
             .get(id)
             .cloned()
-            .unwrap_or_else(|| "A phone".to_string());
+            .unwrap_or_else(|| "A device".to_string());
         let detach = ui_kit::button(ButtonKind::Text, "Detach", None);
         detach.set_valign(gtk::Align::Center);
         detach.set_tooltip_text(Some(&format!("Detach {name} from its terminals")));
@@ -1495,12 +1495,12 @@ mod tests {
         info.phone_holder = Some("gone".into());
         assert_eq!(
             size_words(&info, &phones),
-            "132 \u{d7} 36 \u{b7} set by a phone"
+            "132 \u{d7} 36 \u{b7} set by a device"
         );
         info.phone_holder = None;
         assert_eq!(
             size_words(&info, &[]),
-            "132 \u{d7} 36 \u{b7} set by a phone"
+            "132 \u{d7} 36 \u{b7} set by a device"
         );
     }
 
@@ -1617,7 +1617,7 @@ mod tests {
             assert_eq!(page.empty.title.label(), "No terminals open");
             assert_eq!(
                 page.empty.body.label(),
-                "Start one here and pick it up on the phone."
+                "Start one here and pick it up on the device."
             );
             let mut found = Vec::new();
             labels(page.empty.root.upcast_ref(), &mut found);

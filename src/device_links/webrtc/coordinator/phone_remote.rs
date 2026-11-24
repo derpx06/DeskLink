@@ -17,7 +17,7 @@ pub(super) fn ensure_phone_view_allowed(device_id: &str) -> Result<(), String> {
         .map(|services| services.contains_key(device_id))
         .unwrap_or(false);
     if sharing {
-        Err("The phone is viewing this desktop. Stop that before viewing the phone".to_string())
+        Err("The device is viewing this desktop. Stop that before viewing the device".to_string())
     } else {
         Ok(())
     }
@@ -556,16 +556,16 @@ fn send_control_message(
     ) -> Option<remote_session::ControlMessage>,
 ) -> Result<(), String> {
     if !transport.web_rtc_ready || !sessions.is_current(&transport.binding) {
-        return Err("The phone is not connected".to_string());
+        return Err("The device is not connected".to_string());
     }
     let wire = transport
         .web_rtc_wire
         .as_ref()
-        .ok_or_else(|| "The phone is not connected".to_string())?;
+        .ok_or_else(|| "The device is not connected".to_string())?;
     let attempt_id = sessions
         .active_webrtc_attempt(&transport.binding)
         .map_err(|error| error.to_string())?
-        .ok_or_else(|| "The phone is not connected".to_string())?;
+        .ok_or_else(|| "The device is not connected".to_string())?;
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, &attempt_id, wire, id, sequence, now_millis())
     };
@@ -575,7 +575,7 @@ fn send_control_message(
     let peer = transport
         .web_rtc_peer
         .as_ref()
-        .ok_or_else(|| "The phone is not connected".to_string())?;
+        .ok_or_else(|| "The device is not connected".to_string())?;
     send_remote_session_message(peer, wire, &message)
 }
 
@@ -710,7 +710,7 @@ pub(crate) fn audio_switch(
 ) -> Result<(), String> {
     use crate::device_links::webrtc::audio::Source;
     use crate::device_links::webrtc::audio_session;
-    let not_connected = || "The phone is not connected".to_string();
+    let not_connected = || "The device is not connected".to_string();
     // The screen share's mute button: silences the received sound, ends nothing.
     if what == "screen-mute" {
         audio_session::set_muted(&transport.binding.device_id, on);
@@ -780,7 +780,7 @@ pub(crate) fn audio_switch(
         };
     }
     if !peer.audio_negotiated() {
-        return Err("This phone's DeskLink cannot send sound yet (update it)".to_string());
+        return Err("This device's DeskLink cannot send sound yet (update it)".to_string());
     }
     let source = if what == "phone-mic" {
         Source::Mic
@@ -821,7 +821,7 @@ pub(super) fn control_denied_reason(can_control: bool, view_only_desktop: bool) 
     if can_control {
         "Control on the computer stopped. Ask again.".to_string()
     } else if view_only_desktop {
-        "This computer's desktop lets the phone watch its screen but not control it. Only \
+        "This computer's desktop lets the device watch its screen but not control it. Only \
          GNOME and KDE Plasma allow control."
             .to_string()
     } else {

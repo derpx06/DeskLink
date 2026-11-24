@@ -15,7 +15,7 @@ use gtk::gio::prelude::*;
 use gtk::glib::variant::ToVariant;
 
 const WHAT: &str = "sleep:idle:handle-lid-switch";
-const WHY: &str = "Staying reachable from your phone";
+const WHY: &str = "Staying reachable from your device";
 
 /// How long to wait before asking logind again after a refusal.
 const RETRY_AFTER: Duration = Duration::from_secs(10);

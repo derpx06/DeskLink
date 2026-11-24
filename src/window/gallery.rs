@@ -1,4 +1,4 @@
-//! "From your phone" (W12): the latest photos and screenshots a phone sent on
+//! "From your device" (W12): the latest photos and screenshots a phone sent on
 //! its own, the last region of the Files page. Each has Copy, Open, Save and Remove.
 
 use std::path::{Path, PathBuf};
@@ -63,7 +63,7 @@ fn build(
         .spacing(8)
         .css_classes(["home-region-head"])
         .build();
-    let heading = ui_kit::section_header("From your phone");
+    let heading = ui_kit::section_header("From your device");
     heading.set_wrap(false);
     heading.set_valign(gtk::Align::Center);
     head.append(&heading);
@@ -318,7 +318,7 @@ impl DesklinkWindow {
             let phone = devices
                 .iter()
                 .find(|device| device.id == arrived.device_id)
-                .map_or("your phone", |device| device.name.as_str());
+                .map_or("your device", |device| device.name.as_str());
             let toast = adw::Toast::new(&format!("Photo or screenshot from {phone}"));
             toast.set_use_markup(false);
             toast.set_timeout(8);

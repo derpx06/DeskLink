@@ -305,7 +305,7 @@ fn wait_for_phone(
     }
     if waiting.len() >= MAX_WAITING_FILES {
         return Err(format!(
-            "{MAX_WAITING_FILES} files are already waiting for a phone to connect"
+            "{MAX_WAITING_FILES} files are already waiting for a device to connect"
         ));
     }
     waiting.push(Waiting {
@@ -482,7 +482,7 @@ fn queue_send(
             if !from_waiting {
                 push_error(
                     errors,
-                    "That phone isn't connected, so the file was not sent".to_string(),
+                    "That device isn't connected, so the file was not sent".to_string(),
                 );
             }
             return false;
@@ -502,7 +502,7 @@ fn queue_send(
             _ => {
                 push_error(
                     errors,
-                    "That phone isn't connected, so the file was not sent".to_string(),
+                    "That device isn't connected, so the file was not sent".to_string(),
                 );
                 return false;
             }
@@ -550,7 +550,7 @@ impl DaemonWorker {
                 .lock()
                 .is_ok_and(|config| config.is_trusted(device_id));
             if !paired {
-                push_error(&self.errors, "That phone isn't paired".to_string());
+                push_error(&self.errors, "That device isn't paired".to_string());
                 return;
             }
             let phone = self
@@ -558,7 +558,7 @@ impl DaemonWorker {
                 .lock()
                 .ok()
                 .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-                .unwrap_or_else(|| "the phone".to_string());
+                .unwrap_or_else(|| "the device".to_string());
             let identity = self
                 .config
                 .lock()
@@ -590,7 +590,7 @@ impl DaemonWorker {
         if let Err(error) = result {
             // Paused or offline: there is no one to tell, and the row must
             // still go (it used to stay for ever, with a raw error) (I7).
-            debug_log!("[Daemon] Cancelled locally, the phone was not told: {error}");
+            debug_log!("[Daemon] Cancelled locally, the device was not told: {error}");
             // Its records go too: a stored send was offered again at the next
             // connection, and a part resumed by the phone's re-offer.
             crate::device_links::webrtc::transfer_manager::forget_transfer(device_id, transfer_id);

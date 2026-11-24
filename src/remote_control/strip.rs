@@ -258,9 +258,9 @@ fn state_notice(seen: Seen) -> Option<Notice> {
     let phone = seen.phone;
     let waiting = || {
         say(if seen.answered {
-            format!("Waiting for {phone}: confirm sharing on the phone")
+            format!("Waiting for {phone}: confirm sharing there")
         } else {
-            format!("Waiting for {phone}: tap Allow on the phone")
+            format!("Waiting for {phone}: tap Allow there")
         })
     };
     match seen.state {

@@ -240,7 +240,7 @@ impl Live {
                 } else if !there && self.failed.contains(path) {
                     ItemState::Failed
                 } else if !there {
-                    // "On the phone too" only once the phone's own manifest
+                    // "On the device too" only once the phone's own manifest
                     // lists this exact content: online, not sending, and not
                     // there yet is waiting (queued, paused or declined), not
                     // synced (S2-5).

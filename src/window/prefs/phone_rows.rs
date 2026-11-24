@@ -13,7 +13,7 @@ pub(super) fn bucket_row(device: &DeviceView) -> adw::SwitchRow {
     let on = crate::device_links::folders::bucket_on(&device.id);
     let row = adw::SwitchRow::builder()
         .title(esc(format!("Bucket with {}", device.name)))
-        .subtitle("One place for files, pictures, text and links on the phone and the computer")
+        .subtitle("One place for files, pictures, text and links on the device and the computer")
         .active(on)
         .build();
     with_icon(&row, "folder-symbolic");
@@ -205,7 +205,7 @@ pub(super) fn phone_keep_awake_row(
     device: &DeviceView,
 ) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
-        .title("Let this phone keep the computer awake")
+        .title("Let this device keep the computer awake")
         .use_markup(false)
         .active(settings.lets_keep_awake(&device.id))
         .build();
@@ -283,7 +283,7 @@ pub(in crate::window) fn approve_remote_control(window: &DesklinkWindow, id: &st
     });
 }
 
-/// "Let the phone control mouse and keyboard": approve it here once, so the
+/// "Let the device control mouse and keyboard": approve it here once, so the
 /// phone's later sessions need no one at the desk.
 ///
 /// Drawn from state only (the remembered grant and whether an approval is
@@ -297,7 +297,7 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
 
     let approved = crate::device_links::config::remote_desktop_token(&device.id).is_some();
     let row = adw::ActionRow::builder()
-        .title("Let the phone control mouse and keyboard")
+        .title("Let the device control mouse and keyboard")
         .subtitle(match (approving, approved) {
             (true, _) => WAITING,
             (false, true) => APPROVED,
@@ -321,7 +321,7 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
         .css_classes(["flat"])
         .build();
     forget.update_property(&[gtk::accessible::Property::Description(
-        "Stop this phone controlling the computer without asking",
+        "Stop this device controlling the computer without asking",
     )]);
     row.add_suffix(&forget);
     row.add_suffix(&approve);
@@ -410,7 +410,7 @@ pub(super) fn glide_explained(
              DeskLink starts and again after the screen locks; it cannot remember the answer."
         )
     } else {
-        format!("{phone} needs to allow “Let {computer} control this phone” first.")
+        format!("{phone} needs to allow “Let {computer} control this device” first.")
     }
 }
 

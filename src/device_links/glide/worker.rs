@@ -233,7 +233,7 @@ fn perform(device: Option<&str>, outs: Vec<Out>, portal: Option<&mut Portal>) {
                 );
             }
             Out::Gliding(on) => {
-                debug_log!("[Glide] {}", if on { "on the phone" } else { "back" });
+                debug_log!("[Glide] {}", if on { "on the device" } else { "back" });
                 set_status(|status| status.gliding = on.then(|| device.to_string()));
             }
         }

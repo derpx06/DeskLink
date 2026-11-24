@@ -143,7 +143,7 @@ fn renaming_refuses_unsafe_and_taken_names() {
 }
 
 /// "Replace with <phone>'s Anyway" is on a conflict's menu only after
-/// "Keep the phone's" was refused for want of a trash; the three plain
+/// "Keep the device's" was refused for want of a trash; the three plain
 /// choices are always there. (Skipped without a display.)
 #[test]
 fn replace_anyway_is_offered_only_after_a_trash_refusal() {

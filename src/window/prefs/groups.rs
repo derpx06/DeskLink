@@ -28,7 +28,7 @@ pub(super) fn groups(
 ) -> Vec<Vec<adw::PreferencesGroup>> {
     let connection = group("Connection");
     connection.set_description(Some(
-        "How this computer stays reachable, and how phones see it",
+        "How this computer stays reachable, and how devices see it",
     ));
     connection.add(&keep_awake_row(daemon, settings));
     connection.add(&phone_keep_awake_row(daemon, settings, device));
@@ -48,7 +48,7 @@ pub(super) fn groups(
 
     let notifications = group("Notifications");
     notifications.set_description(Some(
-        "Where phone notifications show, and which of this computer's go to the phone",
+        "Where notifications from your devices show, and which of this computer's go to the device",
     ));
     let shown = show_notifications_row(daemon, settings, device);
     notifications.add(&shown);
@@ -176,18 +176,18 @@ fn computer_name_row() -> adw::ActionRow {
         .use_markup(false)
         .build();
     row.set_subtitle(&format!(
-        "Phones see it as {}. To change it, rename the computer in your system settings (About), then restart DeskLink.",
+        "Devices see it as {}. To change it, rename the computer in your system settings (About), then restart DeskLink.",
         crate::device_links::glide::desk_name()
     ));
     with_icon(&row, "desklink-device-desktop-symbolic");
     row
 }
 
-/// "Pair another phone…": the same window as the menu's and Ctrl+N.
+/// "Pair another device…": the same window as the menu's and Ctrl+N.
 fn pair_row() -> adw::ActionRow {
     let row = adw::ActionRow::builder()
-        .title("Pair another phone…")
-        .subtitle("Connect a phone or tablet by scanning a QR code")
+        .title("Pair another device…")
+        .subtitle("Connect a device by scanning a QR code")
         .activatable(true)
         .build();
     with_icon(&row, "desklink-add-symbolic");

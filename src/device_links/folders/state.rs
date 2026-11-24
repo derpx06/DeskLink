@@ -47,7 +47,7 @@ pub(super) struct Book {
 }
 
 pub(super) const TRASH_MISSING: &str =
-    "Files deleted on the phone could not go to the trash here, so they were kept";
+    "Files deleted on the device could not go to the trash here, so they were kept";
 
 /// What the window shows for a pair.
 #[derive(Debug, Clone, PartialEq, Eq)]

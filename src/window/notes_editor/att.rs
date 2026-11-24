@@ -318,7 +318,7 @@ pub(super) fn status_words(status: &notes::NoteStatus) -> Option<String> {
         ))
     } else if status.waiting > 0 {
         Some(format!(
-            "Waiting for the phone to send {} of {}",
+            "Waiting for the device to send {} of {}",
             status.waiting,
             files_words(status.total)
         ))
@@ -1085,7 +1085,7 @@ impl Card {
             } else if notes::att_connected() {
                 "Syncing\u{2026}".to_string()
             } else {
-                "Waiting for the phone".to_string()
+                "Waiting for the device".to_string()
             };
             content.set_size_request(column.min(420), slot - GAP);
             self.fill_chip(&content, icon_for(&mime), label_text, Some(&words));
@@ -1472,7 +1472,7 @@ mod tests {
         );
         assert_eq!(
             status_words(&status(3, 0, 1, 0)).unwrap(),
-            "Waiting for the phone to send 1 of 3 files"
+            "Waiting for the device to send 1 of 3 files"
         );
         assert_eq!(
             status_words(&status(2, 0, 0, 1)).unwrap(),
@@ -1680,13 +1680,13 @@ mod tests {
                 let cards = shown(&editor);
                 assert_eq!(cards.len(), 1);
                 assert!(
-                    cards[0].1.iter().any(|l| l == "Waiting for the phone"),
+                    cards[0].1.iter().any(|l| l == "Waiting for the device"),
                     "{cards:?}"
                 );
                 assert!(editor.att.row.is_visible());
                 assert_eq!(
                     editor.att.label.label(),
-                    "Waiting for the phone to send 1 of 1 file"
+                    "Waiting for the device to send 1 of 1 file"
                 );
                 // Removed from the manifest while the line stays: unavailable, never dropped.
                 notes::edit_note(&id, |note| {

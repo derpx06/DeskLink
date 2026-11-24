@@ -219,9 +219,9 @@ impl Glide {
         }
         let was = self.active.replace(activation);
         transition(if was.is_some() {
-            "crossing again while already on the phone"
+            "crossing again while already on the device"
         } else {
-            "crossing: telling the phone, waiting for it to accept"
+            "crossing: telling the device, waiting for it to accept"
         });
         // Already on the phone (and accepted) when the portal activates again:
         // nothing new to wait for.
@@ -298,7 +298,7 @@ impl Glide {
         let Some(activation) = self.active.take() else {
             return Vec::new();
         };
-        transition("back: the phone handed the pointer back at the edge");
+        transition("back: the device handed the pointer back at the edge");
         let (x, y) = self.barrier.release_point(dx, dy);
         let mut out: Vec<Out> = self.let_go().into_iter().collect();
         out.extend([Out::Release { activation, x, y }, Out::Gliding(false)]);
@@ -315,7 +315,7 @@ impl Glide {
             return Vec::new();
         }
         self.told = false;
-        transition("the phone accepted the pointer: streaming");
+        transition("the device accepted the pointer: streaming");
         self.mods = Mods::default();
         let mut out = Vec::new();
         for captured in std::mem::take(&mut self.held) {
@@ -343,9 +343,9 @@ impl Glide {
         };
         self.backoff_until = Some(now + rest);
         transition(if tell_phone {
-            "enter refused: the phone did not answer in time"
+            "enter refused: the device did not answer in time"
         } else {
-            "enter refused: the phone handed it back or says Glide is not allowed"
+            "enter refused: the device handed it back or says Glide is not allowed"
         });
         let Some(activation) = self.active.take() else {
             return Vec::new();

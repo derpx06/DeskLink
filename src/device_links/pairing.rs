@@ -296,7 +296,7 @@ pub fn request_refused_for_clock(
 
 /// What the card says when [`request_refused_for_clock`] holds. The wording is
 /// matched by `friendly_error`.
-pub const CLOCKS_DIFFER: &str = "Pairing refused: the clocks of this computer and the phone differ by more than 5 minutes. Set the clock of the phone or computer to automatic";
+pub const CLOCKS_DIFFER: &str = "Pairing refused: the clocks of this computer and the device differ by more than 5 minutes. Set the clock of the device or computer to automatic";
 
 fn unix_secs() -> i64 {
     std::time::SystemTime::now()

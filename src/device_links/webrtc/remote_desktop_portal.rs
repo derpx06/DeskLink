@@ -543,7 +543,7 @@ impl RemoteDesktopPortal {
         // A new monitor needs RemoteDesktop's input socket, so not there.
         let remote = offers(&connection, REMOTE_INTERFACE);
         if !remote && virtual_size.is_some() {
-            return Err("This desktop cannot add a screen for the phone".to_string());
+            return Err("This desktop cannot add a screen for the device".to_string());
         }
         let session_interface = if remote {
             REMOTE_INTERFACE

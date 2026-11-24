@@ -1290,7 +1290,7 @@ fn the_preflight_proceeds_on_proof_and_fails_without_it() {
     assert!(started.elapsed() >= Duration::from_millis(200));
     assert!(
         super::liveness::take_probe_asap(device),
-        "the phone was asked"
+        "the device was asked"
     );
     // Silent, then something arrives: proof.
     let calls = Cell::new(0);
@@ -1809,7 +1809,7 @@ fn waking_restarts_the_silence_clock_instead_of_judging_the_doze() {
     assert_eq!(
         super::liveness(now + secs(15) - restarted, secs(5), false),
         Liveness::Dead,
-        "a phone that never answers is still declared gone"
+        "a device that never answers is still declared gone"
     );
     // Waking is reported once, by the heartbeat that says so.
     let device = "wake-clock-phone";

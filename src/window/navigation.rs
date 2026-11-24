@@ -157,7 +157,7 @@ impl DesklinkWindow {
             );
         }
         bars.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Step {count} of {count}: Pair a phone"
+            "Step {count} of {count}: Pair a device"
         ))]);
         row.append(&bars);
         adw::Clamp::builder()
@@ -253,7 +253,7 @@ impl DesklinkWindow {
     /// its button focused (from "Find anything"), once the All actions page is drawn.
     pub(super) fn show_feature_row(&self, id: &str) {
         if !self.show_page("actions") {
-            self.show_feature_toast("Pair a phone to use that");
+            self.show_feature_toast("Pair a device to use that");
             return;
         }
         let (weak, id) = (self.downgrade(), id.to_string());

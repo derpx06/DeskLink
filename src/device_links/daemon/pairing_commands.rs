@@ -459,7 +459,7 @@ fn carry_waiting_over(old_id: &str, new_id: &str, name: &str) -> Option<String> 
     } else {
         super::file_transfer::forget_waiting(old_id);
         Some(format!(
-            "{count} file{} waiting for the replaced phone {} dropped",
+            "{count} file{} waiting for the replaced device {} dropped",
             if count == 1 { "" } else { "s" },
             if count == 1 { "was" } else { "were" }
         ))

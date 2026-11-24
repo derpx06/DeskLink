@@ -1,4 +1,4 @@
-//! Pairing: the welcome page's QR code, "Pair another phone" with the phones
+//! Pairing: the welcome page's QR code, "Pair another device" with the phones
 //! nearby, and confirming a phone's request by comparing codes.
 
 use std::cell::{Cell, RefCell};
@@ -19,15 +19,15 @@ use crate::device_links::device::{DeviceStatus, DeviceView};
 use crate::link_glyph::Presentation;
 
 /// The titles of the pairing dialog (the window closes it when a scan pairs).
-pub(super) const PAIR_TITLE: &str = "Pair another phone";
+pub(super) const PAIR_TITLE: &str = "Pair another device";
 /// The same dialog while no phone is paired yet: there is no "another".
-pub(super) const PAIR_FIRST_TITLE: &str = "Pair a phone";
+pub(super) const PAIR_FIRST_TITLE: &str = "Pair a device";
 pub(super) const PAIR_CODE_TITLE: &str = "Pair with a code";
 /// A phone this computer asked that did not accept (refused, or let it lapse).
-pub(super) const NOT_ACCEPTED: &str = "Not accepted on the phone";
+pub(super) const NOT_ACCEPTED: &str = "Not accepted on the device";
 
 /// What the welcome page says to do.
-pub(super) const WELCOME_HELP: &str = "Open DeskLink on your phone and scan this code.";
+pub(super) const WELCOME_HELP: &str = "Open DeskLink on your device and scan this code.";
 /// Where to get the phone app (J16).
 pub(super) const INSTALL_ADDRESS: &str = "github.com/derpx06/DeskLink/releases";
 
@@ -36,15 +36,15 @@ pub(super) const INSTALL_ADDRESS: &str = "github.com/derpx06/DeskLink/releases";
 /// type or compare (`pairing_qr`).
 pub(super) const WELCOME_STEPS: [(&str, &str); 3] = [
     (
-        "Open DeskLink on your phone",
+        "Open DeskLink on your device",
         "On the same Wi-Fi as this computer.",
     ),
-    ("Scan this code", "Point the phone's camera at it."),
+    ("Scan this code", "Point the device's camera at it."),
     ("Pairing finishes by itself", "Nothing to type or compare."),
 ];
 
-/// The welcome page's heading (the header bar says "Pair a phone").
-pub(super) const WELCOME_TITLE: &str = "Pair your phone";
+/// The welcome page's heading (the header bar says "Pair a device").
+pub(super) const WELCOME_TITLE: &str = "Pair your device";
 
 /// Lays the welcome page out: side by side on a wide window, and when
 /// `stacked` (compact or large text) the code first, then the words, the
@@ -200,7 +200,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         );
     }
     waiting.append(&dots);
-    waiting.append(&text("Waiting for a phone…", &["dl-secondary"]));
+    waiting.append(&text("Waiting for a device…", &["dl-secondary"]));
     panel.append(&waiting);
     let side = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -322,7 +322,7 @@ fn host_name() -> String {
 }
 
 impl DesklinkWindow {
-    /// "Pair another phone": the phones found nearby, to pair with by code,
+    /// "Pair another device": the phones found nearby, to pair with by code,
     /// and with `with_qr` a QR code to scan first.
     pub(super) fn show_discovery_dialog(&self, with_qr: bool) {
         let Some(daemon) = self.daemon() else {
@@ -372,7 +372,7 @@ impl DesklinkWindow {
             section.append(&frame);
             section.append(
                 &gtk::Label::builder()
-                    .label("Scan with DeskLink on your phone.")
+                    .label("Scan with DeskLink on your device.")
                     .wrap(true)
                     .justify(gtk::Justification::Center)
                     .css_classes(["text-dim"])
@@ -390,8 +390,8 @@ impl DesklinkWindow {
             .build();
         let looking = super::ui_kit::banner::empty_state_illustrated(
             super::ui_kit::empty_scenes::EmptyKind::Searching,
-            "Looking for phones…",
-            "Open DeskLink on your phone, on the same Wi-Fi as this computer.",
+            "Looking for devices…",
+            "Open DeskLink on your device, on the same Wi-Fi as this computer.",
         );
         let looking = looking.root;
         list.set_placeholder(Some(&looking));
@@ -400,7 +400,7 @@ impl DesklinkWindow {
             .spacing(8)
             .build();
         let heading = gtk::Box::builder().spacing(8).build();
-        heading.append(&super::ui_kit::section_header("Phones on this network"));
+        heading.append(&super::ui_kit::section_header("Devices on this network"));
         heading.append(
             &gtk::Spinner::builder()
                 .spinning(true)
@@ -715,7 +715,7 @@ pub(super) fn watch(devices: &[DeviceView]) -> (Vec<DeviceView>, Vec<String>) {
 }
 
 /// The reminder under every pairing question.
-const OWN_PHONES_ONLY: &str = "Only pair phones you own.";
+const OWN_PHONES_ONLY: &str = "Only pair devices you own.";
 
 /// "Pair with Pixel 9?" with the code to compare. Cancel refuses; Escape
 /// only puts the dialog away, and the request stays answerable on the
@@ -727,7 +727,7 @@ pub(super) fn present_pair_dialog(
 ) {
     let dialog = crate::window::ui_kit::alert(
         Some(&format!("Pair with {}?", device.name)),
-        Some("Check that this code is also on the phone."),
+        Some("Check that this code is also on the device."),
     );
     dialog.add_responses(&[("reject", "_Cancel"), ("accept", "_Pair")]);
     dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
@@ -825,7 +825,7 @@ pub(super) fn pair_request_view(daemon: &DaemonHandle, device: &DeviceView) -> g
     let view = pair_page(
         device,
         &format!("Pair with {}?", device.name),
-        "Check that this code is also on the phone.",
+        "Check that this code is also on the device.",
     );
     if let Some(key) = &device.verification_key {
         view.append(&pairing_code_label(key));
@@ -871,9 +871,9 @@ pub(super) fn pair_waiting_view(daemon: &DaemonHandle, device: &DeviceView) -> g
         device,
         &format!("Waiting for {}", device.name),
         if device.verification_key.is_some() {
-            "Accept on the phone if it shows this code."
+            "Accept on the device if it shows this code."
         } else {
-            "Accept the request on the phone."
+            "Accept the request on the device."
         },
     );
     if let Some(key) = &device.verification_key {
@@ -932,7 +932,7 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
         .height_request(175)
         .build();
     picture.update_property(&[gtk::accessible::Property::Label(
-        "Pairing QR code. Scan it with DeskLink on your phone.",
+        "Pairing QR code. Scan it with DeskLink on your device.",
     )]);
     daemon.send(DaemonCommand::StartQrPairing);
     let shown = Rc::new(RefCell::new(None::<String>));
@@ -1166,8 +1166,8 @@ mod welcome_tests {
         device.status = DeviceStatus::Discovered;
         device.last_error = Some("Pairing failed".into());
         assert_eq!(discovery_subtitle(&device), "Phone · Pairing failed");
-        assert_eq!(PAIR_TITLE, "Pair another phone");
-        assert_eq!(PAIR_FIRST_TITLE, "Pair a phone");
+        assert_eq!(PAIR_TITLE, "Pair another device");
+        assert_eq!(PAIR_FIRST_TITLE, "Pair a device");
         assert_eq!(PAIR_CODE_TITLE, "Pair with a code");
     }
 
@@ -1180,10 +1180,10 @@ mod welcome_tests {
             WELCOME_STEPS,
             [
                 (
-                    "Open DeskLink on your phone",
+                    "Open DeskLink on your device",
                     "On the same Wi-Fi as this computer."
                 ),
-                ("Scan this code", "Point the phone's camera at it."),
+                ("Scan this code", "Point the device's camera at it."),
                 ("Pairing finishes by itself", "Nothing to type or compare."),
             ]
         );
@@ -1226,7 +1226,7 @@ mod welcome_tests {
                 WELCOME_TITLE,
                 WELCOME_HELP,
                 "Scan this code",
-                "Waiting for a phone…",
+                "Waiting for a device…",
                 INSTALL_ADDRESS,
                 "Pair with a code instead",
                 "Visible as",

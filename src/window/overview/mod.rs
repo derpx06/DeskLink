@@ -536,7 +536,7 @@ fn glide_bar(device: &DeviceView) -> gtk::Box {
         BannerKind::Live,
         "desklink-mouse-symbolic",
         &format!("Controlling {}", device.name),
-        Some("This mouse and keyboard are on the phone. Esc+Super to return."),
+        Some("This mouse and keyboard are on the device. Esc+Super to return."),
     )
     .root
 }

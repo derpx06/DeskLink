@@ -750,7 +750,7 @@ fn the_text_report_lists_every_row_and_one_command() {
     for row in &rows {
         assert!(text.contains(row.title), "{}", row.title);
     }
-    assert!(text.contains("[missing] Phone link"));
+    assert!(text.contains("[missing] Device link"));
     assert!(text.contains("sudo dnf install gstreamer1-plugins-bad-free"));
     assert!(!text.contains("sudo apt"));
     assert!(as_text(&rows, None).contains("Arch: gst-plugins-bad libnice"));
@@ -917,7 +917,7 @@ fn the_banner_is_for_the_two_losses_that_stop_everything() {
     assert_eq!(command, None);
     probe.elements.remove("webrtcbin");
     let (id, words, command) = sticky_from(&evaluate(&probe), Some(Distro::Arch)).unwrap();
-    assert_eq!(id, "link", "the phone link comes first");
+    assert_eq!(id, "link", "the device link comes first");
     assert!(
         !words.contains("sudo"),
         "the command is the button's: {words}"

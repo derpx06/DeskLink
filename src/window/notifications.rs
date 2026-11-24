@@ -142,7 +142,7 @@ impl Page {
         // Only the icon on a narrow window; the tooltip says what it does.
         super::transfers::mark_compact(&clear);
         clear.set_tooltip_text(Some(
-            "Dismiss the notifications shown here, here and on the phone",
+            "Dismiss the notifications shown here, here and on the device",
         ));
         count.set_halign(gtk::Align::End);
         count.set_valign(gtk::Align::Center);
@@ -201,12 +201,12 @@ impl Page {
         let empty = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::NotificationsQuiet,
             "You're all caught up",
-            "Your phone's notifications show up here.",
+            "Your device's notifications show up here.",
         );
         let hidden = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::NotificationsOff,
             "Notifications are off",
-            "Turn them on to read and reply to the phone's messages here.",
+            "Turn them on to read and reply to the device's messages here.",
         );
         let show = ui_kit::button(ButtonKind::Primary, "Turn on", None);
         show.set_halign(gtk::Align::Center);
@@ -1590,7 +1590,7 @@ mod tests {
             let actions = widgets
                 .iter()
                 .find(|w| w.has_css_class("dl-note-actions"))
-                .expect("the phone's actions");
+                .expect("the device's actions");
             assert_eq!(button_words(actions), ["Mark as read", "Mute"]);
             assert!(actions.is_ancestor(&card.revealer));
             assert!(card.entry.is_ancestor(&card.revealer));
@@ -2033,7 +2033,7 @@ mod tests {
         assert_eq!(
             to_clear(&list, Filter::Other),
             ["2", "5"],
-            "not one the phone keeps"
+            "not one the device keeps"
         );
         assert_eq!(to_clear(&list, Filter::All), ["1", "2", "3", "5"]);
     }

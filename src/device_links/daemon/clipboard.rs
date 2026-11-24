@@ -847,11 +847,11 @@ pub(crate) fn image_from_phone(png: &[u8], asked: bool) {
     if !asked
         && !crate::device_links::config::app_settings().peer_pref_anywhere(PeerPref::Clipboard)
     {
-        debug_log!("[Clipboard] Image from the phone ignored: clipboard sync is off");
+        debug_log!("[Clipboard] Image from the device ignored: clipboard sync is off");
         return;
     }
     if !is_png(png) && !is_jpeg(png) {
-        debug_log!("[Clipboard] Image from the phone ignored: neither PNG nor JPEG");
+        debug_log!("[Clipboard] Image from the device ignored: neither PNG nor JPEG");
         return;
     }
     // Tests see it here instead: never the real clipboard of whoever runs them.
@@ -870,7 +870,7 @@ pub(crate) static TEST_PLACED: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 #[cfg(not(test))]
 fn place_image(png: &[u8]) {
     REMOTE_AT.store(now_ms(), Ordering::Release);
-    debug_log!("[Clipboard] Image from the phone: {} bytes", png.len());
+    debug_log!("[Clipboard] Image from the device: {} bytes", png.len());
     let png = png.to_vec();
     thread::spawn(move || {
         let placed = image_to_rgba(&png).is_some_and(|(width, height, rgba)| {
@@ -1137,7 +1137,7 @@ impl DaemonWorker {
                             // remembered as sent); telling the person once a second
                             // for the seconds it lasts would be noise.
                             Err(error) if error == crate::device_links::transport::NOT_REACHABLE => {
-                                eprintln!("[DeskLink] Clipboard synchronization waiting for the phone: {error}");
+                                eprintln!("[DeskLink] Clipboard synchronization waiting for the device: {error}");
                             }
                             Err(error) if should_surface_send_error(&error) => {
                                 push_error(
@@ -1166,7 +1166,7 @@ fn tell_too_large(device_id: &str) -> bool {
 
 /// What the person is told when a copy is too big for one message.
 fn too_large_words() -> String {
-    "The text you copied is too large to share with your phone, so it stays on this computer."
+    "The text you copied is too large to share with your device, so it stays on this computer."
         .to_string()
 }
 
@@ -1293,7 +1293,7 @@ mod tests {
         assert!(!should_read(true, 4, 4, true));
         // A change, a phone, or no watch at all: read.
         assert!(should_read(true, 5, 4, true), "the owner changed");
-        assert!(should_read(true, 4, 4, false), "a phone is connected");
+        assert!(should_read(true, 4, 4, false), "a device is connected");
         assert!(should_read(false, 4, 4, true), "no owner watch to trust");
         assert!(should_read(true, 0, u64::MAX, true), "the first look");
     }

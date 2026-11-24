@@ -208,7 +208,7 @@ pub(crate) fn debug_show(pairs: Vec<PairView>, offers: Vec<Offer>) {
 
 // ── Messages to the worker ─────────────────────────────────────────────────
 
-/// Conflicts for which "Keep the phone's" was refused for want of a trash:
+/// Conflicts for which "Keep the device's" was refused for want of a trash:
 /// only then is "Replace Anyway" offered.
 fn refused_trash() -> &'static Mutex<HashSet<(String, String)>> {
     static REFUSED: OnceLock<Mutex<HashSet<(String, String)>>> = OnceLock::new();
@@ -222,7 +222,7 @@ pub(crate) fn replace_anyway_offered(device: &str, path: &str) -> bool {
         .is_ok_and(|set| set.contains(&(device.to_string(), path.to_string())))
 }
 
-/// Tests of the Bucket page: as if "Keep the phone's" had been refused for
+/// Tests of the Bucket page: as if "Keep the device's" had been refused for
 /// want of a trash.
 #[cfg(test)]
 pub(crate) fn mark_trash_refused(device: &str, path: &str) {
@@ -347,7 +347,10 @@ fn send_message(message: Message) -> bool {
 pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) {
     static PACKETS: Buckets = Buckets::new(PACKETS_PER_MINUTE, Duration::from_secs(60));
     if !PACKETS.allow(device_id) {
-        log_limited("rate", "Too many folder-sync packets from a phone; dropped");
+        log_limited(
+            "rate",
+            "Too many folder-sync packets from a device; dropped",
+        );
         return;
     }
     send_message(Message::Packet(device_id.to_string(), packet.clone()));

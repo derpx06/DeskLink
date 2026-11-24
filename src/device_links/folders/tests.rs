@@ -147,7 +147,7 @@ fn a_feature_ready_link_makes_the_bucket_sync_and_send_its_manifest() {
     let pairs = super::super::desk_features::test_sent(&device)
         .into_iter()
         .any(|packet| packet.get_str("op") == Some("pairs"));
-    assert!(pairs, "the phone is told which pairs this side has");
+    assert!(pairs, "the device is told which pairs this side has");
     let _ = fs::remove_dir_all(base);
 }
 
@@ -169,7 +169,7 @@ fn trashed() -> usize {
 fn the_limits_are_the_documented_ones() {
     assert_eq!(MAX_FILE_BYTES, 1 << 30, "1 GiB per file");
     assert_eq!(MAX_BUCKET_DEPTH, 2);
-    assert_eq!(MAX_IN_FLIGHT, 1, "the phone mirrors it");
+    assert_eq!(MAX_IN_FLIGHT, 1, "the device mirrors it");
     assert_eq!((MAX_ADD_ITEMS, MAX_ADD_BYTES), (500, 5 << 30));
     assert_eq!(BUCKET_WARN_BYTES, 8 << 30, "warning at 8 GiB");
     assert_eq!(BUCKET_FULL_BYTES, 10 << 30, "refusal at 10 GiB");
@@ -630,7 +630,7 @@ fn a_file_the_scan_skipped_or_never_reached_is_not_tombstoned() {
         .unwrap();
     worker.rescan(0);
     let manifest = &worker.pairs[0].book.manifest;
-    assert!(!manifest["grows.bin"].deleted, "the phone keeps its copy");
+    assert!(!manifest["grows.bin"].deleted, "the device keeps its copy");
     assert!(worker.pairs[0]
         .skipped
         .iter()
@@ -851,7 +851,7 @@ fn a_folder_that_still_holds_something_stays() {
     );
     assert_eq!(
         desk.disk, phone.disk,
-        "the phone got the folder and the file back"
+        "the device got the folder and the file back"
     );
 }
 
@@ -1506,7 +1506,7 @@ fn a_folders_tile_adds_up_and_its_badge_rolls_up() {
 /// S3: hidden/.git/.tmp items are left out at add time and counted; a
 /// name differing only by case counts as taken (the phone's file system
 /// may fold case).
-/// S3: with no trash "Keep the phone's" says why and changes nothing;
+/// S3: with no trash "Keep the device's" says why and changes nothing;
 /// "Replace Anyway" does it.
 #[test]
 fn keeping_the_phones_version_without_a_trash_says_so_and_can_be_forced() {
@@ -1623,7 +1623,7 @@ fn a_file_that_comes_back_because_the_phone_changed_it_is_reported() {
     let _ = fs::remove_dir_all(&base);
 }
 
-/// S4: "Keep the phone's" trashes this computer's version first.
+/// S4: "Keep the device's" trashes this computer's version first.
 #[test]
 fn keeping_the_phones_version_trashes_the_desks_first() {
     let (base, root, mut worker) = scratch_bucket("bucket-keep-phone");
@@ -2700,7 +2700,7 @@ fn the_worker_scans_plans_and_places_files() {
     worker.on_packet("phone-w", &packet);
     assert!(
         !root.join("a.txt").exists(),
-        "deleted on the phone, so here"
+        "deleted on the device, so here"
     );
     assert_eq!(worker.pairs[0].phase, Phase::Syncing(1));
     let folder = FolderRef {
@@ -2765,7 +2765,7 @@ fn a_concurrent_edit_keeps_both_versions_on_both_sides() {
         "the desk's keeps the name"
     );
     let copies: Vec<&String> = desk.disk.values().filter(|c| *c == "phone edit").collect();
-    assert_eq!(copies.len(), 1, "the phone's is kept as a conflict copy");
+    assert_eq!(copies.len(), 1, "the device's is kept as a conflict copy");
 }
 
 /// Property test: two replicas edit, delete, rename and create at

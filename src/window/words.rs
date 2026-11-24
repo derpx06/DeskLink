@@ -28,22 +28,22 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         (OFFLINE, true)
     } else if has(&["downgraded protocol"]) {
         (
-            "That phone runs an older DeskLink. Update DeskLink on it to connect.",
+            "That device runs an older DeskLink. Update DeskLink on it to connect.",
             true,
         )
     } else if has(&["trusted device certificate changed"]) {
         (
-            "This phone's identity changed. If DeskLink was reinstalled on it, pair it again \
+            "This device's identity changed. If DeskLink was reinstalled on it, pair it again \
              by scanning the QR code: the old pairing is replaced.",
             true,
         )
     } else if has(&[
-        "clocks of this computer and the phone",
+        "clocks of this computer and the device",
         "expired desklink webrtc signaling",
     ]) {
         (
-            "This computer's clock and the phone's clock are more than 5 minutes apart. Set the \
-             clock of the phone or computer to automatic, then try again.",
+            "This computer's clock and the device's clock are more than 5 minutes apart. Set the \
+             clock of the device or computer to automatic, then try again.",
             false,
         )
     } else if has(&["too many wrong qr", "malformed qr"]) {
@@ -53,7 +53,7 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         )
     } else if has(&["too many links are waiting to pair"]) {
         (
-            "Several phones are trying to pair at once. Wait a moment, then scan again.",
+            "Several devices are trying to pair at once. Wait a moment, then scan again.",
             false,
         )
     } else if has(&["qr pairing code expired"]) {
@@ -100,7 +100,7 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         )
     } else if has(&["(os error 111)", "connection refused"]) {
         (
-            "The phone refused the connection. Make sure DeskLink is open on it.",
+            "The device refused the connection. Make sure DeskLink is open on it.",
             false,
         )
     } else if has(&["(os error 110)", "timed out"]) {
@@ -132,7 +132,7 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         "unable to get local issuer",
     ]) {
         (
-            "This phone's identity could not be checked. If DeskLink was reinstalled on it, \
+            "This device's identity could not be checked. If DeskLink was reinstalled on it, \
              pair it again by scanning the QR code.",
             true,
         )
@@ -164,7 +164,7 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         "failed to resolve",
     ]) {
         (
-            "DeskLink could not find the phone on the network. It will keep looking.",
+            "DeskLink could not find the device on the network. It will keep looking.",
             false,
         )
     } else if has(&["(os error 13)", "(os error 1)", "permission denied"]) {

@@ -260,7 +260,7 @@ impl DesklinkWindow {
                         &crate::application::notice_text::title(&device_name, "Nudge"),
                         message
                             .as_deref()
-                            .unwrap_or("Your phone sent a nudge through DeskLink."),
+                            .unwrap_or("Your device sent a nudge through DeskLink."),
                     );
                     self.show_feature_toast(&format!("Nudge from {device_name}"));
                 }
@@ -274,7 +274,7 @@ impl DesklinkWindow {
                             &device_name,
                             "Looking for this computer",
                         ),
-                        "Your phone asked this computer to ring.",
+                        "Your device asked this computer to ring.",
                     );
                     self.show_feature_toast(&format!("Find Phone request from {device_name}"));
                 }
@@ -282,7 +282,7 @@ impl DesklinkWindow {
                     device_id,
                     device_name,
                 } => {
-                    // The scan is done: leave "Pair another phone" for the phone
+                    // The scan is done: leave "Pair another device" for the phone
                     // it just paired. The page renders later in this refresh.
                     let mut was_pairing = false;
                     if let Some(dialog) = self.visible_dialog() {

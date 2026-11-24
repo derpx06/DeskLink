@@ -220,7 +220,7 @@ fn the_webrtc_profile_is_the_phones_and_the_removed_types_stay_out() {
     ours.sort();
     assert_eq!(ours.len(), 37);
     assert_eq!(ours, strings(&f["desk"]), "the desk's profile");
-    assert_eq!(ours, strings(&f["phone"]), "and the phone's, equal today");
+    assert_eq!(ours, strings(&f["phone"]), "and the device's, equal today");
 
     let removed = load(include_str!("../testdata/removed_types.json"));
     let mut theirs = strings(&removed["types"]);

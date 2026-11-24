@@ -414,10 +414,10 @@ fn switcher_chip(
         .child(&face)
         .popover(&popover)
         .halign(gtk::Align::Start)
-        .tooltip_text("Switch phone")
+        .tooltip_text("Switch device")
         .css_classes(["flat", "home-switcher"])
         .build();
-    chip.update_property(&[gtk::accessible::Property::Label("Switch phone")]);
+    chip.update_property(&[gtk::accessible::Property::Label("Switch device")]);
     Some(chip)
 }
 

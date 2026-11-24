@@ -204,7 +204,7 @@ pub fn show_remote_control_dialog(
         .modal(false)
         .default_width(420)
         .default_height(900)
-        .title("Phone Screen")
+        .title("Device Screen")
         .css_classes(["remote-window"])
         .build();
     window.set_application(parent.as_ref().application().as_ref());
@@ -241,7 +241,7 @@ pub fn show_remote_control_dialog(
     let held_drag = Rc::new(Cell::new(false));
     // Some phones (ColorOS) black out the status bar in any screen capture, so
     // its essentials — time, battery, charging — are shown here instead.
-    let title = adw::WindowTitle::new("Phone Screen", "");
+    let title = adw::WindowTitle::new("Device Screen", "");
     #[cfg(debug_assertions)]
     if let Some((name, line)) = debug_name() {
         title.set_title(&name);
@@ -332,11 +332,11 @@ pub fn show_remote_control_dialog(
     // beside the window's own buttons.
     let speaker = gtk::ToggleButton::builder()
         .icon_name("audio-volume-muted-symbolic")
-        .tooltip_text("Play the phone\u{2019}s sound here")
+        .tooltip_text("Play the device\u{2019}s sound here")
         .css_classes(["flat"])
         .build();
     speaker.update_property(&[gtk::accessible::Property::Label(
-        "Play the phone\u{2019}s sound here",
+        "Play the device\u{2019}s sound here",
     )]);
     {
         let (daemon, device) = (daemon.clone(), Rc::clone(&device));
@@ -394,7 +394,7 @@ pub fn show_remote_control_dialog(
         .build();
     gtk::prelude::AccessibleExtManual::update_property(
         &picture,
-        &[gtk::accessible::Property::Label("Phone screen")],
+        &[gtk::accessible::Property::Label("Device screen")],
     );
     // One strip above the picture, never over it ("Asking the phone for
     // control…", "Control is off on the phone…"); before there is a picture,
@@ -765,7 +765,7 @@ pub fn show_remote_control_dialog(
                         button.set_tooltip_text(Some(if lease_active {
                             *tooltip
                         } else {
-                            "Needs control of the phone (see the strip above)"
+                            "Needs control of the device (see the strip above)"
                         }));
                     }
                 }
@@ -773,8 +773,8 @@ pub fn show_remote_control_dialog(
             let phone = title
                 .upgrade()
                 .map(|title| title.title().to_string())
-                .filter(|name| !name.is_empty() && name != "Phone Screen")
-                .unwrap_or_else(|| "the phone".to_string());
+                .filter(|name| !name.is_empty() && name != "Device Screen")
+                .unwrap_or_else(|| "the device".to_string());
             let typing = session_typing_refusal(device.as_str())
                 .filter(|(_, at)| at.elapsed() < TYPING_HINT_FOR)
                 .map(|(code, _)| code);
@@ -1748,7 +1748,7 @@ mod tests {
         assert!(css.contains(".remote-window .floating-toolbar {"));
         assert!(css.contains("background-color: alpha(@dl_stage_raised, 0.92);"));
         // The names of the two buttons, in the one apostrophe the app uses.
-        assert!(production.contains("Play the phone\\u{2019}s sound here"));
+        assert!(production.contains("Play the device\\u{2019}s sound here"));
     }
 
     /// Full screen (F11, or the header button) used to be refused because it
@@ -2192,10 +2192,7 @@ mod tests {
                 ..seen
             })
             .unwrap();
-            assert_eq!(
-                waiting.text,
-                "Waiting for realme 14 5G: tap Allow on the phone"
-            );
+            assert_eq!(waiting.text, "Waiting for realme 14 5G: tap Allow there");
         }
         let ended = |timed_out, ended| {
             status_notice(Seen {
@@ -2286,7 +2283,7 @@ mod tests {
         });
         assert_eq!(
             waiting.unwrap().text,
-            "Waiting for realme: confirm sharing on the phone"
+            "Waiting for realme: confirm sharing there"
         );
         let ended = status_notice(Seen {
             state: Some(SessionState::Stopped),

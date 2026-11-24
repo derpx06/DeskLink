@@ -481,7 +481,7 @@ pub(crate) fn send_feature_packet(
     }
     if !peer_accepts(&transport.binding.device_id, &packet.packet_type) {
         return Err(format!(
-            "{} is not in the feature profile this phone confirmed",
+            "{} is not in the feature profile this device confirmed",
             packet.packet_type
         ));
     }
@@ -531,7 +531,7 @@ pub(super) fn device_name(
         .lock()
         .ok()
         .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-        .unwrap_or_else(|| "the phone".to_string())
+        .unwrap_or_else(|| "the device".to_string())
 }
 
 /// Whether the session behind `binding` is a paired one.

@@ -362,7 +362,7 @@ impl RemoteSession {
             ControlKind::InputFocus => {
                 if mismatched || self.direction != Some(ScreenDirection::PhoneToDesktop) {
                     return Err(
-                        "input-focus from the phone is only about its screen shown here"
+                        "input-focus from the device is only about its screen shown here"
                             .to_string(),
                     );
                 }
@@ -522,7 +522,7 @@ impl RemoteSession {
                     message
                         .reason
                         .clone()
-                        .unwrap_or_else(|| "The phone declined".to_string()),
+                        .unwrap_or_else(|| "The device declined".to_string()),
                 );
             }
             // Failing to grant *control* must not take a working view with it.
@@ -548,7 +548,7 @@ impl RemoteSession {
                     message
                         .reason
                         .clone()
-                        .unwrap_or_else(|| "The phone refused control".to_string()),
+                        .unwrap_or_else(|| "The device refused control".to_string()),
                 );
                 self.set_state(SessionState::Viewing);
             }

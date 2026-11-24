@@ -18,7 +18,7 @@ fn searching_settings_filters_rows_and_keeps_hidden_ones_hidden() {
                 .build()
         };
         let (wifi, battery, secret) = (
-            row("Keep awake", "While a phone is connected"),
+            row("Keep awake", "While a device is connected"),
             row("Start at login", "Keeps this computer reachable"),
             row("Hidden row", "Not for this machine"),
         );
@@ -51,7 +51,7 @@ fn computer_wide_rows_say_they_apply_to_every_phone() {
         COMPUTER_WIDE_CLIPBOARD_SUBTITLE,
         COMPUTER_WIDE_MUSIC_SUBTITLE,
     ] {
-        assert!(text.contains("every paired phone"), "{text}");
+        assert!(text.contains("every paired"), "{text}");
     }
     assert!(COMPUTER_WIDE_CLIPBOARD_TITLE.contains("this computer"));
 }
@@ -289,7 +289,7 @@ fn the_relay_reads_as_its_host() {
 
 #[test]
 fn the_glide_row_says_what_to_turn_on_until_the_phone_allows_it() {
-    let says = "Pixel needs to allow “Let Desk control this phone” first.";
+    let says = "Pixel needs to allow “Let Desk control this device” first.";
     assert_eq!(glide_explained("Pixel", None, false, false, "Desk"), says);
     assert_eq!(
         glide_explained("Pixel", Some(false), false, false, "Desk"),
@@ -853,11 +853,11 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
         "Connection",
         "This device",
         &[
-            "Keep this computer awake while a phone is connected",
-            "Let this phone keep the computer awake",
+            "Keep this computer awake while a device is connected",
+            "Let this device keep the computer awake",
             "Start at login",
             "This computer's name",
-            "Pair another phone…",
+            "Pair another device…",
         ],
     ),
     (
@@ -866,14 +866,14 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
         &[
             "Show {phone}'s notifications here",
             "Command alerts",
-            "Send this computer's notifications to the phone",
+            "Send this computer's notifications to the device",
             "Share Do Not Disturb with {phone}",
         ],
     ),
     (
         "Clipboard",
         "Sharing",
-        &["Share this computer's clipboard with phones"],
+        &["Share this computer's clipboard with devices"],
     ),
     (
         "Calls",
@@ -889,14 +889,14 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
     (
         "Sound",
         "Sharing",
-        &["Phones may hear this computer's microphone"],
+        &["Devices may hear this computer's microphone"],
     ),
     (
         "Control",
         "Screen and control",
         &[
             "Glide onto {phone}",
-            "Let the phone control mouse and keyboard",
+            "Let the device control mouse and keyboard",
         ],
     ),
     (

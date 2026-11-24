@@ -298,7 +298,7 @@ pub(crate) fn link_kind_words(url: &str) -> &'static str {
         Some("mailto") => "an email link",
         Some("sms") => "a text message link",
         Some("geo") => "a map location",
-        Some("tel") => "a phone number link",
+        Some("tel") => "a device number link",
         _ => "a link",
     }
 }

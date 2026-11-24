@@ -370,7 +370,7 @@ impl DaemonWorker {
         paired_known.store(handle::LOAD_KNOWN, std::sync::atomic::Ordering::Release);
         crate::startup("paired phones known");
         // What this computer must have for a link to work, said once and
-        // plainly (not as "Can't reach the phone", six rungs later).
+        // plainly (not as "Can't reach the device", six rungs later).
         if let Some(problem) = crate::device_links::webrtc::plugin_problem() {
             eprintln!("[DeskLink] {problem}");
             state::push_error(&errors, problem);

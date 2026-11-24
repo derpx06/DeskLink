@@ -35,7 +35,7 @@ pub(crate) fn should_surface_send_error(error: &str) -> bool {
 /// everywhere (the window's toast, the top bar's error, the log). Not
 /// swallowed by [`should_surface_send_error`]: the person asked for this.
 pub(crate) const NOT_REACHABLE: &str =
-    "Can't reach the phone. Check that it's on and on your network.";
+    "Can't reach the device. Check that it's on and on your network.";
 
 /// Serialises ready sends against queue flushes (see [`FeatureTransport::send`]
 /// and [`FeatureTransport::flush_queue`]): global, held only for a check and a

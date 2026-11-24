@@ -100,7 +100,7 @@ pub(crate) fn candidates(sources: &Sources) -> Vec<Candidate> {
         found.push(Candidate::new(
             format!("ring:{}", phone.0),
             format!("Ring {}", phone.1),
-            "Find your phone".to_string(),
+            "Find your device".to_string(),
             "audio-volume-high-symbolic",
             "ring find phone",
         ));
@@ -610,7 +610,7 @@ mod tests {
             );
             assert_eq!(
                 meta.lookup::<String>("description").unwrap().unwrap(),
-                "Find your phone"
+                "Find your device"
             );
             assert!(meta
                 .lookup::<String>("gicon")
@@ -633,7 +633,7 @@ mod tests {
         let all = vec![Candidate::new(
             "ring:p".into(),
             "Ring Pixel".into(),
-            "Find your phone".into(),
+            "Find your device".into(),
             "audio-volume-high-symbolic",
             "ring find phone",
         )];

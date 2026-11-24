@@ -529,7 +529,7 @@ fn typing_over_a_note_that_changed_underneath_keeps_the_arrival_as_a_copy() {
     // The editor loaded version 100; the phone's edit (200) then arrived.
     shelf
         .notes
-        .insert("n".into(), note("n", "the phone's words", 200, 100));
+        .insert("n".into(), note("n", "the device's words", 200, 100));
     let (changed, copy) = edit_from_in_shelf(&mut shelf, "n", Some(100), |note| {
         note.body = "what I typed".into()
     })
@@ -537,7 +537,7 @@ fn typing_over_a_note_that_changed_underneath_keeps_the_arrival_as_a_copy() {
     assert!(changed);
     let copy = copy.expect("the arrival is kept");
     assert_eq!(shelf.notes["n"].body, "what I typed");
-    assert_eq!(shelf.notes[&copy].body, "the phone's words");
+    assert_eq!(shelf.notes[&copy].body, "the device's words");
     assert!(shelf.notes[&copy].title.ends_with("(conflicted copy)"));
     // No surprise when nothing changed underneath.
     let current = shelf.notes["n"].modified;

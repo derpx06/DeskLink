@@ -28,7 +28,7 @@ pub(super) fn live_strip(
     if device.desktop_extended && gtk::glib::find_program_in_path("gnome-control-center").is_some()
     {
         let arrange = button(ButtonKind::Outline, "Arrange…", None);
-        arrange.set_tooltip_text(Some("Place the phone's display beside this screen"));
+        arrange.set_tooltip_text(Some("Place the device's display beside this screen"));
         arrange.connect_clicked(|_| crate::window::guide::open_display_settings());
         strip.add_action(&arrange);
     }
@@ -38,7 +38,7 @@ pub(super) fn live_strip(
         let label = if on {
             "Stop sending this computer's sound"
         } else {
-            "Play this computer's sound on the phone"
+            "Play this computer's sound on the device"
         };
         let sound = kit_icon_button(
             if on {
@@ -52,7 +52,7 @@ pub(super) fn live_strip(
         strip.add_action(&sound);
     }
     let end = button(ButtonKind::Danger, "End all", None);
-    end.set_tooltip_text(Some("End the phone's sessions on this computer"));
+    end.set_tooltip_text(Some("End the device's sessions on this computer"));
     let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
     // Cutting the phone off loses nothing (the terminals keep running and
     // it can start again), so it happens at once, and the toast says so.

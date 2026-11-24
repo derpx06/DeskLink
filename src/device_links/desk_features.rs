@@ -288,8 +288,8 @@ const DROP_NOTICE_EVERY: Duration = Duration::from_secs(30);
 /// What the user is told when requests were dropped.
 pub(crate) fn drop_notice(count: u64) -> String {
     match count {
-        1 => "DeskLink was busy and ignored a request from a phone. Try again.".to_string(),
-        count => format!("DeskLink was busy and ignored {count} requests from phones. Try again."),
+        1 => "DeskLink was busy and ignored a request from a device. Try again.".to_string(),
+        count => format!("DeskLink was busy and ignored {count} requests from devices. Try again."),
     }
 }
 
@@ -641,7 +641,7 @@ fn apply_change(settings: &mut AppSettings, device_id: &str, key: &str, value: b
 /// What the person is told when a setting a phone changed could not be kept
 /// (the phone sees its switch go back and has no way to say why).
 fn setting_not_saved_words(error: &str) -> String {
-    format!("A setting changed from your phone could not be saved, so it stays as it was: {error}")
+    format!("A setting changed from your device could not be saved, so it stays as it was: {error}")
 }
 
 /// A phone changed some of the desk's settings: apply, log, and tell every
@@ -682,7 +682,7 @@ pub(crate) fn handle_settings_request(device_id: &str, packet: &NetworkPacket) {
                 }
             }
             Err(error) => {
-                eprintln!("[DeskLink] Could not save a setting from the phone: {error}");
+                eprintln!("[DeskLink] Could not save a setting from the device: {error}");
                 super::daemon::push_user_error(&daemon.errors, setting_not_saved_words(&error));
             }
         }
@@ -700,7 +700,7 @@ pub(crate) fn send_folder_file(
     let daemon = DAEMON.get().ok_or("DeskLink is starting")?;
     let transport = FeatureTransport::for_device(&daemon.sessions, device_id)?;
     if !transport.is_ready() {
-        return Err("The phone is not connected".into());
+        return Err("The device is not connected".into());
     }
     transport.send_folder_file(path, folder, content_sha256)
 }
@@ -804,7 +804,7 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
                 confirm_unlocked(device_id, route);
             }
             Err(crate::desktop_env::UnlockError::Unsupported(locker)) => {
-                eprintln!("[DeskLink] {locker} cannot be unlocked from the phone");
+                eprintln!("[DeskLink] {locker} cannot be unlocked from the device");
                 refuse(device_id, Refusal::Unsupported);
             }
             Err(crate::desktop_env::UnlockError::Failed(error)) => {
@@ -939,7 +939,7 @@ fn hand_off(
         sent += 1;
     }
     if sent == 0 {
-        return Err("Locked. No phone with terminal access is connected".into());
+        return Err("Locked. No device with terminal access is connected".into());
     }
     Ok(())
 }
@@ -1168,7 +1168,7 @@ mod tests {
         for (key, value) in changes {
             apply_change(&mut settings, "phone", &key, value);
         }
-        assert!(!settings.stay_awake, "a phone cannot turn keep-awake on");
+        assert!(!settings.stay_awake, "a device cannot turn keep-awake on");
         // A phone's clipboard switch is that phone's own (the computer-wide
         // one is the default for the others).
         assert!(!settings.shares_clipboard_with("phone"));
@@ -1178,7 +1178,7 @@ mod tests {
         );
         assert!(settings.shares_clipboard_with("another phone"));
         assert!(!settings.shows_notifications("phone"));
-        assert!(!settings.unlocks_from("phone"), "never from the phone");
+        assert!(!settings.unlocks_from("phone"), "never from the device");
 
         // A phone the person let may switch keep-awake; one that was not may not.
         let allowed = parse_settings_request(&packet, true);
@@ -1448,7 +1448,7 @@ mod tests {
         assert_eq!(dropped(), (QUEUE * 4 - accepted) as u64);
         assert_eq!(
             drop_notice(1),
-            "DeskLink was busy and ignored a request from a phone. Try again."
+            "DeskLink was busy and ignored a request from a device. Try again."
         );
         assert!(drop_notice(5).contains("5 requests"));
         // Review finding F: work the sync cannot do without is waited for,

@@ -135,12 +135,12 @@ pub(super) fn refresh_times(root: &gtk::Widget) {
 /// The line under the sharing switch: what is shared and what is not.
 pub(super) fn sharing_note() -> &'static str {
     match crate::device_links::daemon::clipboard::password_detection() {
-        Some(true) => "Copy on the phone, paste on the computer, and back. Passwords are never shared.",
+        Some(true) => "Copy on the device, paste on the computer, and back. Passwords are never shared.",
         Some(false) => {
-            "Copy on the phone, paste on the computer, and back. Password detection isn't available in \
+            "Copy on the device, paste on the computer, and back. Password detection isn't available in \
              this session, so copied passwords are shared too."
         }
-        None => "Copy on the phone, paste on the computer, and back.",
+        None => "Copy on the device, paste on the computer, and back.",
     }
 }
 
@@ -211,7 +211,7 @@ pub(super) fn history_rows(
             let empty = empty_state(
                 ui_kit::empty_scenes::EmptyKind::Clipboard,
                 "Nothing copied yet",
-                "Text you copy here or on the phone appears here, ready to copy again.",
+                "Text you copy here or on the device appears here, ready to copy again.",
             );
             empty.set_step(step);
             empty

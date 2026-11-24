@@ -196,7 +196,7 @@ impl Config {
                     let aside = base_dir.join(format!("config.corrupt-{}", now_millis()));
                     let kept = fs::rename(&state_path, &aside).is_ok();
                     notice = Some(format!(
-                        "DeskLink's settings file was damaged, so it started fresh. Your phones need pairing again.{}",
+                        "DeskLink's settings file was damaged, so it started fresh. Your devices need pairing again.{}",
                         if kept {
                             format!(" The damaged file is kept as {}.", aside.display())
                         } else {

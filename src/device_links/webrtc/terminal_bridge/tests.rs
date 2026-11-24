@@ -717,7 +717,7 @@ fn refused_input_is_reported_once_and_never_blocks() {
     // machine can let the writer thread free a queue slot mid-burst. What
     // matters is that the phone is told, and not once per dropped chunk
     // (about 235 here).
-    assert!(refusals >= 1, "the phone was never told input was dropped");
+    assert!(refusals >= 1, "the device was never told input was dropped");
     assert!(refusals < 20, "{refusals} refusals for one burst");
     registry.close(&id);
 }
@@ -748,7 +748,7 @@ fn an_exiting_shell_reports_its_status_after_its_last_output() {
     let closed_at = events
         .iter()
         .position(is_control(TerminalAction::Closed))
-        .expect("the phone was never told the shell exited");
+        .expect("the device was never told the shell exited");
     match &events[closed_at] {
         TerminalEvent::SendControl(closed) => {
             assert_eq!(closed.terminal_id.as_deref(), Some(id.as_str()));

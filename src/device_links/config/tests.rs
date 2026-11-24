@@ -17,7 +17,7 @@ fn clipboard_and_notifications_default_on_for_older_settings() {
     assert!(old.alerts_commands_to("phone"), "command alerts default on");
     assert!(
         !old.unlocks_from("phone"),
-        "unlocking from a phone defaults off"
+        "unlocking from a device defaults off"
     );
     assert!(!written.contains("unlock_devices") && !written.contains("muted_command_alerts"));
     let mut one = AppSettings::default();
@@ -605,7 +605,7 @@ fn a_corrupt_settings_file_is_set_aside_and_explained() {
     );
     assert!(
         notice.contains("unpair") && notice.contains("pair again"),
-        "tells the person to remove the old entry on the phone: {notice}"
+        "tells the person to remove the old entry on the device: {notice}"
     );
     let kept: Vec<_> = fs::read_dir(&dir)
         .unwrap()

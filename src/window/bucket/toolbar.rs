@@ -636,7 +636,7 @@ pub(super) fn size_notice(bytes: u64) -> Option<(String, String)> {
         Some((
             "The Bucket is getting big".to_string(),
             format!(
-                "{} of {words} — the phone keeps a copy of everything in it.",
+                "{} of {words} — the device keeps a copy of everything in it.",
                 crate::bucket_progress::size_words(bytes)
             ),
         ))
@@ -650,7 +650,8 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         Phase::EmptyHeld => (
             "desklink-warning-symbolic",
             "The Bucket folder is empty here".to_string(),
-            "Is its drive connected? Nothing is deleted on the phone until you say so.".to_string(),
+            "Is its drive connected? Nothing is deleted on the device until you say so."
+                .to_string(),
             true,
         ),
         Phase::Problem(problem) => (
@@ -667,8 +668,8 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         ),
         Phase::NotOnPhone => (
             "desklink-warning-symbolic",
-            "Not set up on the phone".to_string(),
-            "Turn on the Bucket in DeskLink on the phone.".to_string(),
+            "Not set up on the device".to_string(),
+            "Turn on the Bucket in DeskLink on the device.".to_string(),
             false,
         ),
         _ if folders::held(&view.pair.device).is_some() => {
@@ -691,8 +692,8 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         }
         _ if crate::device_links::webrtc::transfer_board::waiting_for_space(&view.pair.device) => (
             "desklink-warning-symbolic",
-            "The phone has no space".to_string(),
-            "Syncing waits and goes on by itself once the phone has room. Nothing is deleted."
+            "The device has no space".to_string(),
+            "Syncing waits and goes on by itself once the device has room. Nothing is deleted."
                 .to_string(),
             false,
         ),
@@ -733,7 +734,7 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
             crate::window::confirm(
                 button,
                 "Turn off the Bucket?",
-                "The phone keeps its copy; nothing is deleted on either side.",
+                "The device keeps its copy; nothing is deleted on either side.",
                 "Turn off",
                 move || folders::remove(&id, BUCKET_ID),
             );
@@ -748,8 +749,8 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
             let id = id.clone();
             crate::window::confirm(
                 button,
-                "Empty the Bucket on the phone too?",
-                "Everything in it is removed from the phone (to its trash).",
+                "Empty the Bucket on the device too?",
+                "Everything in it is removed from the device (to its trash).",
                 "Empty it",
                 move || folders::confirm_empty(&id, BUCKET_ID),
             );

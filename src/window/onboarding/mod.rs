@@ -284,7 +284,7 @@ impl Onboarding {
         let titles: Vec<&str> = ORDER
             .iter()
             .map(|step| step_title(*step))
-            .chain(["Pair a phone"])
+            .chain(["Pair a device"])
             .take(segment_count(for_pairing))
             .collect();
         // Twelve bars and more: closer, so they fit a narrow header.
@@ -808,7 +808,7 @@ impl Onboarding {
                         let notification =
                             gio::Notification::new("DeskLink can show notifications");
                         notification
-                            .set_body(Some("Your phone's notifications will appear like this."));
+                            .set_body(Some("Your device's notifications will appear like this."));
                         app.send_notification(Some("onboarding-test"), &notification);
                     }
                     super::toast_from(button, "Test notification sent");

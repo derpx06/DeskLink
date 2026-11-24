@@ -1139,7 +1139,7 @@ pub(super) fn peer_reason(error: Option<&str>) -> String {
     {
         "The connection dropped".to_string()
     } else {
-        "The phone stopped the transfer".to_string()
+        "The device stopped the transfer".to_string()
     }
 }
 
@@ -1744,7 +1744,7 @@ mod tests {
         );
         assert_eq!(
             peer_reason(Some("java.lang.IllegalStateException: boom")),
-            "The phone stopped the transfer"
+            "The device stopped the transfer"
         );
         assert_eq!(peer_reason(Some(&"x".repeat(1000))).chars().count(), 256);
         assert_eq!(peer_reason(Some("a\u{7}b")), "ab");

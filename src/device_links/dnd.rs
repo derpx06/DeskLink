@@ -548,7 +548,7 @@ mod tests {
         engine.look(t0, &p, &p, &mut banners, &mut note);
         banners.shown = Some(true);
         let out = engine.look(t0, &p, &p, &mut banners, &mut note);
-        assert_eq!(out.desk_changed, Some(false), "the phone is told");
+        assert_eq!(out.desk_changed, Some(false), "the device is told");
         assert_eq!(banners.writes, [false], "and DeskLink does not fight back");
         engine.on_phone("p", Some(false));
         engine.look(t0, &p, &p, &mut banners, &mut note);

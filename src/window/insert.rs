@@ -130,7 +130,7 @@ pub(super) fn bar(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box
     } else {
         (
             format!("Asking {} for {what}…", device.name),
-            "Continue on the phone".to_string(),
+            "Continue on the device".to_string(),
         )
     };
     let bar = super::ui_kit::banner::banner(

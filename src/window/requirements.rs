@@ -302,7 +302,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             id: "start-at-login",
             on_phone: false,
             title: "Start at login is off".into(),
-            detail: "Your phone can reach this computer after a restart only if DeskLink starts \
+            detail: "Your device can reach this computer after a restart only if DeskLink starts \
                      at login."
                 .into(),
             fix: Fix::StartAtLogin,
@@ -318,7 +318,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: "This desktop cannot show notifications".into(),
             detail: format!(
-                "Your phone's notifications and DeskLink's alerts need one to show here.{}",
+                "Your device's notifications and DeskLink's alerts need one to show here.{}",
                 facts
                     .install(check)
                     .map(|_| format!("\n{}", super::INSTALL_HINT))
@@ -368,7 +368,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: "The top bar menu is off".into(),
             detail: format!(
-                "Your phone's battery, connection and quick actions in GNOME's top bar. {}",
+                "Your device's battery, connection and quick actions in GNOME's top bar. {}",
                 EXTENSION_NOTE
             ),
             fix: Fix::TurnOnExtension,
@@ -457,7 +457,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             id: "glide",
             on_phone: false,
             title: "Glide is asking for permission".into(),
-            detail: "Allow it in the Capture Input dialog to move your mouse across to the phone."
+            detail: "Allow it in the Capture Input dialog to move your mouse across to the device."
                 .into(),
             fix: Fix::None,
             allow: None,
@@ -484,7 +484,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: true,
             title: format!("On {name}: allow notification access"),
             detail: format!(
-                "So {name}'s notifications show here. On the phone, open DeskLink, then \
+                "So {name}'s notifications show here. On the device, open DeskLink, then \
                  Settings, Permissions, Notification access."
             ),
             fix: Fix::None,
@@ -753,7 +753,7 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
                 id: "reach",
                 on_phone: false,
                 title: format!("Connecting to {name}…"),
-                detail: "This works as soon as the phone is connected.".into(),
+                detail: "This works as soon as the device is connected.".into(),
                 fix: Fix::None,
                 allow: None,
             })
@@ -763,7 +763,7 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
                 id: "reach",
                 on_phone: false,
                 title: format!("Checking the connection to {name}…"),
-                detail: "This works again as soon as the phone answers.".into(),
+                detail: "This works again as soon as the device answers.".into(),
                 fix: Fix::None,
                 allow: None,
             })
@@ -863,7 +863,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {
             crate::device_links::asks::ask_phone(id, key, true);
-            window.show_feature_toast("Asked. Tap Allow on the phone");
+            window.show_feature_toast("Asked. Tap Allow on the device");
         }
         Fix::AllowAsk(id, key) => {
             if let Some(app) = window
@@ -881,7 +881,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
                 ));
             }
             open_settings(&window, CONTROL_PAGE);
-            window.show_feature_toast("Glide turned on. Choose where the phone sits");
+            window.show_feature_toast("Glide turned on. Choose where the device sits");
         }
         Fix::TurnOnBucket(id) => {
             crate::device_links::folders::turn_on_bucket(id);
@@ -1324,22 +1324,22 @@ mod tests {
         ),
         // Only an update of the phone's app does it.
         (
-            "update DeskLink on the phone",
+            "update DeskLink on the device",
             "no remote action: an app update",
         ),
         // Steps only the phone can take, where the phone already shows its
         // own question or has nothing a computer could trigger.
         (
-            "Open DeskLink on the phone and choose where its Bucket goes",
-            "the phone shows its own Bucket question (folders offer)",
+            "Open DeskLink on the device and choose where its Bucket goes",
+            "the device shows its own Bucket question (folders offer)",
         ),
         (
-            "Turn on the Bucket in DeskLink on the phone.",
-            "the phone shows its own Bucket question (folders offer)",
+            "Turn on the Bucket in DeskLink on the device.",
+            "the device shows its own Bucket question (folders offer)",
         ),
         (
             "touch and hold the home screen to add DeskLink widgets",
-            "no API: a launcher action on the phone",
+            "no API: a launcher action on the device",
         ),
         (
             "Update DeskLink on the phone",
@@ -1348,15 +1348,15 @@ mod tests {
         // Pairing: the phone scans the code shown here; the window's Accept
         // answers a phone's request.
         (
-            "Open DeskLink on your phone and scan this code.",
+            "Open DeskLink on your device and scan this code.",
             "pairing: the code beside it",
         ),
         (
-            "Open DeskLink on your phone, on the same Wi-Fi",
+            "Open DeskLink on your device, on the same Wi-Fi",
             "pairing: the code beside it",
         ),
         (
-            "\"Open DeskLink on your phone\",",
+            "\"Open DeskLink on your device\",",
             "pairing: the welcome page's first step, the code beside it",
         ),
         (
@@ -1382,11 +1382,12 @@ mod tests {
             "Settings, ",
             "in DeskLink on",
             "DeskLink on the phone",
+            "DeskLink on the device",
             "pen DeskLink on",
             "pen DeskLink to",
             "pen DeskLink there",
             "On your phone:",
-            "on the phone first",
+            "on the device first",
             "Turn it on there",
             "Turn on Calls",
         ];
@@ -1660,7 +1661,7 @@ mod tests {
         assert_eq!(
             need.fix,
             Fix::None,
-            "a phone that does not report: words only"
+            "a device that does not report: words only"
         );
         service.reports = true;
         service.steps = vec![PhoneStep {
@@ -1825,7 +1826,7 @@ mod tests {
         let phone_side = by("phone-notification-access");
         assert!(phone_side.on_phone);
         assert!(phone_side.title.starts_with("On Pixel 9: allow"));
-        assert_eq!(phone_side.fix, Fix::None, "no packet asks the phone");
+        assert_eq!(phone_side.fix, Fix::None, "no packet asks the device");
         assert!(phone_side.detail.contains("Settings, Permissions"));
         assert_eq!(
             needs

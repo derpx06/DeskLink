@@ -44,7 +44,7 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .version(VERSION)
         .release_notes_version(VERSION)
         .release_notes(RELEASE_NOTES)
-        .comments("Your phone and your Linux computer, working together.")
+        .comments("Your device and your Linux computer, working together.")
         .website(WEBSITE)
         .issue_url(ISSUES)
         .license_type(gtk::License::Gpl30)
@@ -112,7 +112,7 @@ pub(crate) fn debug_info(paired_phones: usize, toolkit: [(u32, u32, u32); 2]) ->
          GStreamer {gst_major}.{gst_minor}.{gst_micro}\n\
          Desktop: {}\n\
          Session: {}\n\
-         Paired phones: {paired_phones}\n",
+         Paired devices: {paired_phones}\n",
         env("XDG_CURRENT_DESKTOP"),
         env("XDG_SESSION_TYPE"),
     )
@@ -144,7 +144,7 @@ mod tests {
             ]
         );
         assert!(info.starts_with(&format!("DeskLink {VERSION}\n")));
-        assert!(info.ends_with("Paired phones: 2\n"));
+        assert!(info.ends_with("Paired devices: 2\n"));
     }
 
     /// The release notes use only the markup the dialog accepts, and are

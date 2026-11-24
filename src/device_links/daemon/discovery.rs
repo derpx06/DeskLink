@@ -264,7 +264,7 @@ fn write_endpoints(all: &HashMap<String, SocketAddr>) {
                 .map_err(|error| error.to_string())
         });
     if let Err(error) = written {
-        eprintln!("[Daemon] Could not remember the phones' addresses: {error}");
+        eprintln!("[Daemon] Could not remember the devices' addresses: {error}");
     }
 }
 
@@ -813,7 +813,7 @@ impl DaemonWorker {
                         crate::device_links::limits::log_limited_every(
                             "slot-refused-dial",
                             &format!(
-                                "{} Not dialling a phone: too many handshakes in progress to {ip}",
+                                "{} Not dialling a device: too many handshakes in progress to {ip}",
                                 crate::device_links::webrtc::coordinator::stamp(),
                             ),
                             Duration::from_secs(30),

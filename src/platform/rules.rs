@@ -239,17 +239,17 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     rows.push(if missing.is_empty() {
         check(
             "link",
-            "Phone link",
+            "Device link",
             Level::Ok,
-            "Everything DeskLink needs to talk to phones is installed.",
+            "Everything DeskLink needs to talk to devices is installed.",
             None,
         )
     } else {
         check(
             "link",
-            "Phone link",
+            "Device link",
             Level::Missing,
-            "Phones cannot connect: parts DeskLink needs to talk to them are not installed.",
+            "Devices cannot connect: parts DeskLink needs to talk to them are not installed.",
             Some(GST_BAD),
         )
         .tech(format!(
@@ -263,9 +263,9 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     rows.push(if probe.discovery_sharers.is_empty() {
         check(
             "discovery",
-            "Finding your phone",
+            "Finding your device",
             Level::Ok,
-            "Only DeskLink listens for phones on this computer.",
+            "Only DeskLink listens for devices on this computer.",
             None,
         )
     } else {
@@ -277,10 +277,10 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         };
         check(
             "discovery",
-            "Finding your phone",
+            "Finding your device",
             Level::Limited,
             format!(
-                "{names} also {listen} for phones on this computer and can take the \
+                "{names} also {listen} for devices on this computer and can take the \
                  messages your phone sends DeskLink, so your phone can take minutes to \
                  reconnect. Turn {names} off (quit {it} and stop {it} starting at login, or \
                  uninstall {it}), then restart DeskLink."
@@ -361,7 +361,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "clipboard",
             "Shared clipboard",
             Level::Ok,
-            "What you copy here can reach the phone.",
+            "What you copy here can reach the device.",
             None,
         )
     } else {
@@ -391,7 +391,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     rows.push(if !probe.session_bus && !x11_direct {
         check(
             "share",
-            "Share this screen and let the phone control it",
+            "Share this screen and let the device control it",
             Level::Missing,
             "Needs DeskLink to run inside your desktop session (see above).",
             None,
@@ -401,7 +401,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         if has("ximagesrc") && encoder {
             check(
                 "share",
-                "Share this screen and let the phone control it",
+                "Share this screen and let the device control it",
                 Level::Ok,
                 "DeskLink shares this screen itself, as this desktop has no screen sharing \
                  of its own. You approve each phone at this computer.",
@@ -411,7 +411,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         } else if probe.flatpak {
             check(
                 "share",
-                "Share this screen and let the phone control it",
+                "Share this screen and let the device control it",
                 Level::Missing,
                 "This desktop has no screen sharing of its own, and the Flatpak version of \
                  DeskLink cannot share the screen without it. Install DeskLink from your \
@@ -422,7 +422,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         } else {
             check(
                 "share",
-                "Share this screen and let the phone control it",
+                "Share this screen and let the device control it",
                 Level::Missing,
                 "Parts DeskLink needs to share this screen are not installed.",
                 Some(GST_GOOD),
@@ -432,7 +432,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else if !has_portal("ScreenCast") {
         check(
             "share",
-            "Share this screen and let the phone control it",
+            "Share this screen and let the device control it",
             Level::Missing,
             format!(
                 "This desktop's screen sharing service is not installed or not running. \
@@ -445,7 +445,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else if !any(&["pipewiresrc"]) {
         check(
             "share",
-            "Share this screen and let the phone control it",
+            "Share this screen and let the device control it",
             Level::Missing,
             "A part DeskLink needs to share this screen is not installed.",
             Some(GST_PIPEWIRE),
@@ -454,7 +454,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else if !encoder {
         check(
             "share",
-            "Share this screen and let the phone control it",
+            "Share this screen and let the device control it",
             Level::Missing,
             "The video part DeskLink sends this screen with is not installed.",
             Some(GST_GOOD),
@@ -465,10 +465,10 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         // watches, view only.
         check(
             "share",
-            "Share this screen and let the phone control it",
+            "Share this screen and let the device control it",
             Level::Limited,
             format!(
-                "{SHARE_THROUGH_DESKTOP} The phone can watch this screen but not control it: \
+                "{SHARE_THROUGH_DESKTOP} The device can watch this screen but not control it: \
                  this desktop lets apps show its screen, not control it. GNOME and KDE Plasma \
                  can."
             ),
@@ -478,7 +478,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else {
         check(
             "share",
-            "Share this screen and let the phone control it",
+            "Share this screen and let the device control it",
             Level::Ok,
             format!("{SHARE_THROUGH_DESKTOP} You approve each session at this computer."),
             None,
@@ -493,7 +493,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 "view",
                 "Phone screen on this computer",
                 Level::Ok,
-                "The phone's screen can be shown here.",
+                "The device's screen can be shown here.",
                 None,
             )
         } else {
@@ -501,7 +501,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 "view",
                 "Phone screen on this computer",
                 Level::Missing,
-                "The phone's screen cannot be shown: the video parts it needs are not installed.",
+                "The device's screen cannot be shown: the video parts it needs are not installed.",
                 Some(GST_VIDEO),
             )
             .tech("No GStreamer VP8 or H.264 decoder (vp8dec, avdec_h264, openh264dec, vah264dec).")
@@ -512,7 +512,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     rows.push(if !any(&["pipewiresink", "pipewiresrc"]) {
         check(
             "sound",
-            "Sound with the phone",
+            "Sound with the device",
             Level::Missing,
             "A sound part DeskLink needs is not installed.",
             Some(GST_PIPEWIRE),
@@ -521,7 +521,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else if !has("opusenc") || !has("opusdec") {
         check(
             "sound",
-            "Sound with the phone",
+            "Sound with the device",
             Level::Missing,
             "The sound part DeskLink uses is not installed.",
             Some(GST_BASE),
@@ -530,7 +530,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else if !probe.pipewire_socket && probe.flatpak {
         check(
             "sound",
-            "Sound with the phone",
+            "Sound with the device",
             Level::Missing,
             "This Flatpak is not allowed to use the sound system. Allow it with \
              `flatpak override --user --filesystem=xdg-run/pipewire-0 derx06.desklink.com` and \
@@ -546,16 +546,16 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         };
         check(
             "sound",
-            "Sound with the phone",
+            "Sound with the device",
             Level::Missing,
-            format!("{pulse}Sound with the phone needs PipeWire, its successor (other apps keep working)."),
+            format!("{pulse}Sound with the device needs PipeWire, its successor (other apps keep working)."),
             Some(PIPEWIRE),
         )
         .tech("No $XDG_RUNTIME_DIR/pipewire-0 socket.")
     } else {
         check(
             "sound",
-            "Sound with the phone",
+            "Sound with the device",
             Level::Ok,
             "The sound system is ready.",
             None,
@@ -573,15 +573,15 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         {
             check(
                 "extend",
-                "Phone as a second display (Extend)",
+                "Device as a second display (Extend)",
                 Level::Ok,
-                "This desktop can add a second screen for the phone.",
+                "This desktop can add a second screen for the device.",
                 None,
             )
         } else {
             check(
                 "extend",
-                "Phone as a second display (Extend)",
+                "Device as a second display (Extend)",
                 Level::Missing,
                 if wayland && family == Family::Kde {
                     "This version of KDE Plasma's screen sharing cannot add a second screen. \
@@ -608,15 +608,15 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         {
             check(
                 "glide",
-                "Move the pointer to the phone (Glide)",
+                "Move the pointer to the device (Glide)",
                 Level::Ok,
-                "This desktop can hand the mouse and keyboard to the phone.",
+                "This desktop can hand the mouse and keyboard to the device.",
                 None,
             )
         } else {
             check(
                 "glide",
-                "Move the pointer to the phone (Glide)",
+                "Move the pointer to the device (Glide)",
                 Level::Missing,
                 "This desktop cannot hand the mouse and keyboard to another device. GNOME 45 \
                  or later and KDE Plasma 6.1 or later can, in a Wayland session.",
@@ -630,7 +630,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     rows.push(if probe.system_names.contains(LOGIND) {
         check(
             "lock",
-            "Lock and unlock from the phone",
+            "Lock and unlock from the device",
             Level::Ok,
             "Your system's session service is running.",
             None,
@@ -638,7 +638,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     } else {
         check(
             "lock",
-            "Lock and unlock from the phone",
+            "Lock and unlock from the device",
             Level::Limited,
             "Your system has no session service (logind or elogind). Locking uses the \
              desktop's own screen saver instead; unlocking with the phone and noticing when the \
@@ -653,14 +653,14 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     rows.push(match family {
         Family::Gnome | Family::Kde => check(
             "unlock",
-            "Unlock with the phone",
+            "Unlock with the device",
             Level::Ok,
-            "This desktop's lock screen accepts unlocking from the phone.",
+            "This desktop's lock screen accepts unlocking from the device.",
             None,
         ),
         _ => check(
             "unlock",
-            "Unlock with the phone",
+            "Unlock with the device",
             Level::Limited,
             "Only GNOME and KDE Plasma are known to accept an unlock request; this lock \
              screen may ignore it, in which case the phone will say the computer stayed \
@@ -716,7 +716,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "terminal",
             "Shared terminal windows here",
             Level::Limited,
-            "No terminal program was found. A phone can still use shared terminals, but \
+            "No terminal program was found. A device can still use shared terminals, but \
              they will not open a window on this computer. Set $TERMINAL or install one \
              (xterm, xfce4-terminal, konsole, gnome-terminal, kitty, foot, alacritty).",
             None,

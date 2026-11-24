@@ -236,7 +236,7 @@ pub(super) fn seek_scale(
     let reason = blocked(media.can_seek, media.length).or(if linked {
         None
     } else {
-        Some("Waiting for the phone")
+        Some("Waiting for the device")
     });
     scale.set_sensitive(reason.is_none());
     scale.set_tooltip_text(reason);

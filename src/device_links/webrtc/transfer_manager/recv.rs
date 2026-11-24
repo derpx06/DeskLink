@@ -431,7 +431,7 @@ pub(super) fn room_refusal(
     }
     if held.saturating_add(total) > super::store::MAX_PARTIAL_BYTES {
         return Some(
-            "Too many unfinished files from this phone are waiting here. Finish or cancel them first.",
+            "Too many unfinished files from this device are waiting here. Finish or cancel them first.",
         );
     }
     None
@@ -452,7 +452,7 @@ impl Engine {
             self.refused(
                 &message,
                 "the offer is incomplete",
-                Some("The phone's offer was incomplete."),
+                Some("The device's offer was incomplete."),
             );
             return refuse(code::INTERNAL, Some("The offer is incomplete"));
         };
@@ -1201,7 +1201,7 @@ impl Engine {
                 .accepts_gallery_from(&incoming.device_id)
             {
                 let _ = std::fs::remove_file(&part);
-                return Err("Photos from this phone were turned off".to_string());
+                return Err("Photos from this device were turned off".to_string());
             }
             // Not a picture, whatever the name and the type said: not kept.
             if crate::device_links::gallery::sniff(&part).is_none() {

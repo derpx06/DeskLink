@@ -230,7 +230,7 @@ fn a_row_says_when_the_file_came() {
 #[test]
 fn a_failure_says_how_to_put_it_right() {
     assert_eq!(
-        fix_for("The phone ran out of space."),
+        fix_for("The device ran out of space."),
         "Free up some space, then try again."
     );
     assert!(fix_for("The connection was lost.").contains("then try again"));

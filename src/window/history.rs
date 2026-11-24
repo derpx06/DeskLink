@@ -83,7 +83,7 @@ pub(crate) fn history_content(
         let empty = super::ui_kit::banner::empty_state_illustrated(
             super::ui_kit::empty_scenes::EmptyKind::Activity,
             "No activity yet",
-            "Connections from your phones are listed here for 30 days.",
+            "Connections from your devices are listed here for 30 days.",
         );
         empty.root.set_vexpand(true);
         empty.root.set_valign(gtk::Align::Center);

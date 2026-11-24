@@ -479,7 +479,7 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
     let empty = ui_kit::banner::empty_state_illustrated(
         ui_kit::empty_scenes::EmptyKind::NoResults,
         "Nothing matches",
-        "Try the name of a phone, a file, a note, a setting or something to do.",
+        "Try the name of a device, a file, a note, a setting or something to do.",
     );
     let stack = gtk::Stack::builder().vexpand(true).build();
     stack.add_named(&scroll, Some("list"));
@@ -710,7 +710,7 @@ pub(super) fn run(window: &DesklinkWindow, target: &Target) {
             if *name == "settings" && !paired {
                 app_action(window, "preferences");
             } else if !window.show_page(name) {
-                window.show_feature_toast("Pair a phone to open that page");
+                window.show_feature_toast("Pair a device to open that page");
             }
         }
         Target::Settings(index) => {
@@ -772,7 +772,7 @@ fn run_phone_action(window: &DesklinkWindow, id: &str, action: Action) {
         return;
     }
     let Some(daemon) = window.daemon() else {
-        window.show_feature_toast("Pair a phone first");
+        window.show_feature_toast("Pair a device first");
         return;
     };
     let Some(device) = window
@@ -780,7 +780,7 @@ fn run_phone_action(window: &DesklinkWindow, id: &str, action: Action) {
         .into_iter()
         .find(|device| device.id == id)
     else {
-        window.show_feature_toast("Pair a phone first");
+        window.show_feature_toast("Pair a device first");
         return;
     };
     if let Some(reason) = super::unavailable_reason(&device) {

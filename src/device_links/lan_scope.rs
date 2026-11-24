@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(
             digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
             VECTORS_SHA256,
-            "the vector list changed: update VECTORS_SHA256 here and in the phone's LanSourceVectorsTest, and copy the file to both repos"
+            "the vector list changed: update VECTORS_SHA256 here and in the device's LanSourceVectorsTest, and copy the file to both repos"
         );
         let vectors: serde_json::Value = serde_json::from_str(text).unwrap();
         for case in vectors["cases"].as_array().unwrap() {

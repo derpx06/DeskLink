@@ -30,7 +30,7 @@ pub(super) enum Do {
     Run(Target),
     /// A setup row's fix ([`requirements::run`]).
     Fix(Fix),
-    /// Look for phones on this network (the menu's "Search for phones").
+    /// Look for phones on this network (the menu's "Search for devices").
     Discover,
     /// The desktop's display settings, where a second screen is placed.
     Displays,
@@ -89,9 +89,9 @@ pub(super) fn settings_part(name: &str, part: &str) -> Target {
 
 fn pair_button(paired: bool) -> (String, Do) {
     let words = if paired {
-        "Pair another phone"
+        "Pair another device"
     } else {
-        "Pair a phone"
+        "Pair a device"
     };
     (words.into(), Do::Run(Target::Action(Action::PairAnother)))
 }
@@ -101,7 +101,7 @@ fn not_now(phone: Option<&PhoneFacts>, needs: &Needs) -> Option<(String, Vec<(St
     let action = match needs {
         Needs::Nothing => return None,
         _ if phone.is_none() => {
-            return Some(("Pair a phone first.".into(), vec![pair_button(false)]))
+            return Some(("Pair a device first.".into(), vec![pair_button(false)]))
         }
         Needs::Pair => return None,
         Needs::Ready(action) => *action,
@@ -129,7 +129,7 @@ fn not_now(phone: Option<&PhoneFacts>, needs: &Needs) -> Option<(String, Vec<(St
 /// The cards, in the phone's order.
 pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     let phone = facts.phone.as_ref();
-    let name = phone.map_or("your phone", |phone| phone.name.as_str());
+    let name = phone.map_or("your device", |phone| phone.name.as_str());
     let on_phone = |action: Action| -> Vec<(String, Do)> {
         phone.map_or_else(Vec::new, |phone| {
             let words = match action {
@@ -162,13 +162,13 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "pair",
         "desklink-qr-code-scanner-symbolic",
-        "Pair a phone",
+        "Pair a device",
         match phone {
             Some(phone) => format!(
-                "Paired with {}. To add another phone or tablet, show a new code.",
+                "Paired with {}. To add another device, show a new code.",
                 phone.name
             ),
-            None => "Install DeskLink on your phone, open it, and scan the code this \
+            None => "Install DeskLink on your device, open it, and scan the code this \
                      computer shows."
                 .into(),
         },
@@ -197,7 +197,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "desk-screen",
         "desklink-desktop-windows-symbolic",
-        "See your computer's screen on the phone",
+        "See your computer's screen on the device",
         format!(
             "On {name}, tap Desk screen to watch this screen and use the phone as its \
              trackpad and keyboard."
@@ -211,7 +211,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "extend",
         "desklink-devices-symbolic",
-        "Use the phone as a second screen",
+        "Use the device as a second screen",
         format!("On {name}, open Desk screen and choose Extend, then drag windows onto it."),
         Needs::Pair,
         vec![if facts.displays {
@@ -226,8 +226,8 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "phone-screen",
         "desklink-mobile-screen-share-symbolic",
-        "Share your phone's screen to the computer",
-        format!("Show {name}'s screen in a window here. The phone asks you first."),
+        "Share your device's screen to the computer",
+        format!("Show {name}'s screen in a window here. The device asks you first."),
         Needs::Ready(Action::PhoneScreen),
         on_phone(Action::PhoneScreen),
     );
@@ -235,7 +235,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "notifications",
         "desklink-notifications-symbolic",
-        "Phone notifications on the computer",
+        "Device notifications on the computer",
         if reads {
             format!("Notifications from {name} show up here. Reply to them or dismiss them from this computer.")
         } else {
@@ -251,7 +251,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "terminals",
         "desklink-terminal-symbolic",
         "Terminals on both",
-        "Start a shared terminal here or on the phone, and carry on from either one.".into(),
+        "Start a shared terminal here or on the device, and carry on from either one.".into(),
         Needs::Nothing,
         vec![(
             "New shared terminal".into(),
@@ -262,7 +262,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "notes",
         "desklink-edit-note-symbolic",
         "Notes on both",
-        "Write a note here and it is on the phone too, and the other way round.".into(),
+        "Write a note here and it is on the device too, and the other way round.".into(),
         Needs::Nothing,
         vec![("New note".into(), Do::Run(Target::Action(Action::NewNote)))],
     );
@@ -278,7 +278,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "lock",
         "desklink-lock-symbolic",
         "Lock and unlock",
-        "Lock this computer from the phone. To unlock it with the phone too, turn that on \
+        "Lock this computer from the device. To unlock it with the device too, turn that on \
          in Privacy and security."
             .into(),
         Needs::Pair,
@@ -290,7 +290,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "glide",
         "desklink-mouse-symbolic",
-        "Glide: the mouse moves onto the phone",
+        "Glide: the mouse moves onto the device",
         format!("Push the mouse past the edge of this screen and it keeps going onto {name}."),
         Needs::Pair,
         vec![(
@@ -335,7 +335,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         not_now,
         buttons,
     });
-    let mut how = "Put both on the same Wi-Fi and keep DeskLink open on the phone. On the \
+    let mut how = "Put both on the same Wi-Fi and keep DeskLink open on the device. On the \
                    phone, turn off battery limits for DeskLink: its Get started guide has \
                    the button."
         .to_string();
@@ -346,7 +346,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
             Do::Fix(Fix::Reconnect(phone.id.clone())),
         ));
     }
-    buttons.push(("Search for phones".to_string(), Do::Discover));
+    buttons.push(("Search for devices".to_string(), Do::Discover));
     if let Some(command) = &facts.firewall {
         how.push_str(
             " If this computer has a firewall, let DeskLink through: copy the command and \
@@ -515,7 +515,7 @@ fn card_row(
         .halign(gtk::Align::Start)
         .build();
     for (index, (words, what)) in card.buttons.iter().enumerate() {
-        // "Pair a phone first." says the step in the row: its button is the
+        // "Pair a device first." says the step in the row: its button is the
         // row's chevron, not the same button on every row of the list.
         let pairs = matches!(what, Do::Run(Target::Action(Action::PairAnother)));
         let button = match (index, card.not_now.is_some() && !pairs) {
@@ -686,18 +686,18 @@ mod tests {
         assert_eq!(
             titles,
             [
-                "Pair a phone",
+                "Pair a device",
                 "Send a file",
                 "Copy on one, paste on the other",
-                "See your computer's screen on the phone",
-                "Use the phone as a second screen",
-                "Share your phone's screen to the computer",
-                "Phone notifications on the computer",
+                "See your computer's screen on the device",
+                "Use the device as a second screen",
+                "Share your device's screen to the computer",
+                "Device notifications on the computer",
                 "Terminals on both",
                 "Notes on both",
                 "Find my phone",
                 "Lock and unlock",
-                "Glide: the mouse moves onto the phone",
+                "Glide: the mouse moves onto the device",
                 "Widgets and Quick Settings tiles",
                 "Top-bar menu",
                 "Can't connect?",
@@ -724,7 +724,11 @@ mod tests {
             "glide",
         ] {
             let card = unpaired.iter().find(|card| card.id == id).unwrap();
-            assert_eq!(card.not_now.as_deref(), Some("Pair a phone first."), "{id}");
+            assert_eq!(
+                card.not_now.as_deref(),
+                Some("Pair a device first."),
+                "{id}"
+            );
             assert_eq!(
                 card.buttons,
                 [pair_button(false)],
@@ -921,8 +925,8 @@ mod tests {
     }
 
     /// The list is flat (one row a card) and the whole row presses the
-    /// card's button; "Pair a phone first." is said on the row, and its
-    /// step is the row's chevron, not a "Pair a phone" button on every row.
+    /// card's button; "Pair a device first." is said on the row, and its
+    /// step is the row's chevron, not a "Pair a device" button on every row.
     #[test]
     fn a_row_is_one_press_and_unpaired_rows_do_not_repeat_the_button() {
         crate::test_display::run(|| {
@@ -950,7 +954,7 @@ mod tests {
             assert_eq!(send.label(), None, "a chevron, not words");
             assert_eq!(
                 send.tooltip_text().as_deref(),
-                Some("Pair a phone"),
+                Some("Pair a device"),
                 "named for who points at it"
             );
             let texts: Vec<String> = all
@@ -958,7 +962,7 @@ mod tests {
                 .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
                 .map(|label| label.label().to_string())
                 .collect();
-            assert!(texts.iter().any(|text| text == "Pair a phone first."));
+            assert!(texts.iter().any(|text| text == "Pair a device first."));
             assert!(
                 super::super::named_widgets(dialog.upcast_ref(), "guide-replay")
                     .iter()

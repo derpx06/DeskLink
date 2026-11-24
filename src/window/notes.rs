@@ -1123,7 +1123,7 @@ impl Inner {
                 confirm(
                     anchor,
                     "Delete this note for good?",
-                    "It is deleted here and on your phone, and cannot be restored.",
+                    "It is deleted here and on your device, and cannot be restored.",
                     "_Delete",
                     move || {
                         if let Some(inner) = weak.upgrade() {
@@ -1508,7 +1508,7 @@ fn confirm_remove_duplicates(button: &gtk::Button) {
     let dialog = crate::window::ui_kit::alert(
         Some("Remove duplicate copies?"),
         Some(&format!(
-            "{removable} conflicted {} the same text as another note and will be deleted, here and on your phone.{}",
+            "{removable} conflicted {} the same text as another note and will be deleted, here and on your device.{}",
             if removable == 1 { "copy has" } else { "copies have" },
             if kept == 0 {
                 String::new()
@@ -1661,7 +1661,7 @@ impl Page {
         let blank = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::Notes,
             "No notes yet",
-            "Notes you write here also appear on your phone, and the other way round.",
+            "Notes you write here also appear on your device, and the other way round.",
         );
         let first = ui_kit::button(
             ButtonKind::Primary,
@@ -1916,7 +1916,7 @@ impl Page {
             confirm(
                 button,
                 "Delete this note for good?",
-                "It is deleted here and on your phone, and cannot be restored.",
+                "It is deleted here and on your device, and cannot be restored.",
                 "_Delete",
                 move || {
                     if let Some(inner) = w.upgrade() {
@@ -1934,7 +1934,7 @@ impl Page {
                 button,
                 "Empty the trash?",
                 &format!(
-                    "{n} {} deleted for good, here and on your phone.",
+                    "{n} {} deleted for good, here and on your device.",
                     if n == 1 { "note is" } else { "notes are" }
                 ),
                 "_Empty trash",

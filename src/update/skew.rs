@@ -1,4 +1,4 @@
-//! The muted "Your phone runs an older DeskLink" line under a phone's name
+//! The muted "Your device runs an older DeskLink" line under a phone's name
 //! (`docs/UPDATES.md` 6.8). Informational only: it never gates a connection,
 //! and the existing hard errors keep their own text.
 //!

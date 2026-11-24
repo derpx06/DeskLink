@@ -469,7 +469,7 @@ mod tests {
         assert_eq!(shown.length_us, 281_000_000);
         assert_eq!(shown.position_us, 12_000_000);
         assert!((shown.volume - 0.4).abs() < 1e-9);
-        assert_eq!(shown.art_url, None, "a phone-side URL means nothing here");
+        assert_eq!(shown.art_url, None, "a device-side URL means nothing here");
         assert_eq!(
             player_property(&shown, "PlaybackStatus")
                 .unwrap()

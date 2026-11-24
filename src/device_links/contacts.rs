@@ -1414,7 +1414,7 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
         forget_in(&dir, &id);
         assert!(
             !holds(&id),
-            "the phone is no longer told the desk holds them"
+            "the device is no longer told the desk holds them"
         );
     }
 }

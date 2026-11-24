@@ -253,7 +253,7 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) -> Vec<NetworkP
         return Vec::new();
     };
     if !PACKETS.allow(device_id) {
-        super::limits::log_limited("notes-rate", "Too many note packets from a phone; dropped");
+        super::limits::log_limited("notes-rate", "Too many note packets from a device; dropped");
         return Vec::new();
     }
     // The attachment ops (notes-att-v1) are not the shelf's: a phone without
