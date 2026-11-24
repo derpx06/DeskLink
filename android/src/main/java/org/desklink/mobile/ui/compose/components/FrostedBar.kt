@@ -13,7 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
@@ -52,6 +52,24 @@ fun Modifier.frostSource(source: FrostSource?): Modifier = if (source == null) t
         drawLayer(source.layer)
     }
 
+/** How a bar is drawn: [BLUR] real backdrop blur, [SOLID] high contrast, [TRANSLUCENT] no blur but a near-opaque tint. */
+enum class FrostMode { BLUR, SOLID, TRANSLUCENT }
+
+fun frostMode(sdk: Int, highContrast: Boolean, hasSource: Boolean): FrostMode = when {
+    highContrast -> FrostMode.SOLID
+    sdk >= Build.VERSION_CODES.S && hasSource -> FrostMode.BLUR
+    else -> FrostMode.TRANSLUCENT
+}
+
+/** Blur (edge-clamped) of the already saturated backdrop; null below Android 12. Built once, never per frame. */
+private fun frostEffect(radiusPx: Float): androidx.compose.ui.graphics.RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    val sat = android.graphics.ColorMatrix().apply { setSaturation(1.4f) }
+    val color = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat))
+    val blur = android.graphics.RenderEffect.createBlurEffect(radiusPx, radiusPx, color, android.graphics.Shader.TileMode.CLAMP)
+    return blur.asComposeRenderEffect()
+}
+
 /** The blur radius of a frosted bar. */
 val FrostRadius = 32.dp
 
@@ -63,19 +81,21 @@ val FrostRadius = 32.dp
 fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadius): Modifier {
     val t = tokens
     val blurLayer = rememberGraphicsLayer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     if (t.isHighContrast) return background(t.surface, shape).border(1.dp, t.hairlineStrong, shape)
     val tint = t.navBar
+    // One effect, built once per radius: blur chained after the saturation lift. (Setting layer.colorFilter next to renderEffect
+    // is not reliable across Compose layer implementations, and rebuilding both every draw allocated per frame.)
+    val effect = remember(radius, density) { frostEffect(with(density) { radius.toPx() }) }
     return clip(shape)
         .onGloballyPositioned { origin = it.positionInRoot() }
         .drawBehind {
-            if (source != null) {
+            if (source != null && effect != null && frostMode(Build.VERSION.SDK_INT, false, true) == FrostMode.BLUR) {
                 val pad = radius.toPx() * 1.5f
                 val w = (size.width + 2 * pad).toInt()
                 val h = (size.height + 2 * pad).toInt()
-                val r = radius.toPx()
-                blurLayer.renderEffect = BlurEffect(r, r, TileMode.Clamp)
-                blurLayer.colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.4f) })
+                if (blurLayer.renderEffect !== effect) blurLayer.renderEffect = effect
                 blurLayer.record(size = IntSize(w, h)) {
                     translate(source.origin.x - origin.x + pad, source.origin.y - origin.y + pad) { drawLayer(source.layer) }
                 }
