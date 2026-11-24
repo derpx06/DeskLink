@@ -265,10 +265,10 @@ pub(crate) fn screen_view_status(
     device_id: &str,
 ) -> Option<crate::device_links::device::ScreenViewStatus> {
     use remote_session::ViewerState;
-    let state = remote_session::sessions()
-        .lock()
-        .ok()
-        .and_then(|open| open.get(device_id).and_then(|session| session.viewer_state()))?;
+    let state = remote_session::sessions().lock().ok().and_then(|open| {
+        open.get(device_id)
+            .and_then(|session| session.viewer_state())
+    })?;
     let reason = match &state {
         ViewerState::Declined(reason) | ViewerState::Stopped(reason) => reason.clone(),
         _ => None,

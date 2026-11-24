@@ -362,17 +362,35 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
     let Some((_, body)) = win.imp().bodies.borrow().get("home").cloned() else {
         return;
     };
-    let rtt = LinkState::of(device).round_trip(device);
+    let chip = crate::link_glyph::rtt_chip(device);
     for widget in named_widgets(body.upcast_ref(), "hero-rtt") {
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            let words = rtt
-                .as_deref()
-                .map(|rtt| format!("· {rtt}"))
+            let words = chip
+                .as_ref()
+                .map(|chip| chip.text.as_str())
                 .unwrap_or_default();
             if label.label() != words {
-                label.set_label(&words);
+                label.set_label(words);
             }
-            label.set_visible(rtt.is_some());
+            // Set in place and only on change: the label is never rebuilt.
+            for quality in crate::link_glyph::RttQuality::ALL {
+                let on = chip
+                    .as_ref()
+                    .and_then(|chip| chip.quality)
+                    .is_some_and(|q| q == quality);
+                if on != label.has_css_class(quality.css_class()) {
+                    if on {
+                        label.add_css_class(quality.css_class());
+                    } else {
+                        label.remove_css_class(quality.css_class());
+                    }
+                }
+            }
+            let tip = chip.as_ref().map(|chip| chip.tooltip.as_str());
+            if label.tooltip_text().as_deref() != tip {
+                label.set_tooltip_text(tip);
+            }
+            label.set_visible(chip.is_some());
         }
     }
 }

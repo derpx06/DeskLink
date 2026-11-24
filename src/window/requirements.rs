@@ -658,8 +658,7 @@ pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
     match row.effective {
         // Nothing to set up: this pair cannot do it (shown disabled with its
         // reason, not listed as something to fix).
-        Effective::Enabled
-        | Effective::Disabled(Why::Connecting | Why::NotAvailable) => None,
+        Effective::Enabled | Effective::Disabled(Why::Connecting | Why::NotAvailable) => None,
         Effective::AskPeer(key) => phone_step(phone, key.wire()),
         Effective::Disabled(why) => Some(Need {
             id: "peer-permission",
@@ -1935,6 +1934,77 @@ mod tests {
         None
     }
 
+    /// The latency chip beside the device's status on Home: it appears when
+    /// the round trip is measured, with its quality class and the route in its
+    /// tooltip, is changed in place (the same label, no rebuild), says "asleep"
+    /// for a dozing phone and is hidden when the number would mislead.
+    #[test]
+    fn home_shows_the_latency_chip_when_measured_and_asleep_when_dozing() {
+        use adw::subclass::prelude::ObjectSubclassIsExt;
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test.rtt")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon);
+            let mut phone = super::super::debug_fake_device("paired-new", "Pixel 9");
+            phone.status = crate::device_links::device::DeviceStatus::Paired;
+            phone.feature_transport_ready = true;
+            phone.quiet = false;
+            phone.connection_path = Some("lan".into());
+            phone.rtt_ms = Some(9);
+            let id = phone.id.clone();
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.present();
+            let context = glib::MainContext::default();
+            let settle = || {
+                for _ in 0..20 {
+                    while context.iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                window.refresh_devices();
+            };
+            settle();
+            let root: gtk::Widget = window.clone().upcast();
+            let chip = || {
+                find(&root, &|w| w.widget_name() == "hero-rtt")
+                    .and_downcast::<gtk::Label>()
+                    .expect("the chip is in the device header")
+            };
+            let first = chip();
+            assert!(first.is_visible(), "a measured link shows the chip");
+            assert!(first.label().contains("9 ms"), "{}", first.label());
+            assert!(first.has_css_class("dl-rtt-good"));
+            assert!(first
+                .tooltip_text()
+                .is_some_and(|tip| tip.starts_with("LAN")));
+            // A new reading changes the label in place: the same widget.
+            window.imp().fake_devices.borrow_mut()[0].rtt_ms = Some(87);
+            settle();
+            let again = chip();
+            assert_eq!(again, first, "not rebuilt for a reading");
+            assert!(again.label().contains("87 ms") && again.has_css_class("dl-rtt-ok"));
+            assert!(!again.has_css_class("dl-rtt-good"));
+            // Dozing: the word, not the stale number.
+            window.imp().fake_devices.borrow_mut()[0].dozing = true;
+            settle();
+            assert_eq!(chip().label(), "asleep");
+            assert!(!chip().has_css_class("dl-rtt-ok"));
+            // Checking connection: nothing.
+            {
+                let mut fakes = window.imp().fake_devices.borrow_mut();
+                fakes[0].dozing = false;
+                fakes[0].quiet = true;
+            }
+            settle();
+            assert!(!chip().is_visible(), "no number while the link is checked");
+        });
+    }
+
     /// Home with a phone that has no terminal access: the "Finish setting
     /// up" card lists it with its fix, and the Hand off tile is listed,
     /// looks unavailable, and a click says why with the fix (it does not
@@ -1972,9 +2042,9 @@ mod tests {
             // (the title and its own fix button), which the list under it does not
             // repeat; it would be a named row only if another step came first.
             assert!(
-                find(&card, &|w| w
-                    .downcast_ref::<gtk::Label>()
-                    .is_some_and(|l| l.label() == "Terminal access is off for Pixel 9"))
+                find(&card, &|w| w.downcast_ref::<gtk::Label>().is_some_and(
+                    |l| l.label() == "Terminal access is off for Pixel 9"
+                ))
                 .is_some()
                     || find(&card, &|w| w.widget_name() == "terminal-access").is_some(),
                 "terminal access is listed, as the line or a row"

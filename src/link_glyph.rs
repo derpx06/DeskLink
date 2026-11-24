@@ -48,13 +48,90 @@ impl LinkState {
         }
     }
 
-    /// The link's round-trip time ("12 ms") while connected and measured.
+    /// The link's round-trip time ("12 ms") while connected and measured;
+    /// "asleep" while the phone reports it is dozing (the last number would
+    /// be a stale one). Nothing while connecting, checking or away.
     pub(crate) fn round_trip(self, device: &DeviceView) -> Option<String> {
-        matches!(self, Self::Direct | Self::Relay)
-            .then_some(device.rtt_ms)
-            .flatten()
+        if !matches!(self, Self::Direct | Self::Relay) {
+            return None;
+        }
+        if device.dozing {
+            return Some("asleep".to_string());
+        }
+        device
+            .rtt_ms
             .map(|ms| crate::bidi::ltr_run(&format!("{ms} ms")))
     }
+}
+
+/// How good a round trip is: up to 40 ms good, up to 120 ms ok, else slow
+/// (the card's link bars use the same limits). Shown as a class (colour) and
+/// as a mark that does not need colour (a slow chip is underlined).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RttQuality {
+    Good,
+    Ok,
+    Slow,
+}
+
+impl RttQuality {
+    pub(crate) fn of(ms: u32) -> Self {
+        match ms {
+            0..=40 => Self::Good,
+            41..=120 => Self::Ok,
+            _ => Self::Slow,
+        }
+    }
+
+    pub(crate) const fn css_class(self) -> &'static str {
+        match self {
+            Self::Good => "dl-rtt-good",
+            Self::Ok => "dl-rtt-ok",
+            Self::Slow => "dl-rtt-slow",
+        }
+    }
+
+    pub(crate) const ALL: [Self; 3] = [Self::Good, Self::Ok, Self::Slow];
+}
+
+/// The compact latency chip beside a device's name: the text, its quality
+/// (none for "asleep"), and the tooltip with the route.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RttChip {
+    pub(crate) text: String,
+    pub(crate) quality: Option<RttQuality>,
+    pub(crate) tooltip: String,
+}
+
+/// The chip for `device`, `None` while there is nothing true to say: not
+/// connected, "Checking connection…", or not measured yet.
+pub(crate) fn rtt_chip(device: &DeviceView) -> Option<RttChip> {
+    let state = LinkState::of(device);
+    let text = state.round_trip(device)?;
+    let route = match (state, shown_path(device)) {
+        (LinkState::Relay, _) => "Internet (relayed)",
+        (_, Some("direct")) => "Internet",
+        _ => "LAN",
+    };
+    if device.dozing {
+        return Some(RttChip {
+            text,
+            quality: None,
+            tooltip: format!(
+                "{} is asleep. Its screen is off, so no round trip is measured until it wakes.",
+                device.name
+            ),
+        });
+    }
+    let ms = device.rtt_ms?;
+    Some(RttChip {
+        text,
+        quality: Some(RttQuality::of(ms)),
+        tooltip: format!(
+            "{route} \u{b7} {ms} ms round trip to {}, from the latest heartbeat",
+            device.name
+        ),
+    })
 }
 
 /// How many of the card's three link-quality bars are lit (0 to 3): none
@@ -386,6 +463,63 @@ mod tests {
 
     /// The card's three bars: none offline, one while setting up, then the
     /// round trip decides; a relay lights two at most.
+    /// The chip: "9 ms" with its quality by the card's own limits, the route in the
+    /// tooltip, "asleep" for a dozing phone (never its stale number), and nothing
+    /// while connecting, checking or away.
+    #[test]
+    fn the_latency_chip_says_only_what_is_true() {
+        let mut device = device();
+        device.status = DeviceStatus::Paired;
+        device.feature_transport_ready = true;
+        device.connection_path = Some("lan".into());
+        device.rtt_ms = Some(9);
+        let chip = rtt_chip(&device).expect("a measured live link");
+        assert_eq!(chip.text, crate::bidi::ltr_run("9 ms"));
+        assert_eq!(chip.quality, Some(RttQuality::Good));
+        assert!(chip.tooltip.starts_with("LAN"), "{}", chip.tooltip);
+        for (ms, quality) in [
+            (0, RttQuality::Good),
+            (40, RttQuality::Good),
+            (41, RttQuality::Ok),
+            (120, RttQuality::Ok),
+            (121, RttQuality::Slow),
+            (900, RttQuality::Slow),
+        ] {
+            assert_eq!(RttQuality::of(ms), quality, "{ms} ms");
+            device.rtt_ms = Some(ms);
+            assert_eq!(rtt_chip(&device).unwrap().quality, Some(quality));
+        }
+        // The chip's limits are the link bars' (3 up to 40, 2 up to 120, else 1).
+        for (ms, bars) in [(40, 3), (120, 2), (121, 1)] {
+            device.rtt_ms = Some(ms);
+            assert_eq!(link_bars(&device), bars);
+        }
+        device.rtt_ms = Some(30);
+        if crate::device_links::relay_link::RELAY_ENABLED {
+            device.connection_path = Some("turn".into());
+            assert!(rtt_chip(&device)
+                .unwrap()
+                .tooltip
+                .starts_with("Internet (relayed)"));
+        }
+        device.connection_path = Some("lan".into());
+        device.quiet = true;
+        assert_eq!(rtt_chip(&device), None, "Checking connection: no number");
+        device.quiet = false;
+        device.feature_transport_ready = false;
+        assert_eq!(rtt_chip(&device), None, "connecting: no number");
+        device.feature_transport_ready = true;
+        device.rtt_ms = None;
+        assert_eq!(rtt_chip(&device), None, "not measured: nothing");
+        device.rtt_ms = Some(30);
+        device.dozing = true;
+        let asleep = rtt_chip(&device).unwrap();
+        assert_eq!((asleep.text.as_str(), asleep.quality), ("asleep", None));
+        assert!(asleep.tooltip.contains("asleep"), "{}", asleep.tooltip);
+        device.status = DeviceStatus::Unreachable;
+        assert_eq!(rtt_chip(&device), None, "away: nothing");
+    }
+
     #[test]
     fn the_link_bars_follow_the_state_and_the_round_trip() {
         let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());

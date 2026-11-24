@@ -397,6 +397,11 @@ progressbar.dl-progress.done > trough > progress { background-color: @dl_success
 .dl-bars > box:nth-child(2) { min-height: 9px; }
 .dl-bars > box:nth-child(3) { min-height: 12px; }
 .dl-bars > box.on { background-color: @dl_success; }
+/* The latency chip: colour plus a mark that needs no colour (slow is underlined). */
+.dl-rtt { padding: 0 8px; border-radius: 999px; border: 1px solid @dl_hairline_strong; }
+.dl-rtt.dl-rtt-good { color: @dl_success; border-color: @dl_success; }
+.dl-rtt.dl-rtt-ok { color: @dl_text_dim; }
+.dl-rtt.dl-rtt-slow { color: @dl_warn; border-color: @dl_warn; text-decoration: underline; font-weight: 700; }
 .dl-bars.idle > box.on { background-color: @dl_text_dim; }
 menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_accent; }
 .dl-quick {

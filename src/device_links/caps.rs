@@ -71,7 +71,10 @@ pub fn local() -> Vec<String> {
 
 fn compute_local() -> Vec<String> {
     let registry = super::features::FeatureRegistry::desktop();
-    let mut caps = derive(registry.incoming_capabilities(), registry.outgoing_capabilities());
+    let mut caps = derive(
+        registry.incoming_capabilities(),
+        registry.outgoing_capabilities(),
+    );
     caps.remove(SCREEN_SHARE);
     caps.remove(SCREEN_VIEW);
     caps.extend(kind_halves(false).into_iter().map(String::from));
@@ -195,7 +198,9 @@ pub fn legacy_peer(device_id: &str) -> bool {
 
 /// Whether the peer's caps are recorded (its handover has happened).
 pub fn peer_known(device_id: &str) -> bool {
-    peers().lock().is_ok_and(|peers| peers.contains_key(device_id))
+    peers()
+        .lock()
+        .is_ok_and(|peers| peers.contains_key(device_id))
 }
 
 /// The peer's caps, `None` until its handover recorded them.
@@ -218,7 +223,9 @@ pub fn peer_is_mobile(device_id: &str) -> bool {
 /// views it), else this computer's screen goes to the peer. A peer not yet
 /// known is not refused (the handover has not said anything).
 pub fn screen_unsupported(device_id: &str, peer_holds: bool) -> Option<String> {
-    let known = peers().lock().is_ok_and(|peers| peers.contains_key(device_id));
+    let known = peers()
+        .lock()
+        .is_ok_and(|peers| peers.contains_key(device_id));
     let (mine, theirs, mine_words, theirs_words) = if peer_holds {
         (
             SCREEN_VIEW,
@@ -278,7 +285,13 @@ mod tests {
         info.device_type = "tablet".into();
         assert!(info.is_mobile());
         // Desktop-only features are never a phone's, whatever it lists.
-        info.caps = list(&[SCREEN_VIEW, "glide.receive", "glide.send", TERMINAL_HOST, "dnd.host"]);
+        info.caps = list(&[
+            SCREEN_VIEW,
+            "glide.receive",
+            "glide.send",
+            TERMINAL_HOST,
+            "dnd.host",
+        ]);
         assert_eq!(
             info.effective_caps().into_iter().collect::<Vec<_>>(),
             list(&["dnd.host", SCREEN_VIEW]),
@@ -301,7 +314,10 @@ mod tests {
         record_peer(&info);
         assert_eq!(screen_unsupported("caps-peer-1", false), None);
         let reason = screen_unsupported("caps-peer-1", true).unwrap();
-        assert!(reason.starts_with("Not supported on this build"), "{reason}");
+        assert!(
+            reason.starts_with("Not supported on this build"),
+            "{reason}"
+        );
         assert_eq!(screen_unsupported("caps-peer-unknown", true), None);
         forget_peer("caps-peer-1");
         assert!(!peer_has("caps-peer-1", SCREEN_VIEW));

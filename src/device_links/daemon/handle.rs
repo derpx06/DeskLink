@@ -213,6 +213,7 @@ impl DaemonHandle {
             device.terminal_sessions_attached = terminal_bridge::attached_count(&device.id);
             device.desktop_session = coordinator::desktop_session(&device.id);
             device.desktop_extended = coordinator::desktop_extended(&device.id);
+            device.dozing = coordinator::is_dozing(&device.id);
             device.screen_view = coordinator::screen_view_status(&device.id);
             device.screen_view_unsupported =
                 crate::device_links::caps::screen_unsupported(&device.id, true);

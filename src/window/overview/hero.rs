@@ -155,7 +155,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     if let Some(line) = crate::window::updates::skew_line(device) {
         info.append(&text(&line, &["dl-secondary", "dl-caption"]));
     }
-    let rtt = text("", &["dl-mono", "dl-caption"]);
+    let rtt = text("", &["dl-mono", "dl-caption", "dl-rtt"]);
     rtt.set_widget_name("hero-rtt");
     rtt.set_tooltip_text(Some("Round trip to the phone"));
     rtt.set_valign(gtk::Align::Center);

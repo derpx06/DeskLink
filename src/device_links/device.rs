@@ -236,6 +236,10 @@ pub struct DeviceView {
     /// The phone shows this desk as a second display (F2), not a mirror.
     #[serde(default)]
     pub desktop_extended: bool,
+    /// The device says its screen is off and its OS has frozen it (the
+    /// `dozing` report): its last round trip is stale, not a reading.
+    #[serde(default)]
+    pub dozing: bool,
     /// This computer viewing the device's screen: Requesting ->
     /// WaitingForApproval -> Live, or how it ended. `None` when not viewing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,6 +378,7 @@ impl DeviceView {
             terminal_sessions_attached: 0,
             desktop_session: DesktopSession::None,
             desktop_extended: false,
+            dozing: false,
             screen_view: None,
             screen_view_unsupported: None,
             screen_share_unsupported: None,

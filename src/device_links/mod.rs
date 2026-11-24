@@ -1,8 +1,8 @@
 pub mod activity;
-pub mod caps;
 pub(crate) mod app_icons;
 pub(crate) mod asks;
 pub(crate) mod calls;
+pub mod caps;
 pub mod config;
 pub mod connection_log;
 pub(crate) mod contacts;

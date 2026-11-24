@@ -890,8 +890,11 @@ fn run_desktop_portal_worker(
     // The sound that went with this share ends with it, unless a newer share
     // for the same peer already owns the session.
     let still_ours = remote_session::sessions().lock().is_ok_and(|open| {
-        open.get(&device_id)
-            .is_none_or(|session| session.remote_session_id().is_none_or(|id| id == session_id))
+        open.get(&device_id).is_none_or(|session| {
+            session
+                .remote_session_id()
+                .is_none_or(|id| id == session_id)
+        })
     });
     if still_ours {
         end_screen_sound(&peer, &wire, &attempt_id);

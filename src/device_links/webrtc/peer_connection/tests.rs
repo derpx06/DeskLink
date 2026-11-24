@@ -1557,7 +1557,10 @@ fn a_computers_screen_and_its_sound_reach_a_computer_and_mute_silences_it() {
     while pair.offerer.audio_received() <= before && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert!(pair.offerer.audio_received() > before, "mute must not end the stream");
+    assert!(
+        pair.offerer.audio_received() > before,
+        "mute must not end the stream"
+    );
     pair.offerer.set_audio_muted(false);
     assert_eq!(muted(&pair.offerer), Some(false));
     // A playback that starts after the button was pressed starts muted.

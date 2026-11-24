@@ -1049,7 +1049,11 @@ mod compat_matrix {
                     for target_kind in kinds(target) {
                         let enabled = want == "enabled";
                         assert_eq!(
-                            super::super::effective::compat(key, &caps_of(&actor_kind), &caps_of(&target_kind)),
+                            super::super::effective::compat(
+                                key,
+                                &caps_of(&actor_kind),
+                                &caps_of(&target_kind)
+                            ),
                             enabled,
                             "{feature}: {actor_kind}->{target_kind} must be {want}"
                         );
@@ -1082,7 +1086,9 @@ mod compat_matrix {
         for key in [Key::KeepAwake, Key::Unlock, Key::Terminals, Key::Glide] {
             let shown = super::super::view::effective_for(phone, key);
             assert_eq!(shown, Effective::Disabled(Why::NotAvailable), "{key:?}");
-            let Effective::Disabled(why) = shown else { unreachable!() };
+            let Effective::Disabled(why) = shown else {
+                unreachable!()
+            };
             assert_eq!(why.words("Pixel 9"), "Not available on Pixel 9");
             assert_eq!(why.wire(), "not_supported");
         }

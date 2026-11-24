@@ -108,7 +108,12 @@ pub fn screen_refused(device_id: &str) -> bool {
         device_id,
         Facts::now(device_id),
     );
-    report.grants.get(&Key::Screen).copied().unwrap_or(Grant::Off) == Grant::Off
+    report
+        .grants
+        .get(&Key::Screen)
+        .copied()
+        .unwrap_or(Grant::Off)
+        == Grant::Off
         || report.blocked.contains_key(&Key::Screen)
 }
 
