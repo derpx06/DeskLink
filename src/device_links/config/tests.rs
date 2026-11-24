@@ -1072,18 +1072,24 @@ fn a_new_certificate_forgets_the_old_ones_session_state() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// Runs on its own mirror: poisoning (or reading around) the process-wide
+/// one raced every test that loads or saves settings.
 #[test]
 fn a_poisoned_settings_mirror_still_answers_with_what_it_held() {
-    let before = app_settings();
-    let poisoner = std::thread::spawn(|| {
-        let _held = settings_mirror().lock().unwrap();
+    let held = AppSettings {
+        clipboard_sync: !AppSettings::default().clipboard_sync,
+        ..AppSettings::default()
+    };
+    let mirror = std::sync::Arc::new(std::sync::Mutex::new(held.clone()));
+    let m = mirror.clone();
+    let poisoner = std::thread::spawn(move || {
+        let _held = m.lock().unwrap();
         panic!("poisoning the settings mirror on purpose");
     });
     assert!(poisoner.join().is_err());
-    assert!(settings_mirror().lock().is_err(), "the mirror is poisoned");
+    assert!(mirror.lock().is_err(), "the mirror is poisoned");
     // Defaults here would read as "no session password" and open the gate it guards.
-    assert_eq!(app_settings(), before);
-    settings_mirror().clear_poison(); // other tests share the mirror
+    assert_eq!(super::settings::read_mirror(&mirror), held);
 }
 
 // ---- Per-device clipboard, notification forwarding and microphone ----

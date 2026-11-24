@@ -337,12 +337,13 @@ pub(super) fn settings_mirror() -> &'static Mutex<AppSettings> {
 }
 
 pub fn app_settings() -> AppSettings {
-    settings_mirror()
-        .lock()
-        .map(|settings| settings.clone())
-        // A poisoned mirror still holds the last settings. Defaults here would
-        // read as "no session password" and open the gate it guards.
-        .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+    read_mirror(settings_mirror())
+}
+
+/// A poisoned mirror still holds the last settings. Defaults here would read
+/// as "no session password" and open the gate it guards.
+pub(super) fn read_mirror(mirror: &Mutex<AppSettings>) -> AppSettings {
+    mirror.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
 
 /// Tests: devices a test turned photos on for. Kept apart from the settings
@@ -375,9 +376,8 @@ pub(crate) fn set_gallery_for_tests(device_id: &str, on: bool) {
 }
 
 pub(super) fn mirror_settings(settings: &AppSettings) {
-    if let Ok(mut mirror) = settings_mirror().lock() {
-        *mirror = settings.clone();
-    }
+    // A poisoned mirror is still written: skipping it would freeze the settings.
+    *settings_mirror().lock().unwrap_or_else(|p| p.into_inner()) = settings.clone();
 }
 
 /// Devices currently allowed a terminal, readable without a [`Config`].
