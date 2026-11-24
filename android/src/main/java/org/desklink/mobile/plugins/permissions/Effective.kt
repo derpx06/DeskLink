@@ -69,7 +69,7 @@ object Compat {
         Neutral.KEEP_AWAKE to setOf(PeerKind.PHONE to PeerKind.DESKTOP, PeerKind.DESKTOP to PeerKind.DESKTOP),
         Neutral.UNLOCK to setOf(PeerKind.PHONE to PeerKind.DESKTOP),
         Neutral.TERMINALS to setOf(PeerKind.PHONE to PeerKind.DESKTOP),
-        Neutral.GLIDE to setOf(PeerKind.DESKTOP to PeerKind.DESKTOP),
+        Neutral.GLIDE to setOf(PeerKind.DESKTOP to PeerKind.PHONE),
         Neutral.DND to setOf(PeerKind.DESKTOP to PeerKind.PHONE),
         Neutral.CALLS to setOf(PeerKind.DESKTOP to PeerKind.PHONE),
         Neutral.CONTACTS to setOf(PeerKind.DESKTOP to PeerKind.PHONE),

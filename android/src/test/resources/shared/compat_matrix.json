@@ -5,7 +5,7 @@
     "keepAwake":  { "phone->phone": "disabled", "phone->desktop": "enabled", "desktop->phone": "disabled", "desktop->desktop": "enabled" },
     "unlock":     { "phone->phone": "disabled", "phone->desktop": "enabled", "desktop->phone": "disabled", "desktop->desktop": "disabled" },
     "terminals":  { "phone->phone": "disabled", "phone->desktop": "enabled", "desktop->phone": "disabled", "desktop->desktop": "disabled" },
-    "glide":      { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "disabled", "desktop->desktop": "enabled" },
+    "glide":      { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "enabled", "desktop->desktop": "disabled" },
     "dnd":        { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "enabled", "desktop->desktop": "disabled" },
     "screen":     { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
     "control":    { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
