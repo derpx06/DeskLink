@@ -420,6 +420,7 @@ class WebRtcSessionCoordinator(
             val remoteSessionId = remoteSession.markScreenReady(WebRtcScreenDirection.PHONE_TO_DESKTOP)
             val rotation = geometry.third
             sharedGeometry = geometry
+            answerHeldSystemAudioLocked()
             watchDisplayWhileShared()
             sendRemoteSessionControlLocked(
                 binding,
@@ -1841,6 +1842,11 @@ class WebRtcSessionCoordinator(
                 audioSessions.open(session)?.let { replaced ->
                     if (replaced.live) stopSendingLocked(replaced, "replaced", notifyPeer = true)
                 }
+                // A computer viewing this phone asks for its sound together with the picture: while the share is still starting the
+                // request is held, and answered the moment `screen-ready` goes out (or denied if the share never comes).
+                if (source == "system" && !neutralPeer && transport?.screenProjection() == null &&
+                    remoteSession.snapshot().direction == WebRtcScreenDirection.PHONE_TO_DESKTOP
+                ) return
                 // Phone sound while this phone's screen is already shared: same projection, no new consent.
                 val projection = transport?.screenProjection()
                 if (source == "system" && projection != null && audio.hasMicPermission(context)) {
@@ -1966,11 +1972,29 @@ class WebRtcSessionCoordinator(
         sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_DENIED, session, reason = reason)
     }
 
+    /** A held phone-sound request (see `handleAudioMessageLocked`): not yet answered, system source. */
+    private fun heldSystemAudioLocked() = audioSessions.sending?.takeIf { !it.live && it.source == "system" }
+
+    /** `screen-ready` is out: the held request is answered with the share's own projection (no new consent), or denied with the reason. */
+    private fun answerHeldSystemAudioLocked() {
+        heldSystemAudioLocked() ?: return
+        val projection = transport?.screenProjection()
+        val refusal = ScreenExchange.heldAudioAnswer(projection != null, org.desklink.mobile.plugins.audio.PhoneAudio.hasMicPermission(context))
+        if (refusal != null || projection == null) denyHeldSystemAudioLocked(refusal ?: "no_share") else startAudioSendingLocked(projection)
+    }
+
+    private fun denyHeldSystemAudioLocked(reason: String) {
+        val held = heldSystemAudioLocked() ?: return
+        audioSessions.end(held.remoteSessionId)
+        sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_DENIED, held, reason = reason)
+    }
+
     /** The phone's sound is going through the running screen share's projection. */
     private var audioOnScreenProjection = false
 
     /** The screen share ended (stopped, revoked, failed): sound that rode on its projection ends with it, and the computer is told. */
     private fun audioEndsWithShareLocked() {
+        denyHeldSystemAudioLocked("no_share")
         if (!audioOnScreenProjection) return
         audioOnScreenProjection = false
         audioSessions.sending?.let { stopSendingLocked(it, "screen-share-ended", notifyPeer = true) }

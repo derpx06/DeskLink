@@ -95,6 +95,16 @@ object ScreenExchange {
     /** Sound of a shared screen is asked by the viewer and served by the holder only while the holder's screen is the video. */
     fun audioMayStart(neutral: Boolean, shareLive: Boolean): Boolean = !neutral || shareLive
 
+    /**
+     * A desktop viewer's `audio-request {phone-to-desk, source:system}` that arrived while the share was still starting is held and
+     * answered when `screen-ready` goes out: null = start the sound on the share's projection, else the `audio-denied` reason.
+     */
+    fun heldAudioAnswer(shareLive: Boolean, micPermission: Boolean): String? = when {
+        !shareLive -> "no_share"
+        !micPermission -> "permission"
+        else -> null
+    }
+
     /** Audio `direction` on a same-kind link: `you` in a request (the recipient's sound), `me` in audio-ready (the sender's own). */
     const val AUDIO_YOU = "you"
     const val AUDIO_ME = "me"

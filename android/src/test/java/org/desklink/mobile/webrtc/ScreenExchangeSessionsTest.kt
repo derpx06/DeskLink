@@ -219,3 +219,11 @@ class ScreenExchangeSessionsTest {
         assertTrue("a desk may still ask for the phone's sound alone", ScreenExchange.audioMayStart(neutral = false, shareLive = false))
     }
 }
+
+class HeldAudioAnswerTest {
+    @org.junit.Test fun aHeldPhoneSoundRequestIsAnsweredWhenTheShareIsReady() {
+        org.junit.Assert.assertNull(ScreenExchange.heldAudioAnswer(shareLive = true, micPermission = true))
+        org.junit.Assert.assertEquals("no_share", ScreenExchange.heldAudioAnswer(shareLive = false, micPermission = true))
+        org.junit.Assert.assertEquals("permission", ScreenExchange.heldAudioAnswer(shareLive = true, micPermission = false))
+    }
+}
