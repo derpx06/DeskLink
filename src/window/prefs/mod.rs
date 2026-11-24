@@ -23,6 +23,7 @@ mod computer_rows;
 mod groups;
 mod phone_rows;
 mod search;
+mod your_devices;
 use appearance::tabs;
 pub(in crate::window) use appearance::{accent_row, appearance_row, live_preview};
 use computer_rows::*;
@@ -138,7 +139,13 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         &settings.forward_apps,
         crate::device_links::desk_notifications::seen_apps(),
         settings.desk_mic_to_phone,
-        crate::device_links::folders::bucket_on(&device.id),
+        // The per-device choices and the "Your devices" lines (no round
+        // trip: it changes with every reading).
+        (
+            &settings.peer_prefs,
+            your_devices::signature(daemon),
+            crate::device_links::folders::bucket_on(&device.id),
+        ),
     ))
     .unwrap_or_default();
     if !win.page_changed("settings", key) {

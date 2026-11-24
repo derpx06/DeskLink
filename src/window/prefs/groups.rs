@@ -54,12 +54,24 @@ pub(super) fn groups(
     notifications.add(&shown);
     notifications.add(&command_alerts_row(daemon, settings, device));
     add_forward_rows(&notifications, daemon, settings);
+    notifications.add(&peer_pref_row(
+        daemon,
+        settings,
+        device,
+        crate::device_links::config::PeerPref::ForwardNotifications,
+    ));
     notifications.add(&dnd_row(daemon, settings, device));
     phone_step_rows(&notifications, device, &["notifications", "dnd"]);
 
     let clipboard = group("Clipboard");
     clipboard.set_description(Some("Copy on one device, paste on the other"));
     clipboard.add(&clipboard_row(daemon, settings));
+    clipboard.add(&peer_pref_row(
+        daemon,
+        settings,
+        device,
+        crate::device_links::config::PeerPref::Clipboard,
+    ));
     phone_step_rows(&clipboard, device, &["clipboard"]);
 
     let calls = calls_group(daemon, settings, device);
@@ -67,6 +79,12 @@ pub(super) fn groups(
     calls.set_title("Calls");
 
     let sound = sound_group(daemon, settings);
+    sound.add(&peer_pref_row(
+        daemon,
+        settings,
+        device,
+        crate::device_links::config::PeerPref::DeskMic,
+    ));
     phone_step_rows(&sound, device, &["media"]);
     sound.set_title("Sound");
 
@@ -92,8 +110,11 @@ pub(super) fn groups(
 
     let updates = updates_group(daemon, settings);
     let advanced = advanced_group();
+    let mut this_device = vec![connection];
+    this_device.extend(your_devices::group(daemon));
+    this_device.extend([appearance, desktop]);
     vec![
-        vec![connection, appearance, desktop],
+        this_device,
         vec![notifications, clipboard, calls, sound, files],
         vec![control],
         vec![privacy],
