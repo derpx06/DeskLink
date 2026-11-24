@@ -144,9 +144,25 @@ internal fun Modifier.scrollFaded(fade: androidx.compose.ui.unit.Dp = 28.dp): Mo
 private const val ARROW_REPEAT_DELAY_MS = 400L
 private const val ARROW_REPEAT_MS = 50L
 
-/** Every session, the open one lit; "+" starts another. Replaces the old title switcher. */
+/** Names that repeat read "Shell", "Shell 2", "Shell 3": two open terminals never look like the same tab. */
+internal fun numberedNames(names: List<String>): List<String> {
+    val seen = HashMap<String, Int>()
+    val total = names.groupingBy { it }.eachCount()
+    return names.map { name ->
+        if ((total[name] ?: 0) < 2) name else (seen.merge(name, 1, Int::plus) ?: 1).let { n -> if (n == 1) name else "$name $n" }
+    }
+}
+
+/**
+ * The open terminals, the shown one lit. "+" adds another shell at once ([onNew]); a long press opens the chooser for a folder
+ * ([onNewMore]). Replaces the old title switcher.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SessionChips(state: TerminalClientState, current: String, label: @Composable (TerminalSessionState) -> String, onPick: (String) -> Unit, onNew: () -> Unit) {
+internal fun SessionChips(
+    state: TerminalClientState, current: String, label: @Composable (TerminalSessionState) -> String, onPick: (String) -> Unit, onNew: () -> Unit,
+    onNewMore: () -> Unit = onNew,
+) {
     // The keys and chips are fixed-height (like the keyboard's): their labels follow the font up to 1.3x, then stay whole.
     org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {
         val newLabel = stringResource(R.string.terminal_new_terminal)
@@ -159,9 +175,11 @@ internal fun SessionChips(state: TerminalClientState, current: String, label: @C
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            state.sessions.filter { !it.gone }.forEach { s ->
+            val open = state.sessions.filter { !it.gone }
+            val names = numberedNames(open.map { label(it) })
+            open.forEachIndexed { index, s ->
                 val selected = s.id == current
-                val name = label(s)
+                val name = names[index]
                 Box(
                     Modifier
                         .heightIn(min = 48.dp)
@@ -186,7 +204,10 @@ internal fun SessionChips(state: TerminalClientState, current: String, label: @C
             Box(
                 Modifier
                     .size(48.dp)
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.terminal_new_terminal), onClick = onNew)
+                    .combinedClickable(
+                        role = Role.Button, onClickLabel = stringResource(R.string.terminal_new_terminal), onClick = onNew,
+                        onLongClickLabel = stringResource(R.string.terminal_new_choose), onLongClick = onNewMore,
+                    )
                     .semantics { contentDescription = newLabel },
                 contentAlignment = Alignment.Center,
             ) {

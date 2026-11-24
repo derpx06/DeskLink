@@ -315,15 +315,15 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             it.clearScrollCounter()
             shift to it.screen.activeTranscriptRows
         }
+        val scrolledBack = topRow < 0
+        // Output must not throw a reader back to the bottom: while scrolled back (or selecting) the view stays on the same text,
+        // new lines only push it further into history. It returns to the live screen by scrolling down to it, or by typing.
+        topRow = nextTopRow(topRow, shift, history, keepPlace = selecting || scrolledBack)
         if (selecting) {
-            // New lines pushed the text up; keep the selection on the same text.
-            topRow = (topRow - shift).coerceAtLeast(-history)
             anchorY -= shift
             cursorY -= shift
-        } else {
-            topRow = 0
-            followCursor()
         }
+        if (!selecting && !scrolledBack) followCursor()
         applyMetricsIfFit()
         invalidate()
     }
@@ -650,6 +650,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     /** IME text, in one send. A bare newline is the Enter key. */
     private fun sendText(text: String) {
         stopSelection()
+        topRow = 0
         val modifiers = host.takeModifiers()
         host.send(TerminalKeys.text(text.replace('\n', '\r'), modifiers.ctrl, modifiers.alt))
     }
@@ -657,6 +658,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private fun sendKey(keyCode: Int, event: KeyEvent?): Boolean {
         val s = screen ?: return false
         stopSelection()
+        topRow = 0
         val modifiers = host.takeModifiers()
         val (cursorApp, keypadApp) = s.withEmulator { it.isCursorKeysApplicationMode to it.isKeypadApplicationMode }
         val bytes = TerminalKeys.key(
@@ -734,6 +736,13 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     }
 
     companion object {
+        /**
+         * The top row after output of [shift] new lines ([history] rows of scrollback): the live screen (0) when the reader is at
+         * the bottom, else the same text ([keepPlace]): the row moves up with the new lines, never past the oldest history.
+         */
+        internal fun nextTopRow(topRow: Int, shift: Int, history: Int, keepPlace: Boolean): Int =
+            if (keepPlace) (topRow - shift).coerceIn(-history, 0) else 0
+
         private const val BLINK_MS = 530L
         /** The (rows, columns) the terminal screen last asked for, else the fallbacks. */
         fun rememberedGrid(context: Context, fallbackRows: Int, fallbackCols: Int): Pair<Int, Int> {

@@ -667,7 +667,7 @@ class TerminalActivity : AppCompatActivity() {
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(TermEdge))
-                SessionChips(state, id, { s -> labels[s.id] ?: agentName(s.title) ?: s.title.ifBlank { s.id.take(8) } }, onPick = { other -> client.leave(id); openId = other }, onNew = { newSheet = true })
+                SessionChips(state, id, { s -> labels[s.id] ?: agentName(s.title) ?: s.title.ifBlank { s.id.take(8) } }, onPick = { other -> client.leave(id); openId = other }, onNew = { createSession(client, null, null) }, onNewMore = { newSheet = true })
                 if (state.notAllowed) {
                     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.terminal_not_allowed_message), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
