@@ -84,6 +84,7 @@ import org.desklink.mobile.plugins.notes.editor.TagsRow
 import org.desklink.mobile.plugins.notes.editor.rememberCounts
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.DeskToast
+import org.desklink.mobile.ui.compose.components.StartedEffect
 import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.tokens
@@ -179,8 +180,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         }
     }
     val latestSave by rememberUpdatedState(::save)
-    // A save that found the notes unavailable keeps `dirty`: tried again every 2 s until it goes through.
-    LaunchedEffect(dirty) { while (dirty) { delay(2_000); save() } }
+    // A save that found the notes unavailable keeps `dirty`: tried again every 2 s until it goes through
+    // (only while an edit is pending and the editor is on screen and started; no timer when idle, closed or in the background).
+    StartedEffect(dirty) { while (dirty) { delay(2_000); save() } }
     DisposableEffect(Unit) { onDispose { latestSave() } }
 
     val revision by NotesStore.revision.collectAsState()

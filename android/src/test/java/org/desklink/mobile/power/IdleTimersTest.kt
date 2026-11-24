@@ -38,6 +38,7 @@ class IdleTimersTest {
 
     private val allowedLoops = mapOf(
         "plugins/mousepad/MousePadActivity.kt" to "the control retry (stops after a refusal) and the controls auto-hide; only while the screen view is started",
+        "plugins/notes/NoteEditor.kt" to "the 2 s retry of a save that found the notes unavailable; StartedEffect(dirty): only while an edit is pending and the editor is started",
         "plugins/notes/NotesUi.kt" to "a 2 s read of the live link for the editor's saved status; only while a note is open in the editor",
         "plugins/terminal/TerminalChrome.kt" to "the held arrow key repeating (moved here from TerminalActivity with the key bar); only while the key is held",
         "plugins/terminal/TerminalView.kt" to "a one-shot 150 ms debounce of the grid request after a layout change (the keyboard animating in); never re-posts",
