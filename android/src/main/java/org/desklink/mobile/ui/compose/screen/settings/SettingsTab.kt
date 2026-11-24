@@ -863,8 +863,18 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
     // The feature has a name people look for ("Glide"); the row below says what it does to this phone.
     GlideNote(desk.name)
     SectionLabel(stringResource(R.string.sg_control_phone, desk.name))
+    // Glide is a computer's: with a phone or tablet the row stays, greyed, and says why.
+    val glideHere = desk.kind == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP
     RowGroup {
-        GroupRow(
+        if (!glideHere) GroupRow(
+            stringResource(R.string.settings_glide, desk.name),
+            icon = R.drawable.sym_mouse,
+            subtitle = stringResource(R.string.settings_not_available_on, desk.name),
+            checked = false,
+            enabled = false,
+            onClick = {},
+            onDisabledClick = { actions.onMessage(context.getString(R.string.settings_not_available_on, desk.name)) },
+        ) else GroupRow(
             stringResource(R.string.settings_glide, desk.name),
             icon = R.drawable.sym_mouse,
             subtitle = when {
@@ -883,7 +893,11 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
                 }
             },
         )
-        if (desk.glideOn) org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "glide")
+        if (desk.glideOn && glideHere) org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "glide")
+    }
+    // Below the row, so the row itself stays where people look for it; the card goes when the service runs (this page re-reads every second).
+    if (glideHere && desk.glideOn && !desk.accessibilityOn) {
+        org.desklink.mobile.ui.compose.screen.home.GlideSetupCardLive(desk.name)
     }
     AccessibilityFootprint(desk.accessibilityOn, prefs, changed)
     SectionLabel(stringResource(R.string.sg_control_desk_screen, desk.name))

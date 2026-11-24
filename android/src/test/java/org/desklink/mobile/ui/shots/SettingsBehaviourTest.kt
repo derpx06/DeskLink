@@ -4,6 +4,7 @@ package org.desklink.mobile.ui.shots
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -164,8 +165,27 @@ class SettingsBehaviourTest {
         compose.onNodeWithText("Downloads folder").assertIsDisplayed()
     }
 
-    @Test fun controlIsOneClickAwayWithoutAnAnchor() {
+    @Test fun theGlideCardShowsOnlyWhileTheServiceIsOffAndAComputerIsPaired() {
         show("control")
+        compose.onNodeWithText("Turn on DeskLink in Accessibility so $desk can control this phone").assertExists()
+        compose.onNodeWithText("Open Accessibility settings").assertExists()
+        compose.onNodeWithText("Open App info").assertExists()
+    }
+
+    @Test fun noGlideCardOnceTheServiceRuns() {
+        show("control", deskSettings().copy(accessibilityOn = true))
+        compose.onAllNodesWithText("Open Accessibility settings").assertCountEquals(0)
+    }
+
+    @Test fun aPhoneOrTabletPeerShowsGlideGreyedWithTheReasonAndNoCard() {
+        show("control", deskSettings().copy(kind = org.desklink.mobile.plugins.permissions.PeerKind.PHONE))
+        compose.onAllNodesWithText("Let $desk control this phone")[0].assertIsDisplayed()
+        compose.onNodeWithText("Not available on $desk").assertExists()
+        compose.onAllNodesWithText("Open Accessibility settings").assertCountEquals(0)
+    }
+
+    @Test fun controlIsOneClickAwayWithoutAnAnchor() {
+        show("control", deskSettings().copy(accessibilityOn = true))
         compose.onAllNodesWithText("Let $desk control this phone")[0].assertIsDisplayed()
         compose.onNodeWithText("Pointer speed").assertIsDisplayed()
     }

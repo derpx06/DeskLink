@@ -30,6 +30,10 @@ data class GlideFacts(
     val asking: Boolean = false,
     /** The last glide was handed back because this phone was locked. */
     val refusedLocked: Boolean = false,
+    /** Glide is wanted and only DeskLink's accessibility service is missing: the guided card shows ([GlideSetup]). */
+    val setupNeeded: Boolean = false,
+    /** Android lists the service as on, but it is not running. */
+    val serviceListed: Boolean = false,
 )
 
 /** What this phone has for the selected computer, beyond what [HomeOffers] says the computer has. */

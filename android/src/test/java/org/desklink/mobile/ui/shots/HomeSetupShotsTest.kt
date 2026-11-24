@@ -4,7 +4,9 @@ package org.desklink.mobile.ui.shots
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.screen.home.ComputerRow
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
+import org.desklink.mobile.ui.compose.screen.home.GlideFacts
 import org.desklink.mobile.ui.compose.screen.home.HomeActions
+import org.desklink.mobile.ui.compose.screen.home.PhoneFacts
 import org.desklink.mobile.ui.compose.screen.home.HomeScreen
 import org.desklink.mobile.ui.compose.screen.home.HomeState
 import org.desklink.mobile.ui.compose.screen.onboarding.FinishSetupCard
@@ -42,6 +44,22 @@ abstract class HomeSetupShots : ShotTest() {
         val d = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1.3f)) {
             org.desklink.mobile.ui.compose.screen.home.PaletteScreen(state(DeviceConnection.LOCAL), actions, onClose = {}, onSendLink = {}, initialQuery = "glide")
+        }
+    }
+
+    /** Glide is wanted and only the Accessibility service is missing: the guided card (steps, buttons, live status) on Home. */
+    @Test fun glideSetupCard() = shoot("home-glide-setup") {
+        HomePage(state(DeviceConnection.LOCAL).copy(phone = PhoneFacts(glide = GlideFacts(on = true, setupNeeded = true))), actions)
+    }
+
+    @Test fun glideSetupCardListedButNotRunning() = shoot("home-glide-setup-restart") {
+        HomePage(state(DeviceConnection.LOCAL).copy(phone = PhoneFacts(glide = GlideFacts(on = true, setupNeeded = true, serviceListed = true))), actions)
+    }
+
+    @Test fun glideSetupCardLargeText() = shoot("home-glide-setup-1.3") {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1.3f)) {
+            HomePage(state(DeviceConnection.LOCAL).copy(phone = PhoneFacts(glide = GlideFacts(on = true, setupNeeded = true))), actions)
         }
     }
 

@@ -180,6 +180,8 @@ object HomeModel {
             service = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
             asking = glide.asking(id),
             refusedLocked = glide.refusedLocked(id),
+            setupNeeded = GlideSetup.needed(org.desklink.mobile.plugins.permissions.LocalPermissions.report(context, device), org.desklink.mobile.plugins.permissions.PeerKind.of(device.deviceType)),
+            serviceListed = org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.enabled(context),
         )
     }
 

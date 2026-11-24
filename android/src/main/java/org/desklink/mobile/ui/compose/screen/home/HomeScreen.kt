@@ -187,6 +187,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                         val setup: @Composable () -> Unit = {
                             if (state.serviceKeepsStopping) ServiceStoppingBanner(actions.onFixBackground, actions.onDismissBackground)
                             if (finishSetup != null) Box(Modifier.padding(horizontal = 4.dp)) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
+                            if (state.phone.glide.setupNeeded) GlideSetupCard(state.name, enabledInSettings = state.phone.glide.serviceListed)
                         }
                         val computer: @Composable () -> Unit = {
                             ComputerBlock(state, quiet, two, gate, actions, onSwitch = { sheet = true }, cardArt) { playerOpen = true }
