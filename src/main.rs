@@ -86,6 +86,7 @@ mod image_limits;
 mod kde;
 mod link_glyph;
 mod pdf;
+mod peer_words;
 mod phone_mpris;
 mod platform;
 mod protocol;
