@@ -427,3 +427,25 @@ fn core_imports_nothing_of_the_app() {
         }
     }
 }
+
+/// (g) The engine never reaches up into the UI: `device_links/`, `core/`,
+/// `platform/` and `update/` name no `crate::window` or `crate::application`
+/// path. The UI reaches down through `DaemonHandle`, `DeviceView` and
+/// `DaemonEvent`.
+#[test]
+fn the_engine_does_not_import_the_ui() {
+    for (rel, code) in sources() {
+        let engine = ["device_links/", "core/", "platform/", "update/"]
+            .iter()
+            .any(|dir| rel.starts_with(dir));
+        if !engine {
+            continue;
+        }
+        for word in ["crate::window", "crate::application", "super::window"] {
+            assert!(
+                !code.contains(word),
+                "{rel} uses {word}: the engine must not"
+            );
+        }
+    }
+}

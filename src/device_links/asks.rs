@@ -706,7 +706,7 @@ fn probe_buttons_now(bus: &gtk::gio::DBusConnection) {
         );
     }
     MARKUP.store(
-        crate::application::notice_text::uses_markup(flatpak, gtk_notifications, caps.as_deref()),
+        crate::notice_text::uses_markup(flatpak, gtk_notifications, caps.as_deref()),
         std::sync::atomic::Ordering::Relaxed,
     );
     let shown = buttons_shown(flatpak, gtk_notifications, caps.as_deref());

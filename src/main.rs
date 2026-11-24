@@ -86,6 +86,7 @@ mod device_links;
 mod image_limits;
 mod kde;
 mod link_glyph;
+mod notice_text;
 mod pdf;
 mod peer_words;
 mod phone_mpris;
