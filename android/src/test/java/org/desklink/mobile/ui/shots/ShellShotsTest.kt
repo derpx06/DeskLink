@@ -83,6 +83,27 @@ class TabletShellShots : ShotTest() {
     }
 }
 
+/** Font 1.3 on a phone: the floating bar keeps all five labelled tabs on screen. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
+class LargeTextShellShots : ShotTest() {
+    override val form = "font13"
+
+    @Before fun fontScale() = RuntimeEnvironment.setFontScale(1.3f)
+
+    @Test
+    fun barAtFontScale13() {
+        shoot("shell-badges") {
+            TabsShell(
+                TabNav(AppTab.NOTES), TabBadges(DeviceConnection.LOCAL, terminalsAttention = true, settingsAttention = true),
+                onQuickAction = {},
+            ) { tab -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text(tab.name) } }
+        }
+        assertEquals(AppTab.entries.size, compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes().size)
+    }
+}
+
 /** 320 dp wide, system font at 200 %: all five tabs are still on screen, side by side, each at least 48 dp tall. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

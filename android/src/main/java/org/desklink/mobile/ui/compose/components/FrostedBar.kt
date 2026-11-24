@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
-import org.desklink.mobile.ui.compose.frostSheenBrush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -82,7 +81,8 @@ fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadiu
                 }
                 translate(-pad, -pad) { drawLayer(blurLayer) }
                 drawRect(tint.copy(alpha = 0.72f))
-                drawRect(frostSheenBrush(t.glassStrong), size = size.copy(height = size.height * 0.5f))
+                // Explicit end: the sheen fades out exactly at the half, never leaves a hard edge across the bar.
+                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(t.glassStrong, t.glassStrong.copy(alpha = 0f)), startY = 0f, endY = size.height * 0.5f), size = size.copy(height = size.height * 0.5f))
             } else {
                 drawRect(tint.copy(alpha = 0.97f))
             }
