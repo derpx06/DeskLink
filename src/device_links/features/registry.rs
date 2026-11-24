@@ -10,19 +10,19 @@ use crate::device_links::packet::{
     PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS, PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_NOTES,
     PACKET_TYPE_NOTES_ATT_V1, PACKET_TYPE_NOTES_META_V1, PACKET_TYPE_NOTIFICATION,
     PACKET_TYPE_NOTIFICATION_ACTION, PACKET_TYPE_NOTIFICATION_REPLY,
-    PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PING, PACKET_TYPE_SCREEN_ERROR,
-    PACKET_TYPE_SCREEN_READY, PACKET_TYPE_SCREEN_REQUEST, PACKET_TYPE_SCREEN_STOP,
-    PACKET_TYPE_SETTINGS, PACKET_TYPE_SETTINGS_REQUEST, PACKET_TYPE_SHARE_INPUT_DEVICES,
-    PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST, PACKET_TYPE_SHARE_REQUEST, PACKET_TYPE_SNIPPETS,
-    PACKET_TYPE_SYNC_HAVE, PACKET_TYPE_TELEPHONY, PACKET_TYPE_TELEPHONY_REQUEST,
-    PACKET_TYPE_UNLOCK_REQUEST,
+    PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PERMISSIONS, PACKET_TYPE_PING,
+    PACKET_TYPE_SCREEN_ERROR, PACKET_TYPE_SCREEN_READY, PACKET_TYPE_SCREEN_REQUEST,
+    PACKET_TYPE_SCREEN_STOP, PACKET_TYPE_SETTINGS, PACKET_TYPE_SETTINGS_REQUEST,
+    PACKET_TYPE_SHARE_INPUT_DEVICES, PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
+    PACKET_TYPE_SHARE_REQUEST, PACKET_TYPE_SNIPPETS, PACKET_TYPE_SYNC_HAVE, PACKET_TYPE_TELEPHONY,
+    PACKET_TYPE_TELEPHONY_REQUEST, PACKET_TYPE_UNLOCK_REQUEST,
 };
 
 /// Packets the desktop can act on when they arrive over the authenticated
 /// WebRTC transport. Each entry has a matching arm in
 /// `packet_handler::dispatch_webrtc_feature_packet` and a DeskLink Android
 /// plugin that actually sends it.
-const DESKTOP_INCOMING: [&str; 32] = [
+const DESKTOP_INCOMING: [&str; 33] = [
     // Live activities (W13): the phone's ongoing items.
     PACKET_TYPE_ACTIVITY,
     // The fast file lane (W18): a marker both ways.
@@ -31,6 +31,8 @@ const DESKTOP_INCOMING: [&str; 32] = [
     PACKET_TYPE_FOLDERS,
     // Delta resync (W2): the revs the phone holds, first on every ready.
     PACKET_TYPE_SYNC_HAVE,
+    // Any-to-any: what the peer allows this computer to do to it (a report).
+    PACKET_TYPE_PERMISSIONS,
     // Glide (F4): the phone handing the pointer back.
     PACKET_TYPE_SHARE_INPUT_DEVICES,
     // Snippets and notes (F6): both ways.
@@ -85,12 +87,14 @@ const DESKTOP_INCOMING: [&str; 32] = [
 /// Packets the desktop can construct from a command path, and that a DeskLink
 /// Android plugin can consume. `desklink.systemvolume.request` is absent: the
 /// phone has no receiver for it.
-const DESKTOP_OUTGOING: [&str; 33] = [
+const DESKTOP_OUTGOING: [&str; 34] = [
     // Folder sync (F8): both ways.
     PACKET_TYPE_FILE_LANE,
     PACKET_TYPE_FOLDERS,
     // Delta resync (W2): the revs this desk holds.
     PACKET_TYPE_SYNC_HAVE,
+    // Any-to-any: what this computer allows the peer to do to it.
+    PACKET_TYPE_PERMISSIONS,
     // Glide (F4): the pointer crossing onto the phone.
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
     // Snippets and notes (F6): both ways.
@@ -149,7 +153,7 @@ const DESKTOP_OUTGOING: [&str; 33] = [
 /// control plane is `desklink.remote-session.v1` on the control channel, and
 /// the screen packet types exist only so the Android application loads its
 /// screen plugin (see `DESKTOP_INCOMING`). They never cross the wire.
-const WEBRTC_PROFILE: [&str; 35] = [
+const WEBRTC_PROFILE: [&str; 36] = [
     // Live activities (W13).
     PACKET_TYPE_ACTIVITY,
     // Folder sync (F8).
@@ -157,6 +161,8 @@ const WEBRTC_PROFILE: [&str; 35] = [
     PACKET_TYPE_FOLDERS,
     // Delta resync (W2).
     PACKET_TYPE_SYNC_HAVE,
+    // Any-to-any permissions report (both ways).
+    PACKET_TYPE_PERMISSIONS,
     // Glide (F4).
     PACKET_TYPE_SHARE_INPUT_DEVICES,
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
@@ -238,6 +244,15 @@ pub(crate) fn peer_accepts(device_id: &str, packet_type: &str) -> bool {
                 .get(device_id)
                 .is_none_or(|peer| peer.incoming.iter().any(|known| known == packet_type))
         })
+}
+
+/// Whether `device_id` has completed its handover (its lists are recorded):
+/// before that [`peer_accepts`] and [`peer_sends`] answer by our profile
+/// alone, which says nothing about the peer.
+pub(crate) fn has_peer_profile(device_id: &str) -> bool {
+    peer_profiles()
+        .lock()
+        .is_ok_and(|profiles| profiles.contains_key(device_id))
 }
 
 /// Whether `device_id` has the capability `marker` (notes meta): in both its
@@ -405,6 +420,7 @@ mod tests {
                 "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.screen.error",
                 "desklink.screen.ready",
@@ -443,6 +459,7 @@ mod tests {
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.screen.error",
                 "desklink.screen.ready",
@@ -495,6 +512,7 @@ mod tests {
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",
@@ -533,7 +551,7 @@ mod tests {
         assert!(webrtc_capabilities(&advertised).is_empty());
         assert_eq!(
             WEBRTC_PROFILE.len(),
-            35,
+            36,
             "Android's WebRtcFeatureProfile.enabled"
         );
     }
@@ -604,6 +622,7 @@ mod tests {
                 "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",
@@ -638,6 +657,7 @@ mod tests {
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",

@@ -40,6 +40,10 @@ pub const PACKET_TYPE_NOTIFICATION_REPLY: &str = "desklink.notification.reply";
 pub const PACKET_TYPE_NOTIFICATION_ACTION: &str = "desklink.notification.action";
 /// The desk's own settings, reported to a phone (desk → phone).
 pub const PACKET_TYPE_SETTINGS: &str = "desklink.settings";
+/// Any-to-any permissions (docs/ANY-TO-ANY.md section 2): what a device allows
+/// THIS peer to do to it, both ways. A report, never a command. Must match
+/// `DeskLinkProtocol.PACKET_TYPE_PERMISSIONS` on Android.
+pub const PACKET_TYPE_PERMISSIONS: &str = "desklink.permissions";
 /// Live activities (W13): the phone's ongoing items, phone to desk.
 /// Must match `DeskLinkProtocol.PACKET_TYPE_ACTIVITY` on Android.
 pub const PACKET_TYPE_ACTIVITY: &str = "desklink.activity";
