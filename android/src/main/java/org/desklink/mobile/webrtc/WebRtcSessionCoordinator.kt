@@ -2240,6 +2240,8 @@ class WebRtcSessionCoordinator(
                     // The desk's window says why and offers Ask on phone, whose Allow opens the setup; only a stop
                     // that Android made is told here, once.
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellIfStopped(context)
+                    remoteSession.controlRequestTimedOut(message.remoteSessionId) // back to viewing, not left "requesting"
+                    if (message.neutral) accessibilityDeniedSession = message.remoteSessionId
                     sendRemoteSessionControlLocked(
                         binding,
                         attemptId,
@@ -2401,6 +2403,35 @@ class WebRtcSessionCoordinator(
     /** The session whose viewer wanted control with its view: decided once, when this phone's `screen-ready` goes out. */
     private var wantControlSession: String? = null
 
+    /** The share whose viewer was told `accessibility_off`: answered again when the service comes up ([onAccessibilityConnected]). */
+    private var accessibilityDeniedSession: String? = null
+
+    /**
+     * The Accessibility service just connected (the person turned it on, or it bound after the gate's wait): a viewer of the live
+     * share that wanted control and was denied only for that gets its answer now, with no second ask.
+     */
+    fun onAccessibilityConnected() {
+        remoteActionExecutor.execute {
+            runCatching {
+                synchronized(lock) {
+                    val sid = accessibilityDeniedSession ?: return@synchronized
+                    val s = remoteSession.snapshot()
+                    if (s.remoteSessionId != sid || s.direction != WebRtcScreenDirection.PHONE_TO_DESKTOP ||
+                        s.state != WebRtcRemoteSessionState.VIEWING || transport?.isCapturingScreen() != true
+                    ) return@synchronized
+                    val binding = activeBinding ?: return@synchronized
+                    val attemptId = activeAttemptId ?: return@synchronized
+                    val wire = activeWireBinding ?: return@synchronized
+                    accessibilityDeniedSession = null
+                    wantControlSession = sid
+                    ScreenExchange.Consent.markControl(device.deviceId, true) // told "<peer> wants to control this phone", the person turned it on
+                    pushControlAnswerLocked(binding, attemptId, wire, sid)
+                    pushViewerState()
+                }
+            }.onFailure { Log.w(TAG, "Could not answer the control wanted once Accessibility came up (${it.javaClass.simpleName})") }
+        }
+    }
+
     /**
      * The control answer pushed right after `screen-ready` for a viewer that sent `request-view{wantControl}`
      * (`ScreenExchange.controlDecision`): control-granted, or view only with a `control-denied` reason. Caller holds `lock`.
@@ -2411,6 +2442,12 @@ class WebRtcSessionCoordinator(
         val grant = org.desklink.mobile.plugins.permissions.LocalPermissions.controlGrant(context, device.deviceId)
         val allowed = ScreenExchange.Consent.control(device.deviceId) == true
         var decision = ScreenExchange.controlDecision(true, grant, allowed, supported = true, hostCapable = true)
+        // The combined prompt is only shown with Accessibility there, so with it off the person was never asked: say what is
+        // missing (and tell them), not "not allowed". Turning the service on after that notice is the yes ([onAccessibilityConnected]).
+        if (decision == ScreenExchange.ControlDecision.Deny(ScreenExchange.REASON_NOT_ALLOWED) &&
+            grant == org.desklink.mobile.plugins.permissions.Grant.ASK && ScreenExchange.Consent.control(device.deviceId) == null &&
+            !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context)
+        ) decision = ScreenExchange.ControlDecision.Deny(ScreenExchange.REASON_ACCESSIBILITY_OFF)
         // The service is only switched on for a share that really is to be controlled.
         if (decision == ScreenExchange.ControlDecision.Grant && org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context) == null) {
             decision = ScreenExchange.ControlDecision.Deny(ScreenExchange.REASON_ACCESSIBILITY_OFF)
@@ -2419,6 +2456,7 @@ class WebRtcSessionCoordinator(
             ScreenExchange.ControlDecision.None -> Unit
             is ScreenExchange.ControlDecision.Deny -> {
                 if (decision.reason == ScreenExchange.REASON_ACCESSIBILITY_OFF) {
+                    accessibilityDeniedSession = remoteSessionId
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellControlWanted(context, device.deviceId, remoteSessionId, device.name)
                 }
                 sendRemoteSessionControlLocked(
@@ -2427,6 +2465,7 @@ class WebRtcSessionCoordinator(
                 )
             }
             ScreenExchange.ControlDecision.Grant -> {
+                accessibilityDeniedSession = null
                 remoteSession.grantPeerControl(remoteSessionId, wire)
                 sendRemoteSessionControlLocked(
                     binding, attemptId,

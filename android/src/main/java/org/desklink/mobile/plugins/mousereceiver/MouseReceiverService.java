@@ -65,6 +65,7 @@ public class MouseReceiverService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         AccessibilitySetupActivity.Companion.markRunning(this);
+        AccessibilityGate.serviceConnected();
         // Create an overlay and display the cursor
         windowManager = ContextCompat.getSystemService(this, WindowManager.class);
         DisplayMetrics displayMetrics = new DisplayMetrics();

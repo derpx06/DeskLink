@@ -110,6 +110,15 @@ object AccessibilityGate {
         }.getOrDefault(false)
     }
 
+    /** The service just bound: every live share that was denied control only for want of it is answered ([WebRtcSessionCoordinator.onAccessibilityConnected]). */
+    @JvmStatic
+    fun serviceConnected() {
+        runCatching {
+            val app = org.desklink.mobile.DeskLinkApplication.getInstance()
+            app.devices.keys.forEach { app.webRtcCoordinator(it)?.onAccessibilityConnected() }
+        }
+    }
+
     fun canSelfToggle(context: Context) =
         ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 

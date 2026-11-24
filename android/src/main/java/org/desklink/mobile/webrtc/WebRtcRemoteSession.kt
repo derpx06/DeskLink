@@ -562,7 +562,9 @@ class WebRtcRemoteSessionController(
             WebRtcRemoteSessionControlKind.REQUEST_CONTROL,
             WebRtcRemoteSessionControlKind.TAKEOVER_REQUEST -> {
                 requireSession(message.remoteSessionId)
-                state = WebRtcRemoteSessionState.REQUESTING_CONTROL
+                // A repeated ask while control is held changes nothing: dropping to REQUESTING_CONTROL here left a holder
+                // that then denied (or never answered) in VIEWING with a live lease, refusing every gesture as "not controlling".
+                if (!(state == WebRtcRemoteSessionState.CONTROLLING && lease != null)) state = WebRtcRemoteSessionState.REQUESTING_CONTROL
             }
             WebRtcRemoteSessionControlKind.CONTROL_GRANTED,
             WebRtcRemoteSessionControlKind.TAKEOVER_GRANTED -> {
@@ -748,6 +750,14 @@ class WebRtcRemoteSessionController(
     @Synchronized
     fun grantPeerControl(remoteSessionId: String, wire: WebRtcWireBinding) {
         requireSession(remoteSessionId)
+        // Already granted to this peer on this connection: the same lease answers a repeated ask (a new id would orphan
+        // the one the viewer holds and its heartbeats, and reset the sequence window mid-stream).
+        lease?.let {
+            if (state == WebRtcRemoteSessionState.CONTROLLING && it.ownerDeviceId == wire.peerDeviceId && it.generation == wire.generation && it.expiresAt > System.currentTimeMillis()) {
+                it.expiresAt = System.currentTimeMillis() + LEASE_MILLIS
+                return
+            }
+        }
         val newLease = Lease(
             id = UUID.randomUUID().toString(),
             ownerDeviceId = wire.peerDeviceId,
