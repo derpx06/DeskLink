@@ -1032,6 +1032,55 @@ mod compat_matrix {
         })
     }
 
+    /// The caps of a phone or tablet that sends its own `caps` (what Android
+    /// says: the shared fixture's list plus `bucket.vv2`) for the same lists.
+    fn sent_caps_of(kind: &str) -> BTreeSet<String> {
+        if kind == "desktop" {
+            return caps::local().into_iter().collect();
+        }
+        let mut info = DeviceInfo::local(format!("matrix-sent-{kind}"), kind.into());
+        info.device_type = kind.into();
+        info.incoming_capabilities = strings(&[
+            PACKET_TYPE_SCREEN_REQUEST,
+            PACKET_TYPE_MOUSEPAD_REQUEST,
+            PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
+            PACKET_TYPE_NOTIFICATION,
+        ]);
+        info.outgoing_capabilities = strings(&[
+            PACKET_TYPE_SCREEN_READY,
+            PACKET_TYPE_MOUSEPAD_REQUEST,
+            PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
+            PACKET_TYPE_NOTIFICATION,
+        ]);
+        info.caps = Vec::new();
+        let mut sent: BTreeSet<String> = info.effective_caps();
+        sent.extend(strings(&["screen.share", "screen.view", caps::BUCKET_VV2]));
+        info.caps = sent.into_iter().collect();
+        info.effective_caps()
+    }
+
+    #[test]
+    fn a_phone_that_sends_its_caps_walks_the_matrix_like_one_that_does_not() {
+        for actor in ["phone", "tablet", "desktop"] {
+            for target in ["phone", "tablet", "desktop"] {
+                let (a, b) = (caps_of(actor), caps_of(target));
+                let (sa, sb) = (sent_caps_of(actor), sent_caps_of(target));
+                for key in [Key::Clipboard, Key::Notifications, Key::Screen] {
+                    assert_eq!(
+                        super::super::effective::compat(key, &a, &b),
+                        super::super::effective::compat(key, &sa, &sb),
+                        "{key:?}: {actor}->{target}"
+                    );
+                }
+            }
+        }
+        // Only the bucket cap differs.
+        let derived = caps_of("phone");
+        let mut sent = sent_caps_of("phone");
+        assert!(sent.remove(caps::BUCKET_VV2));
+        assert_eq!(sent, derived);
+    }
+
     #[test]
     fn every_row_of_the_shared_matrix_holds_for_every_pair_and_a_tablet_is_a_phone() {
         let f: Value =

@@ -339,4 +339,44 @@ mod tests {
         forget_peer("caps-peer-1");
         assert!(!peer_has("caps-peer-1", SCREEN_VIEW));
     }
+
+    /// `testdata/caps_derive.json` (the phone reads the same file): a device
+    /// of each kind with the given lists has exactly these caps, whether it
+    /// sends none (the desk derives them) or says them itself.
+    #[test]
+    fn the_shared_caps_fixture_holds_with_and_without_the_peers_own_caps() {
+        let f: serde_json::Value =
+            serde_json::from_str(include_str!("../../testdata/caps_derive.json")).unwrap();
+        let strings = |v: &serde_json::Value| -> Vec<String> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap().to_string())
+                .collect()
+        };
+        for case in f["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let mut info = DeviceInfo::local("a".repeat(32), "Peer".into());
+            info.device_type = case["kind"].as_str().unwrap().into();
+            info.incoming_capabilities = strings(&case["incoming"]);
+            info.outgoing_capabilities = strings(&case["outgoing"]);
+            info.caps = Vec::new();
+            let expected: BTreeSet<String> = strings(&case["expectedCaps"]).into_iter().collect();
+            assert_eq!(
+                info.effective_caps(),
+                expected,
+                "{name}: derived by the desk"
+            );
+            // The same peer saying its caps itself (plus the vv2 cap).
+            let mut said = expected.clone();
+            if case["sendsBucketVv2"] == true {
+                said.insert(BUCKET_VV2.to_string());
+            }
+            info.caps = said.iter().cloned().collect();
+            assert_eq!(info.effective_caps(), said, "{name}: sent by the peer");
+            let mut without = said;
+            without.remove(BUCKET_VV2);
+            assert_eq!(without, expected, "{name}: only bucket.vv2 is added");
+        }
+    }
 }
