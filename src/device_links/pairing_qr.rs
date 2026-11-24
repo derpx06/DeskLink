@@ -16,6 +16,21 @@
 //!   virtual interfaces left out) and its TCP port: a newer phone dials them
 //!   all at once, with the pinned TLS check, and needs no discovery at all.
 //!
+//! Either device may show a code and either may scan it (any-to-any,
+//! `docs/ANY-TO-ANY.md` section 5): the *shower* verifies, the *scanner*
+//! proves, and the wire says `showerId` / `scannerId` instead of desktop and
+//! phone. Two shapes exist, both parsed by [`parse_payload`] and pinned by
+//! `testdata/qr_payload.json`:
+//!
+//! * **v1** (what every shipped build emits and reads): `v=1&id=<shower>&fp=..&s=..`.
+//!   `id` is the shower and the scanner is whoever scans (a phone).
+//! * **v2** (this build and newer, never read by older ones, which refuse
+//!   `v=2`): `v=2&showerId=<shower>[&scannerId=<scanner>]&fp=..&s=..`. A
+//!   `scannerId` binds the code to one device: any other scanner is refused.
+//!
+//! A code is shown as v1 unless it is addressed to a named scanner, so a
+//! phone that predates this keeps scanning it.
+//!
 //! Only one code is live at a time; it expires after 5 minutes, is consumed by
 //! the first valid proof, and is burned after 3 bad ones.
 
@@ -51,6 +66,8 @@ struct Pending {
     desktop_id: String,
     fp: [u8; 32],
     generation: u64,
+    /// The one device this code is addressed to (a v2 code), if any.
+    scanner_id: Option<String>,
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
@@ -128,10 +145,30 @@ pub fn start(
     addresses: &[std::net::Ipv4Addr],
     port: u16,
 ) -> Result<String, String> {
+    start_for(
+        desktop_id,
+        None,
+        desktop_certificate_der,
+        host,
+        addresses,
+        port,
+    )
+}
+
+/// [`start`] for a code addressed to one scanner (`scanner_id`): shown in the
+/// v2 shape, and refused for any other device.
+pub fn start_for(
+    desktop_id: &str,
+    scanner_id: Option<&str>,
+    desktop_certificate_der: &[u8],
+    host: Option<String>,
+    addresses: &[std::net::Ipv4Addr],
+    port: u16,
+) -> Result<String, String> {
     let mut secret = [0u8; 32];
     openssl::rand::rand_bytes(&mut secret).map_err(|e| e.to_string())?;
     let fp = fingerprint(desktop_certificate_der)?;
-    let uri = build_uri(desktop_id, &fp, &secret, host, addresses, port);
+    let uri = build_uri(desktop_id, scanner_id, &fp, &secret, host, addresses, port);
     let mut pending = PENDING
         .lock()
         .map_err(|_| "QR pairing state poisoned".to_string())?;
@@ -149,23 +186,31 @@ pub fn start(
         desktop_id: desktop_id.to_string(),
         fp,
         generation: next_generation(),
+        scanner_id: scanner_id.map(str::to_string),
     });
     Ok(uri)
 }
 
 fn build_uri(
-    desktop_id: &str,
+    shower_id: &str,
+    scanner_id: Option<&str>,
     fp: &[u8; 32],
     secret: &[u8; 32],
     host: Option<String>,
     addresses: &[std::net::Ipv4Addr],
     port: u16,
 ) -> String {
-    let mut uri = format!(
-        "desklink://pair?v=1&id={desktop_id}&fp={}&s={}",
+    let mut uri = match scanner_id {
+        None => format!("desklink://pair?v=1&id={shower_id}"),
+        Some(scanner) => {
+            format!("desklink://pair?v=2&showerId={shower_id}&scannerId={scanner}")
+        }
+    };
+    uri.push_str(&format!(
+        "&fp={}&s={}",
         URL_SAFE_NO_PAD.encode(fp),
         URL_SAFE_NO_PAD.encode(secret),
-    );
+    ));
     if let Some(host) = host {
         uri.push_str("&h=");
         uri.push_str(&host);
@@ -197,6 +242,7 @@ pub fn refresh_addresses(
     };
     let uri = build_uri(
         &live.desktop_id,
+        live.scanner_id.as_deref(),
         &live.fp,
         &live.secret,
         host,
@@ -239,6 +285,78 @@ pub fn current_uri() -> Option<String> {
         .as_ref()
         .filter(|pending| pending.expires_at > Instant::now())
         .map(|pending| pending.uri.clone())
+}
+
+/// What a scanned code says, in the any-to-any names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Payload {
+    /// 1 or 2 (see the module comment).
+    pub version: u8,
+    /// The device showing the code: it verifies the proof.
+    pub shower_id: String,
+    /// The one device the code is for (v2 only); `None` = whoever scans.
+    pub scanner_id: Option<String>,
+    /// SHA-256 of the shower's certificate.
+    pub fp: [u8; 32],
+    pub secret: [u8; 32],
+    pub host: Option<String>,
+    pub addresses: Vec<std::net::Ipv4Addr>,
+    pub port: Option<u16>,
+}
+
+/// Parses a `desklink://pair?...` code of either shape. A v1 code names its
+/// shower as `id` and has no scanner; a v2 code needs `showerId`. Anything
+/// else (another version, a missing field, a short key) is refused.
+pub fn parse_payload(uri: &str) -> Result<Payload, String> {
+    let query = uri
+        .strip_prefix("desklink://pair?")
+        .ok_or("Not a DeskLink pairing code")?;
+    let get = |name: &str| {
+        query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let version: u8 = match get("v").as_deref() {
+        Some("1") => 1,
+        Some("2") => 2,
+        _ => return Err("Unsupported pairing code version".to_string()),
+    };
+    let (shower_id, scanner_id) = if version == 1 {
+        (get("id").ok_or("The pairing code has no device id")?, None)
+    } else {
+        (
+            get("showerId").ok_or("The pairing code has no shower id")?,
+            get("scannerId"),
+        )
+    };
+    let key = |name: &str| -> Result<[u8; 32], String> {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(get(name).ok_or(format!("The pairing code has no {name}"))?)
+            .map_err(|_| format!("Malformed {name} in the pairing code"))?;
+        bytes
+            .try_into()
+            .map_err(|_| format!("Malformed {name} in the pairing code"))
+    };
+    let addresses = get("a")
+        .map(|list| {
+            list.split(',')
+                .filter_map(|ip| ip.parse().ok())
+                .collect::<Vec<std::net::Ipv4Addr>>()
+        })
+        .unwrap_or_default();
+    Ok(Payload {
+        version,
+        shower_id,
+        scanner_id,
+        fp: key("fp")?,
+        secret: key("s")?,
+        host: get("h"),
+        addresses,
+        port: get("p").and_then(|port| port.parse().ok()),
+    })
 }
 
 /// The proof both apps compute: HMAC-SHA256(secret, label‖ids‖fingerprints).
@@ -296,6 +414,15 @@ pub fn verify(
     }
     if live.failures.get(phone_fp).copied().unwrap_or(0) >= MAX_FAILURES {
         return Err("Too many wrong QR pairing proofs from this device".to_string());
+    }
+    // A code addressed to one device is not for anybody else; that is not a
+    // wrong proof, so it counts nowhere.
+    if live
+        .scanner_id
+        .as_deref()
+        .is_some_and(|only| only != phone_id)
+    {
+        return Err("This pairing code is for another device".to_string());
     }
     let expected = proof(&live.secret, desktop_id, phone_id, desktop_fp, phone_fp)?;
     if received.len() == expected.len() && openssl::memcmp::eq(&received, &expected) {
@@ -357,6 +484,48 @@ mod tests {
             hex(&proof),
             "bd84b158ada359358ce90dce45c314f15be4b48f00f8a96aae82b12769f9fc41"
         );
+    }
+
+    #[test]
+    fn a_code_for_a_named_scanner_is_v2_parses_back_and_is_for_that_scanner_only() {
+        let _one_code = TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (desktop_fp, mine, other) = ([1u8; 32], [2u8; 32], [3u8; 32]);
+        let uri = start_for("shower", Some("scanner"), b"der", None, &[], 1716).unwrap();
+        assert!(uri.starts_with("desklink://pair?v=2&showerId=shower&scannerId=scanner&fp="));
+        let payload = parse_payload(&uri).unwrap();
+        assert_eq!(payload.shower_id, "shower");
+        assert_eq!(payload.scanner_id.as_deref(), Some("scanner"));
+        let secret = payload.secret;
+        let mac = |id: &str, fp: &[u8; 32]| {
+            URL_SAFE_NO_PAD.encode(proof(&secret, "shower", id, &desktop_fp, fp).unwrap())
+        };
+        // Another device with a perfect proof: refused, and not counted.
+        for _ in 0..MAX_FAILURES + 1 {
+            assert!(verify(
+                "shower",
+                "intruder",
+                &desktop_fp,
+                &other,
+                &mac("intruder", &other)
+            )
+            .unwrap_err()
+            .contains("another device"));
+        }
+        assert!(verify(
+            "shower",
+            "scanner",
+            &desktop_fp,
+            &mine,
+            &mac("scanner", &mine)
+        )
+        .is_ok());
+        // Without a named scanner the old shape is kept, for phones that predate this.
+        let old = start("shower", b"der", None, &[], 1716).unwrap();
+        assert!(old.starts_with("desklink://pair?v=1&id=shower&fp="));
+        assert_eq!(parse_payload(&old).unwrap().scanner_id, None);
+        cancel();
     }
 
     // The tests share the one global code, so they run as one sequence.

@@ -42,6 +42,41 @@ fn the_qr_proof_is_the_phones() {
 }
 
 #[test]
+fn the_qr_payload_shapes_are_the_phones() {
+    use crate::device_links::pairing_qr::parse_payload;
+    let f = load(include_str!("../testdata/qr_payload.json"));
+    for case in f["valid"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let got =
+            parse_payload(case["uri"].as_str().unwrap()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(
+            got.version as u64,
+            case["version"].as_u64().unwrap(),
+            "{name}"
+        );
+        assert_eq!(got.shower_id, case["showerId"].as_str().unwrap(), "{name}");
+        assert_eq!(
+            got.scanner_id.as_deref(),
+            case["scannerId"].as_str(),
+            "{name}"
+        );
+        assert_eq!(got.fp, [byte_filled(&f, "fpByte"); 32], "{name}");
+        assert_eq!(got.secret, [byte_filled(&f, "secretByte"); 32], "{name}");
+        assert_eq!(got.host.as_deref(), case["host"].as_str(), "{name}");
+        let addresses: Vec<String> = got.addresses.iter().map(|a| a.to_string()).collect();
+        assert_eq!(addresses, strings(&case["addresses"]), "{name}");
+        assert_eq!(got.port.map(u64::from), case["port"].as_u64(), "{name}");
+    }
+    for case in f["refused"].as_array().unwrap() {
+        assert!(
+            parse_payload(case["uri"].as_str().unwrap()).is_err(),
+            "{}",
+            case["name"]
+        );
+    }
+}
+
+#[test]
 fn the_relay_end_to_end_vector_is_the_phones() {
     use crate::device_links::relay_link::crypto::{
         derive_keys, seal, transcript, Ephemeral, Role, Transcript,

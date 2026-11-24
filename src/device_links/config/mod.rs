@@ -624,7 +624,13 @@ impl Config {
     /// the same name and type. That is only a guess (two phones of one model
     /// are both "realme 14 5G"), so the older records are queued for the
     /// daemon to judge (see [`take_replacement_candidates`]), not deleted.
+    ///
+    /// Computers are never candidates: two desktops of one name (a default
+    /// hostname) are two machines, and both are paired on purpose.
     fn queue_lookalikes(&mut self, info: &DeviceInfo) {
+        if matches!(info.device_type.as_str(), "laptop" | "desktop") {
+            return;
+        }
         let candidates: Vec<ReplacementCandidate> = self
             .stored
             .trusted_devices

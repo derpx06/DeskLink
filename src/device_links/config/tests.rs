@@ -310,6 +310,41 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// Two computers with one name (a default hostname) are two machines: neither
+/// is a candidate to replace the other.
+#[test]
+fn two_same_named_desktops_do_not_collide() {
+    let dir = std::env::temp_dir().join(format!("desklink-twins-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    let tag = Uuid::new_v4().simple().to_string();
+    let name = format!("localhost-{tag}");
+    let info = |id: &str, kind: &str| DeviceInfo {
+        id: id.to_string(),
+        name: name.clone(),
+        device_type: kind.to_string(),
+        protocol_version: 9,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    };
+    for kind in ["laptop", "desktop"] {
+        let (a, b) = (format!("a-{kind}-{tag}"), format!("b-{kind}-{tag}"));
+        config
+            .trust_device(&info(&a, kind), "cert-a".into())
+            .unwrap();
+        config
+            .trust_device(&info(&b, kind), "cert-b".into())
+            .unwrap();
+        assert!(config.is_trusted(&a) && config.is_trusted(&b));
+    }
+    assert!(take_replacement_candidates()
+        .iter()
+        .all(|candidate| candidate.name != name));
+    let _ = fs::remove_dir_all(dir);
+}
+
 /// Settings -> Calls: the switch writes `pause_media_on_call` (what
 /// `DaemonCommand::SetPauseMediaOnCall` does) and it survives a restart.
 #[test]
