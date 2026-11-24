@@ -1513,6 +1513,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 // The desk-only switches are a desk's alone: a phone's report has the generic parts only.
                 remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings?.takeIf { s -> s.fromDesk },
                 peerReport = org.desklink.mobile.plugins.permissions.PeerPermissions.get(it.deviceId),
+                kind = org.desklink.mobile.plugins.permissions.PeerKind.of(it.deviceType),
                 peerVersion = it.deviceInfo.appVersion,
                 phoneMediaOn = it.isPluginEnabled(Plugin.getPluginKey(MprisReceiverPlugin::class.java)),
                 pending = it.getPlugin(DeskSettingsPlugin::class.java)?.pending.orEmpty(),

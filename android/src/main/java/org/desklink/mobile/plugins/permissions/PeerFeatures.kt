@@ -25,6 +25,9 @@ object PeerFeatures {
      * handover. [localBlocked] is what this device lacks to use it (an OS reason), if anything.
      */
     fun effective(deviceId: String, key: String?, types: List<String>, localBlocked: String? = null): Effective {
+        // This device is the actor (a phone or a tablet); an impossible pair is greyed whatever the link says.
+        val target = org.desklink.mobile.DeskLinkApplication.getInstance().getDevice(deviceId)?.let { PeerKind.of(it.deviceType) } ?: PeerKind.DESKTOP
+        if (key != null && !Compat.supported(PeerKind.PHONE, target, key)) return Effective.Disabled(Neutral.NOT_SUPPORTED)
         val negotiation = negotiation(deviceId, types)
         if (key == null) return effective(negotiation, "", Grant.ON, null, localBlocked)
         return effective(negotiation, key, PeerPermissions.get(deviceId), localBlocked)

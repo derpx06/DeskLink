@@ -494,12 +494,14 @@ private fun Anchored(id: String, anchor: String?, linkCount: Int, header: String
 
 /** A desk-owned switch: asks the desk, shows "Saving…" until its report, "Waiting for <desk>…" without the link. */
 @Composable
-private fun DeskSwitch(desk: DeskSettings, actions: SettingsActions, key: String, title: String, icon: Int, summary: String, reported: Boolean, notAllowedHere: Boolean = false) {
+private fun DeskSwitch(desk: DeskSettings, actions: SettingsActions, key: String, title: String, icon: Int, summary: String, reported: Boolean, notAllowedHere: Boolean = false, notAvailable: Boolean = false) {
     val remote = desk.remote
     val live = desk.ready && remote != null
     val pending = key in desk.pending
     val on = DeskSettingsPlugin.shown(key, reported, desk.pending)
     val subtitle = when {
+        // A peer that cannot host this at all (a phone cannot keep awake): shown, greyed, with why.
+        notAvailable -> stringResource(R.string.settings_not_available_on, desk.name)
         !live -> stringResource(R.string.settings_waiting_for, desk.name)
         notAllowedHere -> stringResource(R.string.settings_turn_on_at, desk.name)
         pending -> stringResource(R.string.settings_saving)
@@ -510,7 +512,7 @@ private fun DeskSwitch(desk: DeskSettings, actions: SettingsActions, key: String
         icon = icon,
         subtitle = subtitle,
         checked = on,
-        enabled = live && !pending && !notAllowedHere,
+        enabled = live && !pending && !notAllowedHere && !notAvailable,
         onClick = { actions.onDeskSetting(key, !on) },
         // Not while saving: that answers itself in a moment.
         onDisabledClick = if (pending) null else ({ actions.onMessage("$title: $subtitle") }),
@@ -548,8 +550,9 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
         )
         // Where the computer has it too (Connection): ask it to stay awake while this phone is connected, if it allows that.
         if (desk != null) {
-            DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport))
-            org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "keepAwakeAllowed")
+            DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport), notAvailable = !org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
+            if (org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
+                org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "keepAwakeAllowed")
         }
     }
     RowGroup {

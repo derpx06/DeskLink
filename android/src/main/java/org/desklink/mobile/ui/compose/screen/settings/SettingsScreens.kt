@@ -148,6 +148,8 @@ data class DeskSettings(
     val remote: org.desklink.mobile.plugins.desksettings.DeskSettingsState? = null,
     /** What this device says it allows this phone ([org.desklink.mobile.plugins.permissions.PeerPermissions]); null before it reports. */
     val peerReport: org.desklink.mobile.plugins.permissions.PermissionReport? = null,
+    /** What this device is, for what can work with it at all ([org.desklink.mobile.plugins.permissions.Compat]); a computer when unknown. */
+    val kind: org.desklink.mobile.plugins.permissions.PeerKind = org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP,
     /** The computer's DeskLink version from its identity (informational: a muted line when it differs by major.minor); null when unknown. */
     val peerVersion: String? = null,
     /** This phone's media is shown and controlled on the desk. */

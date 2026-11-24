@@ -45,3 +45,39 @@ fun effective(negotiation: Negotiation, key: String, peerGrant: Grant?, peerBloc
 /** [effective] for a peer's [report] (null: it never reported). */
 fun effective(negotiation: Negotiation, key: String, report: PermissionReport?, localBlocked: String? = null): Effective =
     effective(negotiation, key, report?.grantOf(key), report?.blockedReason(key), localBlocked)
+
+/** What a device is for compatibility: a tablet (and a TV) behaves as a phone, a laptop as a desktop (docs/ANY-TO-ANY.md section 8). */
+enum class PeerKind {
+    PHONE, DESKTOP;
+
+    companion object {
+        fun of(type: org.desklink.mobile.DeviceType): PeerKind = when (type) {
+            org.desklink.mobile.DeviceType.DESKTOP, org.desklink.mobile.DeviceType.LAPTOP -> DESKTOP
+            else -> PHONE
+        }
+    }
+}
+
+/**
+ * Which features can ever work between two kinds of device, pinned against `shared/compat_matrix.json`. [actor] uses the feature on
+ * [target]. A feature that a kind cannot host is `Disabled(not_supported)` whatever the grants say; the UI shows it greyed with
+ * "Not available on <peer name>", never hidden. A key not in the table (photos) is open to every pair.
+ */
+object Compat {
+    // ponytail: the table is code, the fixture test walks every cell; add a row here and in the fixture together.
+    private val ONLY = mapOf(
+        Neutral.KEEP_AWAKE to setOf(PeerKind.PHONE to PeerKind.DESKTOP, PeerKind.DESKTOP to PeerKind.DESKTOP),
+        Neutral.UNLOCK to setOf(PeerKind.PHONE to PeerKind.DESKTOP),
+        Neutral.TERMINALS to setOf(PeerKind.PHONE to PeerKind.DESKTOP),
+        Neutral.GLIDE to setOf(PeerKind.DESKTOP to PeerKind.DESKTOP),
+        Neutral.DND to setOf(PeerKind.DESKTOP to PeerKind.PHONE),
+        Neutral.CALLS to setOf(PeerKind.DESKTOP to PeerKind.PHONE),
+        Neutral.CONTACTS to setOf(PeerKind.DESKTOP to PeerKind.PHONE),
+    )
+
+    fun supported(actor: PeerKind, target: PeerKind, key: String): Boolean = ONLY[key]?.contains(actor to target) ?: true
+
+    /** [effective] with the kinds first: an impossible pair is `Disabled(not_supported)` before anything else is asked. */
+    fun effective(actor: PeerKind, target: PeerKind, negotiation: Negotiation, key: String, report: PermissionReport?, localBlocked: String? = null): Effective =
+        if (!supported(actor, target, key)) Effective.Disabled(Neutral.NOT_SUPPORTED) else effective(negotiation, key, report, localBlocked)
+}
