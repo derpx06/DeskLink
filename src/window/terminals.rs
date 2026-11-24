@@ -1588,6 +1588,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };

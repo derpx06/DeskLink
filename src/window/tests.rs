@@ -205,6 +205,7 @@ fn phone() -> DeviceView {
         protocol_version: 9,
         incoming_capabilities: vec![PACKET_TYPE_PING.to_string()],
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };

@@ -1280,6 +1280,7 @@ mod tests {
             device_type: "phone".to_string(),
             protocol_version: 9,
             incoming_capabilities: FeatureRegistry::desktop().outgoing_capabilities().to_vec(),
+            caps: Vec::new(),
             outgoing_capabilities: FeatureRegistry::desktop().incoming_capabilities().to_vec(),
             instance_id: None,
             app_version: None,

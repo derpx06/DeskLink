@@ -1,0 +1,21 @@
+{
+  "_comment": "Pair = actor->target kind. states: enabled | disabled:not_supported. Spec: docs/ANY-TO-ANY.md section 8.",
+  "kinds": ["phone", "tablet", "desktop"],
+  "features": {
+    "keepAwake":  { "phone->phone": "disabled", "phone->desktop": "enabled", "desktop->phone": "disabled", "desktop->desktop": "enabled" },
+    "unlock":     { "phone->phone": "disabled", "phone->desktop": "enabled", "desktop->phone": "disabled", "desktop->desktop": "disabled" },
+    "terminals":  { "phone->phone": "disabled", "phone->desktop": "enabled", "desktop->phone": "disabled", "desktop->desktop": "disabled" },
+    "glide":      { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "disabled", "desktop->desktop": "enabled" },
+    "dnd":        { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "enabled", "desktop->desktop": "disabled" },
+    "screen":     { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "control":    { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "files":      { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "notes":      { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "clipboard":  { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "media":      { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "notifications": { "phone->phone": "enabled", "phone->desktop": "enabled", "desktop->phone": "enabled", "desktop->desktop": "enabled" },
+    "calls":      { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "enabled", "desktop->desktop": "disabled" },
+    "contacts":   { "phone->phone": "disabled", "phone->desktop": "disabled", "desktop->phone": "enabled", "desktop->desktop": "disabled" }
+  },
+  "tabletBehavesAsPhone": true
+}

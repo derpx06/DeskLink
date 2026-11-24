@@ -206,6 +206,7 @@ fn the_session_line_includes_sound() {
         sending: Some("mic".into()),
         hearing: None,
         hearing_live: false,
+        muted: false,
     });
     assert_eq!(
         session_line(&device).as_deref(),
@@ -215,6 +216,7 @@ fn the_session_line_includes_sound() {
         sending: Some("system".into()),
         hearing: None,
         hearing_live: false,
+        muted: false,
     });
     assert_eq!(
         session_line(&device).as_deref(),
@@ -224,6 +226,7 @@ fn the_session_line_includes_sound() {
         sending: None,
         hearing: Some("system".into()),
         hearing_live: true,
+        muted: false,
     });
     device.terminal_sessions_attached = 2;
     assert_eq!(
@@ -236,6 +239,7 @@ fn the_session_line_includes_sound() {
         sending: None,
         hearing: Some("system".into()),
         hearing_live: false,
+        muted: false,
     });
     assert_eq!(session_line(&device), None);
 }

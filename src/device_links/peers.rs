@@ -54,6 +54,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     session_lock::forget_unlock(device_id);
     crate::device_links::gallery::forget(device_id);
     features::forget_peer_profile(device_id);
+    super::caps::forget_peer(device_id);
     webrtc::audio_session::end_all(device_id);
     webrtc::capture::end(device_id);
     webrtc::remote_session::forget(device_id);

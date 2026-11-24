@@ -731,6 +731,7 @@ fn redial_targets(
                     protocol_version: device.protocol_version,
                     incoming_capabilities: Vec::new(),
                     outgoing_capabilities: Vec::new(),
+                    caps: Vec::new(),
                     instance_id: None,
                     app_version: None,
                 },
@@ -1360,6 +1361,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -1626,6 +1628,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -1755,6 +1758,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         }
@@ -1908,6 +1912,7 @@ mod tests {
             protocol_version: crate::device_links::packet::PROTOCOL_VERSION,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -1974,6 +1979,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };

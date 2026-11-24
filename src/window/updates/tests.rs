@@ -263,6 +263,7 @@ fn the_skew_line_follows_the_phones_version() {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };

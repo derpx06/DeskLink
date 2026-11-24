@@ -24,7 +24,10 @@ pub struct PermissionRow {
 /// the terminal channel carries no feature packet.
 pub fn packets_for(key: Key) -> &'static [&'static str] {
     match key {
-        Key::Screen | Key::Control => &[PACKET_TYPE_MOUSEPAD_REQUEST],
+        // Viewing a screen is `desklink.remote-session.v1`, which no list carries:
+        // its gate is the capability (`caps`), not a packet type.
+        Key::Screen => &[],
+        Key::Control => &[PACKET_TYPE_MOUSEPAD_REQUEST],
         Key::Notifications => &[PACKET_TYPE_NOTIFICATION],
         Key::Clipboard => &[PACKET_TYPE_CLIPBOARD],
         Key::Files | Key::Photos => &[PACKET_TYPE_SHARE_REQUEST],
@@ -43,6 +46,16 @@ pub fn packets_for(key: Key) -> &'static [&'static str] {
 pub fn negotiated(device_id: &str, key: Key) -> Negotiated {
     if !has_peer_profile(device_id) {
         Negotiated::NoHandover
+    } else if crate::device_links::caps::peer_caps(device_id).is_some_and(|peer| {
+        !super::effective::compat(
+            key,
+            &crate::device_links::caps::local().into_iter().collect(),
+            &peer,
+        )
+    }) {
+        // The compatibility matrix: the row stays, disabled with its reason
+        // ("Not available on <peer>"), never a button refused later.
+        Negotiated::NotOnPeer
     } else if packets_for(key)
         .iter()
         .all(|packet| peer_accepts(device_id, packet))

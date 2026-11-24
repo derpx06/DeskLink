@@ -153,6 +153,7 @@ impl TestPeer {
             protocol_version: PROTOCOL_VERSION,
             incoming_capabilities: capabilities.iter().map(|c| c.to_string()).collect(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };

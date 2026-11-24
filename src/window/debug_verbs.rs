@@ -1551,6 +1551,7 @@ pub(super) fn debug_fake_device(kind: &str, name: &str) -> DeviceView {
         device_type: device_type.to_string(),
         protocol_version: 9,
         incoming_capabilities: FeatureRegistry::desktop().outgoing_capabilities().to_vec(),
+        caps: Vec::new(),
         outgoing_capabilities: FeatureRegistry::desktop().incoming_capabilities().to_vec(),
         instance_id: None,
         app_version: None,
@@ -1705,6 +1706,7 @@ pub(super) fn debug_fake_device(kind: &str, name: &str) -> DeviceView {
                     sending: Some("system".into()),
                     hearing: Some("mic".into()),
                     hearing_live: true,
+                    muted: false,
                 });
                 device.capture = Some(crate::device_links::device::CaptureUse {
                     kind: "scan".into(),

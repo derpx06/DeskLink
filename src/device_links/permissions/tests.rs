@@ -779,10 +779,9 @@ fn negotiated_is_the_handover_intersection() {
     );
 
     handover(&peer, &[PACKET_TYPE_PING]);
-    assert_eq!(
-        super::view::negotiated(&peer, Key::Screen),
-        Negotiated::Missing
-    );
+    // The screen exchange is `desklink.remote-session.v1`: no packet type
+    // gates it, only the peer's caps (below), so a handover alone allows it.
+    assert_eq!(super::view::negotiated(&peer, Key::Screen), Negotiated::Yes);
     assert_eq!(
         super::view::negotiated(&peer, Key::Clipboard),
         Negotiated::Missing
@@ -803,6 +802,15 @@ fn negotiated_is_the_handover_intersection() {
         super::view::negotiated(&peer, Key::Clipboard),
         Negotiated::Missing
     );
+    // A peer that says it cannot share a screen is judged by that.
+    let mut info = crate::device_links::device_info::DeviceInfo::local(peer.clone(), "Peer".into());
+    info.caps = vec!["screen.view".into()];
+    crate::device_links::caps::record_peer(&info);
+    assert_eq!(
+        super::view::negotiated(&peer, Key::Screen),
+        Negotiated::NotOnPeer
+    );
+    crate::device_links::caps::forget_peer(&peer);
     crate::device_links::features::forget_peer_profile(&peer);
 }
 
@@ -956,4 +964,158 @@ fn it_is_a_digested_snapshot_and_fits_the_have() {
     // A full report is far below the envelope limit.
     let wire = local::report(&AppSettings::default(), "p", NO_FACTS).to_packet();
     assert!(crate::device_links::webrtc::fits_on_wire(&wire));
+}
+
+// ---- The compatibility matrix (`docs/ANY-TO-ANY.md` section 8) ----
+
+mod compat_matrix {
+    use super::*;
+    use crate::device_links::caps;
+    use crate::device_links::device_info::DeviceInfo;
+    use crate::device_links::packet::*;
+    use std::collections::BTreeSet;
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    /// The caps of a device of `kind` as this build derives them: a phone
+    /// or tablet sending lists like Android's (Glide, a terminal, unlock
+    /// and the rest listed, as it does) and no `caps`; a desktop as itself.
+    fn caps_of(kind: &str) -> BTreeSet<String> {
+        if kind == "desktop" {
+            return caps::local().into_iter().collect();
+        }
+        let mut info = DeviceInfo::local(format!("matrix-{kind}"), kind.into());
+        info.device_type = kind.into();
+        info.caps = Vec::new();
+        info.incoming_capabilities = strings(&[
+            PACKET_TYPE_SCREEN_REQUEST,
+            PACKET_TYPE_MOUSEPAD_REQUEST,
+            PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
+            PACKET_TYPE_NOTIFICATION,
+        ]);
+        info.outgoing_capabilities = strings(&[
+            PACKET_TYPE_SCREEN_READY,
+            PACKET_TYPE_MOUSEPAD_REQUEST,
+            PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
+            PACKET_TYPE_NOTIFICATION,
+        ]);
+        let mut caps = info.effective_caps();
+        // What an Android build also says itself.
+        caps.extend(strings(&["screen.share", "screen.view"]));
+        caps
+    }
+
+    fn key_of(feature: &str) -> Option<Key> {
+        Some(match feature {
+            "keepAwake" => Key::KeepAwake,
+            "unlock" => Key::Unlock,
+            "terminals" => Key::Terminals,
+            "glide" => Key::Glide,
+            "dnd" => Key::Dnd,
+            "screen" => Key::Screen,
+            "control" => Key::Control,
+            "files" => Key::Files,
+            "clipboard" => Key::Clipboard,
+            "media" => Key::Media,
+            "notifications" => Key::Notifications,
+            "calls" => Key::Calls,
+            "contacts" => Key::Contacts,
+            _ => return None, // notes, bucket: no permission row
+        })
+    }
+
+    #[test]
+    fn every_row_of_the_shared_matrix_holds_for_every_pair_and_a_tablet_is_a_phone() {
+        let f: Value =
+            serde_json::from_str(include_str!("../../../testdata/compat_matrix.json")).unwrap();
+        assert_eq!(f["tabletBehavesAsPhone"], true);
+        let mut walked = 0;
+        for (feature, pairs) in f["features"].as_object().unwrap() {
+            let Some(key) = key_of(feature) else { continue };
+            for (pair, want) in pairs.as_object().unwrap() {
+                let (actor, target) = pair.split_once("->").unwrap();
+                // A phone stands for a tablet too: both are walked.
+                let phones: &[&str] = &["phone", "tablet"];
+                let kinds = |kind: &str| -> Vec<String> {
+                    if kind == "phone" {
+                        phones.iter().map(|k| k.to_string()).collect()
+                    } else {
+                        vec![kind.to_string()]
+                    }
+                };
+                for actor_kind in kinds(actor) {
+                    for target_kind in kinds(target) {
+                        let enabled = want == "enabled";
+                        assert_eq!(
+                            super::super::effective::compat(key, &caps_of(&actor_kind), &caps_of(&target_kind)),
+                            enabled,
+                            "{feature}: {actor_kind}->{target_kind} must be {want}"
+                        );
+                        walked += 1;
+                    }
+                }
+            }
+        }
+        assert!(walked >= 13 * 4, "{walked}");
+    }
+
+    #[test]
+    fn a_disabled_row_says_not_available_on_the_peer_and_a_report_cannot_override_it() {
+        // The desktop's own view of a phone: keep awake, unlock, terminals and Glide
+        // are not the phone's to host, so they are disabled with the reason, whatever
+        // the phone reports; calls and DND are the phone's to host.
+        let phone = "matrix-view-phone";
+        let mut info = DeviceInfo::local(phone.into(), "Pixel 9".into());
+        info.device_type = "phone".into();
+        info.caps = Vec::new();
+        caps::record_peer(&info);
+        crate::device_links::features::record_peer_profile(phone, &[], &[]);
+        let mut report = NetworkPacket::new(PACKET_TYPE_PERMISSIONS);
+        report.set("rev", "r1");
+        report.set(
+            "grants",
+            json!({"keepAwake": "on", "unlock": "on", "terminals": "on", "glide": "on"}),
+        );
+        store::on_packet(phone, &report);
+        for key in [Key::KeepAwake, Key::Unlock, Key::Terminals, Key::Glide] {
+            let shown = super::super::view::effective_for(phone, key);
+            assert_eq!(shown, Effective::Disabled(Why::NotAvailable), "{key:?}");
+            let Effective::Disabled(why) = shown else { unreachable!() };
+            assert_eq!(why.words("Pixel 9"), "Not available on Pixel 9");
+            assert_eq!(why.wire(), "not_supported");
+        }
+        for key in [Key::Calls, Key::Contacts, Key::Dnd, Key::Screen] {
+            assert!(
+                !matches!(
+                    super::super::view::effective_for(phone, key),
+                    Effective::Disabled(Why::NotAvailable)
+                ),
+                "{key:?}"
+            );
+        }
+        // Two desktops: keep awake and Glide work, calls and DND do not (no host).
+        let desk = "matrix-view-desk";
+        caps::record_peer(&DeviceInfo::local(desk.into(), "Desk".into()));
+        crate::device_links::features::record_peer_profile(desk, &[], &[]);
+        for (key, off) in [
+            (Key::KeepAwake, false),
+            (Key::Glide, false),
+            (Key::Calls, true),
+            (Key::Contacts, true),
+            (Key::Dnd, true),
+            (Key::Unlock, true),
+            (Key::Terminals, true),
+        ] {
+            assert_eq!(
+                super::super::view::effective_for(desk, key)
+                    == Effective::Disabled(Why::NotAvailable),
+                off,
+                "{key:?}"
+            );
+        }
+        caps::forget_peer(phone);
+        caps::forget_peer(desk);
+    }
 }

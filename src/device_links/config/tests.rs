@@ -257,6 +257,7 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -520,6 +521,7 @@ fn untrusting_a_device_forgets_the_snapshot_revs_it_sent() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };

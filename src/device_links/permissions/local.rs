@@ -98,6 +98,20 @@ pub fn report(settings: &AppSettings, device_id: &str, facts: Facts) -> Report {
     report
 }
 
+/// Whether this computer refuses to show its screen to `device_id`: the
+/// `screen` grant is `off` (or blocked). Today the report says `ask`, so a
+/// viewer always meets the portal's prompt; this is where a standing `off`
+/// would end the request before any prompt.
+pub fn screen_refused(device_id: &str) -> bool {
+    let report = report(
+        &crate::device_links::config::app_settings(),
+        device_id,
+        Facts::now(device_id),
+    );
+    report.grants.get(&Key::Screen).copied().unwrap_or(Grant::Off) == Grant::Off
+        || report.blocked.contains_key(&Key::Screen)
+}
+
 /// The `desklink.permissions` packet for `device_id`, from the settings now.
 pub fn packet(device_id: &str) -> NetworkPacket {
     report(

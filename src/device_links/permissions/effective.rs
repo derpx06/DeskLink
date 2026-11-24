@@ -14,6 +14,9 @@ pub enum Negotiated {
     NoHandover,
     /// A handover, and a type the feature needs is not in both lists.
     Missing,
+    /// The pair cannot do it by the compatibility matrix ([`compat`]): the
+    /// target has no host half, or this computer no client half.
+    NotOnPeer,
     Yes,
 }
 
@@ -35,6 +38,9 @@ pub enum Why {
     Connecting,
     /// The peer cannot (its build, its OS, its state).
     Peer(Reason),
+    /// The pair cannot, by the compatibility matrix: "Not available on
+    /// <peer>". Wire reason `not_supported`.
+    NotAvailable,
     /// This device cannot (its OS permission).
     Here(Reason),
 }
@@ -45,6 +51,7 @@ impl Why {
         match self {
             Why::Connecting => "connecting",
             Why::Peer(reason) | Why::Here(reason) => reason.wire(),
+            Why::NotAvailable => Reason::NotSupported.wire(),
         }
     }
 
@@ -53,6 +60,7 @@ impl Why {
         match self {
             Why::Connecting => format!("Connecting to {peer}…"),
             Why::Peer(reason) => reason.words_for_peer(peer),
+            Why::NotAvailable => format!("Not available on {peer}"),
             Why::Here(reason) => reason.words_here().to_string(),
         }
     }
@@ -66,6 +74,38 @@ pub enum Effective {
     /// The peer has it off: the button is "Ask <name> to allow".
     AskPeer(Key),
     Disabled(Why),
+}
+
+/// The caps a feature needs: the **host** half on the device it is done to
+/// and the **client** half on the device that does it
+/// (`docs/ANY-TO-ANY.md` section 8, `testdata/compat_matrix.json`). Never the
+/// device kind, and never the viewer's wish.
+fn halves(key: Key) -> (&'static [&'static str], &'static [&'static str]) {
+    match key {
+        Key::Screen => (&["screen.share"], &["screen.view"]),
+        Key::Control => (&["control.host"], &["control.client"]),
+        Key::KeepAwake => (&["keepawake.host"], &[]),
+        Key::Unlock => (&["unlock.host"], &["unlock.approve"]),
+        Key::Terminals => (&["terminal.host"], &["terminal.client"]),
+        Key::Glide => (&["glide.receive"], &["glide.send"]),
+        Key::Dnd => (&["dnd.host"], &["dnd.client"]),
+        Key::Calls => (&["telephony.host"], &["telephony.client"]),
+        Key::Contacts => (&["contacts.host"], &["contacts.client"]),
+        // Symmetric features: every device does them with every other.
+        Key::Notifications | Key::Clipboard | Key::Files | Key::Photos | Key::Media => (&[], &[]),
+    }
+}
+
+/// Whether `actor` (caps) can use `key` of `target` (caps): the target has
+/// every host half and the actor every client half. One place, one table,
+/// pinned by the shared fixture; a peer's own report never overrides it.
+pub fn compat(
+    key: Key,
+    actor: &std::collections::BTreeSet<String>,
+    target: &std::collections::BTreeSet<String>,
+) -> bool {
+    let (host, client) = halves(key);
+    host.iter().all(|cap| target.contains(*cap)) && client.iter().all(|cap| actor.contains(*cap))
 }
 
 /// The effective state of one feature: negotiated, then the peer's grant,
@@ -90,6 +130,7 @@ pub fn effective(
     match negotiated {
         Negotiated::NoHandover => return Effective::Disabled(Why::Connecting),
         Negotiated::Missing => return Effective::Disabled(Why::Peer(Reason::NotSupported)),
+        Negotiated::NotOnPeer => return Effective::Disabled(Why::NotAvailable),
         Negotiated::Yes => {}
     }
     if let Some(reason) = peer_blocked {

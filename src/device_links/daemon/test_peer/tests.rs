@@ -1781,6 +1781,7 @@ fn a_relay_link_cannot_start_or_answer_a_pairing_and_can_still_unpair() {
         protocol_version: PROTOCOL_VERSION,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1883,6 +1884,7 @@ fn relay_session(
         protocol_version: PROTOCOL_VERSION,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };

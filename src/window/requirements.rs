@@ -656,7 +656,10 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
 pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
     let row = phone.permissions.iter().find(|row| row.key == key)?;
     match row.effective {
-        Effective::Enabled | Effective::Disabled(Why::Connecting) => None,
+        // Nothing to set up: this pair cannot do it (shown disabled with its
+        // reason, not listed as something to fix).
+        Effective::Enabled
+        | Effective::Disabled(Why::Connecting | Why::NotAvailable) => None,
         Effective::AskPeer(key) => phone_step(phone, key.wire()),
         Effective::Disabled(why) => Some(Need {
             id: "peer-permission",
@@ -668,7 +671,7 @@ pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
                 }
                 Why::Peer(_) => format!("This works again as soon as {} is set up.", phone.name),
                 Why::Here(_) => "Fix it in this computer's settings.".to_string(),
-                Why::Connecting => String::new(),
+                Why::Connecting | Why::NotAvailable => String::new(),
             },
             fix: Fix::None,
             allow: None,

@@ -69,6 +69,7 @@ fn phone() -> DeviceView {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -700,6 +701,7 @@ fn the_settings_sound_and_counts_are_published() {
         sending: Some("system".into()),
         hearing: Some("mic".into()),
         hearing_live: true,
+        muted: false,
     });
     let mapped = shell_device(&device, &settings);
     let list = devices_variant(&[mapped]);
