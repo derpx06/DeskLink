@@ -133,13 +133,33 @@ pub(super) fn collect(
     used: (u64, usize),
     report: &mut Report,
 ) -> Vec<Add> {
+    collect_with_free(
+        sources,
+        dest_root,
+        into,
+        used,
+        space::free_on(dest_root),
+        report,
+    )
+}
+
+/// `collect` with the free disk space given (`None` = unknown), so a test
+/// does not depend on the disk it runs on.
+pub(super) fn collect_with_free(
+    sources: &[PathBuf],
+    dest_root: &Path,
+    into: &str,
+    used: (u64, usize),
+    free: Option<u64>,
+    report: &mut Report,
+) -> Vec<Add> {
     let mut collector = Collector {
         adds: Vec::new(),
         report,
         used_bytes: used.0,
         used_items: used.1,
         bytes: 0,
-        free: space::free_on(dest_root),
+        free,
     };
     let dest = if into.is_empty() {
         dest_root.to_path_buf()

@@ -96,6 +96,19 @@ fn bucket_worker_for(base: &Path, root: &Path, device: &str) -> Worker {
     worker
 }
 
+/// `collect` on a disk with plenty of room: the limits under test are the
+/// add's and the Bucket's, not the free space of the machine's /tmp (tmpfs
+/// in RAM here), which made this fail whenever it was under 5 GiB.
+fn collect_free(
+    sources: &[PathBuf],
+    root: &Path,
+    into: &str,
+    used: (u64, usize),
+    report: &mut Report,
+) -> Vec<Add> {
+    collect_with_free(sources, root, into, used, Some(u64::MAX), report)
+}
+
 fn scratch(name: &str) -> PathBuf {
     let base = std::env::temp_dir().join(format!("desklink-{name}-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&base).unwrap();
@@ -1137,7 +1150,7 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
         })
         .collect();
     let mut report = Report::default();
-    let adds = collect(&many, &root, "", (0, 0), &mut report);
+    let adds = collect_free(&many, &root, "", (0, 0), &mut report);
     assert_eq!((adds.len(), report.over_items), (MAX_ADD_ITEMS, 3));
     assert!(report
         .message()
@@ -1155,11 +1168,11 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
         })
         .collect();
     let mut report = Report::default();
-    let adds = collect(&big, &root, "", (0, 0), &mut report);
+    let adds = collect_free(&big, &root, "", (0, 0), &mut report);
     assert_eq!((adds.len(), report.over_bytes), (5, 1));
     // The Bucket would pass 10 GiB.
     let mut report = Report::default();
-    let adds = collect(
+    let adds = collect_free(
         &big,
         &root,
         "",
@@ -1174,7 +1187,7 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
         .contains("The Bucket is full (10 GiB)"));
     // The item cap of a Bucket.
     let mut report = Report::default();
-    let adds = collect(
+    let adds = collect_free(
         &many[..5],
         &root,
         "",
