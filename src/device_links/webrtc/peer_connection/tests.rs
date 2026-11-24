@@ -1493,6 +1493,92 @@ fn sound_asked_for_before_it_arrives_plays_when_it_does() {
     assert!(wait_for_audio(&pair.answerer) > 20, "nothing played");
 }
 
+/// A computer's screen and its sound over one connection to a computer
+/// (the desktop-to-desktop pair): the picture decodes, the sound plays once
+/// and the viewer's mute silences it without ending it. The stream is
+/// told from a phone's by the SDP origin, so the phone-only colour rewrite
+/// does not apply to it.
+#[test]
+fn a_computers_screen_and_its_sound_reach_a_computer_and_mute_silences_it() {
+    use super::super::audio::{Output, Source};
+    let pair = loopback();
+    wait_for_channel(&pair.offerer_events, WebRtcChannel::Control);
+    wait_for_channel(&pair.answerer_events, WebRtcChannel::Control);
+    for peer in [&pair.offerer, &pair.answerer] {
+        let remote = peer
+            .webrtcbin
+            .property::<Option<gst_webrtc::WebRTCSessionDescription>>("remote-description")
+            .expect("negotiated");
+        let sdp = remote.sdp().as_text().unwrap();
+        assert!(
+            !super::super::screen::sdp_from_libwebrtc(&sdp),
+            "a webrtcbin sender is not libwebrtc:\n{}",
+            sdp.lines().find(|l| l.starts_with("o=")).unwrap_or("")
+        );
+    }
+    assert!(super::super::screen::sdp_from_libwebrtc(
+        "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\n"
+    ));
+
+    // The holder (answerer) shares its screen and its system sound.
+    let share = super::super::screen::DesktopScreenCapture::attach_source(
+        &pair.answerer.pipeline,
+        &pair.answerer.webrtcbin,
+        test_source(),
+        None,
+        1280,
+        720,
+        super::super::screen::ScreenRequest::FALLBACK,
+        Some(pair.answerer.screen_continuity()),
+    )
+    .unwrap();
+    let stream = assert_far_side_decodes(&pair.offerer_events);
+    pair.offerer
+        .start_audio_playback(Output::Speakers, "test")
+        .unwrap();
+    pair.answerer
+        .start_audio_send_from(Source::System, audio_source())
+        .unwrap();
+    assert!(wait_for_audio(&pair.offerer) > 20, "the sound never played");
+
+    // Mute silences the playback and keeps the stream; unmute restores it.
+    pair.offerer.set_audio_muted(true);
+    assert!(pair.offerer.audio_muted());
+    let muted = |peer: &DesktopWebRtcPeer| {
+        peer.audio_playback
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|playback| playback.muted())
+    };
+    assert_eq!(muted(&pair.offerer), Some(true));
+    let before = pair.offerer.audio_received();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while pair.offerer.audio_received() <= before && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(pair.offerer.audio_received() > before, "mute must not end the stream");
+    pair.offerer.set_audio_muted(false);
+    assert_eq!(muted(&pair.offerer), Some(false));
+    // A playback that starts after the button was pressed starts muted.
+    pair.offerer.set_audio_muted(true);
+    pair.offerer.stop_audio_playback();
+    pair.offerer
+        .start_audio_playback(Output::Speakers, "test")
+        .unwrap();
+    assert_eq!(muted(&pair.offerer), Some(true));
+
+    // The share ends: one stop ends the sound and the picture.
+    pair.answerer.stop_audio_send();
+    pair.offerer.stop_audio_playback();
+    assert_eq!(pair.offerer.audio_playback(), None);
+    assert_eq!(pair.answerer.audio_sending(), None);
+    assert!(stream.frames_shown() > 0);
+    assert!(share.stop().is_ok());
+    pair.offerer.close();
+    pair.answerer.close();
+}
+
 /// F1 latency over loopback: each RTP packet's time from the payloader
 /// to the far side's webrtcbin output (SRTP, ICE, jitter buffer). Run by
 /// hand: `cargo test sound_latency -- --ignored --nocapture`.

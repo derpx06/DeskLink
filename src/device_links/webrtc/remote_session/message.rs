@@ -5,7 +5,38 @@
 
 use super::*;
 
-/// Which screen a session is showing.
+/// Neutral `screenOf` (`docs/ANY-TO-ANY.md` section 4): whose screen is the
+/// video, from the message sender's side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenOf {
+    /// The sender's own screen.
+    Me,
+    /// The recipient's screen.
+    You,
+}
+
+impl ScreenOf {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::Me => "me",
+            Self::You => "you",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "me" => Some(Self::Me),
+            "you" => Some(Self::You),
+            _ => None,
+        }
+    }
+}
+
+/// Which screen a session is showing, **from this computer's side**:
+/// `PhoneToDesktop` = the peer holds the screen and this computer views it,
+/// `DesktopToPhone` = this computer holds it and the peer views. The names
+/// are the legacy wire values (a phone and a desktop); two desktops use
+/// `screenOf` only and are mapped here by [`ControlMessage::local_direction`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenDirection {
     PhoneToDesktop,
@@ -26,6 +57,20 @@ impl ScreenDirection {
             "desktop-to-phone" => Some(Self::DesktopToPhone),
             _ => None,
         }
+    }
+
+    /// The neutral value as the sender of a message about this direction
+    /// (this computer) says it.
+    pub const fn screen_of(self) -> ScreenOf {
+        match self {
+            Self::DesktopToPhone => ScreenOf::Me,
+            Self::PhoneToDesktop => ScreenOf::You,
+        }
+    }
+
+    /// Whether the peer holds the screen (this computer views it).
+    pub const fn peer_holds(self) -> bool {
+        matches!(self, Self::PhoneToDesktop)
     }
 }
 
@@ -156,6 +201,9 @@ pub struct ControlMessage {
     pub timestamp: i64,
     pub lease_id: Option<String>,
     pub direction: Option<ScreenDirection>,
+    /// The neutral `screenOf` (sent next to the legacy `direction` to a
+    /// phone, alone between two desktops).
+    pub screen_of: Option<ScreenOf>,
     pub owner_device_id: Option<String>,
     pub lease_expires_at: Option<i64>,
     pub reason: Option<String>,
@@ -222,6 +270,26 @@ impl ControlKind {
 }
 
 impl ControlMessage {
+    /// Which screen this message is about, from this computer's side: the
+    /// neutral `screenOf` first (`me` = the peer's own screen), else the
+    /// legacy `direction`, whose phone/desktop values already mean the same
+    /// thing whoever sends them.
+    pub fn local_direction(&self) -> Option<ScreenDirection> {
+        match self.screen_of {
+            Some(ScreenOf::Me) => Some(ScreenDirection::PhoneToDesktop),
+            Some(ScreenOf::You) => Some(ScreenDirection::DesktopToPhone),
+            None => self.direction,
+        }
+    }
+
+    /// Says which screen this message is about. The legacy `direction` goes
+    /// only to a peer that reads nothing else (`legacy`: a phone or tablet,
+    /// or one not known yet); two desktops use `screenOf` alone.
+    pub fn set_screen(&mut self, direction: ScreenDirection, legacy: bool) {
+        self.screen_of = Some(direction.screen_of());
+        self.direction = legacy.then_some(direction);
+    }
+
     pub fn new(
         kind: ControlKind,
         attempt_id: &str,
@@ -241,6 +309,7 @@ impl ControlMessage {
             timestamp,
             lease_id: None,
             direction: None,
+            screen_of: None,
             owner_device_id: None,
             lease_expires_at: None,
             reason: None,
@@ -298,6 +367,9 @@ impl ControlMessage {
         }
         if let Some(direction) = self.direction {
             root.insert("direction".into(), Value::from(direction.wire_name()));
+        }
+        if let Some(screen_of) = self.screen_of {
+            root.insert("screenOf".into(), Value::from(screen_of.wire_name()));
         }
         if let Some(owner) = &self.owner_device_id {
             root.insert("ownerDeviceId".into(), Value::from(owner.clone()));
@@ -404,6 +476,9 @@ impl ControlMessage {
             direction: optional_text("direction")
                 .filter(|_| !kind.is_audio())
                 .and_then(|value| ScreenDirection::parse(&value)),
+            screen_of: optional_text("screenOf")
+                .or_else(|| optional_text("direction").filter(|_| !kind.is_audio()))
+                .and_then(|value| ScreenOf::parse(&value)),
             owner_device_id: optional_text("ownerDeviceId"),
             lease_expires_at: number("leaseExpiresAt"),
             reason: optional_text("reason"),
@@ -458,7 +533,7 @@ impl ControlMessage {
         if now.abs_diff(self.timestamp) > MAX_AGE.as_millis() as u64 {
             return Err("Expired remote-session control".to_string());
         }
-        if self.kind.requires_direction() && self.direction.is_none() {
+        if self.kind.requires_direction() && self.local_direction().is_none() {
             return Err(format!(
                 "{} requires a screen direction",
                 self.kind.wire_name()

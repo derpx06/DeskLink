@@ -44,6 +44,10 @@ impl Drop for PortalWorkerCleanup {
     }
 }
 
+/// How often the holder restates `view-granted` while its person answers the
+/// prompt (a third of the viewer's 30 s wait).
+pub(super) const GRANTED_RESTATE: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// A share whose capture produces nothing for this long is rebuilt. The
 /// source re-sends its last frame every 200 ms even on a still desktop, so
 /// silence means the stream died (PipeWire errors, a failed negotiation) and
@@ -340,6 +344,53 @@ fn run_desktop_portal_worker(
     // The share this one replaces closes its portal first.
     wait_for_retired(previous_done);
 
+    // A computer viewer is told `view-granted` at once and every
+    // `GRANTED_RESTATE` while the person here answers the prompt: each one
+    // restarts the viewer's 30 s wait for `screen-ready`. A phone is sent
+    // none (an older build never got it from this desk).
+    let pinging = Arc::new(std::sync::atomic::AtomicBool::new(
+        !crate::device_links::caps::legacy_peer(&device_id),
+    ));
+    if pinging.load(Ordering::Acquire) {
+        let (pinging, cancel, peer, wire) = (
+            Arc::clone(&pinging),
+            Arc::clone(&cancel),
+            Arc::clone(&peer),
+            wire.clone(),
+        );
+        let (device_id, session_id, attempt_id) =
+            (device_id.clone(), session_id.clone(), attempt_id.clone());
+        let _ = thread::Builder::new()
+            .name("desklink-view-granted".into())
+            .spawn(move || {
+                let mut last = None::<std::time::Instant>;
+                while pinging.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
+                    if last.is_none_or(|at| at.elapsed() >= GRANTED_RESTATE) {
+                        let sequence = remote_session::sessions().lock().ok().and_then(|open| {
+                            open.get(&device_id)
+                                .filter(|s| s.remote_session_id() == Some(session_id.as_str()))
+                                .map(|s| s.next_sequence())
+                        });
+                        let Some(sequence) = sequence else { return };
+                        let mut granted = remote_session::ControlMessage::new(
+                            remote_session::ControlKind::ViewGranted,
+                            &attempt_id,
+                            &wire,
+                            &session_id,
+                            sequence,
+                            now_millis(),
+                        );
+                        granted.set_screen(remote_session::ScreenDirection::DesktopToPhone, false);
+                        if send_remote_session_message(&peer, &wire, &granted).is_err() {
+                            return;
+                        }
+                        last = Some(std::time::Instant::now());
+                    }
+                    thread::sleep(std::time::Duration::from_millis(250));
+                }
+            });
+    }
+
     #[allow(clippy::type_complexity)]
     let setup =
         (|| -> Result<(Box<dyn DesktopSession>, i32, i32, bool, Option<std::os::fd::OwnedFd>), String> {
@@ -545,7 +596,8 @@ fn run_desktop_portal_worker(
         sequence,
         now_millis(),
     );
-    ready.direction = Some(remote_session::ScreenDirection::DesktopToPhone);
+    let legacy = crate::device_links::caps::legacy_peer(&device_id);
+    ready.set_screen(remote_session::ScreenDirection::DesktopToPhone, legacy);
     // The desktop's own coordinate space: the phone maps its taps into this, not
     // into the (downscaled) picture it decodes.
     ready.screen_width = Some(width);
@@ -554,8 +606,17 @@ fn run_desktop_portal_worker(
     if request.extend.is_some() {
         ready.display = Some("extend".to_string());
     }
+    // The approval prompt is answered: stop restating `view-granted`, and
+    // make this share's sound a path of its own before `screen-ready` can
+    // bring the viewer's `audio-request` (it is refused without a share).
+    pinging.store(false, Ordering::Release);
+    crate::device_links::webrtc::audio_session::begin_screen(&device_id);
     if send_remote_session_message(&peer, &wire, &ready).is_err() {
         return;
+    }
+    // The screen's sound goes with it (one audio path, ended with the share).
+    if let Err(error) = offer_screen_sound(&peer, &wire, &attempt_id) {
+        debug_log!("[DeskLink] Screen sound not offered: {error}");
     }
     // (Re)starts capture of `stream` on the share's PipeWire connection.
     let capture = |stream: crate::device_links::webrtc::remote_desktop_portal::PortalStream| -> Result<(), String> {
@@ -595,7 +656,10 @@ fn run_desktop_portal_worker(
                 sequence,
                 now_millis(),
             );
-            ready.direction = Some(remote_session::ScreenDirection::DesktopToPhone);
+            ready.set_screen(
+                remote_session::ScreenDirection::DesktopToPhone,
+                crate::device_links::caps::legacy_peer(&device_id),
+            );
             ready.screen_width = Some(next.width);
             ready.screen_height = Some(next.height);
             ready.screen_count = Some(portal.stream_count() as i32);
@@ -822,6 +886,15 @@ fn run_desktop_portal_worker(
             .unwrap_or(1);
         let stopped = screen_stopped(&attempt_id, &wire, &session_id, sequence, reason);
         let _ = send_remote_session_message(&peer, &wire, &stopped);
+    }
+    // The sound that went with this share ends with it, unless a newer share
+    // for the same peer already owns the session.
+    let still_ours = remote_session::sessions().lock().is_ok_and(|open| {
+        open.get(&device_id)
+            .is_none_or(|session| session.remote_session_id().is_none_or(|id| id == session_id))
+    });
+    if still_ours {
+        end_screen_sound(&peer, &wire, &attempt_id);
     }
     portal.release_all();
     // `_cleanup` removes this share's registry entry and stops its capture.

@@ -42,7 +42,7 @@ pub(crate) use encoder::pipewire_source;
 #[cfg(test)]
 pub(crate) use inbound::Inbound;
 pub(crate) use inbound::{
-    attach_incoming_video, clear_stream, forget_parked, frame_dir, open_private, park_pad,
+    attach_incoming_video, sdp_from_libwebrtc, clear_stream, forget_parked, frame_dir, open_private, park_pad,
     publish_stream, resume_parked, stream_for, while_blocked, ScreenStream,
 };
 

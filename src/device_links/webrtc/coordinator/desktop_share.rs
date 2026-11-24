@@ -259,6 +259,26 @@ pub(crate) fn desktop_session(device_id: &str) -> crate::device_links::device::D
     }
 }
 
+/// What this computer shows of `device_id`'s screen (the viewer states), for
+/// the UI; `None` when it is not viewing.
+pub(crate) fn screen_view_status(
+    device_id: &str,
+) -> Option<crate::device_links::device::ScreenViewStatus> {
+    use remote_session::ViewerState;
+    let state = remote_session::sessions()
+        .lock()
+        .ok()
+        .and_then(|open| open.get(device_id).and_then(|session| session.viewer_state()))?;
+    let reason = match &state {
+        ViewerState::Declined(reason) | ViewerState::Stopped(reason) => reason.clone(),
+        _ => None,
+    };
+    Some(crate::device_links::device::ScreenViewStatus {
+        state: state.name().to_string(),
+        reason,
+    })
+}
+
 /// Whether `device_id`'s share of this desk is a second display (F2).
 pub(crate) fn desktop_extended(device_id: &str) -> bool {
     desktop_portal_services().lock().is_ok_and(|services| {

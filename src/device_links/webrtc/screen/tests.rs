@@ -853,13 +853,13 @@ fn a_phone_h264_screen_keeps_its_signalled_matrix_and_range() {
             .parse()
             .unwrap()
     };
-    let fixed = screen_colorimetry(&caps("bt709"), false).unwrap();
+    let fixed = screen_colorimetry(&caps("bt709"), false, true).unwrap();
     assert_eq!(read(&fixed).transfer(), VideoTransferFunction::Srgb);
     assert_eq!(read(&fixed).matrix(), VideoColorMatrix::Bt709);
     let full_601 = caps("1:4:5:4");
-    let fixed = screen_colorimetry(&full_601, false).unwrap();
+    let fixed = screen_colorimetry(&full_601, false, true).unwrap();
     assert_eq!(read(&fixed).range(), VideoColorRange::Range0_255);
     assert_eq!(read(&fixed).matrix(), VideoColorMatrix::Bt601);
     // Already right: left alone.
-    assert!(screen_colorimetry(&fixed, false).is_none());
+    assert!(screen_colorimetry(&fixed, false, true).is_none());
 }

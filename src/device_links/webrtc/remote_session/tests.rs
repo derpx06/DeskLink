@@ -904,3 +904,252 @@ fn captured_text_is_cut_in_bytes_not_refused() {
     assert!(cut.chars().all(|c| c == '字'), "never half a character");
     assert_eq!(cut_to_bytes("short".into(), 100), "short");
 }
+
+// ---- Screen exchange (any-to-any section 4), pinned to the shared fixture ----
+
+mod screen_exchange {
+    use super::*;
+    use std::time::Duration;
+
+    fn fixture() -> Value {
+        serde_json::from_str(include_str!("../../../../testdata/screen_exchange.json")).unwrap()
+    }
+
+    /// A message from the peer (the holder) about its own screen: `screenOf: me`.
+    fn from_holder(kind: ControlKind, id: &str) -> ControlMessage {
+        let mut m = message(kind, id);
+        m.screen_of = Some(ScreenOf::Me);
+        if kind == ControlKind::ScreenReady {
+            m.screen_width = Some(1920);
+            m.screen_height = Some(1080);
+        }
+        m
+    }
+
+    /// A viewer session in the named state, and the id of its share.
+    fn viewer_in(state: &str) -> (RemoteSession, String) {
+        let mut viewer = RemoteSession::new();
+        let id = viewer.begin_view(ScreenDirection::PhoneToDesktop);
+        let now = 1_000;
+        if state != "Requesting" {
+            viewer.accept(&from_holder(ControlKind::ViewGranted, &id), now).unwrap();
+        }
+        if state == "Live" {
+            viewer.accept(&from_holder(ControlKind::ScreenReady, &id), now).unwrap();
+        }
+        assert_eq!(viewer.viewer_state().unwrap().name(), state);
+        (viewer, id)
+    }
+
+    fn apply(viewer: &mut RemoteSession, id: &str, event: &str) {
+        let kind = match event {
+            "view-granted" => ControlKind::ViewGranted,
+            "view-denied" => ControlKind::ViewDenied,
+            "screen-ready" => ControlKind::ScreenReady,
+            "screen-stopped" => ControlKind::ScreenStopped,
+            "screen-error" => ControlKind::ScreenError,
+            "release" => ControlKind::Release,
+            "timeout" => {
+                // Whichever wait it is in has run out.
+                viewer.age(Duration::from_secs(151));
+                assert!(viewer.expire_pending(Instant::now()).is_some());
+                return;
+            }
+            other => panic!("{other}"),
+        };
+        viewer.accept(&from_holder(kind, id), 1_000).unwrap();
+    }
+
+    #[test]
+    fn the_viewer_states_follow_the_shared_transition_table() {
+        let f = fixture();
+        let transitions = f["transitions"].as_array().unwrap();
+        assert!(transitions.len() >= 10);
+        for t in transitions {
+            let (from, on, to) = (
+                t["from"].as_str().unwrap(),
+                t["on"].as_str().unwrap(),
+                t["to"].as_str().unwrap(),
+            );
+            let (mut viewer, id) = viewer_in(from);
+            apply(&mut viewer, &id, on);
+            assert_eq!(
+                viewer.viewer_state().unwrap().name(),
+                to,
+                "{from} --{on}--> {to}"
+            );
+        }
+        let names: Vec<_> = f["viewerStates"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(
+            names,
+            ["Requesting", "WaitingForApproval", "Live", "Declined", "TimedOut", "Stopped"]
+        );
+    }
+
+    #[test]
+    fn the_timeouts_are_the_shared_ones_and_the_granted_wait_restarts_on_each_grant() {
+        let f = fixture();
+        assert_eq!(
+            f["timeoutsSeconds"]["requesting"].as_u64().unwrap(),
+            VIEW_REQUEST_TIMEOUT.as_secs()
+        );
+        assert_eq!(
+            f["timeoutsSeconds"]["grantedWithoutScreenReady"].as_u64().unwrap(),
+            super::session::GRANTED_WITHOUT_READY_TIMEOUT.as_secs()
+        );
+        // 29 s after a grant: still waiting. A restated grant restarts it.
+        let (mut viewer, id) = viewer_in("WaitingForApproval");
+        viewer.age(Duration::from_secs(29));
+        assert!(viewer.expire_pending(Instant::now()).is_none());
+        viewer.accept(&from_holder(ControlKind::ViewGranted, &id), 1_000).unwrap();
+        viewer.age(Duration::from_secs(29));
+        assert!(viewer.expire_pending(Instant::now()).is_none());
+        viewer.age(Duration::from_secs(2));
+        assert!(viewer.expire_pending(Instant::now()).is_some());
+        assert_eq!(viewer.viewer_state(), Some(ViewerState::TimedOut));
+        // Requesting waits the longer 150 s, then times out.
+        let mut asking = RemoteSession::new();
+        asking.begin_view(ScreenDirection::PhoneToDesktop);
+        asking.age(Duration::from_secs(149));
+        assert!(asking.expire_pending(Instant::now()).is_none());
+        asking.age(Duration::from_secs(2));
+        assert!(asking.expire_pending(Instant::now()).is_some());
+        assert_eq!(asking.viewer_state(), Some(ViewerState::TimedOut));
+    }
+
+    #[test]
+    fn a_decline_keeps_its_reason_and_a_stop_after_live_is_not_a_decline() {
+        let (mut viewer, id) = viewer_in("Requesting");
+        let mut denied = from_holder(ControlKind::ViewDenied, &id);
+        denied.reason = Some("not_allowed".into());
+        viewer.accept(&denied, 1_000).unwrap();
+        assert_eq!(
+            viewer.viewer_state(),
+            Some(ViewerState::Declined(Some("not_allowed".into())))
+        );
+        // Asking again clears it.
+        viewer.begin_view(ScreenDirection::PhoneToDesktop);
+        assert_eq!(viewer.viewer_state(), Some(ViewerState::Requesting));
+        let (mut live, id) = viewer_in("Live");
+        live.accept(&from_holder(ControlKind::ScreenError, &id), 1_000).unwrap();
+        assert!(matches!(live.viewer_state(), Some(ViewerState::Stopped(_))));
+        // The person closing it is a stop too.
+        let (mut closed, _) = viewer_in("Live");
+        closed.stop_viewing();
+        assert_eq!(closed.viewer_state(), Some(ViewerState::Stopped(None)));
+    }
+
+    #[test]
+    fn screen_of_is_read_and_sent_and_old_directions_stay_aliases() {
+        let f = fixture();
+        let id = Uuid::new_v4().to_string();
+        // To a desktop: screenOf alone. To a phone: both.
+        let mut to_desktop = message(ControlKind::RequestView, &id);
+        to_desktop.set_screen(ScreenDirection::PhoneToDesktop, false);
+        let json: Value = serde_json::from_slice(&to_desktop.to_json()).unwrap();
+        assert_eq!(json["screenOf"], f["messages"]["request-view"]["screenOf"]);
+        assert!(json.get("direction").is_none());
+        let mut to_phone = message(ControlKind::RequestView, &id);
+        to_phone.set_screen(ScreenDirection::PhoneToDesktop, true);
+        let json: Value = serde_json::from_slice(&to_phone.to_json()).unwrap();
+        assert_eq!(json["direction"], "phone-to-desktop");
+        assert_eq!(json["screenOf"], "you");
+        // The holder's offer says `me`; the receiver reads it as the peer's screen.
+        let mut offer = message(ControlKind::OfferView, &id);
+        offer.set_screen(ScreenDirection::DesktopToPhone, false);
+        let parsed = ControlMessage::from_json(&offer.to_json()).unwrap();
+        assert_eq!(parsed.screen_of, Some(ScreenOf::Me));
+        assert_eq!(parsed.local_direction(), Some(ScreenDirection::PhoneToDesktop));
+        assert!(parsed.validate(&wire(), "01234567-89ab-cdef-0123-456789abcdef", 1_000).is_ok());
+        // `me`/`you` as a direction value (a phone's), and the old names.
+        let as_direction = String::from_utf8(to_phone.to_json())
+            .unwrap()
+            .replace("\"phone-to-desktop\"", "\"you\"")
+            .replace(",\"screenOf\":\"you\"", "")
+            .replace("\"screenOf\":\"you\",", "");
+        let parsed = ControlMessage::from_json(as_direction.as_bytes()).unwrap();
+        assert_eq!(parsed.local_direction(), Some(ScreenDirection::DesktopToPhone));
+        for (name, local) in [
+            ("phone-to-desktop", ScreenDirection::PhoneToDesktop),
+            ("desktop-to-phone", ScreenDirection::DesktopToPhone),
+        ] {
+            assert_eq!(ScreenDirection::parse(name), Some(local));
+            // The fixture's alias table, from a phone: me/you by sender.
+            let alias = f["legacyDirections"]["fromPhone"][name].as_str().unwrap();
+            assert_eq!(local.screen_of().wire_name(), if local.peer_holds() { "you" } else { "me" });
+            // From a phone the sender's `me` is the phone: it holds.
+            assert_eq!(alias == "me", local.peer_holds(), "{name}");
+        }
+        // A request with neither is refused.
+        let bare = message(ControlKind::RequestView, &id);
+        assert!(bare.validate(&wire(), "01234567-89ab-cdef-0123-456789abcdef", 1_000).is_err());
+    }
+
+    /// Two desktops, each with its own session, exchanging real JSON.
+    #[test]
+    fn two_desktop_sessions_run_request_offer_decline_timeout_and_stop() {
+        let send = |m: &ControlMessage| ControlMessage::from_json(&m.to_json()).unwrap();
+        let (mut a, mut b) = (RemoteSession::new(), RemoteSession::new());
+
+        // A asks for B's screen: B is asked (holder), A shows Requesting.
+        let id = a.begin_view(ScreenDirection::PhoneToDesktop);
+        let mut request = message(ControlKind::RequestView, &id);
+        request.set_screen(ScreenDirection::PhoneToDesktop, false);
+        b.accept(&send(&request), 1_000).unwrap();
+        assert_eq!(b.direction(), Some(ScreenDirection::DesktopToPhone));
+        assert_eq!(b.viewer_state(), None, "the holder shows no viewer state");
+        assert_eq!(a.viewer_state(), Some(ViewerState::Requesting));
+
+        // B approves: granted (twice, the restate), then ready: Live.
+        for kind in [ControlKind::ViewGranted, ControlKind::ViewGranted] {
+            let mut m = message(kind, &id);
+            m.set_screen(ScreenDirection::DesktopToPhone, false);
+            a.accept(&send(&m), 1_000).unwrap();
+            assert_eq!(a.viewer_state(), Some(ViewerState::WaitingForApproval));
+        }
+        let mut ready = message(ControlKind::ScreenReady, &id);
+        ready.set_screen(ScreenDirection::DesktopToPhone, false);
+        ready.screen_width = Some(2560);
+        ready.screen_height = Some(1440);
+        a.accept(&send(&ready), 1_000).unwrap();
+        assert_eq!(a.viewer_state(), Some(ViewerState::Live));
+        assert_eq!(a.phone_screen(), Some((2560, 1440)));
+        assert!(a.viewing_peer(), "one session per pair: A views B");
+
+        // B stops (the holder's person): A ends Stopped.
+        let mut stopped = message(ControlKind::ScreenStopped, &id);
+        stopped.set_screen(ScreenDirection::DesktopToPhone, false);
+        stopped.reason = Some("Sharing was stopped".into());
+        a.accept(&send(&stopped), 1_000).unwrap();
+        assert_eq!(
+            a.viewer_state(),
+            Some(ViewerState::Stopped(Some("Sharing was stopped".into())))
+        );
+        assert!(!a.viewing_peer());
+
+        // B's offer: A takes it up under B's id; a second offer while one is
+        // under way is busy, an old one stale.
+        let offered = Uuid::new_v4().to_string();
+        a.adopt_offer(&offered).unwrap();
+        assert_eq!(a.viewer_state(), Some(ViewerState::Requesting));
+        assert_eq!(a.adopt_offer(&Uuid::new_v4().to_string()), Err("busy".into()));
+        // The holder declines at its prompt.
+        let mut denied = message(ControlKind::ViewDenied, &offered);
+        denied.set_screen(ScreenDirection::DesktopToPhone, false);
+        denied.reason = Some("declined".into());
+        a.accept(&send(&denied), 1_000).unwrap();
+        assert_eq!(a.viewer_state(), Some(ViewerState::Declined(Some("declined".into()))));
+        assert_eq!(a.adopt_offer(&offered), Err("stale".into()));
+
+        // B never answers: A times out after 150 s, and B (the holder) is
+        // the one whose request expiry cancels its prompt.
+        let id = a.begin_view(ScreenDirection::PhoneToDesktop);
+        a.age(Duration::from_secs(150));
+        assert_eq!(a.expire_pending(Instant::now()), Some(SessionState::RequestingView));
+        assert_eq!(a.viewer_state(), Some(ViewerState::TimedOut));
+        let _ = id;
+        b.age(Duration::from_secs(150));
+        assert_eq!(b.expire_pending(Instant::now()), Some(SessionState::RequestingView));
+        assert_eq!(b.direction(), None);
+    }
+}

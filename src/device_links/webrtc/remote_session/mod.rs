@@ -34,8 +34,8 @@ mod message;
 mod session;
 
 // The crate-facing surface (everything else stays inside).
-pub(crate) use message::{ControlKind, ControlMessage, ScreenDirection};
-pub(crate) use session::{RemoteSession, SessionState};
+pub(crate) use message::{ControlKind, ControlMessage, ScreenDirection, ScreenOf};
+pub(crate) use session::{RemoteSession, SessionState, ViewerState};
 
 pub const MESSAGE_TYPE: &str = "desklink.remote-session.v1";
 pub const VERSION: i64 = 1;

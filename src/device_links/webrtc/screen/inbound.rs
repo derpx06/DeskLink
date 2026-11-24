@@ -92,7 +92,17 @@ pub(super) fn low_latency_order(factories: &[String]) -> Option<Vec<usize>> {
 /// limited range, sRGB/BT.709 primaries), so the default BT.709 matrix shifted
 /// saturated colours. H.264 keeps the matrix, range and primaries the decoder
 /// reports (signalled, else GStreamer's size default).
-pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::Caps> {
+///
+/// `libwebrtc`: the stream comes from libwebrtc (the phone). A stream from a
+/// `webrtcbin` sender (another computer) is GStreamer's own conversion from
+/// RGB, whose matrix and range the decoder already reports consistently, so
+/// the BT.601 assumption is the libwebrtc VP8 path's alone; only the transfer
+/// (a screen is sRGB whoever encoded it) is corrected there.
+pub(super) fn screen_colorimetry(
+    caps: &gst::CapsRef,
+    vp8: bool,
+    libwebrtc: bool,
+) -> Option<gst::Caps> {
     use gst_video::{
         VideoColorMatrix, VideoColorPrimaries, VideoColorRange, VideoColorimetry,
         VideoTransferFunction,
@@ -111,7 +121,7 @@ pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::
         .ok()?
         .colorimetry(),
     };
-    let real = if vp8 {
+    let real = if vp8 && libwebrtc {
         VideoColorimetry::new(
             VideoColorRange::Range16_235,
             VideoColorMatrix::Bt601,
@@ -135,6 +145,29 @@ pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::
         .structure_mut(0)?
         .set("colorimetry", real.to_string());
     Some(fixed)
+}
+
+/// Whether the stream on `pad` was sent by libwebrtc (a phone) and not by a
+/// `webrtcbin` (another computer): read off the origin line of the SDP the
+/// pad's `webrtcbin` negotiated (`o=- <id> 2 IN IP4 127.0.0.1` from libwebrtc;
+/// webrtcbin writes `0.0.0.0`). A pad of no `webrtcbin`, or with no remote
+/// description, counts as libwebrtc (what every stream was until computers
+/// could send).
+pub(crate) fn libwebrtc_origin(pad: &gst::Pad) -> bool {
+    pad.parent_element()
+        .filter(|parent| parent.find_property("remote-description").is_some())
+        .and_then(|webrtcbin| {
+            webrtcbin.property::<Option<gst_webrtc::WebRTCSessionDescription>>("remote-description")
+        })
+        .and_then(|description| description.sdp().as_text().ok())
+        .map(|sdp| sdp_from_libwebrtc(&sdp))
+        .unwrap_or(true)
+}
+
+pub(crate) fn sdp_from_libwebrtc(sdp: &str) -> bool {
+    sdp.lines()
+        .find(|line| line.starts_with("o="))
+        .is_none_or(|origin| !origin.trim_end().ends_with("IN IP4 0.0.0.0"))
 }
 
 /// Whether `decodebin` decodes VP8 (the decoder it chose says so).
@@ -481,6 +514,7 @@ pub(crate) fn attach_incoming_video(
         // DMABuf (GTK imports them; no download to system memory and upload
         // again). A software decoder's frames go through `videoconvert`.
         // `DESKLINK_SCREEN_COPY=1` forces the converting path.
+        let libwebrtc = libwebrtc_origin(pad);
         let (convert_for_decode, sink_for_decode) = (convert.clone(), sink.clone());
         decode.connect_pad_added(move |bin, decoded| {
             // Before linking: the decoder's caps are sent on the link. The
@@ -489,7 +523,9 @@ pub(crate) fn attach_incoming_video(
             decoded.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
                 let fixed = match &info.data {
                     Some(gst::PadProbeData::Event(event)) => match event.view() {
-                        gst::EventView::Caps(caps) => screen_colorimetry(caps.caps(), vp8),
+                        gst::EventView::Caps(caps) => {
+                            screen_colorimetry(caps.caps(), vp8, libwebrtc)
+                        }
                         _ => None,
                     },
                     _ => None,

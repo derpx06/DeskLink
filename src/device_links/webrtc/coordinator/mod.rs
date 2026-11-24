@@ -90,7 +90,7 @@ use terminal_pump::*;
 pub(crate) use desktop_input::debug_inject_desktop_input;
 pub(crate) use desktop_input::dispatch_desktop_remote_input;
 pub(crate) use desktop_share::{
-    desktop_extended, desktop_session, end_phone_sessions, phones_awaiting_approval,
+    desktop_extended, desktop_session, screen_view_status, end_phone_sessions, phones_awaiting_approval,
     take_share_failures,
 };
 pub(crate) use envelopes::flush_pending_features;

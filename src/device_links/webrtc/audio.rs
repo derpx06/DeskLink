@@ -105,6 +105,9 @@ pub(crate) struct AudioPlayback {
     pad: gst::Pad,
     elements: Vec<gst::Element>,
     received: Arc<AtomicU64>,
+    /// Mutes the stream without ending it (the viewer's mute button): the
+    /// session, the pad and the sender are untouched.
+    volume: gst::Element,
     pub(crate) output: Output,
     pub(crate) phone: String,
 }
@@ -136,8 +139,9 @@ impl AudioPlayback {
             .map_err(|error| format!("DeskLink sound needs GStreamer's opusdec: {error}"))?;
         let convert = make("audioconvert")?;
         let resample = make("audioresample")?;
+        let volume = make("volume")?;
         let sink = output_sink(output, phone)?;
-        let elements = vec![depay, decode, convert, resample, sink];
+        let elements = vec![depay, decode, convert, resample, volume.clone(), sink];
         pipeline
             .add_many(elements.iter())
             .map_err(|error| format!("Could not build DeskLink sound: {error}"))?;
@@ -176,9 +180,18 @@ impl AudioPlayback {
             pad: pad.clone(),
             elements,
             received,
+            volume,
             output,
             phone: phone.to_string(),
         })
+    }
+
+    pub(crate) fn set_muted(&self, muted: bool) {
+        self.volume.set_property("mute", muted);
+    }
+
+    pub(crate) fn muted(&self) -> bool {
+        self.volume.property::<bool>("mute")
     }
 
     /// Decoded buffers that reached the output.

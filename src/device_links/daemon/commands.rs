@@ -54,7 +54,9 @@ pub enum DaemonCommand {
     /// Preferences → Sound: phones may hear this computer's microphone.
     SetDeskMicToPhone(bool),
     /// Sound (F1): `desk-sound` (this computer's sound to the phone),
-    /// `phone-sound` or `phone-mic` (the phone's, here), on or off.
+    /// `phone-sound` or `phone-mic` (the peer's, here), on or off; `screen-mute`
+    /// (on = muted) silences the sound that came with a viewed screen without
+    /// ending it.
     Sound(String, String, bool),
     /// Send this computer's notifications to the phones.
     SetForwardNotifications(bool),

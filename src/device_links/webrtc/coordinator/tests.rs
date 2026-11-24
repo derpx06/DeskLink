@@ -1006,6 +1006,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         timestamp: 1_000,
         lease_id: None,
         direction: Some(ScreenDirection::DesktopToPhone),
+        screen_of: None,
         owner_device_id: None,
         lease_expires_at: None,
         reason: None,
@@ -1461,6 +1462,7 @@ fn a_sign_of_a_phone_with_no_link_still_clears_the_unavailable_state() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1545,6 +1547,7 @@ fn a_sign_of_the_phone_restarts_the_ladder_and_clears_the_unavailable_state() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1614,6 +1617,7 @@ fn try_again_restarts_the_ladder_clears_the_state_and_wakes_the_addresses() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };

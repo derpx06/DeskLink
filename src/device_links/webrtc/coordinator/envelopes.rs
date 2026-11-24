@@ -152,20 +152,36 @@ pub(super) fn handle_peer_envelope(
             return take_up_phone_offer(binding, attempt_id, wire, &message, sessions, events);
         }
         if message.kind == remote_session::ControlKind::RequestView {
-            let sequence = {
+            let direction = message
+                .local_direction()
+                .ok_or_else(|| "DeskLink screen request has no direction".to_string())?;
+            let (sequence, viewing_peer) = {
                 let mut open = remote_session::sessions()
                     .lock()
                     .map_err(|_| "DeskLink remote-session lock poisoned".to_string())?;
                 let session = open.entry(wire.peer_device_id.clone()).or_default();
-                session.accept(&message, now)?;
-                session.next_sequence()
+                // One video session per peer pair, either direction: while
+                // this computer views the peer's screen, the peer is not
+                // shown this one (answered "busy", the view is untouched).
+                let viewing_peer = !direction.peer_holds() && session.viewing_peer();
+                if !viewing_peer {
+                    session.accept(&message, now)?;
+                }
+                (session.next_sequence(), viewing_peer)
             };
             let peer = sessions
                 .active_webrtc_peer(binding, attempt_id)
                 .map_err(|error| error.to_string())?;
-            let direction = message
-                .direction
-                .ok_or_else(|| "DeskLink screen request has no direction".to_string())?;
+            if viewing_peer {
+                return deny_view(
+                    &peer,
+                    wire,
+                    attempt_id,
+                    &message.remote_session_id,
+                    sequence,
+                    "busy".to_string(),
+                );
+            }
             if !desktop_capture_needed(direction) {
                 // The phone is sharing its own screen. The Android coordinator
                 // handles its local MediaProjection consent and sends the
@@ -174,6 +190,31 @@ pub(super) fn handle_peer_envelope(
                 stop_desktop_portal_session(&wire.peer_device_id, None);
                 crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
                 return Ok(());
+            }
+            // The holder is asked, and its grant for this peer is honoured:
+            // `off` refuses without a prompt, `ask` (and `on`) reach the
+            // portal's own dialog. A viewer that cannot show a screen is
+            // refused with a reason, not given a stream nobody decodes.
+            if crate::device_links::permissions::local::screen_refused(&wire.peer_device_id) {
+                return deny_view(
+                    &peer,
+                    wire,
+                    attempt_id,
+                    &message.remote_session_id,
+                    sequence,
+                    "not_allowed".to_string(),
+                );
+            }
+            if crate::device_links::caps::screen_unsupported(&wire.peer_device_id, false).is_some()
+            {
+                return deny_view(
+                    &peer,
+                    wire,
+                    attempt_id,
+                    &message.remote_session_id,
+                    sequence,
+                    "not_supported".to_string(),
+                );
             }
             if let Err(reason) = crate::device_links::session_lock::check(
                 &wire.peer_device_id,
@@ -363,6 +404,8 @@ pub(super) fn handle_peer_envelope(
         // on the GTK main loop — and the main loop takes this same lock.
         let teardown;
         let mut resume = false;
+        let viewing_ready = message.kind == remote_session::ControlKind::ScreenReady
+            && message.local_direction() == Some(remote_session::ScreenDirection::PhoneToDesktop);
         let request_control = {
             let mut open = remote_session::sessions()
                 .lock()
@@ -376,7 +419,8 @@ pub(super) fn handle_peer_envelope(
                     | remote_session::ControlKind::ScreenError
             );
             if message.kind == remote_session::ControlKind::ScreenReady
-                && message.direction == Some(remote_session::ScreenDirection::PhoneToDesktop)
+                && message.local_direction()
+                    == Some(remote_session::ScreenDirection::PhoneToDesktop)
             {
                 // A second view of the phone arrives on the pad the first one
                 // parked; it is shown again after the lock (the first view
@@ -423,12 +467,22 @@ pub(super) fn handle_peer_envelope(
         if teardown {
             crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
             stop_desktop_portal_session(&wire.peer_device_id, None);
+            if let Ok(peer) = sessions.active_webrtc_peer(binding, attempt_id) {
+                end_screen_sound(&peer, wire, attempt_id);
+            }
         }
         if let Some(request) = request_control {
             let peer = sessions
                 .active_webrtc_peer(binding, attempt_id)
                 .map_err(|error| error.to_string())?;
             send_remote_session_message(&peer, wire, &request)?;
+        }
+        if viewing_ready {
+            // The holder's sound comes with its screen, played once here.
+            let peer = sessions
+                .active_webrtc_peer(binding, attempt_id)
+                .map_err(|error| error.to_string())?;
+            ask_screen_sound(&peer, wire, attempt_id)?;
         }
         return Ok(());
     }

@@ -43,7 +43,7 @@ pub(super) fn expired_request_action(
             Some(remote_session::ScreenDirection::DesktopToPhone),
         ) => ExpiredRequest::CancelDesktopShare,
         (
-            remote_session::SessionState::RequestingView,
+            remote_session::SessionState::RequestingView | remote_session::SessionState::Viewing,
             Some(remote_session::ScreenDirection::PhoneToDesktop),
         ) => ExpiredRequest::ReleasePhoneView,
         _ => ExpiredRequest::Nothing,
@@ -96,11 +96,17 @@ pub(super) fn expire_remote_requests(
                 now_millis(),
             );
             let _ = send_remote_session_message(&peer, wire, &release);
+            end_screen_sound(&peer, wire, attempt_id);
         }
         ExpiredRequest::Nothing => {}
     }
 }
 
+/// Begins a view of a peer's screen (a phone's or another computer's): ask for
+/// it first, and request an input lease only after its capture reports
+/// `screen-ready`. Refused with a reason when this build or the peer cannot
+/// do it, instead of a tile that never shows anything.
+///
 /// Begins a desktop-driven phone session: request the phone's screen first,
 /// then request an input lease only after its capture reports `screen-ready`.
 pub(crate) fn start_phone_remote_control(
@@ -115,6 +121,10 @@ pub(crate) fn start_phone_remote_control(
         .as_ref()
         .ok_or_else(|| "DeskLink remote control has no authenticated wire binding".to_string())?;
     ensure_phone_view_allowed(&wire.peer_device_id)?;
+    if let Some(reason) = crate::device_links::caps::screen_unsupported(&wire.peer_device_id, true)
+    {
+        return Err(reason);
+    }
     let attempt_id = sessions
         .active_webrtc_attempt(&transport.binding)
         .map_err(|error| error.to_string())?
@@ -135,7 +145,10 @@ pub(crate) fn start_phone_remote_control(
         sequence,
         now_millis(),
     );
-    message.direction = Some(remote_session::ScreenDirection::PhoneToDesktop);
+    message.set_screen(
+        remote_session::ScreenDirection::PhoneToDesktop,
+        crate::device_links::caps::legacy_peer(&wire.peer_device_id),
+    );
     let peer = transport
         .web_rtc_peer
         .as_ref()
@@ -163,8 +176,11 @@ pub(super) fn take_up_phone_offer(
     sessions: &Arc<DeviceManager>,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<(), String> {
-    if offer.direction != Some(remote_session::ScreenDirection::PhoneToDesktop) {
-        return Err("A screen offer must be the phone's own screen".to_string());
+    if offer.local_direction() != Some(remote_session::ScreenDirection::PhoneToDesktop) {
+        return Err("A screen offer must be the sender's own screen".to_string());
+    }
+    if crate::device_links::caps::screen_unsupported(&wire.peer_device_id, true).is_some() {
+        return Err("This build cannot show another screen".to_string());
     }
     let busy = desktop_portal_services()
         .lock()
@@ -198,7 +214,10 @@ pub(super) fn take_up_phone_offer(
                 sequence,
                 now_millis(),
             );
-            request.direction = Some(remote_session::ScreenDirection::PhoneToDesktop);
+            request.set_screen(
+                remote_session::ScreenDirection::PhoneToDesktop,
+                crate::device_links::caps::legacy_peer(&wire.peer_device_id),
+            );
             crate::device_links::daemon::push_event(
                 events,
                 DaemonEvent::PhoneScreenOffered {
@@ -393,11 +412,106 @@ pub(crate) fn stop_phone_remote_control(
     };
     if let Ok(mut open) = remote_session::sessions().lock() {
         if let Some(session) = open.get_mut(&wire.peer_device_id) {
-            session.stop();
+            session.stop_viewing();
         }
     }
     crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
+    if let Some(peer) = &transport.web_rtc_peer {
+        end_screen_sound(peer, wire, &attempt_id);
+    }
     send_result
+}
+
+/// Sound with a screen share, viewer side: asks the holder for its system
+/// sound once its screen is live, to be played once here. Not asked while
+/// this computer sends its own system sound to the same peer (its monitor
+/// would hear what plays here: a loop), nor when one is already asked.
+pub(super) fn ask_screen_sound(
+    peer: &DesktopWebRtcPeer,
+    wire: &WebRtcWireBinding,
+    attempt_id: &str,
+) -> Result<(), String> {
+    use crate::device_links::webrtc::audio::Source;
+    use crate::device_links::webrtc::audio_session;
+    let device_id = &wire.peer_device_id;
+    audio_session::begin_screen(device_id);
+    if !peer.audio_negotiated()
+        || audio_session::sending_system(device_id)
+        || audio_session::status(device_id).1.is_some()
+    {
+        return Ok(());
+    }
+    let build = |kind, id: &str, sequence| {
+        remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
+    };
+    for message in audio_session::ask_phone(device_id, Source::System, &build) {
+        send_remote_session_message(peer, wire, &message)?;
+    }
+    Ok(())
+}
+
+/// Sound with a screen share, holder side. A peer that reads an unasked
+/// `audio-ready` (a phone) is offered this computer's system sound as the
+/// share goes live; a computer viewer asks for it itself (`ask_screen_sound`)
+/// and is answered by `handle_audio_message`. One audio path per share: a
+/// live system sound to the peer is the share's already, and nothing is
+/// offered while this computer plays that peer's sound (a loop).
+pub(super) fn offer_screen_sound(
+    peer: &DesktopWebRtcPeer,
+    wire: &WebRtcWireBinding,
+    attempt_id: &str,
+) -> Result<(), String> {
+    use crate::device_links::webrtc::audio::Source;
+    use crate::device_links::webrtc::audio_session;
+    let device_id = &wire.peer_device_id;
+    audio_session::begin_screen(device_id);
+    if !crate::device_links::caps::legacy_peer(device_id)
+        || !peer.audio_negotiated()
+        || audio_session::hearing_system(device_id)
+        || audio_session::sending_system(device_id)
+    {
+        return Ok(());
+    }
+    let build = |kind, id: &str, sequence| {
+        remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
+    };
+    let (id, replaced) = audio_session::offer_desk_sound(device_id, &build);
+    if let Some(stop) = replaced {
+        send_remote_session_message(peer, wire, &stop)?;
+    }
+    if let Err(error) = peer.start_audio_send(Source::System) {
+        audio_session::stop(device_id, true, &build);
+        // No sound is not a failed share.
+        debug_log!("[DeskLink] No sound with the screen share: {error}");
+        return Ok(());
+    }
+    match audio_session::sending_started(device_id, &id, &build) {
+        Some(ready) => send_remote_session_message(peer, wire, &ready),
+        None => Ok(()),
+    }
+}
+
+/// The share ended: the sound that went with it ends too (the capture or the
+/// playback stops, the peer is told), and nothing else.
+pub(super) fn end_screen_sound(
+    peer: &DesktopWebRtcPeer,
+    wire: &WebRtcWireBinding,
+    attempt_id: &str,
+) {
+    use crate::device_links::webrtc::audio_session;
+    let build = |kind, id: &str, sequence| {
+        remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
+    };
+    let ended = audio_session::end_screen(&wire.peer_device_id, &build);
+    if ended.sending {
+        peer.stop_audio_send();
+    }
+    if ended.hearing {
+        peer.stop_audio_playback();
+    }
+    for message in &ended.messages {
+        let _ = send_remote_session_message(peer, wire, message);
+    }
 }
 
 /// Refuses a `request-view` and ends this side's session for it, so a denied
@@ -597,6 +711,14 @@ pub(crate) fn audio_switch(
     use crate::device_links::webrtc::audio::Source;
     use crate::device_links::webrtc::audio_session;
     let not_connected = || "The phone is not connected".to_string();
+    // The screen share's mute button: silences the received sound, ends nothing.
+    if what == "screen-mute" {
+        audio_session::set_muted(&transport.binding.device_id, on);
+        if let Some(peer) = &transport.web_rtc_peer {
+            peer.set_audio_muted(on);
+        }
+        return Ok(());
+    }
     if !transport.web_rtc_ready || !sessions.is_current(&transport.binding) {
         return Err(not_connected());
     }
