@@ -262,6 +262,8 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
                     state = PairState.RequestedByPeer
                     armTimer()
                     callback.incomingPairRequest()
+                    // An introduction this person said yes to, for this very certificate: no key to compare (docs/ANY-TO-ANY.md 5.2).
+                    if (runCatching { org.desklink.mobile.plugins.introduce.Introductions.autoAccept(device) }.getOrDefault(false)) acceptPairing()
                 }
             }
         } else {

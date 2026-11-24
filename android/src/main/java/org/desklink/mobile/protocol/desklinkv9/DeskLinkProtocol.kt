@@ -53,6 +53,8 @@ object DeskLinkProtocol {
     const val PACKET_TYPE_TELEPHONY_REQUEST = "desklink.telephony.request"
     /** Any-to-any: what a device allows this peer to do to it (grants, blocked reasons, a rev); a report, never a command. */
     const val PACKET_TYPE_PERMISSIONS = "desklink.permissions"
+    /** Any-to-any: B offers A and C to each other (signed by B, forwarded copies are refused); a report that grants nothing. */
+    const val PACKET_TYPE_INTRODUCE = "desklink.introduce"
     /** W2: what this side already holds of the peer's snapshots (revs), sent first on every feature-ready. */
     const val PACKET_TYPE_SYNC_HAVE = "desklink.sync.have"
 

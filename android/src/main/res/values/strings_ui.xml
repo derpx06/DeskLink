@@ -368,6 +368,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pref_plugin_desk_settings">Computer settings</string>
     <string name="pref_plugin_desk_settings_desc">Change the computer\'s DeskLink switches from this phone</string>
     <string name="pref_plugin_permissions">What this device allows</string>
+    <string name="pref_plugin_introduce">Introductions</string>
+    <string name="pref_plugin_introduce_desc">Let a paired device offer you another one to connect to; you always decide</string>
     <string name="pref_plugin_permissions_desc">Tell paired devices what you allow them to do here, and read what they allow you</string>
     <string name="pref_plugin_desk_unlock">Unlock with this phone</string>
     <string name="pref_plugin_desk_unlock_desc">Confirm with your fingerprint to unlock the computer when it asks</string>

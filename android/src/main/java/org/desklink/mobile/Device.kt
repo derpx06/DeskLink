@@ -916,6 +916,8 @@ class Device : PacketReceiver {
         }
         // A computer this phone unpaired while out of reach is told now that a link exists.
         if (!isPaired) runCatching { pairingHandler.sendOwedPairFalse() }
+        // An introduction answered yes: the lower id asks to pair now that a link to that certificate exists.
+        if (!isPaired) runCatching { org.desklink.mobile.plugins.introduce.Introductions.onLink(this) }
     }
 
     @WorkerThread

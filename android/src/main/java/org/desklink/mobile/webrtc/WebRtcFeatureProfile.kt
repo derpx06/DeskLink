@@ -35,6 +35,7 @@ object WebRtcFeatureProfile {
         DeskLinkProtocol.PACKET_TYPE_CONTACTS_RESPONSE_VCARDS,
         DeskLinkProtocol.PACKET_TYPE_FINDMYPHONE_REQUEST,
         DeskLinkProtocol.PACKET_TYPE_HANDOFF,
+        DeskLinkProtocol.PACKET_TYPE_INTRODUCE,
         DeskLinkProtocol.PACKET_TYPE_LOCK,
         DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST,
         DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST,
