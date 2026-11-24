@@ -138,6 +138,9 @@ fun LiveBanner(
     }
 }
 
+/** The scrim behind every sheet: dense enough that busy page content does not read through the sheet's edge. */
+internal const val SHEET_SCRIM = 0.56f
+
 /**
  * The design's bottom sheet: the raised surface, 28 dp top corners, a 32 x 4 handle (TalkBack names it and it expands or
  * collapses the sheet), a 32 % scrim. Opens fully: its content scrolls, it is never half hidden.
@@ -149,11 +152,11 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = t.surface2,
+        containerColor = t.surface2.copy(alpha = 1f),
         shape = DeskLinkShape.sheet,
         // No border modifier here: ModalBottomSheet applies it before the sheet slides into place, so the outline was drawn a second time at
         // the sheet's starting place, at the top of the screen (a ghost frame over the page).
-        scrimColor = Color.Black.copy(alpha = 0.40f),
+        scrimColor = Color.Black.copy(alpha = SHEET_SCRIM),
         dragHandle = { BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
         content = content,
     )

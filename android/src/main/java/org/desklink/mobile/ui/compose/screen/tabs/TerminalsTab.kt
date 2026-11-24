@@ -107,6 +107,9 @@ enum class TerminalsGate { PENDING, OPEN, DENIED }
 
 /** What the tab shows under its title. */
 enum class TerminalsPanel {
+    /** This kind of device cannot host terminals (a phone peer): greyed with the standard reason, never a skeleton then an error. */
+    NOT_SUPPORTED,
+
     /** No terminal client for this computer (not paired, or gone). */
     UNAVAILABLE,
 
@@ -147,7 +150,8 @@ fun listAgainWhenDeskReportsAccess(deskSaysOn: Boolean, refused: Boolean) = desk
 /** How long a list request is awaited, link up, before the tab says it could not load. */
 const val LIST_TIMEOUT_MS = 8_000L
 
-fun terminalsPanel(hasClient: Boolean, gate: TerminalsGate, state: TerminalClientState, loadTimedOut: Boolean = false): TerminalsPanel = when {
+fun terminalsPanel(hasClient: Boolean, gate: TerminalsGate, state: TerminalClientState, loadTimedOut: Boolean = false, supported: Boolean = true): TerminalsPanel = when {
+    !supported -> TerminalsPanel.NOT_SUPPORTED
     !hasClient -> TerminalsPanel.UNAVAILABLE
     gate == TerminalsGate.DENIED -> TerminalsPanel.GATE
     gate == TerminalsGate.PENDING -> TerminalsPanel.LOADING
@@ -225,6 +229,8 @@ fun TerminalsTab(
     onOpenSession: (String) -> Unit,
     onNewTerminal: (launcher: String?, cwd: String?) -> Unit,
     onMessage: (String) -> Unit = {},
+    /** Compat: false for a peer that cannot host terminals. */
+    supported: Boolean = true,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() }
@@ -237,7 +243,7 @@ fun TerminalsTab(
     // Not while the page is only peeking in during a swipe: the prompt comes when the tab is the one selected.
     val settled = LocalPageSettled.current
     LaunchedEffect(deviceId, gateRuns, settled) {
-        if (settled && activity != null && client != null) {
+        if (supported && settled && activity != null && client != null) {
             gate = TerminalsGate.PENDING
             SessionGate.check(activity, deviceId, onOpen = { gate = TerminalsGate.OPEN }, onDenied = { gate = TerminalsGate.DENIED })
         }
@@ -256,7 +262,7 @@ fun TerminalsTab(
             loadTimedOut = true
         }
     }
-    val panel = terminalsPanel(client != null, gate, state, loadTimedOut)
+    val panel = terminalsPanel(client != null, gate, state, loadTimedOut, supported)
     // Terminal access turned on at the computer while this tab shows it off: the desk's settings report says so; load the list.
     val deskPlugin = DeskLinkApplication.getInstance().getDevice(deviceId)?.getPlugin(org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin::class.java)
     val deskSaysOn = deskPlugin?.let { @Suppress("UNUSED_VARIABLE") val c = it.asksChanged; it.reportedOn("terminalAccess") } == true
@@ -425,6 +431,7 @@ fun TerminalsContent(
         org.desklink.mobile.ui.compose.components.TabHeader(
             stringResource(R.string.terminal_section),
             when {
+                panel == TerminalsPanel.NOT_SUPPORTED -> stringResource(R.string.settings_not_available_on, deskName)
                 panel == TerminalsPanel.UNAVAILABLE || panel == TerminalsPanel.DISCONNECTED || !connected -> stringResource(R.string.terminal_status_reconnecting)
                 // Not "No terminals" while the list is unknown.
                 panel == TerminalsPanel.LOAD_FAILED -> stringResource(R.string.terminals_load_failed_title)
@@ -444,6 +451,7 @@ fun TerminalsContent(
         }
         Spacer(Modifier.height(gap - 14.dp))
         when (panel) {
+            TerminalsPanel.NOT_SUPPORTED -> Notice(R.drawable.sym_terminal, stringResource(R.string.terminal_section), stringResource(R.string.settings_not_available_on, deskName))
             TerminalsPanel.UNAVAILABLE -> Notice(R.drawable.sym_terminal, stringResource(R.string.terminal_section), stringResource(R.string.terminals_unavailable, deskName))
             TerminalsPanel.DISCONNECTED -> Notice(
                 R.drawable.sym_terminal, stringResource(R.string.terminals_disconnected_title, deskName), stringResource(R.string.terminals_disconnected_message),

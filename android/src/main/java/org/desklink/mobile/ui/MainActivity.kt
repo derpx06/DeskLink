@@ -770,6 +770,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     onOpenSession = { sessionId -> startActivity(TerminalActivity.intent(this, id).putExtra(TerminalActivity.EXTRA_TERMINAL_ID, sessionId)) },
                     onNewTerminal = { launcher, cwd -> startActivity(TerminalActivity.intent(this, id, newTerminal = true, launcher = launcher, cwd = cwd)) },
                     onMessage = ::showMessage,
+                    supported = org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, org.desklink.mobile.plugins.permissions.PeerKind.of(device.deviceType), org.desklink.mobile.plugins.permissions.Neutral.TERMINALS),
                 )
                 AppTab.SETTINGS -> SettingsContent(device)
             }
@@ -807,7 +808,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             QuickAction.SWITCH_COMPUTER -> { nav.select(AppTab.HOME); computersRequest++ }
             QuickAction.SEND_FILES -> sendFiles(device)
             QuickAction.NEW_NOTE -> { nav.select(AppTab.NOTES); notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.NEW }
-            QuickAction.NEW_TERMINAL -> startActivity(TerminalActivity.intent(this, device.deviceId, newTerminal = true))
+            QuickAction.NEW_TERMINAL -> if (!org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, org.desklink.mobile.plugins.permissions.PeerKind.of(device.deviceType), org.desklink.mobile.plugins.permissions.Neutral.TERMINALS)) showMessage(getString(R.string.settings_not_available_on, device.name)) else startActivity(TerminalActivity.intent(this, device.deviceId, newTerminal = true))
         }
     }
 

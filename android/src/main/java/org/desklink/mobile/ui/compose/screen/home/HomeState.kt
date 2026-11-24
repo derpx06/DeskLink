@@ -58,6 +58,8 @@ data class HomeOffers(
     val ring: Boolean = true,
     val ping: Boolean = true,
     val lock: Boolean = true,
+    /** Terminals can ever work with this kind of device (Compat); false greys the tab's entry points, never hides them. */
+    val terminals: Boolean = true,
     /** Why an action above is false, by [PaletteModel.Action] id (the computer's own "off" when missing). */
     val why: Map<String, Blocker> = emptyMap(),
     /**

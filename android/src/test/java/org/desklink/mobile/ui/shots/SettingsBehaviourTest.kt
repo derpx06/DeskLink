@@ -149,9 +149,9 @@ class SettingsBehaviourTest {
         show(null)
         compose.onNode(hasSetTextAction()).performTextInput("computer")
         compose.waitForIdle()
-        // The section is the label of its matching rows ("Pair another computer" ...).
+        // The section is the label of its matching rows ("Pair another device" ...).
         compose.onNodeWithText("This device").assertIsDisplayed()
-        compose.onNodeWithText("Pair another computer").assertIsDisplayed()
+        compose.onNodeWithText("Pair another device").assertIsDisplayed()
     }
 
     @Test fun updatesShowsTheVersionAndWhetherChecksAreAutomatic() {

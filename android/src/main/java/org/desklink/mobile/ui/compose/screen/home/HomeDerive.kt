@@ -80,6 +80,8 @@ object HomeDerive {
     /** Why [action] (a [PaletteModel.Action] id) cannot be used now; null when it can. Actions that do not need the computer never are. */
     fun blocker(s: HomeState, action: String): Blocker? {
         val o = s.offers
+        // A kind that cannot host terminals: greyed whatever the link says (never enabled then refused).
+        if (!o.terminals && (action == PaletteModel.Action.OPEN_TERMINALS || action == PaletteModel.Action.NEW_TERMINAL)) return Blocker.DESK_OFF
         val offered = when (action) {
             PaletteModel.Action.SEND_FILES -> o.files
             PaletteModel.Action.SEND_CLIPBOARD -> o.clipboard
@@ -141,6 +143,24 @@ object HomeDerive {
         org.desklink.mobile.DeviceType.TABLET -> org.desklink.mobile.R.string.peer_word_tablet
         else -> org.desklink.mobile.R.string.peer_word_computer
     }
+
+    /** What a list of paired devices is called: "Computers" only when every one is a computer, "Phones"/"Tablets" likewise, else "Devices". */
+    enum class DeviceGroup(@androidx.annotation.StringRes val chip: Int, @androidx.annotation.StringRes val title: Int) {
+        COMPUTERS(org.desklink.mobile.R.string.home_computers_chip, org.desklink.mobile.R.string.home_your_computers),
+        PHONES(org.desklink.mobile.R.string.home_phones_chip, org.desklink.mobile.R.string.home_your_phones),
+        TABLETS(org.desklink.mobile.R.string.home_tablets_chip, org.desklink.mobile.R.string.home_your_tablets),
+        DEVICES(org.desklink.mobile.R.string.home_devices_chip, org.desklink.mobile.R.string.home_your_devices_title),
+    }
+
+    fun deviceGroup(kinds: List<org.desklink.mobile.DeviceType>): DeviceGroup = when {
+        kinds.isEmpty() -> DeviceGroup.DEVICES
+        kinds.all { it == org.desklink.mobile.DeviceType.DESKTOP || it == org.desklink.mobile.DeviceType.LAPTOP } -> DeviceGroup.COMPUTERS
+        kinds.all { it == org.desklink.mobile.DeviceType.PHONE } -> DeviceGroup.PHONES
+        kinds.all { it == org.desklink.mobile.DeviceType.TABLET } -> DeviceGroup.TABLETS
+        else -> DeviceGroup.DEVICES
+    }
+
+    fun deviceGroup(state: HomeState): DeviceGroup = deviceGroup(state.computers.map { it.kind })
 
     /** The connected device's kind (the switcher row it comes from); a computer until known. */
     fun kindOf(state: HomeState): org.desklink.mobile.DeviceType =

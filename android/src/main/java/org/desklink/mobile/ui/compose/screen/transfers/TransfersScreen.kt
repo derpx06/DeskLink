@@ -165,7 +165,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     grid: Boolean = false,
 ) {
     if (records.isEmpty()) {
-        if (live == null) item(key = "recent-empty") { Box(Modifier.padding(top = gap)) { Empty(actions.onSendFiles) } }
+        if (live == null) item(key = "recent-empty") { Box(Modifier.padding(top = maxOf(gap, 24.dp))) { Empty(actions.onSendFiles) } }
         return
     }
     if (chips) item(key = "recent-chips") { FileChipsRow(filter, onFilter, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }

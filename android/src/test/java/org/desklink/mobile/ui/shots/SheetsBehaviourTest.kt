@@ -146,7 +146,7 @@ class SheetsBehaviourTest {
         show { ComputersContent(state, onDismiss = { log += "close" }, actions = actions(log)) }
         compose.onNodeWithText("Your computers").assertIsDisplayed()
         compose.onNodeWithText("office-desk").performClick()
-        compose.onNodeWithText("Pair another computer").performClick()
+        compose.onNodeWithText("Pair another device").performClick()
         assertEquals(listOf("close", "select d2", "close", "pair"), log)
     }
 

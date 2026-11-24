@@ -205,10 +205,10 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                             Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                                     greeting(); setup(); computer()
-                                    if (quiet) ThingsToCheck(state)
+                                    if (quiet) ThingsToCheck(state) else shortcuts()
                                 }
-                                // The second column takes the shortcuts under the notes and files, so neither column ends in empty space.
-                                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) { going(); shortcuts() }
+                                // Shortcuts sit under the buttons on the left; the notes and files fill the right, so neither column ends in empty space.
+                                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) { going(); if (quiet) shortcuts() }
                             }
                         } else {
                             greeting(); setup(); computer(); shortcuts(); going()
@@ -331,7 +331,7 @@ private fun ComputerBlock(
                         Modifier.height(34.dp).glass(CircleShape).padding(start = if (crowded) 8.dp else 14.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (!crowded) Text(stringResource(R.string.home_computers_chip), style = DeskLinkType.chip, color = t.textDim, maxLines = 1)
+                        if (!crowded) Text(stringResource(HomeDerive.deviceGroup(state).chip), style = DeskLinkType.chip, color = t.textDim, maxLines = 1)
                         Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -373,7 +373,7 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
         { m -> button(PaletteModel.Action.DESK_SCREEN, R.drawable.sym_desktop_windows, labels[0], IconHues.computer, actions.onDeskScreen, m) },
         { m -> button(PaletteModel.Action.SEND_FILES, R.drawable.sym_upload_file, labels[1], IconHues.send, actions.onSendFiles, m) },
         // Terminals works with the computer away: it opens the tab, which keeps its own sessions.
-        { m -> button(null, R.drawable.sym_terminal, labels[2], IconHues.terminals, actions.onTerminals, m) },
+        { m -> button(PaletteModel.Action.OPEN_TERMINALS, R.drawable.sym_terminal, labels[2], IconHues.terminals, actions.onTerminals, m) },
     )
     BoxWithConstraints(Modifier.enter(2)) {
         val word = longestWordDp(labels, DeskLinkType.label, maxFontScale = 1.3f)
@@ -748,7 +748,7 @@ internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: 
     val t = tokens
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp, top = 6.dp)) {
         Text(
-            stringResource(R.string.home_your_computers),
+            stringResource(HomeDerive.deviceGroup(state).title),
             style = DeskLinkType.stateTitle, color = t.text,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() },
         )

@@ -86,7 +86,7 @@ class HomeInteractionTest {
             "Send files" to "files", "Send clipboard" to "clipboard", "Send a link" to "link", "Computer screen" to "screen",
             "New terminal" to "newTerminal", "Open the terminals" to "terminals", "New note" to "newNote", "Open the Bucket" to "bucket",
             "Ring computer" to "ring", "Send a nudge" to "ping", "Lock computer" to "lock", "Unlock arch-desk" to "unlock",
-            "Phone screen" to "share", "Pair another computer" to "pair",
+            "Phone screen" to "share", "Pair another device" to "pair",
             "invoice.pdf" to "open:r1", "This device" to "settings:device", "work-laptop" to "select:d2",
         )
         for ((text, call) in expected) {

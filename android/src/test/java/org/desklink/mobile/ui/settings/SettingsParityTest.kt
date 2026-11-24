@@ -69,7 +69,7 @@ class SettingsParityTest {
     fun eachSectionHoldsTheRowsTheContractGivesIt() {
         assertEquals(
             listOf(
-                "Phone name", "Connect on startup", "Keep <computer> awake while connected", "Pair another computer", "Show pairing code", "Your devices", // was Connection; the last two are phone-only (any-to-any pairing)
+                "Phone name", "Connect on startup", "Keep <computer> awake while connected", "Pair another device", "Show pairing code", "Your devices", // was Connection; the last two are phone-only (any-to-any pairing)
                 "Style", "Use wallpaper colours", // was Appearance
                 "Always-on notification", // was Notifications
             ),

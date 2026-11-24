@@ -192,7 +192,8 @@ fun DeviceHeader(
                 )
             }
         }
-        Spacer(Modifier.height(9.dp))
+        // Clear of the floating switcher chip (48 dp, ends 34 dp down): the name starts below it.
+        Spacer(Modifier.height(if (trailing != null) 18.dp else 9.dp))
         CappedFontScale(1.2f) { Text(
             buildAnnotatedString {
                 withStyle(lightStyle.toSpanStyle()) { append(light) }
@@ -203,7 +204,7 @@ fun DeviceHeader(
         ) }
         }
         // The design's monitor chip sits at the top right, over the status and name rows without making them taller.
-        if (trailing != null) Box(Modifier.align(Alignment.TopEnd).offset(y = (-8).dp)) { trailing() }
+        if (trailing != null) Box(Modifier.align(Alignment.TopEnd).offset(y = (-14).dp)) { trailing() }
       }
         if (summary != null) {
             Spacer(Modifier.height(7.dp))

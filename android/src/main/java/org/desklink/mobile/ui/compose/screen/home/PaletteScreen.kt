@@ -219,8 +219,8 @@ fun PaletteScreen(
                 val m = if (all) Modifier.animateItem().then(if (i < 8) Modifier.enter(i) else Modifier).padding(horizontal = 20.dp) else Modifier
                 when (row) {
                     is PRow.Header -> if (all) {
-                        org.desklink.mobile.ui.compose.components.GroupLabel(row.title(groupTitleOf = { groupTitle(it) }), m, top = 12.dp)
-                    } else SectionHeader(row.title(groupTitleOf = { groupTitle(it) }))
+                        org.desklink.mobile.ui.compose.components.GroupLabel(row.title(groupTitleOf = { groupTitle(it, state) }), m, top = 12.dp)
+                    } else SectionHeader(row.title(groupTitleOf = { groupTitle(it, state) }))
                     is PRow.Found -> Box(m) { PaletteRow(row.item) { run(row.item.id) } }
                     is PRow.Entry -> Box(m) {
                         row.entry.feature?.let { f -> FeatureActionRow(f, state, divider = !row.last, hue = AllActions.hue(f.id)) { _, _ -> onFeature(f) } }
@@ -277,7 +277,7 @@ private fun NothingFound(query: String, onClear: () -> Unit) {
 }
 
 @Composable
-private fun groupTitle(group: PaletteGroup): String = stringResource(
+private fun groupTitle(group: PaletteGroup, state: HomeState): String = stringResource(
     when (group) {
         PaletteGroup.ACTIONS -> R.string.palette_group_actions
         PaletteGroup.FEATURES -> R.string.everything_title
@@ -285,7 +285,7 @@ private fun groupTitle(group: PaletteGroup): String = stringResource(
         PaletteGroup.NOTES -> R.string.palette_group_notes
         PaletteGroup.SNIPPETS -> R.string.palette_group_snippets
         PaletteGroup.SETTINGS -> R.string.palette_group_settings
-        PaletteGroup.COMPUTERS -> R.string.palette_group_computers
+        PaletteGroup.COMPUTERS -> HomeDerive.deviceGroup(state).title
     },
 )
 

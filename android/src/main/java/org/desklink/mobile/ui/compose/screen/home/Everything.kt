@@ -184,6 +184,7 @@ object Everything {
      */
     fun status(f: Feature, s: HomeState): FeatureStatus {
         if (f.id == GLIDE) return glide(s)
+        if (f.id == "terminals" && !s.offers.terminals) return FeatureStatus.Off(Blocker.DESK_OFF)
         // A page of this phone's settings opens whatever the link: "off at the computer" counts only while it can be asked.
         val blocker = f.action?.let { HomeDerive.blocker(s, it) }
             ?: s.offers.why[f.id]?.takeIf { it != Blocker.DESK_OFF || HomeDerive.usable(s) }

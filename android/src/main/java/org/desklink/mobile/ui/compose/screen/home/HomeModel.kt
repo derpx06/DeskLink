@@ -109,6 +109,7 @@ object HomeModel {
             ring = menu(R.string.ring),
             ping = menu(R.string.send_ping),
             lock = menu(R.string.lock_remote_device),
+            terminals = org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, org.desklink.mobile.plugins.permissions.PeerKind.of(device.deviceType), Neutral.TERMINALS),
         )
     }
 

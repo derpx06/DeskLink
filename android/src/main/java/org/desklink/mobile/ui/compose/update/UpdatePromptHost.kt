@@ -30,7 +30,8 @@ internal fun UpdatePromptHost(model: UpdateSheetModel?, actions: UpdateSheetActi
         // A tablet: centred, no wider than 560 dp.
         sheetMaxWidth = 560.dp,
         shape = org.desklink.mobile.ui.compose.DeskLinkShape.sheet,
-        containerColor = t.surface2,
+        containerColor = t.surface2.copy(alpha = 1f),
+        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = org.desklink.mobile.ui.compose.components.SHEET_SCRIM),
         dragHandle = { BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
     ) {
         UpdateSheetContent(model, actions, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))

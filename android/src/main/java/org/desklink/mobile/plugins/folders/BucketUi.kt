@@ -762,7 +762,8 @@ class BucketUi(
             ) {
                 above?.invoke(this)
                 item(key = "bucket") {
-                    Box(Modifier.padding(top = gap - 7.dp)) {
+                    // At least 20 dp under the header, whatever the page gap (the tablet's is 14).
+                    Box(Modifier.padding(top = maxOf(gap - 7.dp, 20.dp))) {
                         if (view != null && on) BucketRow(view, desk, deviceId, onFix)
                         else BucketInvite(desk, waiting = view?.phase == Phase.ASKING, offered = view?.offered == true, onTurnOn, onDecline = { BucketEngine.decline(deviceId) })
                     }
