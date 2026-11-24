@@ -43,6 +43,11 @@ fun EditorHeader(
 ) {
     val t = tokens
     val expand = LocalNoteExpand.current
+    androidx.compose.foundation.layout.BoxWithConstraints {
+    // Six 48 dp buttons and the page's 8 dp: in a narrow pane the last one (More) was squeezed to 36 dp. Undo and Redo then go
+    // to the top of More, so every target keeps its 48 dp.
+    val buttons = 2 + (if (expand != null) 1 else 0) + (if (readOnly) 0 else 3)
+    val narrow = maxWidth < (8 + 48 * buttons).dp
     ScreenHeader(onBack) {
         if (expand != null) IconButton(onClick = expand.toggle, modifier = Modifier.size(48.dp)) {
             Icon(
@@ -51,10 +56,10 @@ fun EditorHeader(
             )
         }
         if (!readOnly) {
-            IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(48.dp)) {
+            if (!narrow) IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.sym_undo), contentDescription = stringResource(R.string.ne_tool_undo), tint = if (canUndo) t.text else t.textFaint)
             }
-            IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(48.dp)) {
+            if (!narrow) IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.sym_redo), contentDescription = stringResource(R.string.ne_tool_redo), tint = if (canRedo) t.text else t.textFaint)
             }
             IconButton(onClick = onPin, modifier = Modifier.size(48.dp)) {
@@ -70,7 +75,14 @@ fun EditorHeader(
             IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.sym_more_vert), contentDescription = stringResource(R.string.ne_more), tint = t.text)
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                if (narrow && !readOnly) {
+                    androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text(stringResource(R.string.ne_tool_undo)) }, enabled = canUndo, onClick = { open = false; onUndo() })
+                    androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text(stringResource(R.string.ne_tool_redo)) }, enabled = canRedo, onClick = { open = false; onRedo() })
+                }
+                menu { open = false }
+            }
         }
+    }
     }
 }
