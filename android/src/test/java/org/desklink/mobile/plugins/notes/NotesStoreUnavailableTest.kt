@@ -26,6 +26,9 @@ class NotesStoreUnavailableTest {
         assertTrue(NotesStore.unavailable.value)
         assertTrue("the sealed file is still there", sealed.exists())
         assertEquals("nothing was set aside", emptyList<String>(), sealed.parentFile!!.listFiles().orEmpty().map { it.name }.filter { it.contains("unreadable") })
+        // A save that came back empty-handed while the shelf is unavailable is a lost edit (the editor keeps it unsaved); a plain no-change is not.
+        assertTrue(NotesStore.editLost(NotesStore.editNote(context, "n1") { it }))
+        assertFalse(NotesStore.editLost(1L))
         // An edit made meanwhile is dropped, never written over the sealed file.
         NotesStore.newNote(context, "x", "y")
         assertEquals(64L, sealed.length())

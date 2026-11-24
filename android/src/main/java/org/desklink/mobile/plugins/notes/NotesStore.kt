@@ -71,6 +71,9 @@ object NotesStore {
      */
     val unavailable: StateFlow<Boolean> = _unavailable
 
+    /** An edit that came back unsaved ([saved] null) while the shelf could not be opened: it was dropped, so the editor keeps it unsaved and tries again. */
+    fun editLost(saved: Long?): Boolean = saved == null && _unavailable.value
+
     /** Runs [job] on the shelf, loading it first; saves when it says it changed it. */
     fun <T> with(context: Context, job: (Shelf) -> Pair<T, Boolean>): T {
         // Loaded outside the monitor: a Keystore that is slow to answer never holds up everyone else.

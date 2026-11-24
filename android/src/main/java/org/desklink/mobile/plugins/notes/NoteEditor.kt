@@ -140,9 +140,13 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
             // landed in between, which the next save would then type over without a word.
             var before = ""
-            NotesStore.editNote(context, current, loaded = shown) { before = it.body; it.copy(title = title, body = body, pinned = pinned) }?.let {
-                shown = it
+            val saved = NotesStore.editNote(context, current, loaded = shown) { before = it.body; it.copy(title = title, body = body, pinned = pinned) }
+            if (saved != null) {
+                shown = saved
                 org.desklink.mobile.plugins.notes.att.Attachments.reconcile(context, current, before, body)
+            } else if (NotesStore.editLost(saved)) {
+                // The notes could not be opened (Keystore not answering): the edit stays unsaved and is tried again below.
+                dirty = true
             }
             return
         }
@@ -175,6 +179,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         }
     }
     val latestSave by rememberUpdatedState(::save)
+    // A save that found the notes unavailable keeps `dirty`: tried again every 2 s until it goes through.
+    LaunchedEffect(dirty) { while (dirty) { delay(2_000); save() } }
     DisposableEffect(Unit) { onDispose { latestSave() } }
 
     val revision by NotesStore.revision.collectAsState()
