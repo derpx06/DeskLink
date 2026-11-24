@@ -334,6 +334,8 @@ pub(super) struct DaemonWorker {
     pub(super) events: Arc<Mutex<Vec<handle::DaemonEvent>>>,
     pub(super) command_rx: Receiver<DaemonCommand>,
     pub(super) tcp_port: u16,
+    /// The OS services, built once at start-up (see `platform::Platform`).
+    pub(super) platform: crate::platform::Platform,
 }
 
 impl DaemonWorker {
@@ -343,6 +345,7 @@ impl DaemonWorker {
         events: Arc<Mutex<Vec<handle::DaemonEvent>>>,
         command_rx: Receiver<DaemonCommand>,
         paired_known: &std::sync::atomic::AtomicU8,
+        platform: crate::platform::Platform,
     ) -> Result<Self, String> {
         let mut loaded = Config::load()?;
         // A damaged settings file set aside, or a newer one kept read-only:
@@ -444,11 +447,11 @@ impl DaemonWorker {
             if crate::device_links::config::app_settings()
                 .peer_pref_anywhere(crate::device_links::config::PeerPref::ForwardNotifications)
             {
-                crate::device_links::desk_notifications::start();
+                platform.notifier.start();
             }
-            crate::device_links::mpris::start();
+            platform.media.start();
             crate::device_links::glide::start();
-            crate::device_links::pty::jobs::start_watch();
+            platform.pty.start_watch();
         }
 
         Ok(Self {
@@ -460,6 +463,7 @@ impl DaemonWorker {
             events,
             command_rx,
             tcp_port,
+            platform,
         })
     }
 
@@ -477,8 +481,9 @@ impl DaemonWorker {
         let config = Arc::clone(&self.config);
         let errors = Arc::clone(&self.errors);
         let events = Arc::clone(&self.events);
+        let platform = self.platform.clone();
         thread::spawn(move || {
-            let mut stay_awake = power::StayAwake::default();
+            let mut stay_awake = power::StayAwake::new(Arc::clone(&platform.power));
             let mut tick: u32 = 0;
             let mut last_reachable: Vec<(String, bool)> = Vec::new();
             let mut last_quiet: Vec<String> = Vec::new();

@@ -113,6 +113,75 @@ const DEVICE_TYPE_ALLOW: &[(&str, &str)] = &[
     ("peer_words.rs", "the words module"),
 ];
 
+/// (d) OS services reached without the `Platform` trait object: (text, files
+/// that still call it directly, why). A file that moves to the trait object
+/// leaves the list; the Linux adapter (`platform/linux.rs`) is the one
+/// allowed caller and is not scanned. Only shrinks.
+const DIRECT_OS_CALLS: &[(&str, &[&str])] = &[
+    // The session lock: callers with no daemon or application context.
+    (
+        "logind::",
+        &[
+            "desktop_env.rs",
+            "device_links/glide/worker.rs",
+            "device_links/walk_away.rs",
+            "window/calls.rs",
+        ],
+    ),
+    // Pausing players for a call: the call code has no platform handle yet.
+    ("mpris::pause_playing", &["device_links/calls.rs"]),
+    ("mpris::play(", &["device_links/calls.rs"]),
+    // Placing what a peer sent: the transfer, remote-session and packet paths.
+    (
+        "set_clipboard_text_from_remote",
+        &[
+            "desk_menu.rs",
+            "device_links/daemon/clipboard.rs",
+            "device_links/daemon/packet_handler.rs",
+            "device_links/webrtc/coordinator/phone_remote.rs",
+        ],
+    ),
+    (
+        "image_from_phone",
+        &[
+            "device_links/daemon/clipboard.rs",
+            "device_links/webrtc/transfer_manager/recv.rs",
+        ],
+    ),
+    (
+        "clipboard_is_password",
+        &[
+            "device_links/daemon/clipboard.rs",
+            "device_links/glide/worker.rs",
+        ],
+    ),
+    // Extended display and pre-approval: the coordinator and a Settings row.
+    (
+        "virtual_display::supported",
+        &["device_links/webrtc/coordinator/envelopes.rs"],
+    ),
+    (
+        "preauthorize_remote_control",
+        &[
+            "device_links/webrtc/mod.rs",
+            "device_links/webrtc/remote_desktop_portal.rs",
+            "window/prefs/phone_rows.rs",
+        ],
+    ),
+    // Notifications: the packet handler and Settings rows.
+    (
+        "desk_notifications::close_from_phone",
+        &[
+            "device_links/daemon/packet_handler.rs",
+            "window/debug_verbs.rs",
+        ],
+    ),
+    (
+        "desk_notifications::unavailable",
+        &["window/prefs/computer_rows.rs"],
+    ),
+];
+
 fn src() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
@@ -295,5 +364,29 @@ fn nothing_branches_on_device_type_strings_but_the_allowlist() {
             used.iter().any(|rel| rel == entry),
             "DEVICE_TYPE_ALLOW entry `{entry}` ({why}) is fixed: delete the entry"
         );
+    }
+}
+
+#[test]
+fn os_services_are_reached_through_the_platform_except_the_allowlist() {
+    let all = sources();
+    for (text, allowed) in DIRECT_OS_CALLS {
+        let callers: Vec<&String> = all
+            .iter()
+            .filter(|(rel, code)| rel != "platform/linux.rs" && code.contains(text))
+            .map(|(rel, _)| rel)
+            .collect();
+        for rel in &callers {
+            assert!(
+                allowed.contains(&rel.as_str()),
+                "{rel} calls `{text}` directly: use the Platform service"
+            );
+        }
+        for file in *allowed {
+            assert!(
+                callers.iter().any(|rel| rel.as_str() == *file),
+                "DIRECT_OS_CALLS entry `{text}` in {file} is fixed: delete the entry"
+            );
+        }
     }
 }

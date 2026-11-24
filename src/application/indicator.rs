@@ -33,7 +33,7 @@ impl DesklinkApplication {
                 }
             }),
         };
-        match crate::tray::Tray::new(actions) {
+        match self.platform().tray.show(actions) {
             Ok(tray) => {
                 self.imp().tray.replace(Some(tray));
             }

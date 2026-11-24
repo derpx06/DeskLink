@@ -7,37 +7,18 @@
 //! hold the file descriptor logind hands back, so releasing it is a `drop`,
 //! and a crash can never leave the machine unable to sleep.
 
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gtk::gio;
-use gtk::gio::prelude::*;
-use gtk::glib::variant::ToVariant;
-
-const WHAT: &str = "sleep:idle:handle-lid-switch";
-const WHY: &str = "Staying reachable from your device";
+use crate::platform::{Power, SleepGuard};
 
 /// How long to wait before asking logind again after a refusal.
 const RETRY_AFTER: Duration = Duration::from_secs(10);
 
-/// What a lock asks logind for.
-#[derive(Clone, Copy)]
-pub(super) struct Lock {
-    what: &'static str,
-    why: &'static str,
-    mode: &'static str,
-}
-
-/// Keep the computer reachable (blocks sleep, idle and the lid).
-pub(super) const REACHABLE: Lock = Lock {
-    what: WHAT,
-    why: WHY,
-    mode: "block",
-};
 /// Holds the inhibitor while it is wanted.
 pub(super) struct StayAwake {
-    lock: Lock,
-    held: Option<OwnedFd>,
+    power: Arc<dyn Power>,
+    held: Option<SleepGuard>,
     /// When to ask again after logind refused. A refusal is not final: asking
     /// while the machine is already going to sleep fails with
     /// `OperationInProgress`, and giving up then left it unprotected after
@@ -47,16 +28,10 @@ pub(super) struct StayAwake {
     reported: bool,
 }
 
-impl Default for StayAwake {
-    fn default() -> Self {
-        Self::new(REACHABLE)
-    }
-}
-
 impl StayAwake {
-    pub(super) fn new(lock: Lock) -> Self {
+    pub(super) fn new(power: Arc<dyn Power>) -> Self {
         Self {
-            lock,
+            power,
             held: None,
             retry_at: None,
             reported: false,
@@ -66,18 +41,18 @@ impl StayAwake {
     /// Makes the inhibitor match `wanted`. Returns an error only for the first
     /// lasting refusal after the wish became true.
     pub(super) fn apply(&mut self, wanted: bool) -> Result<(), String> {
-        let lock = self.lock;
-        self.apply_with(wanted, Instant::now(), move || inhibit(lock))
+        let power = Arc::clone(&self.power);
+        self.apply_with(wanted, Instant::now(), move || power.inhibit_sleep())
     }
 
     fn apply_with(
         &mut self,
         wanted: bool,
         now: Instant,
-        acquire: impl FnOnce() -> Result<OwnedFd, String>,
+        acquire: impl FnOnce() -> Result<SleepGuard, String>,
     ) -> Result<(), String> {
         if !wanted {
-            *self = Self::new(self.lock);
+            *self = Self::new(Arc::clone(&self.power));
             return Ok(());
         }
         if self.held.is_some() || self.retry_at.is_some_and(|at| now < at) {
@@ -87,7 +62,7 @@ impl StayAwake {
             Ok(fd) => {
                 *self = Self {
                     held: Some(fd),
-                    ..Self::new(self.lock)
+                    ..Self::new(Arc::clone(&self.power))
                 };
                 Ok(())
             }
@@ -104,46 +79,21 @@ impl StayAwake {
     }
 }
 
-fn inhibit(lock: Lock) -> Result<OwnedFd, String> {
-    let bus = gio::bus_get_sync(gio::BusType::System, None::<&gio::Cancellable>)
-        .map_err(|error| error.to_string())?;
-    let (reply, fds) = bus
-        .call_with_unix_fd_list_sync(
-            Some("org.freedesktop.login1"),
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-            "Inhibit",
-            Some(&(lock.what, "DeskLink", lock.why, lock.mode).to_variant()),
-            Some(gtk::glib::VariantTy::new("(h)").map_err(|error| error.to_string())?),
-            gio::DBusCallFlags::NONE,
-            5000,
-            None::<&gio::UnixFDList>,
-            None::<&gio::Cancellable>,
-        )
-        .map_err(|error| error.to_string())?;
-    let index = reply
-        .try_child_value(0)
-        .and_then(|handle| handle.get::<gtk::glib::variant::Handle>())
-        .ok_or("logind answered without a handle")?;
-    let fd = fds
-        .ok_or("logind answered without a file descriptor")?
-        .get(index.0)
-        .map_err(|error| error.to_string())?;
-    // SAFETY: `UnixFDList::get` returns a fresh duplicate owned by the caller.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn fd() -> Result<OwnedFd, String> {
-        Ok(std::fs::File::open("/dev/null").unwrap().into())
+    fn fd() -> Result<SleepGuard, String> {
+        Ok(SleepGuard::new(std::fs::File::open("/dev/null").unwrap()))
+    }
+
+    fn awake() -> StayAwake {
+        StayAwake::new(Arc::new(crate::platform::fake::FakePower::default()))
     }
 
     #[test]
     fn a_refusal_is_retried_and_reported_once() {
-        let mut awake = StayAwake::default();
+        let mut awake = awake();
         let start = Instant::now();
         let refused = || Err("org.freedesktop.DBus.Error.AccessDenied".to_string());
 
@@ -158,7 +108,7 @@ mod tests {
 
     #[test]
     fn asking_during_a_suspend_is_silent_and_retried() {
-        let mut awake = StayAwake::default();
+        let mut awake = awake();
         let start = Instant::now();
         let busy = || Err("GDBus.Error:org.freedesktop.login1.OperationInProgress".to_string());
 

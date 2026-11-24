@@ -81,15 +81,25 @@ fn compute_local() -> Vec<String> {
     caps.remove(SCREEN_VIEW);
     caps.extend(kind_halves(false).into_iter().map(String::from));
     caps.insert(BUCKET_VV2.to_string());
-    let _ = gst::init();
-    let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
-    if found("vp8enc") {
+    let halves = probe_screen_halves();
+    if halves.share {
         caps.insert(SCREEN_SHARE.to_string());
     }
-    if found("vp8dec") && found("gtk4paintablesink") {
+    if halves.view {
         caps.insert(SCREEN_VIEW.to_string());
     }
     caps.into_iter().collect()
+}
+
+/// What screen media this computer can do (the platform `Capture` service
+/// answers with this; the GStreamer probe is the only OS-facing code here).
+pub(crate) fn probe_screen_halves() -> crate::platform::ScreenHalves {
+    let _ = gst::init();
+    let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
+    crate::platform::ScreenHalves {
+        share: found("vp8enc"),
+        view: found("vp8dec") && found("gtk4paintablesink"),
+    }
 }
 
 /// Halves only a desktop has (its pointer leaving for a peer or arriving,

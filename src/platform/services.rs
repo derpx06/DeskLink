@@ -1,0 +1,170 @@
+//! The OS services DeskLink needs, as traits, and the [`Platform`] that holds
+//! one implementation of each.
+//!
+//! Feature code asks a service for what it wants ("keep the computer awake",
+//! "lock the session") and never names a portal, a bus or a library. An OS
+//! port is then a new set of adapters: `linux` is the only one today, `fake`
+//! (tests) records calls. A service an OS cannot offer is simply not
+//! advertised to peers, which grey the feature with the reason
+//! (`docs/ADDING-A-PLATFORM.md`).
+//!
+//! One [`Platform`] is built at start-up (`Platform::linux()` in the
+//! application) and handed to the daemon; there are no globals. Every trait is
+//! `Send + Sync` and every method may be called from any thread unless its
+//! doc says otherwise. Methods never panic on a missing OS facility: they
+//! return `None`, `false` or an `Err` with words for the person.
+//!
+//! May depend on: std, `crate::tray` data types (menu entries, actions).
+
+use std::any::Any;
+use std::sync::Arc;
+
+use crate::tray::{TrayActions, TrayEntry};
+
+/// A held "do not sleep" request: dropping it releases the request, so a
+/// crash can never leave the computer unable to sleep.
+pub struct SleepGuard(#[allow(dead_code)] Box<dyn Any + Send>);
+
+impl SleepGuard {
+    pub fn new(held: impl Any + Send) -> Self {
+        Self(Box::new(held))
+    }
+}
+
+/// Keeping the computer reachable.
+pub trait Power: Send + Sync {
+    /// Stops suspend, idle sleep and a lid-close sleep for as long as the
+    /// returned guard lives. `Err` carries the OS's refusal; an
+    /// "operation in progress" refusal (a suspend is under way) is retried by
+    /// the caller, so it must stay in the text.
+    fn inhibit_sleep(&self) -> Result<SleepGuard, String>;
+}
+
+/// The user's graphical session: lock state, locking and unlocking, waking.
+pub trait LockControl: Send + Sync {
+    /// Whether the session is locked; `None` when the OS cannot say.
+    fn locked(&self) -> Option<bool>;
+    /// Whether the session is idle; `None` when the OS cannot say.
+    fn idle_hint(&self) -> Option<bool>;
+    /// Locks the session. Only our own session is ever touched.
+    fn lock(&self) -> Result<(), String>;
+    /// Unlocks it. The caller has checked consent and the nonce; this only
+    /// does it.
+    fn unlock(&self) -> Result<(), String>;
+    /// Calls `on_resume` on the UI's main loop whenever the computer wakes
+    /// from sleep. Main thread only; lives as long as the process.
+    fn watch_resume(&self, on_resume: Box<dyn Fn() + 'static>);
+}
+
+/// This computer's notifications, mirrored to a peer.
+pub trait Notifier: Send + Sync {
+    /// Starts watching the notifications other apps post (once; later calls
+    /// do nothing).
+    fn start(&self);
+    /// Why watching cannot work here, in words for Settings, or `None`.
+    fn unavailable(&self) -> Option<&'static str>;
+    /// Closes the notification with `id` (a peer dismissed it).
+    fn close(&self, id: &str);
+}
+
+/// The local media players (the computer's Now Playing).
+pub trait Media: Send + Sync {
+    /// Starts reading the local players (once).
+    fn start(&self);
+    /// Pauses every player that is playing; returns their names so
+    /// [`Media::play`] can resume exactly those.
+    fn pause_playing(&self) -> Vec<String>;
+    fn play(&self, players: &[String]);
+}
+
+/// The system clipboard as DeskLink uses it for what peers send.
+pub trait Clipboard: Send + Sync {
+    /// Whether the clipboard holds a password. Unknown counts as `true`:
+    /// sharing waits rather than leaks.
+    fn is_password(&self) -> bool;
+    /// Places text a peer sent.
+    fn set_text_from_peer(&self, text: &str);
+    /// Places a PNG a peer sent (`asked`: the person asked for it).
+    fn set_image_from_peer(&self, png: &[u8], asked: bool);
+}
+
+/// Shared terminals: the host that owns the PTYs.
+pub trait Pty: Send + Sync {
+    /// Starts the background watch over running terminal jobs (once).
+    fn start_watch(&self);
+    /// Starts the desk side of shared terminals (the terminal host and its
+    /// attach socket); leaves another instance's socket alone.
+    fn start_server(&self);
+}
+
+/// The notification-area indicator.
+pub trait Tray: Send + Sync {
+    /// Shows the indicator; `Err` when this desktop has no way to.
+    /// The returned handle is main-thread only.
+    fn show(&self, actions: TrayActions) -> Result<Box<dyn TrayHandle>, String>;
+}
+
+/// One shown indicator (main thread).
+pub trait TrayHandle {
+    /// Whether a host is actually showing it on screen.
+    fn hosted(&self) -> bool;
+    /// Shows `lines` (the tooltip), else `summary`, the menu `entries` and the
+    /// `icon`; signals only on change.
+    fn update(
+        &self,
+        lines: Vec<String>,
+        summary: String,
+        entries: Vec<TrayEntry>,
+        icon: &'static str,
+        passive: bool,
+    );
+}
+
+/// What screen media this OS can do; found out once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenHalves {
+    /// It can encode its screen to share.
+    pub share: bool,
+    /// It can decode and show a peer's screen.
+    pub view: bool,
+}
+
+/// Capturing the screen to share.
+pub trait Capture: Send + Sync {
+    /// Which halves of screen sharing this OS can do (decides the `screen.*`
+    /// caps it advertises).
+    fn screen_halves(&self) -> ScreenHalves;
+    /// Whether a virtual monitor can be added for an extended display.
+    fn virtual_display_supported(&self) -> bool;
+}
+
+/// Injecting a peer's pointer and keys (the live, per-share session is a
+/// `DesktopSession`; this is the OS-wide part).
+pub trait InputInjector: Send + Sync {
+    /// Whether the OS can take injected input through its approval flow.
+    fn available(&self) -> bool;
+    /// Asks the OS once, ahead of time, for permission to control this
+    /// computer for `device_id`; `Ok(true)` when remembered.
+    fn preauthorize(&self, device_id: &str) -> Result<bool, String>;
+}
+
+/// One implementation of every service, built once at start-up.
+#[derive(Clone)]
+pub struct Platform {
+    pub power: Arc<dyn Power>,
+    pub lock: Arc<dyn LockControl>,
+    pub notifier: Arc<dyn Notifier>,
+    pub media: Arc<dyn Media>,
+    pub clipboard: Arc<dyn Clipboard>,
+    pub pty: Arc<dyn Pty>,
+    pub tray: Arc<dyn Tray>,
+    pub capture: Arc<dyn Capture>,
+    pub input: Arc<dyn InputInjector>,
+}
+
+impl Platform {
+    /// The Linux adapters (portals, logind, freedesktop bus services).
+    pub fn linux() -> Self {
+        super::linux::platform()
+    }
+}

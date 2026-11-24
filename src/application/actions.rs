@@ -301,14 +301,14 @@ impl DesklinkApplication {
     /// recovery runs as for a network change.
     pub(super) fn watch_resume(&self) {
         let app = self.downgrade();
-        crate::device_links::logind::watch_resume(move || {
+        self.platform().lock.watch_resume(Box::new(move || {
             let app = app.clone();
             glib::timeout_add_seconds_local_once(2, move || {
                 if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
                     daemon.send(crate::device_links::daemon::DaemonCommand::NetworkChanged);
                 }
             });
-        });
+        }));
     }
 
     /// Tells the daemon whenever the OS says the network changed (debounced:

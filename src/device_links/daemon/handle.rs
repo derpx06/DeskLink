@@ -122,7 +122,7 @@ pub enum PairedPhones {
 }
 
 impl DaemonHandle {
-    pub fn start() -> Self {
+    pub fn start(platform: crate::platform::Platform) -> Self {
         let (command_tx, command_rx) = mpsc::channel();
         let devices = Arc::new(Mutex::new(HashMap::new()));
         let errors = Arc::new(Mutex::new(Vec::new()));
@@ -155,6 +155,7 @@ impl DaemonHandle {
                 worker_events,
                 command_rx,
                 &worker_loaded,
+                platform,
             );
             drop(mark);
             if let Err(error) = worker.and_then(DaemonWorker::run) {

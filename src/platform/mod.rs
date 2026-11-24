@@ -20,8 +20,14 @@ use std::sync::{Arc, RwLock};
 use gtk::gio;
 use gtk::glib::{self, prelude::*};
 
+#[cfg(test)]
+pub(crate) mod fake;
+mod linux;
 mod probe;
 mod rules;
+mod services;
+#[cfg(test)]
+mod services_tests;
 #[cfg(test)]
 use probe::*;
 #[cfg(test)]
@@ -29,6 +35,7 @@ use rules::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use rules::{evaluate, is_gnome_shell, x11_session};
+pub use services::*;
 
 /// How well a feature works here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

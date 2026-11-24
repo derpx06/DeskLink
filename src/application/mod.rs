@@ -82,7 +82,9 @@ mod imp {
         /// Keeps DeskLink running with no window open: the phone stays
         /// connected and reachable until the user picks Quit.
         pub hold: RefCell<Option<gio::ApplicationHoldGuard>>,
-        pub tray: RefCell<Option<crate::tray::Tray>>,
+        pub tray: RefCell<Option<Box<dyn crate::platform::TrayHandle>>>,
+        /// The OS services, built once on first use (start-up).
+        pub platform: std::cell::OnceCell<crate::platform::Platform>,
         /// Whether this run already said that closing the window leaves
         /// DeskLink running without a tray.
         pub told_hidden: RefCell<bool>,
@@ -114,7 +116,8 @@ mod imp {
             let obj = self.obj();
             // Just after GTK's own start-up (`parent_startup`).
             crate::startup("GTK started");
-            self.daemon.replace(Some(DaemonHandle::start()));
+            self.daemon
+                .replace(Some(DaemonHandle::start(self.obj().platform())));
             crate::startup("daemon started");
             // The update check: its own thread, inert without an address.
             crate::update::start();
@@ -122,7 +125,7 @@ mod imp {
             crate::platform::start();
             // The desk side of shared terminals (it leaves a running
             // instance's socket alone if this launch is a second one).
-            crate::device_links::pty::remote::start();
+            self.obj().platform().pty.start_server();
             self.obj().withdraw_notification("terminals-running");
             // If the terminal host dies under live terminals, say so plainly.
             let app = self.obj().downgrade();
@@ -482,6 +485,15 @@ impl DesklinkApplication {
 
     pub(crate) fn daemon_handle(&self) -> Option<DaemonHandle> {
         self.imp().daemon.borrow().clone()
+    }
+
+    /// The OS services, built once (the Linux adapters); everything below the
+    /// window gets them from here by injection.
+    pub(crate) fn platform(&self) -> crate::platform::Platform {
+        self.imp()
+            .platform
+            .get_or_init(crate::platform::Platform::linux)
+            .clone()
     }
 
     /// Whether a tray host is showing DeskLink's StatusNotifierItem.
