@@ -64,6 +64,8 @@
       <description translate="no">
         <p>The first public release, a beta: a steadier connection, notes, and a calmer Home.</p>
         <ul>
+          <li>Any device can share its screen with any other, with control and sound if you allow it; the viewer is told why a share ended</li>
+          <li>Pairing from either side, introductions between your own devices, a Your devices page, and Bucket sync across more than two devices</li>
           <li>The connection says “Checking connection…” when the phone goes quiet and recovers or gives up within seconds; a click on a phone that does not answer says so at once</li>
           <li>The phone tells the computer when Wi-Fi or the app is about to go away</li>
           <li>Pairing from the phone now brings the connection up by itself</li>
