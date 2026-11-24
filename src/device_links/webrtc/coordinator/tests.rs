@@ -1040,6 +1040,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         mime_type: None,
         pages: None,
         display: None,
+        want_control: None,
     }
 }
 

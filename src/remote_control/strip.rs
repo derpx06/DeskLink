@@ -15,6 +15,24 @@ fn control_denied(seen: Seen) -> Notice {
     use crate::device_links::asks::{ask_label, words, AskState};
     let (denial, phone) = (seen.denial.unwrap_or_default(), seen.phone);
     let again = Some(("Ask again", Action::RequestControl));
+    // The holder's neutral codes (`control-denied` after a `wantControl` view): final for the share, so no button.
+    match denial {
+        crate::core::remote_message::CONTROL_NOT_ALLOWED => {
+            return Notice {
+                stopped: false,
+                text: format!("View only: {phone} did not allow control"),
+                button: None,
+            }
+        }
+        crate::core::remote_message::CONTROL_NOT_SUPPORTED => {
+            return Notice {
+                stopped: false,
+                text: format!("View only: {phone} cannot be controlled from here"),
+                button: None,
+            }
+        }
+        _ => {}
+    }
     if !denial.to_ascii_lowercase().contains("accessibility") {
         return Notice {
             stopped: false,
@@ -39,13 +57,16 @@ fn control_denied(seen: Seen) -> Notice {
             },
         };
     }
+    // A holder's `accessibility_off`: said plainly, who has not turned what on.
+    let need = if denial == crate::core::remote_message::CONTROL_ACCESSIBILITY_OFF {
+        format!("{phone} hasn\u{2019}t turned on Accessibility")
+    } else {
+        format!("control needs DeskLink\u{2019}s accessibility service on {phone}")
+    };
     if !seen.askable {
         return Notice {
             stopped: false,
-            text: format!(
-                "View only: control needs DeskLink\u{2019}s accessibility service on {phone}. \
-                 Turn it on there."
-            ),
+            text: format!("View only: {need}. Turn it on there."),
             button: again,
         };
     }
@@ -62,10 +83,7 @@ fn control_denied(seen: Seen) -> Notice {
         },
         None => Notice {
             stopped: false,
-            text: format!(
-                "View only: control needs DeskLink\u{2019}s accessibility service on {phone}. \
-                 Ask on phone, then Allow there."
-            ),
+            text: format!("View only: {need}. Ask on phone, then Allow there."),
             button: Some((ask_label(None), Action::AskPhone)),
         },
     }

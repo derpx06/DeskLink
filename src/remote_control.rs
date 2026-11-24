@@ -1895,6 +1895,34 @@ mod tests {
         assert_eq!(notice(Some(SessionState::Idle), None, false), None);
     }
 
+    /// The holder's neutral `control-denied` codes (after a `wantControl` view): accessibility says who has not turned it
+    /// on and offers Ask on phone; not allowed and not supported are final and offer nothing to repeat.
+    #[test]
+    fn the_neutral_control_denials_are_said_plainly() {
+        let notice = |denial, askable| {
+            status_notice(Seen {
+                state: Some(SessionState::Viewing),
+                has_picture: true,
+                denial: Some(denial),
+                phone: "Pixel",
+                askable,
+                ..Seen::default()
+            })
+            .unwrap()
+        };
+        let off = notice("accessibility_off", true);
+        assert_eq!(off.text, "View only: Pixel hasn\u{2019}t turned on Accessibility. Ask on phone, then Allow there.");
+        assert_eq!(off.button, Some(("Ask on phone", Action::AskPhone)));
+        let plain = notice("accessibility_off", false);
+        assert_eq!(plain.text, "View only: Pixel hasn\u{2019}t turned on Accessibility. Turn it on there.");
+        let no = notice("not_allowed", true);
+        assert_eq!(no.text, "View only: Pixel did not allow control");
+        assert_eq!(no.button, None);
+        let unsupported = notice("not_supported", true);
+        assert_eq!(unsupported.text, "View only: Pixel cannot be controlled from here");
+        assert_eq!(unsupported.button, None);
+    }
+
     /// Refused for the accessibility service by a phone that can be asked:
     /// Ask on phone beside the words, then where the ask stands, in this
     /// window (waiting: no button; not now, no answer, unreachable, prompts

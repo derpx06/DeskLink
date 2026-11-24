@@ -106,7 +106,18 @@ pub struct RemoteSession {
     /// How the last view ended, until the next one starts: what the viewer
     /// shows after `Stopped`/`Declined`/`TimedOut`.
     viewer_end: Option<ViewerEnd>,
+    /// This view's `request-view` carried `wantControl`: the holder answers with
+    /// control-granted / control-denied right after `screen-ready`, until then
+    /// (and for [`CONTROL_GRACE`]) this side asks for nothing of its own.
+    control_wanted: bool,
+    /// When `screen-ready` for the current view arrived.
+    ready_at: Option<Instant>,
 }
+
+/// How long after `screen-ready` a viewer that sent `wantControl` waits for the
+/// holder's answer before asking as before (an older holder never answers).
+/// `viewerGraceSeconds` of `testdata/screen_exchange.json`.
+pub const CONTROL_GRACE: Duration = Duration::from_secs(3);
 
 /// What the viewer of a peer's screen shows (`docs/ANY-TO-ANY.md` section 4,
 /// pinned to `testdata/screen_exchange.json`).
@@ -171,6 +182,8 @@ impl RemoteSession {
             typing_refusal: None,
             ready: false,
             viewer_end: None,
+            control_wanted: false,
+            ready_at: None,
         }
     }
 
@@ -304,6 +317,8 @@ impl RemoteSession {
         self.ready = false;
         self.granted_at = None;
         self.viewer_end = None;
+        self.control_wanted = false;
+        self.ready_at = None;
         self.direction = Some(direction);
         self.lease = None;
         self.peer_input_lease = None;
@@ -328,11 +343,38 @@ impl RemoteSession {
         self.ready = false;
         self.granted_at = None;
         self.viewer_end = None;
+        self.control_wanted = false;
+        self.ready_at = None;
         self.direction = Some(ScreenDirection::PhoneToDesktop);
         self.lease = None;
         self.peer_input_lease = None;
         self.set_state(SessionState::RequestingView);
         Ok(())
+    }
+
+    /// The `request-view` just begun asks for control with the view.
+    pub fn want_control_with_view(&mut self) {
+        self.control_wanted = true;
+    }
+
+    /// The holder is still expected to push its control answer: wanted, not yet
+    /// answered, and within [`CONTROL_GRACE`] of `screen-ready`. Nothing is asked
+    /// of the holder meanwhile.
+    pub fn control_pending_push(&self) -> bool {
+        self.control_wanted
+            && self
+                .ready_at
+                .is_none_or(|at| at.elapsed() < CONTROL_GRACE)
+    }
+
+    /// The holder said no for good (`not_allowed` / `not_supported`): asking again
+    /// would only repeat it. The window says why.
+    pub fn control_refused_for_good(&self) -> bool {
+        matches!(
+            self.control_denial.as_deref(),
+            Some(crate::core::remote_message::CONTROL_NOT_ALLOWED)
+                | Some(crate::core::remote_message::CONTROL_NOT_SUPPORTED)
+        )
     }
 
     pub fn begin_control(&mut self) -> Result<(), String> {
@@ -396,7 +438,8 @@ impl RemoteSession {
         ) && !matches!(
             self.state,
             SessionState::RequestingControl | SessionState::Controlling
-        ) {
+        ) && !(self.control_wanted && self.state == SessionState::Viewing)
+        {
             return Err("Remote-control lease was not requested".to_string());
         }
 
@@ -447,6 +490,7 @@ impl RemoteSession {
                 // mapping of every later tap but does not end control.
                 if message.kind == ControlKind::ScreenReady {
                     self.ready = true;
+                    self.ready_at.get_or_insert_with(Instant::now);
                     if let (Some(width), Some(height)) =
                         (message.screen_width, message.screen_height)
                     {
@@ -473,6 +517,7 @@ impl RemoteSession {
                 self.lease = Some(ControlLease { id, expires_at });
                 self.peer_input_lease = None;
                 self.control_denial = None;
+                self.control_wanted = false;
                 self.set_state(SessionState::Controlling);
             }
             ControlKind::Heartbeat => {
@@ -544,6 +589,7 @@ impl RemoteSession {
                 }
                 self.lease = None;
                 self.peer_input_lease = None;
+                self.control_wanted = false;
                 self.control_denial = Some(
                     message
                         .reason
@@ -607,6 +653,14 @@ impl RemoteSession {
         self.typing_refusal = typing.map(|code| (code.to_string(), Instant::now()));
         self.ended_reason = ended.map(str::to_string);
         self.phone_screen = Some((1080, 2400));
+    }
+
+    /// Tests: `screen-ready` arrived `by` ago.
+    #[cfg(test)]
+    pub(super) fn age_ready(&mut self, by: Duration) {
+        if let Some(at) = &mut self.ready_at {
+            *at -= by;
+        }
     }
 
     /// Tests: this session's clocks as if `by` more had passed.
@@ -687,6 +741,8 @@ impl RemoteSession {
         self.control_denial = None;
         self.typing_refusal = None;
         self.ended_reason = None;
+        self.control_wanted = false;
+        self.ready_at = None;
     }
 
     /// Ends the view this computer asked for as the person closing it.

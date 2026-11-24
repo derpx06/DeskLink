@@ -284,6 +284,7 @@ pub(super) fn handle_peer_envelope(
                 wire.clone(),
                 peer.clone(),
                 request,
+                message.want_control == Some(true),
             );
             if started.is_ok() {
                 connection_log::record(&wire.peer_device_id, ConnectionEvent::ScreenViewStarted);
@@ -435,7 +436,9 @@ pub(super) fn handle_peer_envelope(
                     session.state(),
                     remote_session::SessionState::Controlling
                         | remote_session::SessionState::RequestingControl
-                ) {
+                ) || session.control_pending_push()
+                {
+                    // (Wanted with the view: the phone answers by itself, and the window asks as before only after the grace.)
                     None
                 } else {
                     session.begin_control()?;

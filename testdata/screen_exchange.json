@@ -1,42 +1,132 @@
 {
   "_comment": "desklink.remote-session.v1 screen exchange. Spec: docs/ANY-TO-ANY.md section 4. Both apps pin this file.",
-  "screenOf": { "me": "the message sender's own screen is the video", "you": "the recipient's screen is the video" },
+  "screenOf": {
+    "me": "the message sender's own screen is the video",
+    "you": "the recipient's screen is the video"
+  },
   "messages": {
-    "request-view": { "screenOf": "you", "meaning": "I want to see your screen" },
-    "offer-view": { "screenOf": "me", "meaning": "I offer my screen" }
+    "request-view": {
+      "screenOf": "you",
+      "meaning": "I want to see your screen"
+    },
+    "offer-view": {
+      "screenOf": "me",
+      "meaning": "I offer my screen"
+    }
   },
   "legacyDirections": {
     "_comment": "Old values map only when exactly one side is a phone/tablet. Value is the neutral screenOf as seen from the SENDER's kind.",
-    "fromPhone": { "phone-to-desktop": "me", "desktop-to-phone": "you" },
-    "fromDesktop": { "phone-to-desktop": "you", "desktop-to-phone": "me" },
-    "sameKindPairsUseOnly": ["me", "you"]
+    "fromPhone": {
+      "phone-to-desktop": "me",
+      "desktop-to-phone": "you"
+    },
+    "fromDesktop": {
+      "phone-to-desktop": "you",
+      "desktop-to-phone": "me"
+    },
+    "sameKindPairsUseOnly": [
+      "me",
+      "you"
+    ]
   },
-  "viewerStates": ["Requesting", "WaitingForApproval", "Live", "Declined", "TimedOut", "Stopped"],
-  "timeoutsSeconds": { "requesting": 150, "grantedWithoutScreenReady": 30 },
+  "viewerStates": [
+    "Requesting",
+    "WaitingForApproval",
+    "Live",
+    "Declined",
+    "TimedOut",
+    "Stopped"
+  ],
+  "timeoutsSeconds": {
+    "requesting": 150,
+    "grantedWithoutScreenReady": 30
+  },
   "transitions": [
-    { "from": "Requesting", "on": "view-granted", "to": "WaitingForApproval" },
-    { "from": "Requesting", "on": "view-denied", "to": "Declined" },
-    { "from": "Requesting", "on": "timeout", "to": "TimedOut" },
-    { "from": "WaitingForApproval", "on": "screen-ready", "to": "Live" },
-    { "from": "WaitingForApproval", "on": "view-denied", "to": "Declined" },
-    { "from": "WaitingForApproval", "on": "timeout", "to": "TimedOut" },
-    { "from": "WaitingForApproval", "on": "screen-error", "to": "Stopped" },
-    { "from": "Live", "on": "screen-stopped", "to": "Stopped" },
-    { "from": "Live", "on": "screen-error", "to": "Stopped" },
-    { "from": "Live", "on": "release", "to": "Stopped" }
+    {
+      "from": "Requesting",
+      "on": "view-granted",
+      "to": "WaitingForApproval"
+    },
+    {
+      "from": "Requesting",
+      "on": "view-denied",
+      "to": "Declined"
+    },
+    {
+      "from": "Requesting",
+      "on": "timeout",
+      "to": "TimedOut"
+    },
+    {
+      "from": "WaitingForApproval",
+      "on": "screen-ready",
+      "to": "Live"
+    },
+    {
+      "from": "WaitingForApproval",
+      "on": "view-denied",
+      "to": "Declined"
+    },
+    {
+      "from": "WaitingForApproval",
+      "on": "timeout",
+      "to": "TimedOut"
+    },
+    {
+      "from": "WaitingForApproval",
+      "on": "screen-error",
+      "to": "Stopped"
+    },
+    {
+      "from": "Live",
+      "on": "screen-stopped",
+      "to": "Stopped"
+    },
+    {
+      "from": "Live",
+      "on": "screen-error",
+      "to": "Stopped"
+    },
+    {
+      "from": "Live",
+      "on": "release",
+      "to": "Stopped"
+    }
   ],
   "screenStopped": {
     "_comment": "The holder sends screen-stopped whenever its capture ends, for any cause. `reason` is additive: unknown values render generically, old peers ignore it. The viewer goes Live -> Stopped.",
-    "reasons": ["device_locked", "system", "user"],
+    "reasons": [
+      "device_locked",
+      "system",
+      "user"
+    ],
     "viewerFrameStallMs": 5000
   },
   "pairs": [
-    { "holder": "phone", "viewer": "phone" },
-    { "holder": "phone", "viewer": "tablet" },
-    { "holder": "tablet", "viewer": "phone" },
-    { "holder": "phone", "viewer": "desktop" },
-    { "holder": "desktop", "viewer": "phone" },
-    { "holder": "desktop", "viewer": "desktop" }
+    {
+      "holder": "phone",
+      "viewer": "phone"
+    },
+    {
+      "holder": "phone",
+      "viewer": "tablet"
+    },
+    {
+      "holder": "tablet",
+      "viewer": "phone"
+    },
+    {
+      "holder": "phone",
+      "viewer": "desktop"
+    },
+    {
+      "holder": "desktop",
+      "viewer": "phone"
+    },
+    {
+      "holder": "desktop",
+      "viewer": "desktop"
+    }
   ],
   "rules": [
     "The holder of the screen is asked and obtains capture consent on its own device",
@@ -44,5 +134,495 @@
     "Control needs the controlled device's control grant (on or ask) and the host capability",
     "One video session per peer pair at a time, either direction",
     "A peer's request-view or offer-view is a report of intent, never a command: nothing is captured without the holder's own consent"
-  ]
+  ],
+  "control": {
+    "_comment": "Control comes with the share (docs/ANY-TO-ANY.md section 4, rule 7). `request-view` may carry wantControl:true (absent = false = old behaviour). The holder decides ONCE, when its screen-ready goes out; `decisions` is that table (rules in order: not wanted -> none; not supported -> deny not_supported; grant off -> deny not_allowed; grant ask without `allowed` (the person said yes in the combined prompt, or within memorySeconds) -> deny not_allowed; host capability missing -> deny accessibility_off; else grant). `prompt` is what DeskLink shows the holder's person before the OS dialog (Android holder; `memory` is the control answer remembered for this peer). A desktop holder has no DeskLink prompt: its portal dialog is the prompt, so it decides with grant=ask, allowed=portal gave keyboard+pointer, supported=false only on a view-only desktop.",
+    "wantControlField": "wantControl",
+    "requestView": {
+      "kind": "request-view",
+      "screenOf": "you",
+      "wantControl": true
+    },
+    "reasons": [
+      "accessibility_off",
+      "not_allowed",
+      "not_supported"
+    ],
+    "memorySeconds": 600,
+    "viewerGraceSeconds": 3,
+    "decisions": [
+      {
+        "wanted": false,
+        "grant": "on",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": true,
+        "result": "none"
+      },
+      {
+        "wanted": false,
+        "grant": "ask",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": true,
+        "result": "none"
+      },
+      {
+        "wanted": false,
+        "grant": "off",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": true,
+        "result": "none"
+      },
+      {
+        "wanted": true,
+        "grant": "on",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": true,
+        "result": "grant"
+      },
+      {
+        "wanted": true,
+        "grant": "on",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": false,
+        "result": "deny:accessibility_off"
+      },
+      {
+        "wanted": true,
+        "grant": "on",
+        "allowed": false,
+        "supported": false,
+        "hostCapable": true,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "on",
+        "allowed": false,
+        "supported": false,
+        "hostCapable": false,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": true,
+        "result": "deny:not_allowed"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": false,
+        "result": "deny:not_allowed"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": false,
+        "supported": false,
+        "hostCapable": true,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": false,
+        "supported": false,
+        "hostCapable": false,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": true,
+        "supported": true,
+        "hostCapable": true,
+        "result": "grant"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": true,
+        "supported": true,
+        "hostCapable": false,
+        "result": "deny:accessibility_off"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": true,
+        "supported": false,
+        "hostCapable": true,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "ask",
+        "allowed": true,
+        "supported": false,
+        "hostCapable": false,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "off",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": true,
+        "result": "deny:not_allowed"
+      },
+      {
+        "wanted": true,
+        "grant": "off",
+        "allowed": false,
+        "supported": true,
+        "hostCapable": false,
+        "result": "deny:not_allowed"
+      },
+      {
+        "wanted": true,
+        "grant": "off",
+        "allowed": false,
+        "supported": false,
+        "hostCapable": true,
+        "result": "deny:not_supported"
+      },
+      {
+        "wanted": true,
+        "grant": "off",
+        "allowed": false,
+        "supported": false,
+        "hostCapable": false,
+        "result": "deny:not_supported"
+      }
+    ],
+    "prompts": [
+      {
+        "screen": "on",
+        "control": "on",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "on",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "on",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view-and-control"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "allowed",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "denied",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "allowed",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "denied",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "off",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "off",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "on",
+        "control": "off",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "none"
+      },
+      {
+        "screen": "ask",
+        "control": "on",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "on",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "on",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view-and-control"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "allowed",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "denied",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "allowed",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "denied",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "off",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "off",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "ask",
+        "control": "off",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "view"
+      },
+      {
+        "screen": "off",
+        "control": "on",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "on",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "on",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "allowed",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "denied",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "allowed",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "ask",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "denied",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "off",
+        "wanted": false,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "off",
+        "wanted": true,
+        "hostCapable": true,
+        "memory": "none",
+        "prompt": "deny"
+      },
+      {
+        "screen": "off",
+        "control": "off",
+        "wanted": true,
+        "hostCapable": false,
+        "memory": "none",
+        "prompt": "deny"
+      }
+    ],
+    "viewerRules": [
+      "A viewer that sent wantControl:true shows Controlling when the holder's control-granted arrives, with no request-control of its own",
+      "A viewer waits viewerGraceSeconds after screen-ready for that answer; an old holder never answers, and the viewer then asks as before (view only if refused)",
+      "A control-denied with not_allowed or not_supported is final for the share: the viewer shows why and does not ask again",
+      "Switching between Controlling and View only is local to the viewer and never reaches the holder's person again"
+    ]
+  }
 }

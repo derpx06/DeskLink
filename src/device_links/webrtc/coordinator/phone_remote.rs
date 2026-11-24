@@ -135,6 +135,8 @@ pub(crate) fn start_phone_remote_control(
             .map_err(|_| "DeskLink remote-session lock poisoned".to_string())?;
         let session = open.entry(wire.peer_device_id.clone()).or_default();
         let id = session.begin_view(remote_session::ScreenDirection::PhoneToDesktop);
+        // Control comes with the view whenever the phone allows it: asked here, once.
+        session.want_control_with_view();
         (id, session.next_sequence())
     };
     let mut message = remote_session::ControlMessage::new(
@@ -149,6 +151,7 @@ pub(crate) fn start_phone_remote_control(
         remote_session::ScreenDirection::PhoneToDesktop,
         crate::device_links::caps::legacy_peer(&wire.peer_device_id),
     );
+    message.want_control = Some(true);
     let peer = transport
         .web_rtc_peer
         .as_ref()
@@ -218,6 +221,12 @@ pub(super) fn take_up_phone_offer(
                 remote_session::ScreenDirection::PhoneToDesktop,
                 crate::device_links::caps::legacy_peer(&wire.peer_device_id),
             );
+            request.want_control = Some(true);
+            if let Ok(mut open) = remote_session::sessions().lock() {
+                if let Some(session) = open.get_mut(&wire.peer_device_id) {
+                    session.want_control_with_view();
+                }
+            }
             crate::device_links::daemon::push_event(
                 events,
                 DaemonEvent::PhoneScreenOffered {
@@ -271,6 +280,11 @@ pub(crate) fn request_phone_control(
         if session.state() != remote_session::SessionState::Viewing
             || session.direction() != Some(remote_session::ScreenDirection::PhoneToDesktop)
         {
+            return Ok(());
+        }
+        // The phone answers `wantControl` right after screen-ready, and a refusal
+        // for good (not allowed, cannot be controlled) is not asked again.
+        if session.control_pending_push() || session.control_refused_for_good() {
             return Ok(());
         }
         let Some(session_id) = session.remote_session_id().map(str::to_string) else {

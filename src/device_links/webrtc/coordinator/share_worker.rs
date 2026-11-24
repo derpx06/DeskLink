@@ -253,6 +253,7 @@ pub(super) fn start_desktop_portal_session(
     wire: WebRtcWireBinding,
     peer: Arc<dyn PeerBackend>,
     request: crate::device_links::webrtc::screen::ScreenRequest,
+    want_control: bool,
 ) -> Result<(), String> {
     use std::sync::atomic::Ordering;
 
@@ -306,6 +307,7 @@ pub(super) fn start_desktop_portal_session(
                 receiver,
                 (done_sender, previous_done),
                 request,
+                want_control,
             )
         });
     if let Err(error) = spawned {
@@ -315,6 +317,82 @@ pub(super) fn start_desktop_portal_session(
         ));
     }
     Ok(())
+}
+
+/// The control answer pushed right after `screen-ready` for a `request-view{wantControl}`
+/// (`core::remote_message::control_decision`): this computer has no DeskLink prompt of its
+/// own, its portal dialog is the prompt (`grant` ask, `allowed` = keyboard and pointer were
+/// granted), and a desktop that can only show its screen is `not_supported`.
+fn push_control_answer(
+    device_id: &str,
+    session_id: &str,
+    attempt_id: &str,
+    wire: &WebRtcWireBinding,
+    peer: &dyn PeerBackend,
+    can_control: bool,
+) {
+    use crate::core::remote_message::{control_decision, ControlDecision};
+    let decision = control_decision(
+        true,
+        crate::device_links::permissions::model::Grant::Ask,
+        can_control,
+        crate::platform::note("share").is_none(),
+        true,
+    );
+    let now = now_millis();
+    let message = remote_session::sessions().lock().ok().and_then(|mut open| {
+        let session = open.get_mut(device_id)?;
+        if session.remote_session_id() != Some(session_id) {
+            return None;
+        }
+        let kind = match decision {
+            ControlDecision::None => return None,
+            ControlDecision::Deny(_) => remote_session::ControlKind::ControlDenied,
+            ControlDecision::Grant => remote_session::ControlKind::ControlGranted,
+        };
+        let lease_id = Uuid::new_v4().to_string();
+        let expires_at = now + remote_session::LEASE_LIFETIME.as_millis() as i64;
+        if decision == ControlDecision::Grant {
+            // Viewing -> authorizing -> controlled, as for a request the viewer made.
+            let request = remote_session::ControlMessage::new(
+                remote_session::ControlKind::RequestControl,
+                attempt_id,
+                wire,
+                session_id,
+                session.next_sequence(),
+                now,
+            );
+            session.accept(&request, now).ok()?;
+            session
+                .grant_peer_control(lease_id.clone(), wire.peer_device_id.clone(), expires_at)
+                .ok()?;
+            crate::device_links::connection_log::record(
+                device_id,
+                crate::device_links::connection_log::ConnectionEvent::ScreenControlStarted,
+            );
+        }
+        let mut message = remote_session::ControlMessage::new(
+            kind,
+            attempt_id,
+            wire,
+            session_id,
+            session.next_sequence(),
+            now_millis(),
+        );
+        match decision {
+            ControlDecision::Grant => {
+                message.lease_id = Some(lease_id);
+                message.owner_device_id = Some(wire.peer_device_id.clone());
+                message.lease_expires_at = Some(expires_at);
+            }
+            ControlDecision::Deny(reason) => message.reason = Some(reason.to_string()),
+            ControlDecision::None => {}
+        }
+        Some(message)
+    });
+    if let Some(message) = message {
+        let _ = send_remote_session_message(peer, wire, &message);
+    }
 }
 
 /// One desktop-screen share: consent, capture, input dispatch, teardown.
@@ -330,6 +408,7 @@ fn run_desktop_portal_worker(
     receiver: mpsc::Receiver<DesktopPortalCommand>,
     (done, previous_done): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
     request: crate::device_links::webrtc::screen::ScreenRequest,
+    want_control: bool,
 ) {
     use std::sync::atomic::Ordering;
 
@@ -613,6 +692,12 @@ fn run_desktop_portal_worker(
     crate::device_links::webrtc::audio_session::begin_screen(&device_id);
     if send_remote_session_message(&*peer, &wire, &ready).is_err() {
         return;
+    }
+    // The viewer wanted control with the view: the portal dialog just answered it
+    // (keyboard and pointer granted or not), so the answer goes out now, with no
+    // second request from the viewer.
+    if want_control {
+        push_control_answer(&device_id, &session_id, &attempt_id, &wire, &*peer, can_control);
     }
     // The screen's sound goes with it (one audio path, ended with the share).
     if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {

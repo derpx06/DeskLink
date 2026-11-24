@@ -269,6 +269,9 @@ pub struct ControlMessage {
     /// `request-view` / `screen-ready` (F2): "mirror" or "extend" (a second
     /// display sized `screenWidth`×`screenHeight`). Absent means mirror.
     pub display: Option<String>,
+    /// `request-view`: the viewer also wants control with the view (additive;
+    /// absent is false, the old behaviour). Only ever `Some(true)` on the wire.
+    pub want_control: Option<bool>,
 }
 
 impl ControlKind {
@@ -358,6 +361,7 @@ impl ControlMessage {
             mime_type: None,
             pages: None,
             display: None,
+            want_control: None,
         }
     }
 
@@ -426,6 +430,9 @@ impl ControlMessage {
         }
         if let Some(fps) = self.fps {
             root.insert("fps".into(), Value::from(fps));
+        }
+        if self.want_control == Some(true) {
+            root.insert("wantControl".into(), Value::from(true));
         }
         if let Some(action) = &self.action {
             root.insert("action".into(), Value::from(action.clone()));
@@ -527,6 +534,10 @@ impl ControlMessage {
             mime_type: optional_text("mimeType"),
             pages: number("pages").map(|value| value.clamp(-1, 10_000) as i32),
             display: optional_text("display"),
+            want_control: object
+                .get("wantControl")
+                .and_then(Value::as_bool)
+                .filter(|wanted| *wanted),
         })
     }
 
@@ -639,5 +650,48 @@ impl ControlMessage {
             }
         }
         Ok(())
+    }
+}
+
+/// What a holder does about the control a viewer wanted with its view
+/// (`request-view{wantControl}`), decided once when `screen-ready` goes out.
+/// Pinned by the `control.decisions` table of `testdata/screen_exchange.json`
+/// (mirrored by `ScreenExchange.controlDecision` on Android).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlDecision {
+    /// Nothing was wanted: no answer is sent.
+    None,
+    /// `control-granted`.
+    Grant,
+    /// View only, with this `control-denied` reason.
+    Deny(&'static str),
+}
+
+pub const CONTROL_ACCESSIBILITY_OFF: &str = "accessibility_off";
+pub const CONTROL_NOT_ALLOWED: &str = "not_allowed";
+pub const CONTROL_NOT_SUPPORTED: &str = "not_supported";
+
+/// The control table, in order: not wanted -> none; not `supported` -> not_supported;
+/// grant `off` -> not_allowed; grant `ask` without `allowed` (the person said yes
+/// in the prompt that was shown) -> not_allowed; no `host_capable` -> accessibility_off;
+/// else grant.
+pub fn control_decision(
+    wanted: bool,
+    grant: crate::permissions::model::Grant,
+    allowed: bool,
+    supported: bool,
+    host_capable: bool,
+) -> ControlDecision {
+    use crate::permissions::model::Grant;
+    if !wanted {
+        ControlDecision::None
+    } else if !supported {
+        ControlDecision::Deny(CONTROL_NOT_SUPPORTED)
+    } else if grant == Grant::Off || (grant == Grant::Ask && !allowed) {
+        ControlDecision::Deny(CONTROL_NOT_ALLOWED)
+    } else if !host_capable {
+        ControlDecision::Deny(CONTROL_ACCESSIBILITY_OFF)
+    } else {
+        ControlDecision::Grant
     }
 }

@@ -1198,4 +1198,124 @@ mod screen_exchange {
         );
         assert_eq!(b.direction(), None);
     }
+
+    // ---- control comes with the share (`control` block of the fixture) ----
+
+    #[test]
+    fn the_control_decision_table_matches_the_fixture() {
+        use crate::core::remote_message::{control_decision, ControlDecision};
+        use crate::device_links::permissions::model::Grant;
+        let f = fixture();
+        let rows = f["control"]["decisions"].as_array().unwrap();
+        assert!(rows.len() > 10);
+        for row in rows {
+            let grant = match row["grant"].as_str().unwrap() {
+                "on" => Grant::On,
+                "ask" => Grant::Ask,
+                _ => Grant::Off,
+            };
+            let got = match control_decision(
+                row["wanted"].as_bool().unwrap(),
+                grant,
+                row["allowed"].as_bool().unwrap(),
+                row["supported"].as_bool().unwrap(),
+                row["hostCapable"].as_bool().unwrap(),
+            ) {
+                ControlDecision::None => "none".to_string(),
+                ControlDecision::Grant => "grant".to_string(),
+                ControlDecision::Deny(reason) => format!("deny:{reason}"),
+            };
+            assert_eq!(got, row["result"].as_str().unwrap(), "{row}");
+        }
+        assert_eq!(
+            f["control"]["viewerGraceSeconds"].as_u64().unwrap(),
+            super::super::session::CONTROL_GRACE.as_secs()
+        );
+        assert_eq!(f["control"]["memorySeconds"].as_u64().unwrap(), 600);
+    }
+
+    #[test]
+    fn want_control_rides_request_view_and_an_old_message_reads_as_not_wanted() {
+        let id = Uuid::new_v4().to_string();
+        let mut m = message(ControlKind::RequestView, &id);
+        m.screen_of = Some(ScreenOf::You);
+        let plain = String::from_utf8(m.to_json()).unwrap();
+        assert!(!plain.contains("wantControl"));
+        assert_eq!(ControlMessage::from_json(plain.as_bytes()).unwrap().want_control, None);
+        m.want_control = Some(true);
+        let wanted = String::from_utf8(m.to_json()).unwrap();
+        let sample = &fixture()["control"]["requestView"];
+        assert_eq!(sample["wantControl"], Value::Bool(true));
+        assert!(wanted.contains("\"wantControl\":true"));
+        assert_eq!(
+            ControlMessage::from_json(wanted.as_bytes()).unwrap().want_control,
+            Some(true)
+        );
+    }
+
+    /// A viewer that sent `wantControl`: the holder's push after screen-ready is
+    /// control with no request of its own; its denial for good is not asked again;
+    /// an old holder that never answers is asked as before after the grace.
+    #[test]
+    fn the_holders_push_gives_control_without_a_request_and_a_denial_is_final() {
+        let (mut viewer, id) = {
+            let mut viewer = RemoteSession::new();
+            let id = viewer.begin_view(ScreenDirection::PhoneToDesktop);
+            viewer.want_control_with_view();
+            viewer.accept(&from_holder(ControlKind::ViewGranted, &id), 1_000).unwrap();
+            viewer.accept(&from_holder(ControlKind::ScreenReady, &id), 1_000).unwrap();
+            (viewer, id)
+        };
+        assert!(viewer.control_pending_push(), "waiting for the holder's answer");
+        let mut granted = from_holder(ControlKind::ControlGranted, &id);
+        granted.lease_id = Some("lease".into());
+        granted.lease_expires_at = Some(i64::MAX / 2);
+        viewer.accept(&granted, 1_000).unwrap();
+        assert_eq!(viewer.state(), SessionState::Controlling);
+        assert!(!viewer.control_pending_push());
+
+        // A denial for good: no further asking, the reason stays for the window.
+        let (mut refused, rid) = {
+            let mut v = RemoteSession::new();
+            let rid = v.begin_view(ScreenDirection::PhoneToDesktop);
+            v.want_control_with_view();
+            v.accept(&from_holder(ControlKind::ScreenReady, &rid), 1_000).unwrap();
+            (v, rid)
+        };
+        let mut denied = from_holder(ControlKind::ControlDenied, &rid);
+        denied.reason = Some("not_allowed".into());
+        refused.accept(&denied, 1_000).unwrap();
+        assert_eq!(refused.state(), SessionState::Viewing);
+        assert!(refused.control_refused_for_good());
+        assert!(!refused.control_pending_push());
+
+        // No answer ever (an older holder): the grace ends and the window asks as before.
+        let mut old = RemoteSession::new();
+        let oid = old.begin_view(ScreenDirection::PhoneToDesktop);
+        old.want_control_with_view();
+        old.accept(&from_holder(ControlKind::ScreenReady, &oid), 1_000).unwrap();
+        assert!(old.control_pending_push());
+        old.age_ready(super::super::session::CONTROL_GRACE + Duration::from_secs(1));
+        assert!(!old.control_pending_push());
+        // An unwanted view never held a grant back.
+        let (plain, _) = viewer_in("Live");
+        assert!(!plain.control_pending_push());
+    }
+
+    /// The desktop holder's push (`share_worker::push_control_answer`) walks the session the way a viewer's
+    /// own request would: Viewing -> authorizing -> the phone controls, with a lease only the phone owns.
+    #[test]
+    fn a_desktop_holder_can_grant_control_to_a_viewer_that_never_asked() {
+        let mut holder = RemoteSession::new();
+        let id = holder.begin_view(ScreenDirection::DesktopToPhone);
+        let mut ready = message(ControlKind::ScreenReady, &id);
+        ready.direction = Some(ScreenDirection::DesktopToPhone);
+        holder.accept(&ready, 1_000).unwrap();
+        let request = message(ControlKind::RequestControl, &id);
+        holder.accept(&request, 1_000).unwrap();
+        holder
+            .grant_peer_control("lease".into(), "phone".into(), i64::MAX / 2)
+            .unwrap();
+        assert_eq!(holder.state(), SessionState::PeerControlling);
+    }
 }
