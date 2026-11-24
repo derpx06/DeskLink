@@ -44,11 +44,20 @@ object DeviceHelper {
     private val NAME_INVALID_CHARACTERS_REGEX = "[\"',;:.!?()\\[\\]<>]".toRegex()
     const val MAX_DEVICE_NAME_LENGTH = 32
 
+    /**
+     * A tablet is 600 dp or more on its short side (Android's own rule). The system resources' screenLayout bucket
+     * alone read "normal" in this process on the Xiaomi Pad 7 (800 dp, xlarge), so it announced itself as a phone and
+     * every other device wrote "Phone screen" for it (2026-11-25).
+     */
     val isTablet: Boolean by lazy {
         val config = Resources.getSystem().configuration
-        //This assumes that the values for the screen sizes are consecutive, so XXLARGE > XLARGE > LARGE
-        ((config.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK) >= Configuration.SCREENLAYOUT_SIZE_LARGE)
+        val metrics = Resources.getSystem().displayMetrics
+        val smallestDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
+        isTabletBySize(smallestDp, config.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK)
     }
+
+    internal fun isTabletBySize(smallestWidthDp: Float, screenLayoutSize: Int): Boolean =
+        smallestWidthDp >= 600f || screenLayoutSize >= Configuration.SCREENLAYOUT_SIZE_LARGE
 
     val isTv: Boolean by lazy {
         val uiMode = Resources.getSystem().configuration.uiMode
