@@ -1,6 +1,7 @@
 package org.desklink.mobile.webrtc
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.webrtc.RTCStats
@@ -114,5 +115,12 @@ class WebRtcConnectionStatsTest {
         assertEquals(720, nextCaptureLongSide(960))
         assertEquals(720, nextCaptureLongSide(800))
         assertNull(nextCaptureLongSide(720))
+    }
+
+    @Test
+    fun aTabletCaptureStaysUnderTheEncoderPixelBudgetAndAPhoneIsUnchanged() {
+        assertEquals(1920, startCaptureLongSide(1080, 2400))
+        assertTrue(startCaptureLongSide(2136, 3200) in 1640..1645)
+        assertEquals(1280, startCaptureLongSide(1280, 800))
     }
 }

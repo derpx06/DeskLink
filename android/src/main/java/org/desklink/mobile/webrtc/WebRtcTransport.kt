@@ -128,6 +128,20 @@ internal fun minScreenBitrate(lan: Boolean): Int = if (lan) 4_000_000 else 300_0
  */
 internal fun maxScreenBitrate(lan: Boolean): Int = if (lan) 24_000_000 else 8_000_000
 
+/**
+ * The capture long side a share starts at: 1920, but never more than [MAX_CAPTURE_PIXELS] in the frame. A phone
+ * (864x1920 = 1.66 MP) is unchanged; a tablet (1281x1920 = 2.46 MP) went to c2.qti.avc at 20 Mbps and logged
+ * "Dropped frame, encoder queue full" about 8 times a second, which is the viewer's lag (Xiaomi Pad 7, 2026-11-24).
+ */
+internal fun startCaptureLongSide(width: Int, height: Int): Int {
+    val long = maxOf(width, height, 1)
+    val short = minOf(width, height).coerceAtLeast(1)
+    val bySize = Math.sqrt(MAX_CAPTURE_PIXELS.toDouble() * long / short).toInt()
+    return minOf(CAPTURE_LONG_SIDES.first(), long, maxOf(bySize, CAPTURE_LONG_SIDES.last()))
+}
+
+internal const val MAX_CAPTURE_PIXELS = 1_800_000
+
 /** The capture long side to retry at after the encoder failed at [current]; null to give up. */
 internal fun nextCaptureLongSide(current: Int): Int? = CAPTURE_LONG_SIDES.firstOrNull { it < current }
 
@@ -694,7 +708,7 @@ class WebRtcTransport(
                 context,
                 if (org.desklink.mobile.BuildConfig.DEBUG) firstFrameLogged(observer) else observer,
             )
-            val longSide = minOf(CAPTURE_LONG_SIDES.first(), maxOf(width, height, 1))
+            val longSide = startCaptureLongSide(width, height)
             captureLongSide.set(longSide)
             DeskLinkVideoEncoderFactories.setFailureListener(encoderFailureListener)
             val (w, h) = captureSize(longSide)
