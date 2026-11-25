@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeskLink: your phone and computer, working as one</title>
+<meta name="description" content="DeskLink connects your Android devices and your Linux computer directly: screen sharing with sound, remote control, files, clipboard, notifications, notes and terminals. No account, no cloud.">
+<meta name="theme-color" content="#b8620a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<meta property="og:title" content="DeskLink">
+<meta property="og:description" content="Your phone, tablet and computer, working as one. No account. No cloud.">
+<meta property="og:type" content="website">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="#top"><img src="icon.svg" alt="" width="30" height="30">DeskLink</a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a>
+    <a class="btn" href="#download">Download</a>
+  </nav>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow">Free · Open source · No account</span>
+    <h1>Your phone and your computer, working as one.</h1>
+    <p class="lead">See and control each other's screens, move files, share the clipboard, answer notifications, and open a terminal, directly between your own devices. Nothing goes through a cloud.</p>
+    <div class="cta"><a class="btn" href="#download">Get DeskLink</a><a class="btn ghost" href="#features">See what it does</a></div>
+    <p class="fine">Linux desktop (GNOME, KDE Plasma and more) and Android 7.0 or newer. Version 0.3.0 beta.</p>
+  </div>
+  <div class="scene" role="img" aria-label="Illustration of a computer window and a phone linked together">
+    <div class="laptop"><div class="bar"><i></i><i></i><i></i></div>
+      <div class="body"><div class="side"><b></b><b></b><b></b><b></b></div>
+      <div class="main"><div class="tile">Screen</div><div class="tile">Files</div><div class="tile">Clipboard</div><div class="tile">Terminal</div></div></div></div>
+    <div class="link"></div>
+    <div class="phone"><div class="pill on"></div><div class="pill"></div><div class="pill"></div><div class="pill"></div></div>
+  </div>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2>Everything between your devices, in one place.</h2>
+  <p class="sub">Each feature is on only when both devices can do it. When one cannot, it is greyed out and says why, never hidden and never half-working.</p>
+  <div class="grid">
+    <div class="card"><div class="ico">🖥</div><h3>Screen sharing, with sound</h3><p>Watch a device's screen with low latency, in either direction. The sound comes along, once, never doubled.</p></div>
+    <div class="card"><div class="ico">🖱</div><h3>Remote control</h3><p>Control the other device's pointer and keyboard once its owner approves it. Permission is asked once and is easy to take back.</p></div>
+    <div class="card"><div class="ico">📁</div><h3>Files and Bucket</h3><p>Send files either way, large ones included, with resume. Bucket is a folder kept in step across your devices.</p></div>
+    <div class="card"><div class="ico">📋</div><h3>Clipboard and sharing</h3><p>Copy on one device, paste on another. Share text and links with one tap.</p></div>
+    <div class="card"><div class="ico">🔔</div><h3>Notifications</h3><p>Phone notifications appear on the desktop, with replies and actions.</p></div>
+    <div class="card"><div class="ico">⌨</div><h3>Shared terminals</h3><p>Open a terminal on your computer from your phone, or start Claude Code or Codex there with one tap.</p></div>
+    <div class="card"><div class="ico">📝</div><h3>Notes and snippets</h3><p>Notes with checklists and images stay in step on all your devices.</p></div>
+    <div class="card"><div class="ico">📞</div><h3>Contacts and calls</h3><p>See who is calling and read your contacts on the computer.</p></div>
+    <div class="card"><div class="ico">🎵</div><h3>Media, battery, find my phone</h3><p>Control playback both ways, see battery status, ring a lost phone, lock and unlock from your phone.</p></div>
+  </div>
+</div></section>
+
+<section class="alt" id="how"><div class="wrap">
+  <h2>Pair once. Then it just works.</h2>
+  <p class="sub">Devices find each other on your Wi-Fi and connect directly.</p>
+  <ol class="steps">
+    <li><h3>Install</h3><p>Put DeskLink on your computer and on your phone.</p></li>
+    <li><h3>Scan a code</h3><p>Open Add device on one, scan the code with the other. That is the whole pairing.</p></li>
+    <li><h3>Use it</h3><p>Everything you paired appears in one list, with what each device may do.</p></li>
+  </ol>
+</div></section>
+
+<section id="privacy"><div class="wrap two">
+  <div>
+    <h2>Private by design.</h2>
+    <p class="sub">Your screen, files and clipboard are yours. DeskLink keeps them between your own devices.</p>
+  </div>
+  <ul class="checks">
+    <li><strong>No account, no sign-in, no analytics.</strong></li>
+    <li>Pairing pins each device's certificate. Features travel only over authenticated, encrypted connections between your devices.</li>
+    <li>Works on your own network. Version 0.3 is LAN-only, so nothing leaves your home.</li>
+    <li>The update check is one anonymous request a day for a signed file. No name, device ID or pairing data is sent, and you can turn it off.</li>
+    <li>Open source under GPL-3.0-or-later, so you can read exactly what it does.</li>
+  </ul>
+</div></section>
+
+<section class="alt" id="download"><div class="wrap">
+  <h2>Download</h2>
+  <p class="sub">DeskLink 0.3.0 beta. You need it on both devices you want to connect.</p>
+  <div class="dl">
+    <div class="card"><h3>Linux desktop</h3>
+      <p>Flatpak bundle, tarball and relay from the release page. Arch and Manjaro users can use the AUR.</p>
+      <pre>flatpak install --user ./desklink-0.3.0-x86_64.flatpak
+yay -S desklink
+nix run github:derpx06/DeskLink</pre>
+      <p style="margin-top:14px"><a class="btn" href="https://github.com/derpx06/DeskLink/releases">Releases on GitHub</a></p></div>
+    <div class="card"><h3>Android</h3>
+      <p>Android 7.0 or newer. Install the app from the same release page, then open it and tap Add device.</p>
+      <p style="margin-top:14px"><a class="btn ghost" href="https://github.com/derpx06/DeskLink/releases">Releases on GitHub</a></p></div>
+  </div>
+  <h3 style="margin:34px 0 12px">Linux support</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Desktop</th><th>Sees the phone's screen</th><th>Phone controls it</th></tr></thead>
+    <tbody>
+    <tr><td>GNOME, KDE Plasma</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Cinnamon, MATE, Xfce and other X11 desktops</td><td>Yes</td><td>Yes, after approving the phone at the desk</td></tr>
+    <tr><td>COSMIC, Sway, Hyprland</td><td>Yes (view only)</td><td>No (no remote desktop portal)</td></tr>
+    </tbody></table></div>
+  <p class="fine">Packages: Debian 13, Ubuntu 24.04 and newer, Fedora 43 and newer, openSUSE Tumbleweed, Arch, Nix. Run <code>desklink --check</code> to see what works on your computer.</p>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>Questions</h2>
+  <details><summary>Does it work away from home?</summary><p>Not in 0.3: it connects over your Wi-Fi network. A relay for use away from home is built but switched off in this release.</p></details>
+  <details><summary>Is it related to KDE Connect?</summary><p>It grew out of it, but it is a separate product that does not talk to KDE Connect devices.</p></details>
+  <details><summary>What does it cost?</summary><p>Nothing. It is free software under the GPL.</p></details>
+  <details><summary>Why is a feature greyed out?</summary><p>The other device cannot do it, for example a tablet has no terminal to share. It says so on the button and never hides it.</p></details>
+  <details><summary>Does it install anything by itself?</summary><p>No. It tells you when a newer version exists and shows the right way to update for how you installed it.</p></details>
+  <details><summary>Where do I report a problem?</summary><p>On the <a href="https://github.com/derpx06/DeskLink/issues">issue tracker</a>. This is a beta and feedback shapes it.</p></details>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>© DeskLink contributors · GPL-3.0-or-later</span>
+  <span><a href="https://github.com/derpx06/DeskLink">Source</a> · <a href="https://github.com/derpx06/DeskLink/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/derpx06/DeskLink/issues">Issues</a></span>
+</div></footer>
+</body>
+</html>
