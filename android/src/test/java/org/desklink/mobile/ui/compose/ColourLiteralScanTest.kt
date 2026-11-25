@@ -25,7 +25,7 @@ class ColourLiteralScanTest {
      */
     private val gradientFiles = setOf(
         "ui/compose/DeskLinkTheme.kt", "ui/compose/Accent.kt", "ui/compose/Gradients.kt", "plugins/folders/BucketUi.kt", "ui/compose/screen/transfers/FilesDesign.kt", // slice B: file-tile art built from tokens
-         "ui/compose/Atmosphere.kt",
+         "ui/compose/Atmosphere.kt", "ui/compose/components/FrostedBar.kt",
         "ui/compose/components/Surfaces.kt", "ui/compose/components/DeskLinkComponents.kt", "ui/compose/components/DesignParts.kt",
         "ui/compose/shell/TabsShell.kt", "ui/compose/screen/home/HomeMediaUi.kt",
         "plugins/mousepad/DeskControls.kt", "plugins/terminal/TerminalChrome.kt",
