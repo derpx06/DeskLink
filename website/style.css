@@ -73,3 +73,14 @@ footer a{color:var(--dim)}
 @media(max-width:860px){.hero .wrap,.two,.dl{grid-template-columns:1fr}.grid,.steps{grid-template-columns:1fr 1fr}.scene{height:340px}nav a:not(.btn){display:none}}
 @media(max-width:560px){.grid,.steps{grid-template-columns:1fr}section{padding:52px 0}.hero{padding-top:44px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+section[id]{scroll-margin-top:72px}
+h1,h2,h3{text-wrap:balance}
+p,li{text-wrap:pretty}
+code{font:.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface2);padding:1px 6px;border-radius:6px}
+::selection{background:var(--accent);color:var(--accent-ink)}
+.skip{position:absolute;left:-999px;top:8px;background:var(--accent);color:var(--accent-ink);padding:8px 14px;border-radius:8px;z-index:10}
+.skip:focus{left:8px}
+.btn:active{transform:translateY(1px)}
+summary:hover{color:var(--accent)}
+.dl>*{min-width:0}pre{max-width:100%}
