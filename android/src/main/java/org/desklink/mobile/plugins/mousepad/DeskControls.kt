@@ -159,6 +159,9 @@ fun DeskControls(
     onRight: () -> Unit,
     onKeyboard: () -> Unit,
     onMore: () -> Unit,
+    /** "Screen 2 of 3" while the computer shares more than one screen; tapping it shows the next. Null = one screen. */
+    screenLabel: String? = null,
+    onSwitchScreen: () -> Unit = {},
     /** Why control was refused (the desk's portal, a password), shown inside the notice. */
     reason: String? = null,
     /** The strip is shown (not dismissed, not timed out); it also vanishes by itself the moment control is granted. */
@@ -308,6 +311,7 @@ fun DeskControls(
                                 PillText(stringResource(R.string.remote_left_click), input, description = stringResource(R.string.remote_left_click_description), onClick = onLeft)
                                 PillText(stringResource(R.string.remote_right_click), input, description = stringResource(R.string.remote_right_click_description), onClick = onRight)
                             }
+                            screenLabel?.let { PillText(it, true, description = stringResource(R.string.remote_switch_screen), onClick = onSwitchScreen) }
                             ToolChip(R.drawable.sym_keyboard, stringResource(R.string.remote_key_keyboard), enabled = input, onClick = onKeyboard)
                             if (!compact) {
                                 // Switches with fixed names: a screen reader says "Desk sound, on", not a label that flips with the state.

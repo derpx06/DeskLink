@@ -884,6 +884,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 onSound = onSoundToggle,
                 keys = { if (keyboardUp) KeyBar(input, onUsed = touch) },
                 onMore = { touch(); more = true },
+                screenLabel = screenControlPlugin()?.takeIf { it.remoteScreenCount > 1 }?.let { stringResource(R.string.remote_screen_of, it.remoteScreenIndex + 1, it.remoteScreenCount) },
+                onSwitchScreen = { touch(); DeskLinkApplication.getInstance().switchRemoteScreen(deviceId) },
                 reason = denial,
                 noticeVisible = dismissedKey != noticeKey,
                 onDismissNotice = { dismissedKey = noticeKey },

@@ -41,6 +41,8 @@ class ScreenControlPlugin : Plugin() {
 
     /** How many screens the desktop shares; above one, the view can switch. */
     var remoteScreenCount by mutableStateOf(1)
+    /** Which of the computer's screens is showing (0-based); a desktop that does not say starts at 0 and the phone counts its own switches. */
+    var remoteScreenIndex by mutableStateOf(0)
 
     /** F2: what the desk is showing — "extend" (a virtual monitor of this view's size) or "mirror". */
     var remoteDisplay by mutableStateOf(ScreenDisplay.MIRROR)
@@ -220,13 +222,14 @@ class ScreenControlPlugin : Plugin() {
         extendNotice = context.getString(R.string.remote_extend_unsupported, device.name)
     }
 
-    fun onRemoteScreenReady(width: Int?, height: Int?, screenCount: Int? = null, display: String? = null) {
+    fun onRemoteScreenReady(width: Int?, height: Int?, screenCount: Int? = null, display: String? = null, screenIndex: Int? = null) {
         remoteDisplay = if (display == ScreenDisplay.EXTEND) ScreenDisplay.EXTEND else ScreenDisplay.MIRROR
         if (width != null && height != null) {
             remoteScreenWidth = width
             remoteScreenHeight = height
         }
         if (screenCount != null) remoteScreenCount = screenCount
+        if (screenIndex != null) remoteScreenIndex = screenIndex
         if (!frameSeen.get()) {
             latestStatus = context.getString(R.string.remote_screen_waiting_frame)
         }

@@ -111,6 +111,8 @@ data class WebRtcRemoteSessionControlMessage(
     val editable: Boolean? = null,
     /** `screen-ready`: how many screens the desktop shares. */
     val screenCount: Int? = null,
+    /** `screen-ready`: which of them is showing (0-based); absent from older desktops. */
+    val screenIndex: Int? = null,
     /** `request-view` / `request-control`: the desktop's session password, when one is known
      * (see [SessionPassword]). Omitted, never empty. */
     val password: String? = null,
@@ -211,6 +213,7 @@ data class WebRtcRemoteSessionControlMessage(
             screenRotation?.let { value.put("screenRotation", it) }
             editable?.let { value.put("editable", it) }
             screenCount?.let { value.put("screenCount", it) }
+            screenIndex?.let { value.put("screenIndex", it) }
             password?.takeIf(String::isNotEmpty)?.let { value.put("password", it) }
             maxDimension?.let { value.put("maxDimension", it) }
             fps?.let { value.put("fps", it) }
@@ -273,6 +276,7 @@ data class WebRtcRemoteSessionControlMessage(
                 screenRotation = value.takeIf { it.has("screenRotation") }?.getInt("screenRotation"),
                 editable = value.takeIf { it.has("editable") }?.getBoolean("editable"),
                 screenCount = value.takeIf { it.has("screenCount") }?.getInt("screenCount")?.coerceIn(0, 16),
+                screenIndex = value.takeIf { it.has("screenIndex") }?.getInt("screenIndex")?.coerceIn(0, 15),
                 password = value.optString("password").takeIf(String::isNotEmpty),
                 maxDimension = value.takeIf { it.has("maxDimension") }?.getInt("maxDimension"),
                 fps = value.takeIf { it.has("fps") }?.getInt("fps"),

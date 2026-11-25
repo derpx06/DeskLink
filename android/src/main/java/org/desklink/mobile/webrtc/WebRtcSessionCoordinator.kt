@@ -2282,7 +2282,7 @@ class WebRtcSessionCoordinator(
                     // one-time onAddTrack alone lost it to a plugin reload, and
                     // the desktop's picture decoded but was never shown.
                     transport?.remoteVideoTrack()?.let { track -> screen?.onRemoteVideoTrack(track) }
-                    screen?.onRemoteScreenReady(message.screenWidth, message.screenHeight, message.screenCount, message.display)
+                    screen?.onRemoteScreenReady(message.screenWidth, message.screenHeight, message.screenCount, message.display, message.screenIndex)
                     if (message.neutral) {
                         if (message.kind == WebRtcRemoteSessionControlKind.VIEW_GRANTED) scheduleGrantedTimeout(message.remoteSessionId)
                         else requestShareSoundLocked()
