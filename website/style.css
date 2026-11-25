@@ -27,18 +27,18 @@ h3{font-size:19px;margin:0 0 6px}
 .fine{font-size:14px;color:var(--dim);margin-top:14px}
 /* the device scene is drawn, not photographed: no invented screenshots */
 .scene{position:relative;height:380px}
-.laptop{position:absolute;left:0;top:30px;width:78%;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.laptop{position:absolute;left:0;top:40px;width:70%;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
 .laptop .bar{height:30px;background:var(--surface2);display:flex;gap:6px;align-items:center;padding:0 12px}
 .laptop .bar i{width:9px;height:9px;border-radius:50%;background:var(--line)}
-.laptop .body{display:grid;grid-template-columns:90px 1fr;height:230px}
+.laptop .body{display:grid;grid-template-columns:64px 1fr;height:190px}
 .laptop .side{background:var(--bg2);padding:12px;display:grid;gap:8px;align-content:start}
 .laptop .side b{height:10px;border-radius:5px;background:var(--line)}.laptop .side b:first-child{background:var(--accent);opacity:.8}
 .laptop .main{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
 .laptop .tile{height:58px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);padding:10px;font-size:12px;color:var(--dim)}
-.phone{position:absolute;right:2%;bottom:0;width:36%;aspect-ratio:9/18.5;background:var(--surface);border:6px solid var(--text);border-radius:30px;box-shadow:var(--shadow);padding:16px 12px;display:grid;gap:8px;align-content:start;font-size:12px;color:var(--dim)}
+.phone{position:absolute;right:0;bottom:0;width:31%;aspect-ratio:9/18.5;background:var(--surface);border:6px solid var(--text);border-radius:30px;box-shadow:var(--shadow);padding:16px 12px;display:grid;gap:8px;align-content:start;font-size:12px;color:var(--dim)}
 .phone .pill{height:22px;border-radius:11px;background:var(--surface2)}
 .phone .pill.on{background:var(--accent);opacity:.85}
-.link{position:absolute;left:46%;top:46%;width:30%;height:2px;background:repeating-linear-gradient(90deg,var(--accent) 0 8px,transparent 8px 14px);transform:rotate(18deg);transform-origin:left}
+.link{position:absolute;left:66%;top:50%;width:6%;height:2px;background:repeating-linear-gradient(90deg,var(--accent) 0 8px,transparent 8px 14px);transform:rotate(18deg);transform-origin:left}
 section{padding:72px 0}
 section.alt{background:var(--bg2);border-block:1px solid var(--line)}
 .sub{color:var(--dim);max-width:40em;margin:0 0 36px;font-size:18px}
@@ -60,7 +60,12 @@ th{background:var(--surface2);font-weight:650}tr:last-child td{border-bottom:0}
 pre{background:#1d1712;color:#f1e6d3;padding:16px 18px;border-radius:12px;overflow-x:auto;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;margin:10px 0 0}
 details{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:10px}
 summary{cursor:pointer;font-weight:650}details p{color:var(--dim);margin:10px 0 0}
-.dl{display:grid;gap:16px;grid-template-columns:repeat(2,1fr)}
+.dl{display:grid;gap:16px;grid-template-columns:repeat(2,1fr);align-items:stretch}
+.dl .card{display:flex;flex-direction:column}
+.dl .card .btn{margin-top:auto}
+.dl .push{margin-top:auto;padding-top:14px}
+.dl ol{margin:12px 0 0;padding-left:20px;color:var(--dim);font-size:16px}
+.dl li{margin-bottom:6px}
 footer{padding:40px 0;border-top:1px solid var(--line);color:var(--dim);font-size:15px}
 footer .wrap{display:flex;gap:20px;flex-wrap:wrap;justify-content:space-between}
 footer a{color:var(--dim)}
