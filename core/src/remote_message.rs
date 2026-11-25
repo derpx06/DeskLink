@@ -240,6 +240,9 @@ pub struct ControlMessage {
     /// `screen-ready`: how many screens are shared (the phone offers a
     /// switch when there is more than one).
     pub screen_count: Option<i32>,
+    /// `screen-ready`: which of those screens is showing now (0-based), so the
+    /// phone can say "Screen 2 of 3". Absent from older desktops.
+    pub screen_index: Option<i32>,
     /// `request-view` / `request-control` / `takeover-request`: the session
     /// password, when the desktop has one set. See `session_lock`.
     pub password: Option<String>,
@@ -346,6 +349,7 @@ impl ControlMessage {
             screen_rotation: None,
             editable: None,
             screen_count: None,
+            screen_index: None,
             max_dimension: None,
             fps: None,
             password: None,
@@ -421,6 +425,9 @@ impl ControlMessage {
         }
         if let Some(count) = self.screen_count {
             root.insert("screenCount".into(), Value::from(count));
+        }
+        if let Some(index) = self.screen_index {
+            root.insert("screenIndex".into(), Value::from(index));
         }
         if let Some(password) = &self.password {
             root.insert("password".into(), Value::from(password.clone()));
@@ -519,6 +526,7 @@ impl ControlMessage {
             screen_rotation: number("screenRotation").and_then(|value| i32::try_from(value).ok()),
             editable: object.get("editable").and_then(Value::as_bool),
             screen_count: number("screenCount").map(|value| value.clamp(0, 16) as i32),
+            screen_index: number("screenIndex").map(|value| value.clamp(0, 15) as i32),
             password: optional_text("password"),
             max_dimension: number("maxDimension"),
             fps: number("fps"),

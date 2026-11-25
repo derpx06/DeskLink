@@ -1025,6 +1025,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         screen_rotation: None,
         editable: None,
         screen_count: None,
+        screen_index: None,
         max_dimension: None,
         fps: None,
         password: None,

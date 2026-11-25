@@ -682,6 +682,7 @@ fn run_desktop_portal_worker(
     ready.screen_width = Some(width);
     ready.screen_height = Some(height);
     ready.screen_count = Some(portal.stream_count() as i32);
+    ready.screen_index = Some(0);
     if request.extend.is_some() {
         ready.display = Some("extend".to_string());
     }
@@ -728,8 +729,10 @@ fn run_desktop_portal_worker(
         peer.start_desktop_screen_capture(id, source, width, height, request)
     };
     // Moves the share to the next screen and tells the phone its new size.
+    let shown = std::cell::Cell::new(0usize);
     let switch_screen = || {
         let next = portal.next_stream();
+        shown.set((shown.get() + 1) % portal.stream_count().max(1));
         if let Err(error) = capture(next) {
             eprintln!("[DeskLink] Could not switch screens: {error}");
             return;
@@ -754,6 +757,7 @@ fn run_desktop_portal_worker(
             ready.screen_width = Some(next.width);
             ready.screen_height = Some(next.height);
             ready.screen_count = Some(portal.stream_count() as i32);
+            ready.screen_index = Some(shown.get() as i32);
             let _ = send_remote_session_message(&*peer, &wire, &ready);
         }
         debug_log!(
