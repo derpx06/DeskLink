@@ -99,7 +99,7 @@ class SettingsSearchTest {
 
     @Test fun searchNeedsEveryWordAndIgnoresCase() {
         val p = SettingsPage.SHARING
-        val entries = listOf(SettingsEntry(p, "Share this phone's clipboard", "Copies go to arch-desk"), SettingsEntry(p, "Pointer speed"))
+        val entries = listOf(SettingsEntry(p, "Share this device's clipboard", "Copies go to arch-desk"), SettingsEntry(p, "Pointer speed"))
         assertEquals(listOf(entries[0]), SettingsSearch.search(entries, "CLIPBOARD arch"))
         assertEquals(listOf(entries[1]), SettingsSearch.search(entries, "  speed "))
         assertTrue(SettingsSearch.search(entries, "clipboard speed").isEmpty())

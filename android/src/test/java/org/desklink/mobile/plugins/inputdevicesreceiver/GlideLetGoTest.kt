@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** The desk's pointer must never stay on this phone: whichever way the glide ends, [Glide] is clear and the desk is told. */
+/** The desk's pointer must never stay on this device: whichever way the glide ends, [Glide] is clear and the desk is told. */
 @RunWith(RobolectricTestRunner::class)
 class GlideLetGoTest {
     private val sent = mutableListOf<org.desklink.mobile.NetworkPacket>()

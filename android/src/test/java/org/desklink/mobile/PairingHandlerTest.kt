@@ -111,7 +111,7 @@ class PairingHandlerClockTest {
      */
     @Test
     fun aCrossingRequestWithAnImplausibleStampIsNotAdoptedAndDoesNotRestartTheTimer() {
-        // A device id that sorts below any hex id makes this phone the follower.
+        // A device id that sorts below any hex id makes this device the follower.
         val recorder = Recorder()
         val handler = handler(PairingHandler.PairState.NotPaired, recorder, "")
         handler.requestPairing()

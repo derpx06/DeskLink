@@ -87,7 +87,7 @@ abstract class ChromeShots : ShotTest() {
     }
 
     @Test fun threeButtons() = shoot("ch-dialog-three") {
-        Over { DeskDialog({}, "Open this link?", DialogAction("Open") {}, DialogAction("Cancel") {}, extra = DialogAction("App info") {}) { Text("It opens in the browser on this phone.") } }
+        Over { DeskDialog({}, "Open this link?", DialogAction("Open") {}, DialogAction("Cancel") {}, extra = DialogAction("App info") {}) { Text("It opens in the browser on this device.") } }
     }
 
     @Test fun inform() = shoot("ch-dialog-info") {

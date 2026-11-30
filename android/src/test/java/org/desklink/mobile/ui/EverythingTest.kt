@@ -96,7 +96,7 @@ class EverythingTest {
         assertEquals(FeatureStatus.Ready, Everything.status(n, state(DeviceConnection.OFFLINE, HomeOffers(why = mapOf(n.id to Blocker.DESK_OFF)))))
         assertEquals(FeatureStatus.Off(Blocker.DESK_OFF), Everything.status(n, state(offers = HomeOffers(why = mapOf(n.id to Blocker.DESK_OFF)))))
         assertEquals(FeatureStatus.Step(FeatureStep.Permission("calls")), Everything.status(f(Everything.CALLS), state(phone = PhoneFacts(missing = setOf("calls")))))
-        // Pages of this phone work offline.
+        // Pages of this device work offline.
         assertEquals(FeatureStatus.Ready, Everything.status(f("terminals"), state(DeviceConnection.OFFLINE)))
         assertEquals(FeatureStatus.Ready, Everything.status(f("bucket"), state(DeviceConnection.OFFLINE)))
     }

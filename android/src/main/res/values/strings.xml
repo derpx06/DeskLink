@@ -35,7 +35,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pref_plugin_battery_desc">Periodically report battery status</string>
     <string name="pref_plugin_clipboard">Clipboard sync</string>
     <string name="pref_plugin_activity">Ongoing items</string>
-    <string name="pref_plugin_activity_desc">Show timers, progress, navigation and calls that are running on this phone</string>
+    <string name="pref_plugin_activity_desc">Show timers, progress, navigation and calls that are running on this device</string>
     <string name="pref_plugin_clipboard_desc">Share the clipboard content</string>
     <string name="pref_plugin_clipboard_sent">Clipboard sent</string>
     <string name="pref_plugin_mousepad">Remote input</string>
@@ -45,26 +45,26 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pref_plugin_mpris">Multimedia controls</string>
     <string name="pref_plugin_mpris_desc">Provides a remote control for your media player</string>
     <string name="pref_plugin_contacts">Contacts</string>
-    <string name="pref_plugin_contacts_desc">Share this phone\'s contacts with the computer</string>
+    <string name="pref_plugin_contacts_desc">Share this device\'s contacts with the computer</string>
     <string name="pref_plugin_ping">Nudge</string>
     <string name="pref_plugin_ping_desc">Send and receive nudges</string>
     <string name="pref_plugin_notifications">Notification sync</string>
     <string name="pref_plugin_notifications_desc">Access your notifications from your computer</string>
     <string name="pref_plugin_receive_notifications">Receive notifications</string>
-    <string name="pref_plugin_receive_notifications_desc">Receive notifications from your computer and show them on this phone</string>
+    <string name="pref_plugin_receive_notifications_desc">Receive notifications from your computer and show them on this device</string>
     <string name="pref_plugin_sharereceiver">Share and receive</string>
     <string name="pref_plugin_sharereceiver_desc">Share files and URLs between devices</string>
     <string name="pref_plugin_inputdevicesreceiver">Share input devices</string>
     <string name="pref_plugin_inputdevicesreceiver_desc">Share mouse and keyboard with your computer</string>
     <string name="pref_plugin_lockdevice">Lock device</string>
-    <string name="pref_plugin_lockdevice_desc">Lock this phone from a paired computer</string>
-    <string name="lockdevice_no_permissions">To lock this phone from your computer you need to grant Accessibility permissions</string>
+    <string name="pref_plugin_lockdevice_desc">Lock this device from a paired computer</string>
+    <string name="lockdevice_no_permissions">To lock this device from your computer you need to grant Accessibility permissions</string>
     <string name="lock_remote_device">Lock the computer</string>
     <string name="device_list_empty">No devices</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="open_settings">Open settings</string>
-    <string name="settings_activity_unavailable">Settings screen unavailable on this phone</string>
+    <string name="settings_activity_unavailable">Settings screen unavailable on this device</string>
     <string name="no_permissions">You need to grant permission to access notifications</string>
     <string name="no_permission_mprisreceiver">To be able to control your media players you need to grant access to the notifications</string>
     <!-- A nudge from the computer arrived; %1$s is its name. -->
@@ -100,7 +100,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="mouse_receiver_plugin_description">Receive remote mouse movement</string>
     <string name="mouse_receiver_plugin_name">Mouse receiver</string>
-    <string name="mouse_receiver_no_permissions">To receive touch inputs remotely you need to grant Accessibility permissions to fully control this phone</string>
+    <string name="mouse_receiver_no_permissions">To receive touch inputs remotely you need to grant Accessibility permissions to fully control this device</string>
 
 
     <string name="device_menu_unpair">Unpair</string>
@@ -108,14 +108,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="error_not_reachable">Couldn\'t reach the computer. Check that it is on and on the same Wi-Fi.</string>
     <string name="error_already_paired">Already paired.</string>
     <string name="error_timed_out">The computer didn\'t answer in time. Try again.</string>
-    <string name="error_clocks_not_match">The clocks on this phone and the computer are too far apart. Set both to automatic time and try again.</string>
+    <string name="error_clocks_not_match">The clocks on this device and the computer are too far apart. Set both to automatic time and try again.</string>
     <string name="error_canceled_by_user">Pairing was cancelled.</string>
     <string name="error_canceled_by_other_peer">The computer cancelled the pairing.</string>
     <string name="qr_not_a_pairing_code">That isn\'t a DeskLink pairing code. Scan the code shown in DeskLink on your computer.</string>
     <string name="qr_replace_pairing_title">Replace the pairing with %1$s?</string>
     <string name="qr_replace_pairing_message">This code shows a different identity for a computer you already paired with. Only continue if you reinstalled DeskLink on that computer.</string>
     <string name="qr_replace_pairing_confirm">Replace</string>
-    <string name="my_device_fingerprint">This phone’s security code:</string>
+    <string name="my_device_fingerprint">This device’s security code:</string>
     <string name="remote_device_fingerprint">The computer’s security code:</string>
     <string name="pair_requested">Pair requested</string>
     <string name="pairing_verification_code" translatable="false">🔑 %1s</string>
@@ -170,8 +170,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="unreachable_device_url_share_text">URLs shared to an unreachable device will be delivered to it once it becomes reachable.\n\n</string>
     <string name="unreachable_share_toast">The link will be shared the next time the computer is connected.</string>
     <string name="protocol_version">Connection version:</string>
-    <string name="protocol_version_newer">This computer has a newer DeskLink. Update DeskLink on this phone.</string>
-    <string name="invalid_device_name">Enter a name for this phone</string>
+    <string name="protocol_version_newer">This computer has a newer DeskLink. Update DeskLink on this device.</string>
+    <string name="invalid_device_name">Enter a name for this device</string>
     <string name="shareplugin_text_saved">Received text, saved to clipboard</string>
     <string name="custom_devices_settings">Custom device list</string>
     <string name="custom_devices_settings_summary">%d added by address</string>
@@ -202,14 +202,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="block_notification_contents">Block notification contents</string>
     <string name="block_notification_images">Block notification images</string>
 
-    <string name="device_rename_title">Rename this phone</string>
+    <string name="device_rename_title">Rename this device</string>
     <string name="device_rename_confirm">Rename</string>
     <string name="refresh">Refresh</string>
     <string name="no_file_browser">There are no file browsers installed.</string>
     <string name="findmyphone_title">Find my phone</string>
     <string name="findmyphone_title_tablet">Find my tablet</string>
     <string name="findmyphone_title_tv">Find my TV</string>
-    <string name="findmyphone_description">Rings this phone so you can find it</string>
+    <string name="findmyphone_description">Rings this device so you can find it</string>
     <string name="findmyphone_found">Found it</string>
 
 
@@ -349,18 +349,18 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="screen_share_prompt_not_now">Not now</string>
   <string name="remote_display_extend_unavailable">Not available on %1$s</string>
   <string name="screen_control_prompt_title">%1$s wants to see and control your screen</string>
-  <string name="screen_control_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there; %1$s can then tap and type on this phone until the share ends.</string>
+  <string name="screen_control_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there; %1$s can then tap and type on this device until the share ends.</string>
   <string name="screen_control_prompt_allow">Allow view and control</string>
   <string name="screen_control_prompt_view_only">View only</string>
   <string name="remote_control_view_only_accessibility">View only: %1$s hasn\'t turned on Accessibility</string>
   <string name="remote_ask_turn_on">Ask %1$s to turn it on</string>
   <string name="remote_control_not_allowed">%1$s did not allow control, so this is view only.</string>
   <string name="remote_control_not_supported">%1$s cannot be controlled, so this is view only.</string>
-  <string name="remote_control_accessibility_prompt">Turn on DeskLink in Accessibility so %1$s can control this phone</string>
+  <string name="remote_control_accessibility_prompt">Turn on DeskLink in Accessibility so %1$s can control this device</string>
   <string name="remote_screen_connected">Live screen connected</string>
   <string name="remote_screen_error">Could not show live screen</string>
   <string name="notification_channel_screen_sharing">Live sessions</string>
-  <string name="remote_screen_plugin_missing">Screen sharing unavailable on this phone</string>
+  <string name="remote_screen_plugin_missing">Screen sharing unavailable on this device</string>
   <string name="remote_screen_retry">Ask for the screen again</string>
   <string name="remote_screen_waiting_frame">Screen approved, waiting for the first picture…</string>
   <string name="remote_screen_stopped">Screen sharing stopped</string>
@@ -433,7 +433,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_launcher_claude">Claude Code</string>
     <string name="terminal_launcher_codex">Codex</string>
     <string name="terminal_not_allowed_title">Terminal access is turned off</string>
-    <string name="terminal_not_allowed_message">Terminal access from this phone is off on your computer. Turn on Terminal access for this phone in DeskLink Settings on your computer.</string>
+    <string name="terminal_not_allowed_message">Terminal access from this device is off on your computer. Turn on Terminal access for this device in DeskLink Settings on your computer.</string>
     <string name="terminal_locked_title">Locked</string>
     <string name="terminal_enter_password">Enter password</string>
     <string name="terminal_ended_by_computer">The computer ended this session</string>
@@ -492,10 +492,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_notification_no">No</string>
 
     <string name="crash_report_title">DeskLink stopped unexpectedly</string>
-    <string name="crash_report_text">Tap to share the crash report. It stays on this phone unless you share it.</string>
+    <string name="crash_report_text">Tap to share the crash report. It stays on this device unless you share it.</string>
     <string name="crash_report_share">Share crash report</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_policy_summary">What DeskLink accesses and what it shares</string>
     <string name="privacy_policy_url" translatable="false">https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md</string>
-    <string name="mouse_receiver_service_description">Lets your paired computer control this phone while you share its screen: taps, swipes, typing, and back, home, recents and lock, and, when you turn on \"Let your computer control this phone\", its pointer and keyboard. DeskLink acts only on input you send from your own computer, and does not collect or share data through this service.</string>
+    <string name="mouse_receiver_service_description">Lets your paired computer control this device while you share its screen: taps, swipes, typing, and back, home, recents and lock, and, when you turn on \"Let your computer control this device\", its pointer and keyboard. DeskLink acts only on input you send from your own computer, and does not collect or share data through this service.</string>
 </resources>

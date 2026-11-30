@@ -16,7 +16,7 @@ class LanSourceVectorsTest {
     private val vectorsSha256 = "9add4bf6d778fa1a963c71fe46b46fc0344354a1e4f2c85120419467ce4f7abb"
 
     /**
-     * Not in the list on purpose: fec0::/10 (deprecated site-local IPv6: Java's isSiteLocalAddress, so this phone, accepts it;
+     * Not in the list on purpose: fec0::/10 (deprecated site-local IPv6: Java's isSiteLocalAddress, so this device, accepts it;
      * the desk refuses it) and addresses with a scope id (`fe80::1%wlan0` does not parse on the desk).
      */
     @Test

@@ -70,7 +70,7 @@ class BucketMenuTest {
 
     @Test fun theThreeConflictChoicesResolveThatFile() {
         show(items = listOf(item("meeting-notes.docx", BucketItem.State.CONFLICT)))
-        for (label in listOf("Keep both", "Keep this phone's", "Keep your computer's")) {
+        for (label in listOf("Keep both", "Keep this device's", "Keep your computer's")) {
             compose.onNode(hasText("meeting-notes.docx", substring = true) and androidx.compose.ui.test.hasClickAction()).performClick()
             compose.onNodeWithText("Changed on both").assertIsDisplayed()
             compose.onNodeWithText(label, substring = true).performClick()

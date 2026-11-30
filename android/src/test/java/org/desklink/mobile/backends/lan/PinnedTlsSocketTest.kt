@@ -66,7 +66,7 @@ class PinnedTlsSocketTest {
         SslHelper.initialiseCertificate(app)
     }
 
-    /** This phone pairs with [stored]: the certificate it will accept from [peerId]. */
+    /** This device pairs with [stored]: the certificate it will accept from [peerId]. */
     private fun pair(stored: Identity) {
         TrustedDevices.addTrustedDevice(app, peerId)
         app.getSharedPreferences(peerId, android.content.Context.MODE_PRIVATE).edit(commit = true) {

@@ -39,7 +39,7 @@ class AccessibilityDisclosureTest {
     fun theFirstThingShownIsTheDisclosureWithAgreeAndNoThanks() {
         compose.waitForIdle()
         val text = app.getString(R.string.accessibility_disclosure_body)
-        assertTrue("says what it can see", "see what is on this phone" in text)
+        assertTrue("says what it can see", "see what is on this device" in text)
         compose.onNodeWithText(app.getString(R.string.accessibility_disclosure_title)).assertIsDisplayed()
         compose.onNodeWithText(app.getString(R.string.accessibility_disclosure_agree)).assertIsDisplayed()
         compose.onNodeWithText("No thanks").assertIsDisplayed()

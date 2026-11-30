@@ -45,7 +45,7 @@ class ScreenExchangeFixtureTest {
         for (name in fromPhone.keys()) {
             assertEquals(name, fromPhone.getString(name), ScreenExchange.screenOf(WebRtcScreenDirection.fromWireName(name)))
         }
-        // From a desktop, the same name read by this phone keeps meaning the same local direction as neutral "you"/"me" seen from the desktop.
+        // From a desktop, the same name read by this device keeps meaning the same local direction as neutral "you"/"me" seen from the desktop.
         val fromDesktop = legacy.getJSONObject("fromDesktop")
         for (name in fromDesktop.keys()) {
             assertEquals(name, WebRtcScreenDirection.fromWireName(name), ScreenExchange.localDirection(fromDesktop.getString(name)))

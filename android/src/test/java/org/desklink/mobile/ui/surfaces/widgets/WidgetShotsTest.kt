@@ -171,7 +171,7 @@ abstract class WidgetShots {
     fun theLayoutsHoldTheirIds() {
         val v = QuickActionsWidget().render(base, live, SizeF(250f, 110f)).apply(base, FrameLayout(base))
         assertEquals(View.VISIBLE, find(v, org.desklink.mobile.R.id.act_lock).visibility)
-        // Never hidden: a computer that does not let this phone lock it shows Lock dimmed, and says why.
+        // Never hidden: a computer that does not let this device lock it shows Lock dimmed, and says why.
         val noLock = QuickActionsWidget().render(base, live.copy(lock = false), SizeF(250f, 110f)).apply(base, FrameLayout(base))
         assertEquals(View.VISIBLE, find(noLock, org.desklink.mobile.R.id.act_lock).visibility)
         val icon = find(noLock, org.desklink.mobile.R.id.act_lock_icon) as android.widget.ImageView
@@ -195,7 +195,7 @@ abstract class WidgetShots {
         val term = TerminalsWidget().render(base, live, SizeF(110f, 40f)).apply(base, FrameLayout(base))
         assertEquals("Start a new terminal on arch-desk. 2 terminals", term.contentDescription)
         val big = org.desklink.mobile.ui.surfaces.DeskWidgetProvider.build(base, org.desklink.mobile.R.layout.widget_desk_large, desk).apply(base, FrameLayout(base))
-        assertEquals("Open terminals on arch-desk. 2 terminals. one is open on this phone. 3 commands finished", find(big, org.desklink.mobile.R.id.widget_terminal_row).contentDescription)
+        assertEquals("Open terminals on arch-desk. 2 terminals. one is open on this device. 3 commands finished", find(big, org.desklink.mobile.R.id.widget_terminal_row).contentDescription)
         assertEquals("2 terminals · open here", (find(big, org.desklink.mobile.R.id.widget_terminal_text) as TextView).text.toString())
     }
 

@@ -222,7 +222,7 @@ class PeerSettingsTest {
             this["set"] = JSONObject().put("galleryAccepted", true).put("dndSync", true).put("terminalAccess", true).put("contacts", false)
         }))
         val asked = Asks.waiting().filter { it.deskId == peer }.map { it.feature }.toSet()
-        assertEquals("the legacy names map to this phone's features; terminals and a false value ask nothing", setOf(Asks.Feature.PHOTOS, Asks.Feature.DND), asked)
+        assertEquals("the legacy names map to this device's features; terminals and a false value ask nothing", setOf(Asks.Feature.PHOTOS, Asks.Feature.DND), asked)
         verify(exactly = 0) { device.setPluginEnabled(any(), any()) }
         assertFalse(org.desklink.mobile.plugins.inputdevicesreceiver.Glide.allowed(app, peer))
         // The neutral names too.

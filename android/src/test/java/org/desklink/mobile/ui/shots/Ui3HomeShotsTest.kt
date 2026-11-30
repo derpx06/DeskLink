@@ -48,7 +48,7 @@ abstract class Ui3HomeShots : ShotTest() {
     )
     private val missing = listOf(
         PermissionRow(R.drawable.sym_restart_alt, "Keep DeskLink running", "Allow background activity and auto-launch.", false, true, id = "oem") { },
-        PermissionRow(R.drawable.sym_accessibility_new, "Accessibility", "Let $desk control this phone", false, id = "accessibility") { },
+        PermissionRow(R.drawable.sym_accessibility_new, "Accessibility", "Let $desk control this device", false, id = "accessibility") { },
     )
 
     @Test fun homeBusy() = shoot("u3-home") {

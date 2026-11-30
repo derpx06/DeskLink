@@ -81,7 +81,7 @@ fun ShowCodeScreen(
                 Text(stringResource(R.string.show_code_lead), style = DeskLinkType.lead, color = t.textDim, textAlign = TextAlign.Center)
                 if (code != null) QrBox(code, stringResource(R.string.show_code_description, deviceName))
                 Text(stringResource(R.string.show_code_pin, deviceName), style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
-                SecondaryButton(stringResource(R.string.show_code_new), onNewCode, Modifier.fillMaxWidth())
+                SecondaryButton(stringResource(R.string.show_code_new), onNewCode, Modifier.fillMaxWidth().widthIn(max = 320.dp))
             }
         }
     }

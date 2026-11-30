@@ -50,7 +50,7 @@ class OnboardingBehaviorTest {
         route = "onboarding"
         compose.waitForIdle()
         // A replay starts at the glance.
-        compose.onNodeWithText("Your phone and computer, together").assertExists()
+        compose.onNodeWithText("Your devices, together").assertExists()
         compose.onNodeWithText("Get started").assertExists()
     }
 

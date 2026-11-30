@@ -69,7 +69,7 @@ class SettingsParityTest {
     fun eachSectionHoldsTheRowsTheContractGivesIt() {
         assertEquals(
             listOf(
-                "Phone name", "Connect on startup", "Keep <computer> awake while connected", "Pair another device", "Show pairing code", "Your devices", // was Connection; the last two are phone-only (any-to-any pairing)
+                "Device name", "Connect on startup", "Keep <computer> awake while connected", "Pair another device", "Show pairing code", "Your devices", // was Connection; the last two are phone-only (any-to-any pairing)
                 "Style", "Use wallpaper colours", // was Appearance
                 "Always-on notification", // was Notifications
             ),
@@ -77,18 +77,18 @@ class SettingsParityTest {
         )
         assertEquals(
             listOf(
-                "Send this phone's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
+                "Send this device's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
                 "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone",
             ),
             rows("NotificationsGroup"),
         )
         assertEquals(
-            listOf("Share this phone's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>"),
+            listOf("Share this device's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>"),
             rows("ClipboardGroup").filter { !it.startsWith("Last sent") && !it.startsWith("Nothing sent") && !it.startsWith("Not ") },
         )
         assertEquals(listOf("Calls on <computer>", "Show caller on <computer>"), rows("CallsGroup"))
         assertEquals(
-            listOf("Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this phone's media on <computer>"),
+            listOf("Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>"),
             rows("SoundGroup"),
         )
         assertEquals(
@@ -98,18 +98,18 @@ class SettingsParityTest {
         // Sharing is those five, in this order (the contract's Sharing section, row for row).
         assertEquals(
             listOf(
-                "Send this phone's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
+                "Send this device's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
                 "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone",
-                "Share this phone's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>",
+                "Share this device's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>",
                 "Calls on <computer>", "Show caller on <computer>",
-                "Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this phone's media on <computer>",
+                "Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>",
                 "Bucket with <computer>", "Downloads folder", "Use the Downloads folder again", "Send new screenshots and photos to <computer>", "Screenshots folder", "Camera folder", "Share contacts with <computer>",
             ),
             section("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup").filter { !it.startsWith("Last sent") && !it.startsWith("Nothing sent") && !it.startsWith("Not ") },
         )
-        assertEquals(listOf("Let <computer> control this phone", "Pointer speed", "Reverse scroll direction"), rows("ControlGroup"))
+        assertEquals(listOf("Let <computer> control this device", "Pointer speed", "Reverse scroll direction"), rows("ControlGroup"))
         assertEquals(
-            listOf("Ask before terminal and screen access", "Fingerprint before terminals", "Unlock with this phone", "Encryption", "Privacy policy", "Unpair <computer>…"),
+            listOf("Ask before terminal and screen access", "Fingerprint before terminals", "Unlock with this device", "Encryption", "Privacy policy", "Unpair <computer>…"),
             rows("PrivacyGroup"),
         )
         assertEquals(

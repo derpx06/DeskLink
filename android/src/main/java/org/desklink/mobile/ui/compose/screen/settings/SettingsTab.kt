@@ -961,7 +961,7 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
         }
     } else if (accessibilityOn) {
         RowGroup {
-            AllowRow(stringResource(R.string.settings_a11y_payment_title), stringResource(R.string.settings_a11y_payment_note)) {
+            AllowRow(stringResource(R.string.settings_a11y_payment_title), stringResource(R.string.settings_a11y_payment_note), label = stringResource(R.string.perm_open_settings)) {
                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
         }

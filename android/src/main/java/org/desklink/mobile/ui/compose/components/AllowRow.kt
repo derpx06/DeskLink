@@ -16,10 +16,10 @@ import androidx.compose.ui.semantics.semantics
  * for [permissions] again the button says "Open settings" (the request then opens the app's permission page).
  */
 @Composable
-fun AllowRow(title: String, summary: String, permissions: List<String> = emptyList(), onAllow: () -> Unit) {
+fun AllowRow(title: String, summary: String, permissions: List<String> = emptyList(), label: String? = null, onAllow: () -> Unit) {
     val blocked = permissions.isNotEmpty() && org.desklink.mobile.helpers.PermissionRecovery.blocked(LocalContext.current, permissions).isNotEmpty()
     GroupRow(title, icon = R.drawable.sym_info, subtitle = summary) {
-        AllowButton(stringResource(if (blocked) R.string.perm_open_settings else R.string.settings_allow), title, onAllow)
+        AllowButton(label ?: stringResource(if (blocked) R.string.perm_open_settings else R.string.settings_allow), title, onAllow)
     }
 }
 

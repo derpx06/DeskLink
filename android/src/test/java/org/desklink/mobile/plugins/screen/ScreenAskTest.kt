@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * A desk asks to see this phone's screen (its Phone Screen window): the phone prompts whatever app is in front, with a
+ * A desk asks to see this device's screen (its Phone Screen window): the phone prompts whatever app is in front, with a
  * heads-up that says who asks, Allow (Android's own consent next) and Not now; the owner saw no prompt at all (11-14).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -69,7 +69,7 @@ class ScreenAskTest {
         assertTrue(notices().isEmpty())
     }
 
-    /** Offered from this phone's own Share screen: the person is in the app, so no notification. */
+    /** Offered from this device's own Share screen: the person is in the app, so no notification. */
     @Test
     fun anOfferFromThisPhoneHasNoNotification() {
         plugin().askForCapture(offered = true, capturing = false)

@@ -148,7 +148,7 @@ class ShelfTest {
         assertTrue(packets.size >= 6)
         org.desklink.mobile.webrtc.assertAllCross(packets)
         assertEquals(40, packets.sumOf { it.getJSONArray("items")!!.length() })
-        // The largest note this phone writes crosses alone, even all newlines (escaped as two bytes).
+        // The largest note this device writes crosses alone, even all newlines (escaped as two bytes).
         val biggest = "\n".repeat(Shelf.MAX_SYNCABLE_NOTE_BYTES / 2 - 2)
         assertTrue(Shelf.syncable(biggest))
         assertFalse(Shelf.syncable(biggest + "\n\n"))

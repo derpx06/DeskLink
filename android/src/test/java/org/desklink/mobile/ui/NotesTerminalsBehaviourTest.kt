@@ -133,13 +133,13 @@ class NotesTerminalsBehaviourTest {
                 NotesTab(remember { NotesUi(ctx, mutableStateOf(id), syncReady = { ready }) }, ctx, "desk", clipboardOn = true, onClipboard = {}, onSendClipboard = {}, onMessage = {})
             }
         }
-        compose.onNodeWithText("Saved on this phone").assertExists()
+        compose.onNodeWithText("Saved on this device").assertExists()
         // The link comes up with the editor still open: the status follows (no stale answer cached).
         ready = true
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved on both").fetchSemanticsNodes().isNotEmpty() }
         // And back when it drops.
         ready = false
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved on this phone").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved on this device").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun theSyncDefaultIsFalseWithNoPairedComputer() {
@@ -160,7 +160,7 @@ class NotesTerminalsBehaviourTest {
         val sessions = listOf(session("a", cwd = "~/code", attached = true), session("b", cwd = "~"), session("c", title = "claude", attached = true))
         val previews = mapOf("c" to SessionPreview("c", "Claude Code", "CC", true, listOf("Do you want to proceed?"), "80×24", waiting = true))
         terms(connected.copy(sessions = sessions), previews)
-        compose.onAllNodesWithText("Open on this phone").assertCountEquals(1)
+        compose.onAllNodesWithText("Open on this device").assertCountEquals(1)
         compose.onNodeWithText("Only on the computer").assertExists()
         // The list is lazy and the test window small: scroll to the last row first.
         compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Waiting for input"))

@@ -83,7 +83,7 @@ abstract class FirstRunShots : ShotTest() {
     }
 
     @Test fun scanStopped() = shoot("fr-scan-stopped") {
-        ScanScreen(nearby, camera = true, scanning = false, stopped = QrScanFlow.State.Stopped("That is not a DeskLink code. Look for the one under Pair a phone."), onAllowCamera = {}, onCode = {}, onPairNearby = {}, onClose = {})
+        ScanScreen(nearby, camera = true, scanning = false, stopped = QrScanFlow.State.Stopped("That is not a DeskLink code. Look for the one under Pair another device."), onAllowCamera = {}, onCode = {}, onPairNearby = {}, onClose = {})
     }
 
     @Test fun compareCodes() = shoot("fr-codes") {
@@ -106,8 +106,8 @@ abstract class FirstRunShots : ShotTest() {
         row(R.drawable.sym_notifications, "Notification access", "Mirror and reply from arch-desk", granted = false),
         row(R.drawable.sym_person, "Contacts", "Share contacts and caller names with arch-desk", granted = false),
         row(R.drawable.sym_battery_full, "Unrestricted battery", "Stay reachable in the background", granted = false),
-        row(R.drawable.sym_restart_alt, "Keep DeskLink running", "This phone stops apps in the background. Allow background activity and auto-launch so arch-desk stays connected.", granted = false, unknown = true),
-        row(R.drawable.sym_accessibility_new, "Accessibility", "Let arch-desk control this phone", granted = false),
+        row(R.drawable.sym_restart_alt, "Keep DeskLink running", "This device stops apps in the background. Allow background activity and auto-launch so arch-desk stays connected.", granted = false, unknown = true),
+        row(R.drawable.sym_accessibility_new, "Accessibility", "Let arch-desk control this device", granted = false),
     )
 
     @Test fun permissions() = shoot("fr-permissions") { PermissionsChecklistScreen("arch-desk", perms) {} }
@@ -124,9 +124,9 @@ abstract class FirstRunShots : ShotTest() {
         setupRow("notification_access", R.drawable.sym_notifications, "Notification access", "Mirror and reply from your computer", granted = false),
         setupRow("calls", R.drawable.sym_call, "Calls", "Show, answer and dial calls on your computer", granted = false, perms = listOf("p")),
         setupRow("contacts", R.drawable.sym_person, "Contacts", "Share contacts and caller names with your computer", granted = false, perms = listOf("k"), blocked = true),
-        setupRow("microphone", R.drawable.sym_mic, "Microphone", "Use this phone as a microphone for your computer", granted = true, perms = listOf("m")),
+        setupRow("microphone", R.drawable.sym_mic, "Microphone", "Use this device as a microphone for your computer", granted = true, perms = listOf("m")),
         setupRow("battery", R.drawable.sym_battery_full, "Unrestricted battery", "Stay reachable in the background", granted = false),
-        setupRow("oem", R.drawable.sym_restart_alt, "Keep DeskLink running", "This phone stops apps in the background. Allow background activity and auto-launch so your computer stays connected.", granted = false, unknown = true),
+        setupRow("oem", R.drawable.sym_restart_alt, "Keep DeskLink running", "This device stops apps in the background. Allow background activity and auto-launch so your computer stays connected.", granted = false, unknown = true),
     )
 
     @Test fun setup() = shoot("fr-setup") { PermissionsSetupScreen(setupRows, onAllowAll = {}, onDone = {}) }

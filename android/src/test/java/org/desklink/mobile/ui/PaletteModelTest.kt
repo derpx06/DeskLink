@@ -38,7 +38,7 @@ class PaletteModelTest {
         item("note:a", PaletteGroup.NOTES, "Release checklist"),
         item("note:b", PaletteGroup.NOTES, "Café ideas"),
         item("snippet:a", PaletteGroup.SNIPPETS, "ssh arch-desk -L 5173"),
-        item("settings:connection", PaletteGroup.SETTINGS, "Connection", hint = "This phone's name"),
+        item("settings:connection", PaletteGroup.SETTINGS, "Connection", hint = "This device's name"),
         item("settings:files", PaletteGroup.SETTINGS, "Files", hint = "Where received files go"),
         item("computer:d1", PaletteGroup.COMPUTERS, "arch-desk"),
     )
@@ -141,7 +141,7 @@ class PaletteModelTest {
         assertTrue(HomeDerive.usable(state(DeviceConnection.LOCAL)))
         assertEquals(Blocker.CONNECTING, HomeDerive.blocker(state(DeviceConnection.CONNECTING), Action.PING))
         val sharing = state(DeviceConnection.OFFLINE).copy(live = org.desklink.mobile.ui.compose.screen.home.LiveSessions(phoneScreen = true))
-        assertEquals("stopping this phone's share is local", null, HomeDerive.blocker(sharing, Action.SHARE_SCREEN))
+        assertEquals("stopping this device's share is local", null, HomeDerive.blocker(sharing, Action.SHARE_SCREEN))
         assertEquals(Blocker.OFFLINE, HomeDerive.blocker(sharing, Action.PING))
     }
 

@@ -68,7 +68,7 @@ class NotesTabStateTest {
             }
         }
         // The header switch moved into the Clipboard segment (its first row); it is the same setting, so the same expectations hold.
-        val header = compose.onNodeWithText("Share this phone\u2019s clipboard".replace('\u2019', '\''))
+        val header = compose.onNodeWithText("Share this device\u2019s clipboard".replace('\u2019', '\''))
         header.assertIsOn()
         header.performClick()
         header.assertIsOff()

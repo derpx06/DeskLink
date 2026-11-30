@@ -101,7 +101,7 @@ class SettingsBehaviourTest {
         // The page is longer than the screen below Clipboard, so its header can sit at the top (within one row's padding).
         val gap = top("Clipboard") - viewportTop
         assertTrue("Clipboard is ${gap}px under the top of the page", gap in 0f..(40 * 3f))
-        compose.onNodeWithText("Share this phone's clipboard").assertIsDisplayed()
+        compose.onNodeWithText("Share this device's clipboard").assertIsDisplayed()
     }
 
     @Test fun aLinkToCallsLandsOnCallsAndAnOldPageNameStillDoes() {
@@ -167,7 +167,7 @@ class SettingsBehaviourTest {
 
     @Test fun theGlideCardShowsOnlyWhileTheServiceIsOffAndAComputerIsPaired() {
         show("control")
-        compose.onNodeWithText("Turn on DeskLink in Accessibility so $desk can control this phone").assertExists()
+        compose.onNodeWithText("Turn on DeskLink in Accessibility so $desk can control this device").assertExists()
         compose.onNodeWithText("Open Accessibility settings").assertExists()
         compose.onNodeWithText("Open App info").assertExists()
     }
@@ -179,14 +179,14 @@ class SettingsBehaviourTest {
 
     @Test fun aPhoneOrTabletPeerShowsGlideGreyedWithTheReasonAndNoCard() {
         show("control", deskSettings().copy(kind = org.desklink.mobile.plugins.permissions.PeerKind.PHONE))
-        compose.onAllNodesWithText("Let $desk control this phone")[0].assertIsDisplayed()
+        compose.onAllNodesWithText("Let $desk control this device")[0].assertIsDisplayed()
         compose.onNodeWithText("Not available on $desk").assertExists()
         compose.onAllNodesWithText("Open Accessibility settings").assertCountEquals(0)
     }
 
     @Test fun controlIsOneClickAwayWithoutAnAnchor() {
         show("control", deskSettings().copy(accessibilityOn = true))
-        compose.onAllNodesWithText("Let $desk control this phone")[0].assertIsDisplayed()
+        compose.onAllNodesWithText("Let $desk control this device")[0].assertIsDisplayed()
         compose.onNodeWithText("Pointer speed").assertIsDisplayed()
     }
 
@@ -212,7 +212,7 @@ class SettingsBehaviourTest {
         compose.onNodeWithText("Ask before terminal and screen access").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(unpair))
         val unpairTop = top(unpair)
-        listOf("Ask before terminal and screen access", "Fingerprint before terminals", "Unlock with this phone", "Encryption", "Privacy policy").forEach {
+        listOf("Ask before terminal and screen access", "Fingerprint before terminals", "Unlock with this device", "Encryption", "Privacy policy").forEach {
             assertTrue("$it is above Unpair", top(it) < unpairTop)
         }
         compose.onNodeWithText(unpair).performClick()

@@ -21,12 +21,12 @@ class SettingsKeywordsTest {
 
     @Test fun glideAndItsNeighboursFindTheControlRow() {
         for (q in listOf("glide", "mouse", "keyboard", "edge", "share mouse", "control", "pointer")) {
-            assertTrue("\"$q\" finds Let manas-82xf control this phone: ${found(q)}", "Let manas-82xf control this phone" in found(q))
+            assertTrue("\"$q\" finds Let manas-82xf control this device: ${found(q)}", "Let manas-82xf control this device" in found(q))
         }
     }
 
     @Test fun commonSynonymsFindTheirSettings() {
-        assertTrue("Share this phone's clipboard" in found("paste"))
+        assertTrue("Share this device's clipboard" in found("paste"))
         assertTrue("Fingerprint before terminals" in found("fingerprint") || found("fingerprint").isNotEmpty())
         assertTrue(found("wallpaper").isNotEmpty())
         assertTrue(found("microphone").isNotEmpty())
@@ -38,6 +38,6 @@ class SettingsKeywordsTest {
     @Test fun everyRowHasSynonymsAndTheyAreNotShown() {
         assertTrue("a row without keywords: " + SettingsIndex.rows.filter { it.keywords == null }.map { it.title }, SettingsIndex.rows.all { it.keywords != null })
         // Keywords are searched, never part of the title or the line shown under it.
-        assertEquals("Let manas-82xf control this phone", entries.first { it.keywords.contains("synergy") }.title)
+        assertEquals("Let manas-82xf control this device", entries.first { it.keywords.contains("synergy") }.title)
     }
 }

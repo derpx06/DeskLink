@@ -12,7 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The guided Accessibility card shows only for Glide wanted + service off + a computer; it is read from this phone's own effective report. */
+/** The guided Accessibility card shows only for Glide wanted + service off + a computer; it is read from this device's own effective report. */
 class GlideSetupTest {
     private val none = LocalFacts(
         screen = Grant.ASK, accessibility = false, keyguardLocked = false, glide = false, clipboard = false, notifications = false,

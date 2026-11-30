@@ -1404,7 +1404,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         org.desklink.mobile.ui.compose.screen.pairing.ShowCodeScreen(
             code = matrix,
-            deviceName = android.os.Build.MODEL ?: "DeskLink",
+            deviceName = DeviceHelper.getDeviceName(this),
             onNewCode = { round++ },
             onClose = ::pop,
             asking = device?.takeIf { it.pairStatus == PairState.RequestedByPeer }?.name,

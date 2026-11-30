@@ -124,7 +124,7 @@ class FlowsBehaviourTest {
     @Test fun theWelcomeHasOnePrimaryPairButtonAndItsLinks() {
         val log = mutableListOf<String>()
         show { WelcomeScreen(onPair = { log += "pair" }, onSettings = { log += "settings" }, onGuide = { log += "guide" }) }
-        compose.onNodeWithText("Your computer,\nin your pocket.").assertExists()
+        compose.onNodeWithText("Your devices,\nworking as one.").assertExists()
         assertEquals(1, compose.onAllNodes(hasText("Pair with a computer") and hasClickAction()).fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Get started guide").performScrollTo().performClick()

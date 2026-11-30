@@ -59,9 +59,9 @@ class GuideAndGlanceTest {
     @Test
     fun theFirstScreenSaysWhatTheDeskSays() {
         assertEquals("Welcome to DeskLink", s(R.string.ob_glance_kicker))
-        assertEquals("Your phone and computer, together", s(R.string.ob_glance_title))
+        assertEquals("Your devices, together", s(R.string.ob_glance_title))
         assertEquals(
-            listOf("See and control one screen from the other", "Send files, and copy on one, paste on the other", "Phone notifications and terminals on both"),
+            listOf("See and control one screen from the other", "Send files, and copy on one, paste on the other", "Notifications and terminals on both"),
             Glance.lines.map { s(it.text) },
         )
         assertEquals("Start in 3 steps", s(R.string.ob_glance_steps))
@@ -74,9 +74,9 @@ class GuideAndGlanceTest {
     fun theTourIsThreePagesOfOneSentenceEachAndMatchesTheDesk() {
         assertEquals(
             listOf(
-                Triple("Screens", "See it. Steer it.", "Watch one screen on the other, and use your phone as a touchpad and keyboard."),
+                Triple("Screens", "See it. Steer it.", "Watch one screen on the other, and use this device as a touchpad and keyboard."),
                 Triple("Share", "Files and copies, both ways", "Send a file in a tap, and copy on the phone to paste on the computer, or the other way round."),
-                Triple("Terminals", "Terminals that follow you", "Start a terminal on the computer and pick it up on the phone."),
+                Triple("Terminals", "Terminals that follow you", "Start a terminal on the computer and pick it up on this device."),
             ),
             TourPages.map { Triple(s(it.kicker), s(it.title), s(it.body)) },
         )
@@ -120,7 +120,7 @@ class GuideAndGlanceTest {
         var finished = 0
         var skipped = 0
         compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onFinish = { finished++ }, onSkip = { skipped++ }) } }
-        compose.onNodeWithText("Your phone and computer, together").assertExists()
+        compose.onNodeWithText("Your devices, together").assertExists()
         compose.onNodeWithText("Skip").assertExists()
         // One primary button.
         assertEquals(1, compose.onAllNodes(hasText("Get started") and hasClickAction()).fetchSemanticsNodes().size)
@@ -141,7 +141,7 @@ class GuideAndGlanceTest {
         compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onFinish = {}, onSkip = { skipped++ }) } }
         compose.onNodeWithText("Get started").performClick()
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        compose.onNodeWithText("Your phone and computer, together").assertExists()
+        compose.onNodeWithText("Your devices, together").assertExists()
         compose.onNodeWithText("Skip").performClick()
         assertEquals(1, skipped)
     }
@@ -190,7 +190,7 @@ class GuideAndGlanceTest {
         val blocked = ready.copy(offers = HomeOffers(ring = false, why = mapOf(PaletteModel.Action.RING to Blocker.PHONE_OFF)))
         var asked: Pair<String, Blocker>? = null
         compose.setContent { DeskLinkFixedTheme(compose.activity, false) { GuideScreen(blocked, onBack = {}, onAction = {}, onBlocked = { card, _, b -> asked = card.id to b }) } }
-        compose.onNodeWithText("Find my phone is turned off on this phone.").performScrollTo().assertExists()
+        compose.onNodeWithText("Find my phone is turned off on this device.").performScrollTo().assertExists()
         compose.onNode(hasText("Turn on") and hasClickAction()).performScrollTo().performClick()
         assertEquals("find" to Blocker.PHONE_OFF, asked)
     }

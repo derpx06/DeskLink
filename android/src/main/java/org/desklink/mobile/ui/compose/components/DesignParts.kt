@@ -376,7 +376,7 @@ fun FileTile(
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(org.desklink.mobile.ui.compose.DeskLinkFixed.overPictureBg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
-        Text(name, style = DeskLinkType.tileName, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        Text(name, style = DeskLinkType.tileName, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.padding(top = 7.dp))
         Text(meta, style = DeskLinkType.tileMeta, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     } }
 }

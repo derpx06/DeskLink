@@ -26,7 +26,7 @@ import java.util.UUID
  * The cross-engine scenarios (S1-S7, S4b): JSON transcripts in `src/test/resources/transfers_v2/`, carried byte for
  * byte from the desk's repo (the desk's schema is canonical; `generate.py` there writes them with hashlib only).
  *
- * A transcript is a list of `{from: sender|receiver|test, ...}` steps. This phone replays each side its `replay`
+ * A transcript is a list of `{from: sender|receiver|test, ...}` steps. This device replays each side its `replay`
  * field names against its own engine: every step from the other side is fed in, every `test` event for that side is
  * applied, and what the engine emits must equal that side's own steps, in order and nothing more. Controls compare as
  * parsed JSON minus the `ignore` keys; frames compare as one block each (pass, block, count, and the SHA-256 of the

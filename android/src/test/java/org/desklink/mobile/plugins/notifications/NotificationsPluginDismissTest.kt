@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** A desk dismisses only what this phone mirrored to it, never another app's notification by a guessed key. */
+/** A desk dismisses only what this device mirrored to it, never another app's notification by a guessed key. */
 @RunWith(RobolectricTestRunner::class)
 class NotificationsPluginDismissTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()

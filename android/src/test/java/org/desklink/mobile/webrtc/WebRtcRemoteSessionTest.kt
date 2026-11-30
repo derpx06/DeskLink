@@ -129,7 +129,7 @@ class WebRtcRemoteSessionTest {
     }
 
     @Test
-    fun `a view request carries this phone's size and rate and old messages parse without`() {
+    fun `a view request carries this device's size and rate and old messages parse without`() {
         val controller = WebRtcRemoteSessionController { "phone" }
         val id = controller.beginView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
         val message = controller.makeMessage(WebRtcRemoteSessionControlKind.REQUEST_VIEW, attemptId, wire, remoteSessionId = id, maxDimension = 2400, fps = 60)

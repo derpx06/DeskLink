@@ -16,7 +16,7 @@ class BucketRemoveWordsTest {
     @Test
     fun theRemoveDialogDoesNotPromiseATrashOnThePhone() {
         val text = ApplicationProvider.getApplicationContext<Application>().getString(R.string.bucket_remove_body, "Desk")
-        assertTrue(text, "from this phone for good" in text)
+        assertTrue(text, "from this device for good" in text)
         assertTrue(text, "on Desk it goes to the trash" in text)
         assertFalse("here and on", "here and on" in text)
     }

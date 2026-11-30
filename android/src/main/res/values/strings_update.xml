@@ -58,5 +58,5 @@
 
     <!-- The one muted line under the computer\'s name -->
     <string name="update_skew_older">Runs DeskLink %1$s. Update it for the newest features.</string>
-    <string name="update_skew_newer">Runs a newer DeskLink (%1$s). Update this phone.</string>
+    <string name="update_skew_newer">Runs a newer DeskLink (%1$s). Update this device.</string>
 </resources>

@@ -96,7 +96,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d terminal open</item>
         <item quantity="other">%1$d terminals open</item>
     </plurals>
-    <string name="home_live_phone_screen">your computer sees this phone\'s screen</string>
+    <string name="home_live_phone_screen">your computer sees this device\'s screen</string>
     <string name="home_desk_screen">Computer screen</string>
     <!-- The same actions named for the connected device: args: %1$s the name, %2$s the lower-case kind word, %3$s the capitalised one ("Computer", "Tablet", "Phone"). -->
     <string name="peer_word_computer">Computer</string>
@@ -107,12 +107,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_ring_of">Ring %2$s</string>
     <string name="home_unlock_of">Unlock %2$s</string>
     <string name="home_live_screen_of">you\'re viewing your %1$s\'s screen</string>
-    <string name="home_live_phone_screen_of">your %1$s sees this phone\'s screen</string>
+    <string name="home_live_phone_screen_of">your %1$s sees this device\'s screen</string>
     <string name="home_live_mic_to">microphone to the %1$s</string>
     <string name="home_live_sound_to">phone sound to the %1$s</string>
     <string name="home_live_hearing_from">%1$s sound playing here</string>
     <string name="home_feature_off_for">That feature is turned off for %1$s</string>
-    <string name="settings_scroll_reverse_summary">Flip which way scrolling goes when this phone is the touchpad</string>
+    <string name="settings_scroll_reverse_summary">Flip which way scrolling goes when this device is the touchpad</string>
     <string name="home_action_unavailable">Not available right now</string>
     <string name="home_send_files">Send files</string>
     <string name="home_send_link">Send a link</string>
@@ -125,34 +125,34 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_send_clipboard">Send clipboard to %1$s</string>
     <string name="home_clipboard_sent">Clipboard sent to %1$s</string>
     <string name="home_clipboard_on">Copies on either side arrive on the other at once</string>
-    <string name="home_clipboard_on_auto">Both ways at once: %1$s\'s copies and this phone\'s (automatic sync)</string>
-    <string name="home_clipboard_on_q">%1$s\'s copies arrive at once. This phone\'s go when you open DeskLink, tap Send clipboard or use the tile</string>
+    <string name="home_clipboard_on_auto">Both ways at once: %1$s\'s copies and this device\'s (automatic sync)</string>
+    <string name="home_clipboard_on_q">%1$s\'s copies arrive at once. This device\'s go when you open DeskLink, tap Send clipboard or use the tile</string>
     <string name="desk_notifications_channel">From %1$s</string>
     <string name="settings_desk_notifications_here">Show %1$s\'s notifications here</string>
-    <string name="settings_desk_notifications_here_summary">They show up on this phone. Swiping one away here closes it on %1$s</string>
+    <string name="settings_desk_notifications_here_summary">They show up on this device. Swiping one away here closes it on %1$s</string>
     <string name="link_from_desk">Open link from %1$s</string>
     <string name="link_open">Open</string>
     <string name="link_copy">Copy</string>
     <string name="audio_mic_denied">Microphone access is off for DeskLink, so sound can\'t be shared.</string>
     <string name="audio_unavailable">Android did not let DeskLink start sharing sound. Try again in a moment.</string>
-    <string name="audio_unsupported">This phone cannot share its sound (it needs Android 10).</string>
-    <string name="audio_busy">This phone\'s sound is already going to another computer.</string>
+    <string name="audio_unsupported">This device cannot share its sound (it needs Android 10).</string>
+    <string name="audio_busy">This device\'s sound is already going to another computer.</string>
     <string name="audio_tap_answer">Tap to answer</string>
     <string name="audio_allow">Allow</string>
     <string name="audio_deny">Don\'t allow</string>
     <string name="audio_stop">Stop</string>
-    <string name="audio_request_mic">%1$s wants to hear this phone\'s microphone</string>
-    <string name="audio_request_sound">%1$s wants to hear this phone\'s sound</string>
-    <string name="audio_consent_mic">Let %1$s hear this phone\'s microphone?</string>
+    <string name="audio_request_mic">%1$s wants to hear this device\'s microphone</string>
+    <string name="audio_request_sound">%1$s wants to hear this device\'s sound</string>
+    <string name="audio_consent_mic">Let %1$s hear this device\'s microphone?</string>
     <string name="audio_consent_mic_text">%1$s hears this microphone until you or it stops. A notification shows while it\'s on, and DeskLink remembers your answer for %1$s.</string>
-    <string name="audio_consent_sound">Let %1$s hear this phone\'s sound?</string>
-    <string name="audio_consent_sound_text">%1$s plays what this phone plays (music, videos, games) until you or it stops. Some apps don\'t allow their sound to be captured. Android asks next whether to start capturing.</string>
+    <string name="audio_consent_sound">Let %1$s hear this device\'s sound?</string>
+    <string name="audio_consent_sound_text">%1$s plays what this device plays (music, videos, games) until you or it stops. Some apps don\'t allow their sound to be captured. Android asks next whether to start capturing.</string>
     <string name="audio_live_mic">%1$s is hearing this microphone</string>
     <string name="audio_live_mic_text">Stop here or on the computer</string>
-    <string name="audio_live_sound">%1$s is playing this phone\'s sound</string>
+    <string name="audio_live_sound">%1$s is playing this device\'s sound</string>
     <string name="audio_live_sound_text">Some apps don\'t allow capture. Stop here or on the computer</string>
     <string name="settings_desk_sound">Play %1$s\'s sound here</string>
-    <string name="settings_desk_sound_summary">What %1$s plays comes out of this phone, on its speaker, earbuds or Bluetooth</string>
+    <string name="settings_desk_sound_summary">What %1$s plays comes out of this device, on its speaker, earbuds or Bluetooth</string>
     <string name="settings_desk_sound_volume">Volume</string>
     <string name="home_live_mic">microphone to the computer</string>
     <string name="home_live_sound">phone sound to the computer</string>
@@ -163,7 +163,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_extend_connecting_to">Adding a display on %1$s…</string>
     <string name="remote_extend_failed">Couldn\'t add a display on %1$s</string>
     <string name="remote_extend_stopped">Extend isn\'t running on %1$s</string>
-    <string name="remote_extend_hint">This phone becomes a second screen. Drag windows onto it.</string>
+    <string name="remote_extend_hint">This device becomes a second screen. Drag windows onto it.</string>
     <string name="remote_extend_unsupported">%1$s can\'t add a display — showing a mirror</string>
     <string name="capture_ask_photo">%1$s wants a photo</string>
     <string name="capture_ask_scan">%1$s wants a scanned document</string>
@@ -195,7 +195,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     </plurals>
     <string name="home_live_hearing">computer sound playing here</string>
     <string name="settings_desk_may_play">Let %1$s play sound here</string>
-    <string name="settings_desk_may_play_summary">%1$s can send its sound to this phone without asking first. End it from Home</string>
+    <string name="settings_desk_may_play_summary">%1$s can send its sound to this device without asking first. End it from Home</string>
     <string name="clipboard_nothing_sent">The clipboard has no text to send</string>
     <string name="clipboard_desk_off">%1$s has clipboard sharing turned off, so it would ignore this.</string>
     <string name="clipboard_too_large">That copy is too large to send to your computer</string>
@@ -203,10 +203,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_clipboard_auto_grant">Sends each copy without a tap. Needs a one-time setup from a computer (it uses adb). Tap to copy the command: %1$s</string>
     <string name="settings_clipboard_auto_grant_oem">On OPPO, realme and OnePlus first turn on Developer options → Disable permission monitoring; on Xiaomi, USB debugging (Security settings). Otherwise the command is refused.</string>
     <string name="settings_clipboard_auto_copied">Command copied. Run it, then turn this on</string>
-    <string name="settings_clipboard_auto_on">Each copy on this phone goes to %1$s on its own. When Android asks about device logs, choose Allow</string>
+    <string name="settings_clipboard_auto_on">Each copy on this device goes to %1$s on its own. When Android asks about device logs, choose Allow</string>
     <string name="settings_clipboard_overlay">Allow display over other apps</string>
     <string name="settings_clipboard_overlay_summary">Automatic sync reads each copy through a 1-pixel window. Without this Android may block it</string>
-    <string name="settings_clipboard_auto_off">Off · this phone\'s copies need DeskLink open or a tap</string>
+    <string name="settings_clipboard_auto_off">Off · this device\'s copies need DeskLink open or a tap</string>
     <string name="home_clipboard_off">Off · nothing is shared</string>
     <string name="home_pair_another">Pair another device</string>
     <string name="home_send_link_title">Send a link</string>
@@ -217,7 +217,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_transfer_received">Received</string>
     <string name="home_transfer_failed">Failed</string>
     <string name="home_share_screen_title">Share your screen with %1$s</string>
-    <string name="home_share_screen_body">Start it on %1$s: choose Show phone screen in DeskLink there. This phone then asks you to allow it, and Stop is always in the notification.</string>
+    <string name="home_share_screen_body">Start it on %1$s: choose Show phone screen in DeskLink there. This device then asks you to allow it, and Stop is always in the notification.</string>
     <string name="home_feature_off">That feature is turned off for this computer</string>
     <string name="home_looking_for">Looking for %1$s…</string>
     <string name="home_link_sent">Link sent to %1$s</string>
@@ -225,15 +225,15 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_pinged">Nudge sent to %1$s</string>
 
     <!-- UI v4: pairing -->
-    <string name="welcome_title">Your computer,\nin your pocket.</string>
-    <string name="welcome_body">Pair once with your Linux computer, then it is all one tap away.</string>
+    <string name="welcome_title">Your devices,\nworking as one.</string>
+    <string name="welcome_body">Pair once with a computer, phone or tablet running DeskLink, then it is all one tap away.</string>
     <string name="welcome_terminals">Terminals that follow you</string>
     <string name="welcome_screens">Screens in both directions</string>
     <string name="welcome_encrypted">No account, encrypted end to end</string>
     <string name="welcome_pair">Pair with a computer</string>
     <string name="scan_title">Scan the code</string>
     <string name="scan_again">Scan again</string>
-    <string name="scan_hint">Point your camera at the QR code on your computer (DeskLink → Pair a phone)</string>
+    <string name="scan_hint">Point your camera at the QR code on your computer (DeskLink → Pair another device)</string>
     <string name="scan_camera_needed">The camera reads the code DeskLink shows on your computer</string>
     <string name="scan_allow_camera">Allow camera</string>
     <string name="scan_camera_denied">Without the camera, pair with a computer on this network below</string>
@@ -266,7 +266,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="allow_missing_named">Allow %1$s</string>
 
     <!-- UI v4: settings -->
-    <string name="settings_phone_name">Phone name</string>
+    <string name="settings_phone_name">Device name</string>
     <string name="settings_theme">Style</string>
     <string name="settings_dynamic_colors_summary">Off keeps DeskLink\'s own colours</string>
     <string name="settings_connect_on_startup">Connect on startup</string>
@@ -286,7 +286,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_your_computer">your computer</string>
     <string name="settings_perm_notifications">Notifications</string>
     <string name="settings_perm_notifications_summary">Transfers, pairing and live sessions</string>
-    <string name="settings_open_fallback_hint">This phone could not open that page. Opened DeskLink\'s settings instead. If a switch is greyed out, tap the three dots and choose Allow restricted settings.</string>
+    <string name="settings_open_fallback_hint">This device could not open that page. Opened DeskLink\'s settings instead. If a switch is greyed out, tap the three dots and choose Allow restricted settings.</string>
     <string name="settings_perm_notification_access">Notification access</string>
     <string name="settings_perm_notification_access_summary">Mirror and reply from %1$s</string>
     <string name="settings_perm_files">Photos and files</string>
@@ -294,21 +294,21 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_perm_battery">Unrestricted battery</string>
     <string name="settings_perm_battery_summary">Stay reachable in the background</string>
     <string name="settings_perm_accessibility">Accessibility</string>
-    <string name="settings_perm_accessibility_summary">Let %1$s control this phone</string>
+    <string name="settings_perm_accessibility_summary">Let %1$s control this device</string>
     <string name="accessibility_setup_title">Turn on DeskLink in Accessibility</string>
-    <string name="accessibility_setup_step">A computer controls this phone, types on it and locks it through DeskLink\'s accessibility service.\n\nOpen Accessibility settings → Installed apps (or Downloaded apps) → DeskLink, and turn it on.</string>
+    <string name="accessibility_setup_step">A computer controls this device, types on it and locks it through DeskLink\'s accessibility service.\n\nOpen Accessibility settings → Installed apps (or Downloaded apps) → DeskLink, and turn it on.</string>
     <string name="accessibility_setup_restart">Accessibility settings have DeskLink on, but Android has not started it. Open them, turn DeskLink off and on again.</string>
     <string name="settings_a11y_keep_off">Keep accessibility off when not in use</string>
-    <string name="settings_a11y_keep_off_summary">DeskLink switches its accessibility service on only while the computer controls this phone, and off again after a minute of no use</string>
+    <string name="settings_a11y_keep_off_summary">DeskLink switches its accessibility service on only while the computer controls this device, and off again after a minute of no use</string>
     <string name="settings_a11y_payment_title">Accessibility is on</string>
-    <string name="settings_a11y_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. Switch DeskLink off in Settings > Accessibility when you are not controlling this phone.</string>
+    <string name="settings_a11y_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. Switch DeskLink off in Settings > Accessibility when you are not controlling this device.</string>
     <string name="accessibility_setup_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. When you are done, switch DeskLink off again in Accessibility settings.</string>
     <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info → ⋮ (top right) → Allow restricted settings, confirm, then turn DeskLink on in Accessibility settings.</string>
     <string name="accessibility_setup_open">Accessibility settings</string>
     <string name="accessibility_setup_app_info">App info</string>
     <string name="accessibility_setup_done">DeskLink\'s accessibility service is on</string>
     <string name="accessibility_stopped_title">DeskLink\'s accessibility service is not running</string>
-    <string name="accessibility_stopped_text">Some phones turn it off after an update or a force stop. Tap to turn it on again, so your computer can control and type on this phone.</string>
+    <string name="accessibility_stopped_text">Some phones turn it off after an update or a force stop. Tap to turn it on again, so your computer can control and type on this device.</string>
     <string name="settings_desk_notifications_summary">See and reply to them on the computer</string>
     <string name="settings_paired_key">Paired · key %1$s</string>
 
@@ -360,7 +360,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_notice_dismiss">Dismiss</string>
     <string name="remote_view_only_hint">Watching only. Switch to Touch or Touchpad to control.</string>
     <string name="remote_toolbar_label">Controls for %1$s: mouse buttons, keyboard and Super key</string>
-    <string name="remote_toolbar_hint">These buttons control %1$s, not this phone</string>
+    <string name="remote_toolbar_hint">These buttons control %1$s, not this device</string>
     <string name="remote_left_click">Left</string>
     <string name="remote_right_click">Right</string>
     <string name="remote_left_click_description">Left click</string>
@@ -381,7 +381,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="transfers_item_received">%1$s, %2$s, received from %3$s %4$s</string>
     <string name="transfers_item_sent">%1$s, %2$s, sent to %3$s %4$s</string>
     <string name="transfers_missing">File moved or deleted</string>
-    <string name="transfers_not_allowed">Still on this phone. DeskLink can no longer open it</string>
+    <string name="transfers_not_allowed">Still on this device. DeskLink can no longer open it</string>
     <string name="transfers_more">More options for %1$s</string>
     <string name="transfers_share">Share</string>
     <string name="transfers_open_with">Open with</string>
@@ -393,26 +393,26 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- Stage D: desk features from the phone -->
     <string name="pref_plugin_desk_settings">Computer settings</string>
-    <string name="pref_plugin_desk_settings_desc">Change the computer\'s DeskLink switches from this phone</string>
+    <string name="pref_plugin_desk_settings_desc">Change the computer\'s DeskLink switches from this device</string>
     <string name="pref_plugin_permissions">What this device allows</string>
     <string name="pref_plugin_introduce">Introductions</string>
     <string name="pref_plugin_introduce_desc">Let a paired device offer you another one to connect to; you always decide</string>
     <string name="pref_plugin_permissions_desc">Tell paired devices what you allow them to do here, and read what they allow you</string>
-    <string name="pref_plugin_desk_unlock">Unlock with this phone</string>
+    <string name="pref_plugin_desk_unlock">Unlock with this device</string>
     <string name="pref_plugin_desk_unlock_desc">Confirm with your fingerprint to unlock the computer when it asks</string>
     <string name="pref_plugin_handoff">Hand off</string>
-    <string name="pref_plugin_handoff_desc">Continue a terminal on this phone when you lock the computer</string>
+    <string name="pref_plugin_handoff_desc">Continue a terminal on this device when you lock the computer</string>
 
     <string name="unlock_title">Unlock %1$s?</string>
-    <string name="unlock_body_button">Someone at your desk asked to unlock it with this phone.</string>
+    <string name="unlock_body_button">Someone at your desk asked to unlock it with this device.</string>
     <string name="unlock_body_phone">Confirm it\'s you to unlock it.</string>
     <string name="unlock_prompt_subtitle">Your fingerprint or screen lock</string>
     <string name="unlock_touch">Touch to unlock</string>
     <string name="unlock_decline">Not me · keep locked</string>
     <string name="unlock_expired">That request expired. Ask again from the computer.</string>
-    <string name="unlock_no_screen_lock">Set up a screen lock on this phone to unlock the computer with it.</string>
-    <string name="unlock_refused_pref_off">%1$s doesn\'t allow unlocking with this phone yet.</string>
-    <string name="unlock_refused_not_lan">%1$s unlocks only when this phone is on the same network.</string>
+    <string name="unlock_no_screen_lock">Set up a screen lock on this device to unlock the computer with it.</string>
+    <string name="unlock_refused_pref_off">%1$s doesn\'t allow unlocking with this device yet.</string>
+    <string name="unlock_refused_not_lan">%1$s unlocks only when this device is on the same network.</string>
     <string name="unlock_refused_not_locked">%1$s isn\'t locked.</string>
     <string name="unlock_refused_not_ready">%1$s isn\'t ready yet. Try again in a moment.</string>
     <string name="unlock_refused_expired">The unlock request expired. Try again.</string>
@@ -428,7 +428,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="handoff_continue">Continue</string>
 
 
-    <string name="home_share_offered">Sharing with %1$s. Confirm on this phone when asked.</string>
+    <string name="home_share_offered">Sharing with %1$s. Confirm on this device when asked.</string>
     <string name="screen_offer_busy">%1$s is already in a screen session.</string>
 
     <string name="terminal_bad_cwd">That folder is no longer on %1$s.</string>
@@ -439,13 +439,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_job_finished">%1$s finished</string>
 
     <string name="settings_keep_awake">Keep %1$s awake while connected</string>
-    <string name="settings_keep_awake_summary">Stops the computer going to sleep while this phone is connected</string>
+    <string name="settings_keep_awake_summary">Stops the computer going to sleep while this device is connected</string>
     <string name="settings_command_alerts">Command alerts</string>
-    <string name="settings_command_alerts_summary">Tells this phone when a long command in a shared terminal finishes</string>
-    <string name="settings_unlock_nearby">Unlock with this phone</string>
+    <string name="settings_command_alerts_summary">Tells this device when a long command in a shared terminal finishes</string>
+    <string name="settings_unlock_nearby">Unlock with this device</string>
     <string name="settings_unlock_nearby_on">On. Turn it off on %1$s.</string>
     <string name="settings_unlock_nearby_off">Off on %1$s</string>
-    <string name="settings_phone_media">Show this phone\'s media on %1$s</string>
+    <string name="settings_phone_media">Show this device\'s media on %1$s</string>
     <string name="settings_phone_media_summary">Needs notification access</string>
     <string name="settings_session_gate">Fingerprint before terminals</string>
     <string name="settings_session_gate_summary">Also before Computer screen, once per connection</string>
@@ -460,7 +460,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="settings_open">Open</string>
     <string name="settings_perm_oem">Keep DeskLink running</string>
-    <string name="settings_perm_oem_summary">This phone stops apps in the background. Allow background activity and auto-launch so %1$s stays connected.</string>
+    <string name="settings_perm_oem_summary">This device stops apps in the background. Allow background activity and auto-launch so %1$s stays connected.</string>
 
     <string name="home_media_on">On %1$s</string>
     <string name="home_media_now_playing">Now playing on %1$s</string>
@@ -473,9 +473,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_media_close">Close the player</string>
 
     <!-- Phase 1: one writer per setting -->
-    <string name="settings_phone_clipboard">Share this phone\'s clipboard</string>
-    <string name="settings_phone_notifications">Send this phone\'s notifications to %1$s</string>
-    <string name="settings_desk_clipboard_summary">%1$s shares its clipboard with this phone</string>
+    <string name="settings_phone_clipboard">Share this device\'s clipboard</string>
+    <string name="settings_phone_notifications">Send this device\'s notifications to %1$s</string>
+    <string name="settings_desk_clipboard_summary">%1$s shares its clipboard with this device</string>
     <string name="settings_waiting_for">Waiting for %1$s…</string>
     <string name="settings_saving">Saving…</string>
     <string name="settings_session_password">Ask before terminal and screen access</string>
@@ -493,8 +493,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="qr_progress_paired">Paired with %1$s</string>
     <string name="qr_progress_timeout">The computer didn\'t accept the code. It may have expired: a code only lasts a few minutes. Show a new code on the computer and scan it again.</string>
     <string name="qr_error_expired">This code has expired. Ask the computer for a new one.</string>
-    <string name="qr_error_not_reached">Couldn\'t reach the computer. Check that this phone and the computer are on the same Wi-Fi, then scan the code again.</string>
-    <string name="qr_error_already_paired">This phone is already paired with %1$s.</string>
+    <string name="qr_error_not_reached">Couldn\'t reach the computer. Check that this device and the computer are on the same Wi-Fi, then scan the code again.</string>
+    <string name="qr_error_already_paired">This device is already paired with %1$s.</string>
 
     <!-- Phase 2: tiles and the desk widget -->
     <string name="tile_lock_desk">Lock computer</string>
@@ -517,7 +517,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_battery_charging">Phone %1$d%% ⚡</string>
     <string name="widget_last_seen">Offline · last seen %1$s</string>
     <string name="widget_no_terminals">No terminals</string>
-    <string name="widget_terminal_attached">one is open on this phone</string>
+    <string name="widget_terminal_attached">one is open on this device</string>
     <string name="widget_open_terminals">Open terminals</string>
     <string name="widget_lock">Lock</string>
     <string name="widget_clipboard">Clipboard</string>
@@ -606,7 +606,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- Phase 3: calls -->
     <string name="pref_plugin_calls">Calls on the computer</string>
-    <string name="pref_plugin_calls_desc">See, answer and place this phone\'s calls from the computer</string>
+    <string name="pref_plugin_calls_desc">See, answer and place this device\'s calls from the computer</string>
     <string name="telephony_answered_on">Answered on %1$s</string>
     <string name="settings_calls_on">Calls on %1$s</string>
     <string name="settings_calls_on_summary">Ringing, answer, decline and dial from %1$s</string>
@@ -617,7 +617,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_contacts_share_off">Off. %1$s could search your contacts, call or message them, and name callers</string>
     <string name="settings_contacts_share_permission">Allow access to contacts so %1$s gets them</string>
     <string name="contacts_share_title">Share contacts with %1$s?</string>
-    <string name="contacts_share_text">%1$s gets a copy of this phone\'s contacts (names, numbers, email addresses, organisations, notes and small photos) and keeps it up to date while connected. Turning this off deletes the copy there.\n\nAndroid asks next for access to your contacts.</string>
+    <string name="contacts_share_text">%1$s gets a copy of this device\'s contacts (names, numbers, email addresses, organisations, notes and small photos) and keeps it up to date while connected. Turning this off deletes the copy there.\n\nAndroid asks next for access to your contacts.</string>
     <string name="contacts_share_confirm">Share</string>
     <string name="telephony_message_title">Message %1$s</string>
     <string name="telephony_message_text">%1$s asked to write to this number. Tap to open your messaging app</string>
@@ -628,11 +628,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="other">%1$d notes&#160;· synced with %2$s</item>
     </plurals>
     <plurals name="notes_count_local">
-        <item quantity="one">%1$d note&#160;· on this phone</item>
-        <item quantity="other">%1$d notes&#160;· on this phone</item>
+        <item quantity="one">%1$d note&#160;· on this device</item>
+        <item quantity="other">%1$d notes&#160;· on this device</item>
     </plurals>
-    <string name="notes_subtitle">Synced with your computer, encrypted on this phone</string>
-    <string name="pref_plugin_notes_desc">Snippets and notes, synced with the computer and encrypted on this phone</string>
+    <string name="notes_subtitle">Synced with your computer, encrypted on this device</string>
+    <string name="pref_plugin_notes_desc">Snippets and notes, synced with the computer and encrypted on this device</string>
     <string name="notes_tab_notes">Notes</string>
     <string name="notes_tab_snippets">Snippets</string>
     <string name="notes_search">Search notes</string>
@@ -721,8 +721,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="glide_fix_text">%1$s tried to glide here, but DeskLink\'s accessibility service is off</string>
     <string name="glide_fix_action">Fix Glide</string>
     <string name="session_live_glide">Controlled by %1$s</string>
-    <string name="home_live_glide">its pointer is on this phone</string>
-    <string name="glide_setup_title">Turn on DeskLink in Accessibility so %1$s can control this phone</string>
+    <string name="home_live_glide">its pointer is on this device</string>
+    <string name="glide_setup_title">Turn on DeskLink in Accessibility so %1$s can control this device</string>
     <string name="glide_setup_why">Android keeps this switch behind two screens. Follow the steps in order; this card goes away by itself when it works.</string>
     <string name="glide_setup_step_open">Turn DeskLink on in Accessibility</string>
     <string name="glide_setup_route_open">Settings → Accessibility → Installed apps (or Downloaded apps) → DeskLink → On. On ColorOS and realme: Settings → Additional settings → Accessibility → Downloaded apps → DeskLink.</string>
@@ -732,11 +732,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="glide_setup_open_app_info">Open App info</string>
     <string name="glide_setup_status_waiting">Waiting for DeskLink to be turned on…</string>
     <string name="glide_setup_status_restart">It is on in Settings but Android has not started it: switch DeskLink off and on again.</string>
-    <string name="settings_glide">Let %1$s control this phone</string>
+    <string name="settings_glide">Let %1$s control this device</string>
     <string name="settings_glide_title">Glide</string>
-    <string name="settings_glide_explain">Move %1$s\'s mouse past its screen edge and it carries on here: its pointer and keyboard control this phone, as if the two screens were side by side.</string>
-    <string name="settings_glide_on">On here. Move %1$s\'s pointer past its screen edge onto this phone</string>
-    <string name="settings_glide_off">Off. Move %1$s\'s pointer past its screen edge onto this phone</string>
+    <string name="settings_glide_explain">Move %1$s\'s mouse past its screen edge and it carries on here: its pointer and keyboard control this device, as if the two screens were side by side.</string>
+    <string name="settings_glide_on">On here. Move %1$s\'s pointer past its screen edge onto this device</string>
+    <string name="settings_glide_off">Off. Move %1$s\'s pointer past its screen edge onto this device</string>
     <string name="settings_glide_accessibility">Tap to turn on DeskLink\'s accessibility service so %1$s can point and type here</string>
     <!-- F8b: Bucket progress -->
     <string name="bucket_of_total" formatted="false">%1$s of %2$s</string>
@@ -871,14 +871,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_rename_failed">That name cannot be used, or it is taken</string>
     <string name="bucket_remove">Remove from both</string>
     <string name="bucket_remove_title">Remove “%1$s”?</string>
-    <string name="bucket_remove_body">It is removed from this phone for good, and on %1$s it goes to the trash.</string>
+    <string name="bucket_remove_body">It is removed from this device for good, and on %1$s it goes to the trash.</string>
     <string name="bucket_conflict_title">Changed on both</string>
-    <string name="bucket_conflict_body">This phone\'s version of a file was kept as “%1$s” because %2$s changed it too.</string>
+    <string name="bucket_conflict_body">This device\'s version of a file was kept as “%1$s” because %2$s changed it too.</string>
     <string name="bucket_keep_both">Keep both</string>
-    <string name="bucket_keep_phone">Keep this phone\'s</string>
+    <string name="bucket_keep_phone">Keep this device\'s</string>
     <string name="bucket_keep_desk">Keep %1$s\'s</string>
     <string name="bucket_from">From %1$s</string>
-    <string name="bucket_from_this_phone">From this phone</string>
+    <string name="bucket_from_this_phone">From this device</string>
     <string name="bucket_state_synced">Synced</string>
     <string name="bucket_state_sending">Sending to %1$s</string>
     <string name="bucket_state_receiving">Coming from %1$s</string>
@@ -889,7 +889,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_copy">Copy</string>
     <string name="bucket_no_app">No app can open this</string>
     <string name="bucket_offer_title">%1$s turned on the Bucket</string>
-    <string name="bucket_offer_text">Tap to choose this phone\'s folder</string>
+    <string name="bucket_offer_text">Tap to choose this device\'s folder</string>
     <string name="bucket_share_label">DeskLink Bucket</string>
     <string name="bucket_home_empty">Drop anything here: it shows up on %1$s too</string>
     <string name="bucket_home_off">Turn it on to share anything with %1$s</string>
@@ -905,14 +905,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_recent_transfers">Recent transfers</string>
     <string name="files_show_all">Show all %1$d</string>
     <string name="capture_pages_full" tools:ignore="PluralsCandidate">A scan holds up to %1$d pages. Send this one, then scan the rest.</string>
-    <string name="capture_no_camera">This phone has no camera DeskLink can use right now.</string>
+    <string name="capture_no_camera">This device has no camera DeskLink can use right now.</string>
     <string name="capture_camera_denied">Camera access is off for DeskLink, so this can\'t be used.</string>
     <string name="files_received_notification">Received %1$s from %2$s</string>
     <string name="files_save_failed_notification">%1$s arrived but could not be saved. It is kept: open Files to try again.</string>
     <string name="files_saved_in">Received files go to %1$s</string>
     <string name="files_saved_in_downloads">Downloads</string>
     <string name="files_unsaved_title">%1$s couldn\'t be saved</string>
-    <string name="files_unsaved_body">It arrived whole and is kept on this phone. Check there is room, then try again.</string>
+    <string name="files_unsaved_body">It arrived whole and is kept on this device. Check there is room, then try again.</string>
     <string name="files_unsaved_retry">Try again</string>
     <string name="files_unsaved_discard">Delete</string>
     <string name="files_unsaved_done">Saved %1$s</string>
@@ -926,7 +926,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sg_clipboard">Clipboard</string>
     <string name="sg_calls">Calls</string>
     <string name="sg_sound">Sound</string>
-    <string name="sg_sound_summary">%1$s\'s sound here, this phone\'s media there</string>
+    <string name="sg_sound_summary">%1$s\'s sound here, this device\'s media there</string>
     <string name="sg_control">Screen and control</string>
     <string name="sg_control_summary">Glide, accessibility, pointer</string>
     <string name="sg_files">Files</string>
@@ -941,13 +941,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sg_updates_summary_unset">Version %1$s · update checks are off in this build</string>
     <string name="sg_updates_summary_off">Version %1$s · manual checks</string>
     <string name="sg_needs_computer">Pair a computer to see these settings.</string>
-    <string name="sg_notifications_phone">This phone\'s notifications on %1$s</string>
+    <string name="sg_notifications_phone">This device\'s notifications on %1$s</string>
     <string name="sg_notifications_desk">%1$s\'s notifications here</string>
     <string name="sg_choose_apps">Choose apps</string>
     <string name="sg_choose_apps_summary">Which apps\' notifications are shared</string>
     <string name="sg_calls_permission">Calls need permission</string>
     <string name="sg_calls_permission_summary">Allow phone and call access so %1$s can show and answer calls</string>
-    <string name="sg_control_phone">%1$s controlling this phone</string>
+    <string name="sg_control_phone">%1$s controlling this device</string>
     <string name="sg_control_desk_screen">When you control %1$s</string>
     <string name="sg_files_default_folder">Use the Downloads folder again</string>
     <string name="sg_contacts_permission">Contacts permission</string>
@@ -1013,7 +1013,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_private_notifications_summary">Notifications Android marks private are sent without their text unless this is on</string>
     <string name="bucket_listing_failed">DeskLink could not read the Bucket folder reliably just now. It looks again shortly; nothing is deleted meanwhile.</string>
     <string name="accessibility_disclosure_title">Let DeskLink use Accessibility?</string>
-    <string name="accessibility_disclosure_body">DeskLink\'s accessibility service lets a computer you paired control this phone: it moves a pointer, taps, swipes and types, and can lock the screen.\n\nTo do that the service can see what is on this phone\'s screen (the windows and the text field you are typing into) while it is on. It acts only on what a paired computer asks for, and only for the features you turned on in DeskLink\'s Settings. DeskLink does not store what it sees or send it anywhere.\n\nYou can turn it off at any time in Android\'s Accessibility settings.</string>
+    <string name="accessibility_disclosure_body">DeskLink\'s accessibility service lets a computer you paired control this device: it moves a pointer, taps, swipes and types, and can lock the screen.\n\nTo do that the service can see what is on this device\'s screen (the windows and the text field you are typing into) while it is on. It acts only on what a paired computer asks for, and only for the features you turned on in DeskLink\'s Settings. DeskLink does not store what it sees or send it anywhere.\n\nYou can turn it off at any time in Android\'s Accessibility settings.</string>
     <string name="accessibility_disclosure_agree">Agree</string>
     <string name="accessibility_disclosure_deny">No thanks</string>
     <string name="notes_saved_shared_cut">Saved, but only the first part fits: a note is limited to 20 KB</string>
@@ -1021,19 +1021,19 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="first_share_title">What should DeskLink share with %1$s?</string>
     <string name="first_share_body">Nothing is shared until you say so. You can change both at any time.</string>
     <string name="first_share_clipboard">Clipboard: what you copy on the phone or the computer can be pasted on the other</string>
-    <string name="first_share_notifications">Notifications: this phone\'s notifications (not secret ones) appear on %1$s, and you can reply from there</string>
+    <string name="first_share_notifications">Notifications: this device\'s notifications (not secret ones) appear on %1$s, and you can reply from there</string>
     <string name="first_share_later">Files and links are always sent only when you choose to send them.</string>
     <string name="first_share_done">Done</string>
     <string name="settings_mic_consent">%1$s may use the microphone without asking</string>
     <string name="settings_mic_consent_summary">You said yes once and chose to remember it. Switch off and %1$s has to ask again</string>
-    <string name="screen_share_live_controlling">%1$s can also control this phone</string>
+    <string name="screen_share_live_controlling">%1$s can also control this device</string>
     <string name="screen_share_live_hearing">%1$s hears its sound</string>
     <string name="permission_blocked_hint">Android will not ask again. Open Permissions here and allow it.</string>
     <string name="settings_perm_calls">Calls</string>
     <string name="settings_perm_calls_summary">Show, answer and dial calls on %1$s</string>
     <string name="settings_perm_contacts">Contacts</string>
     <string name="settings_perm_contacts_summary">Share contacts and caller names with %1$s</string>
-    <string name="qr_error_generic">Pairing did not work. Check that this phone and the computer are on the same Wi-Fi, then scan the code again.</string>
+    <string name="qr_error_generic">Pairing did not work. Check that this device and the computer are on the same Wi-Fi, then scan the code again.</string>
     <string name="welcome_install_title">Install DeskLink on your computer</string>
     <string name="welcome_install_text">DeskLink needs its Linux app on your computer too: %1$s</string>
     <string name="welcome_install_copy">Copy link</string>
@@ -1041,7 +1041,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="welcome_install_copied">Link copied</string>
     <string name="welcome_install_message">Install DeskLink on your computer: %1$s</string>
     <string name="settings_desk_shows_notifications">%1$s shows them</string>
-    <string name="settings_desk_shows_notifications_summary">Turn off to stop %1$s showing this phone\'s notifications, while still sending them</string>
+    <string name="settings_desk_shows_notifications_summary">Turn off to stop %1$s showing this device\'s notifications, while still sending them</string>
     <string name="share_queue_full">Only %1$d files are kept waiting for the computer. Send the rest again afterwards.</string>
     <string name="unlock_first">Unlock your phone first.</string>
     <string name="export_logs_failed">The log could not be saved.</string>
@@ -1088,7 +1088,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_dnd_share">Share Do Not Disturb with %1$s</string>
     <string name="settings_dnd_share_on">Do Not Disturb follows %1$s, both ways</string>
     <string name="settings_dnd_access">Do Not Disturb access</string>
-    <string name="settings_dnd_access_summary">Lets %1$s turn this phone\'s Do Not Disturb on and off. Without it, only this phone\'s state is shared</string>
+    <string name="settings_dnd_access_summary">Lets %1$s turn this device\'s Do Not Disturb on and off. Without it, only this device\'s state is shared</string>
     <string name="send_selected_label">Send to computer</string>
     <string name="send_selected_pick">Send to which computer?</string>
     <string name="send_selected_sent">Sent to %1$s</string>
@@ -1139,8 +1139,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     </plurals>
     <string name="welcome_qr_title">Where to find the QR code</string>
     <string name="welcome_qr_1">On your computer, open DeskLink.</string>
-    <string name="welcome_qr_2">Choose Pair a phone.</string>
-    <string name="welcome_qr_3">Scan the code it shows with this phone.</string>
+    <string name="welcome_qr_2">Choose Pair another device.</string>
+    <string name="welcome_qr_3">Scan the code it shows with this device.</string>
     <!-- Home, wave 2 -->
     <string name="home_greeting_morning">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon</string>
@@ -1179,11 +1179,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_check_awake">Is %1$s awake?</string>
     <string name="home_check_awake_body">DeskLink needs to be running on it.</string>
     <string name="home_check_wifi">On the same Wi-Fi?</string>
-    <string name="home_check_wifi_body">This phone and %1$s need to be on the same network.</string>
+    <string name="home_check_wifi_body">This device and %1$s need to be on the same network.</string>
     <string name="home_check_away">Away from home?</string>
     <string name="home_check_away_relay_on">The relay is on. DeskLink tries it as well.</string>
     <string name="home_check_update">%1$s runs another DeskLink version</string>
-    <string name="home_check_update_body">Update DeskLink on %1$s, or on this phone, so both match.</string>
+    <string name="home_check_update_body">Update DeskLink on %1$s, or on this device, so both match.</string>
     <string name="home_offline_cant_reach">Can\'t reach it</string>
     <string name="home_offline_works">Works offline</string>
 
@@ -1255,25 +1255,25 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="perm_camera">Camera</string>
     <string name="perm_camera_summary">Scan the code your computer shows to pair</string>
     <string name="perm_microphone">Microphone</string>
-    <string name="perm_microphone_summary">Use this phone as a microphone for %1$s</string>
+    <string name="perm_microphone_summary">Use this device as a microphone for %1$s</string>
     <string name="setup_kicker">Before you pair</string>
     <string name="setup_progress">%1$d of %2$d allowed</string>
-    <string name="setup_title">Set up this phone</string>
+    <string name="setup_title">Set up this device</string>
     <string name="setup_body">Allow what DeskLink\'s features use, all at once or one by one. Nothing here is required: you can pair now and change any of it later.</string>
     <string name="setup_group_connect">To pair and stay connected</string>
     <string name="setup_group_features">For the features you use</string>
     <string name="setup_group_later">Asked when you use it</string>
     <string name="setup_later_screen">Screen sharing</string>
-    <string name="setup_later_screen_summary">When you show this phone\'s screen or sound on your computer</string>
-    <string name="setup_later_accessibility_summary">When you first let your computer control this phone</string>
+    <string name="setup_later_screen_summary">When you show this device\'s screen or sound on your computer</string>
+    <string name="setup_later_accessibility_summary">When you first let your computer control this device</string>
     <string name="setup_later_location">Location</string>
     <string name="setup_later_location_summary">Only to read the Wi-Fi name, if you limit DeskLink to trusted networks</string>
     <string name="setup_later_dnd">Do Not Disturb access</string>
     <string name="setup_later_dnd_summary">Asked when Share Do Not Disturb is on</string>
     <string name="setup_allow_all">Allow all</string>
     <string name="setup_not_now">Not now</string>
-    <string name="setup_step_notification_access">On the next screen, turn on DeskLink. Your computer then shows this phone\'s notifications, and you can reply from it.</string>
-    <string name="setup_step_battery">Android will ask whether DeskLink may run in the background. Allow it, so your computer can reach this phone while its screen is off.</string>
+    <string name="setup_step_notification_access">On the next screen, turn on DeskLink. Your computer then shows this device\'s notifications, and you can reply from it.</string>
+    <string name="setup_step_battery">Android will ask whether DeskLink may run in the background. Allow it, so your computer can reach this device while its screen is off.</string>
     <string name="perm_location_summary">Read the Wi-Fi name: DeskLink is limited to trusted networks and trusts none without it</string>
     <string name="home_setup_title">Finish setting up</string>
     <string name="home_turn_on">Turn on</string>
@@ -1283,12 +1283,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminals_load_failed_title">Couldn\'t load terminals</string>
     <string name="terminals_load_failed_message">%1$s didn\'t answer. Try again.</string>
     <string name="terminal_needs_link">New terminals start on %1$s, which is not connected. Looking for it again…</string>
-    <string name="home_blocked_update">%1$s needs the same DeskLink version on this phone and %2$s. Update the older one.</string>
+    <string name="home_blocked_update">%1$s needs the same DeskLink version on this device and %2$s. Update the older one.</string>
     <string name="home_blocked_connecting">%1$s works once %2$s is connected. Still connecting…</string>
     <string name="home_blocked_unreachable">%1$s needs %2$s, and it cannot be reached. Check that both are on the same network.</string>
     <string name="home_blocked_offline">%1$s needs %2$s, and it is offline. Try again once it is on.</string>
-    <string name="home_blocked_phone_off">%1$s is turned off on this phone.</string>
-    <string name="home_blocked_permission">%1$s needs a permission on this phone.</string>
+    <string name="home_blocked_phone_off">%1$s is turned off on this device.</string>
+    <string name="home_blocked_permission">%1$s needs a permission on this device.</string>
     <string name="home_blocked_desk_off">%1$s isn\'t available on %2$s.</string>
     <string name="home_blocked_same_wifi">%1$s works only on the same Wi-Fi as %2$s.</string>
     <string name="home_blocked_unlock_off">%1$s is off on %2$s.</string>
@@ -1323,7 +1323,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d permission left. What needs it stays off until you allow it.</item>
         <item quantity="other">%1$d permissions left. What needs them stays off until you allow them.</item>
     </plurals>
-    <string name="setup_step_oem">This phone stops apps in the background. On the next screens, allow DeskLink background activity and auto-launch.</string>
+    <string name="setup_step_oem">This device stops apps in the background. On the next screens, allow DeskLink background activity and auto-launch.</string>
     <string name="files_filter_all">All</string>
     <string name="files_filter_images">Images</string>
     <string name="files_filter_documents">Documents</string>
@@ -1353,7 +1353,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_from_meta">%2$s&#160;· from %1$s</string>
     <string name="files_to_meta">%2$s&#160;· to %1$s</string>
     <string name="bucket_turn_on_title">Turn on the Bucket?</string>
-    <string name="bucket_turn_on_body">One folder that stays the same on this phone and on %1$s.</string>
+    <string name="bucket_turn_on_body">One folder that stays the same on this device and on %1$s.</string>
     <string name="bucket_feat_drop_title">Drop a file in</string>
     <string name="bucket_feat_drop_body">It shows up on both</string>
     <string name="bucket_feat_sync_title">Edits sync by themselves</string>
@@ -1423,15 +1423,15 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="kw_settings_export_logs" translatable="false">debug report bug diagnostics</string>
     <string name="kw_about" translatable="false">version licence license credits authors</string>
     <!-- Settings: what a row does, in one sentence (search results, and rows whose own line is only a value) -->
-    <string name="sum_settings_phone_name">The name your computers see for this phone</string>
-    <string name="sum_home_pair_another">Connect this phone to another computer by scanning its QR code</string>
+    <string name="sum_settings_phone_name">The name your computers see for this device</string>
+    <string name="sum_home_pair_another">Connect this device to another computer by scanning its QR code</string>
     <string name="sum_settings_dnd_share">When one goes quiet, so does the other. Turned on at %1$s</string>
-    <string name="sum_select_ringtone">The sound this phone plays when %1$s rings it</string>
-    <string name="sum_settings_phone_clipboard">Text you copy on this phone can be pasted on %1$s</string>
-    <string name="sum_home_send_clipboard">Send what this phone has copied right now</string>
-    <string name="sum_settings_glide">Use %1$s\'s mouse and keyboard on this phone</string>
-    <string name="sum_mousepad_sensitivity">How fast the pointer moves when this phone is the touchpad</string>
-    <string name="sum_settings_downloads_folder">Where files from your computer are saved on this phone</string>
+    <string name="sum_select_ringtone">The sound this device plays when %1$s rings it</string>
+    <string name="sum_settings_phone_clipboard">Text you copy on this device can be pasted on %1$s</string>
+    <string name="sum_home_send_clipboard">Send what this device has copied right now</string>
+    <string name="sum_settings_glide">Use %1$s\'s mouse and keyboard on this device</string>
+    <string name="sum_mousepad_sensitivity">How fast the pointer moves when this device is the touchpad</string>
+    <string name="sum_settings_downloads_folder">Where files from your computer are saved on this device</string>
     <string name="sum_sg_files_default_folder">Save received files in Downloads again</string>
     <string name="sum_settings_gallery_send">New screenshots and photos go to %1$s on their own</string>
     <string name="sum_settings_gallery_screenshots">The folder watched for new screenshots</string>
@@ -1439,10 +1439,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_settings_contacts_share">Lets %1$s name callers and search your contacts</string>
     <string name="sum_settings_session_password">A password %1$s asks for before terminals and screen access. Set on %1$s</string>
     <string name="sum_settings_session_gate">Check your fingerprint or screen lock before terminals and the computer\'s screen open</string>
-    <string name="sum_settings_unlock_nearby">Unlock %1$s from this phone when you are nearby. Turned on at %1$s</string>
+    <string name="sum_settings_unlock_nearby">Unlock %1$s from this device when you are nearby. Turned on at %1$s</string>
     <string name="sum_settings_unpair_row">Disconnect and forget %1$s. You can pair again later</string>
     <string name="sum_settings_theme">Light, dark, or the same as your phone</string>
-    <string name="sum_settings_permissions">What DeskLink may use on this phone, and what still needs allowing</string>
+    <string name="sum_settings_permissions">What DeskLink may use on this device, and what still needs allowing</string>
     <string name="sum_about">Version, licenses and credits</string>
     <string name="sum_update_check">See whether a newer DeskLink is available</string>
     <string name="sum_update_wifi">Wait for Wi-Fi before looking for a new version</string>
@@ -1459,7 +1459,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_quick_calls">Calls</string>
     <string name="settings_quick_calls_summary">Answer and dial from %1$s</string>
     <string name="settings_quick_sound">Play sound here</string>
-    <string name="settings_quick_sound_summary">What %1$s plays comes out of this phone</string>
+    <string name="settings_quick_sound_summary">What %1$s plays comes out of this device</string>
     <string name="settings_switch_computer">Switch computer</string>
     <string name="settings_version">DeskLink %1$s</string>
     <string name="home_notifications_off">Notifications are off</string>
@@ -1477,7 +1477,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ask_timed_out">%1$s didn\'t answer</string>
     <string name="ask_undelivered">Couldn\'t reach %1$s</string>
     <string name="ask_blocked">Notifications are off on %1$s: open DeskLink there to allow</string>
-    <string name="ask_feature_glide">use Glide on this phone</string>
+    <string name="ask_feature_glide">use Glide on this device</string>
     <string name="ask_feature_contacts">see your contacts</string>
     <string name="ask_feature_notifications">show your notifications</string>
     <string name="ask_feature_calls">show and answer your calls</string>
@@ -1485,7 +1485,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ask_feature_photos">get your new photos and screenshots</string>
     <string name="ask_feature_dnd">share Do Not Disturb</string>
     <string name="ask_feature_clipboard">share the clipboard</string>
-    <string name="ask_feature_control">control this phone</string>
+    <string name="ask_feature_control">control this device</string>
     <string name="ask_prompt_text">Nothing changes unless you tap Allow.</string>
     <string name="ask_public_title">A request from your computer</string>
     <string name="ask_public_text">Unlock to answer it</string>
@@ -1496,12 +1496,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- Notes and Terminals, redesigned -->
     <string name="notes_new_short">New</string>
     <string name="notes_saving">Saving…</string>
-    <string name="notes_saved_phone">Saved on this phone</string>
+    <string name="notes_saved_phone">Saved on this device</string>
     <string name="notes_saved_both">Saved on both</string>
     <string name="notes_yesterday">Yesterday</string>
     <string name="snippets_copy_hint">Tap a snippet to copy it</string>
     <string name="terminal_pill_computer">Only on the computer</string>
-    <string name="terminal_pill_this_phone">Open on this phone</string>
+    <string name="terminal_pill_this_phone">Open on this device</string>
     <string name="terminal_pill_waiting">Waiting for input</string>
     <string name="terminals_on_desk">on %1$s</string>
     <string name="terminal_new_choose">Choose where to start a terminal</string>
@@ -1515,21 +1515,21 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="primer_blocked_body">Android will not ask again. The button opens this app\'s permission page, where you can allow it.</string>
     <string name="primer_camera_name">Camera access</string>
     <string name="primer_camera_title">Allow the camera?</string>
-    <string name="primer_camera_reason">So your computer can use this phone\'s camera when you tap Insert from phone.</string>
+    <string name="primer_camera_reason">So your computer can use this device\'s camera when you tap Insert from phone.</string>
     <string name="primer_camera_will_1">Open the camera only for a photo, scan or code you start</string>
     <string name="primer_camera_will_2">Send the result to your computer</string>
     <string name="primer_camera_not_1">Record or take pictures in the background</string>
     <string name="primer_notifications_name">Notifications permission</string>
     <string name="primer_notifications_title">Allow notifications?</string>
-    <string name="primer_notifications_reason">So DeskLink can show you alerts, like your computer ringing this phone.</string>
+    <string name="primer_notifications_reason">So DeskLink can show you alerts, like your computer ringing this device.</string>
     <string name="primer_notifications_will_1">Show alerts for ringing, transfers and the connection</string>
     <string name="primer_notifications_not_1">Send you promotions</string>
     <string name="primer_microphone_name">Microphone access</string>
     <string name="primer_microphone_title">Allow the microphone?</string>
-    <string name="primer_microphone_reason">So your computer can listen through this phone\'s microphone when you allow it.</string>
+    <string name="primer_microphone_reason">So your computer can listen through this device\'s microphone when you allow it.</string>
     <string name="primer_microphone_will_1">Listen only after you allow each request</string>
     <string name="primer_microphone_will_2">Send the sound to your computer only</string>
-    <string name="primer_microphone_not_1">Keep a recording on this phone</string>
+    <string name="primer_microphone_not_1">Keep a recording on this device</string>
     <string name="primer_contacts_name">Contacts access</string>
     <string name="primer_contacts_title">Allow contacts?</string>
     <string name="primer_contacts_reason">So your computer can show and dial the people in your contacts.</string>
@@ -1538,7 +1538,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="primer_contacts_not_1">Change or delete a contact</string>
     <string name="primer_calls_name">Phone call access</string>
     <string name="primer_calls_title">Allow phone calls?</string>
-    <string name="primer_calls_reason">So your computer can show, answer and place calls from this phone.</string>
+    <string name="primer_calls_reason">So your computer can show, answer and place calls from this device.</string>
     <string name="primer_calls_will_1">Tell your computer when a call comes in</string>
     <string name="primer_calls_will_2">Answer or dial only when you ask on the computer</string>
     <string name="primer_calls_not_1">Record calls</string>
@@ -1549,7 +1549,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="primer_location_not_1">Track, store or send where you are</string>
     <string name="primer_files_name">File saving access</string>
     <string name="primer_files_title">Allow saving files?</string>
-    <string name="primer_files_reason">So files from your computer can be saved on this phone.</string>
+    <string name="primer_files_reason">So files from your computer can be saved on this device.</string>
     <string name="primer_files_will_1">Save received files in a folder</string>
     <string name="primer_files_not_1">Read your other files</string>
     <string name="primer_will_a11y">DeskLink will: %1$s</string>
@@ -1567,14 +1567,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="watchdog_stopped_title">DeskLink was stopped</string>
     <string name="watchdog_stopped_text">Tap to reopen so your computer stays connected.</string>
     <string name="settings_lan_down_title">Computer connections unavailable</string>
-    <string name="settings_lan_down_summary">DeskLink could not open a network port, so a computer cannot reach this phone. Tap to try again.</string>
+    <string name="settings_lan_down_summary">DeskLink could not open a network port, so a computer cannot reach this device. Tap to try again.</string>
     <string name="greeting_night">Good night</string>
     <string name="greeting_morning">Good morning</string>
     <string name="greeting_afternoon">Good afternoon</string>
     <string name="greeting_evening">Good evening</string>
     <string name="greeting_welcome_back">Welcome back</string>
     <string name="greeting_search">Search</string>
-    <string name="greeting_profile">This phone</string>
+    <string name="greeting_profile">This device</string>
     <string name="app_mark_description">DeskLink</string>
     <string name="accent_blue">Blue</string>
     <string name="accent_teal">Teal</string>

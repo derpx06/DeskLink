@@ -53,7 +53,7 @@
     <string name="att_remove">Remove</string>
     <string name="att_more">More actions</string>
     <string name="att_close">Close</string>
-    <string name="att_removed">Attachment removed. It stays on this phone for 7 days.</string>
+    <string name="att_removed">Attachment removed. It stays on this device for 7 days.</string>
     <string name="att_saved">Saved</string>
     <string name="att_no_app">No app can open this file.</string>
     <string name="att_rename_title">Rename attachment</string>

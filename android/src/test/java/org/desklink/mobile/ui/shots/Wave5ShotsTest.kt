@@ -61,7 +61,7 @@ abstract class Wave5Shots : ShotTest() {
                 "Remove 3 items?",
                 DialogAction("Remove", destructive = true) {},
                 DialogAction("Cancel") {},
-            ) { Text("They are removed from the Bucket on $desk and from this phone. Files already saved elsewhere stay.") }
+            ) { Text("They are removed from the Bucket on $desk and from this device. Files already saved elsewhere stay.") }
         }
     }
 
@@ -95,10 +95,10 @@ abstract class Wave5Shots : ShotTest() {
     }
 
     @Test fun subPage() = shoot("w5-subpage") {
-        SettingsColumn("Control", onBack = {}, subtitle = "What $desk can do on this phone") {
+        SettingsColumn("Control", onBack = {}, subtitle = "What $desk can do on this device") {
             RowGroup {
                 GroupRow("Mouse and keyboard", icon = R.drawable.sym_touchpad_mouse, subtitle = "Off", chevron = true, onClick = {})
-                GroupRow("Glide", icon = R.drawable.sym_mouse, subtitle = "$desk's pointer can cross onto this phone", checked = true, onClick = {})
+                GroupRow("Glide", icon = R.drawable.sym_mouse, subtitle = "$desk's pointer can cross onto this device", checked = true, onClick = {})
             }
         }
     }

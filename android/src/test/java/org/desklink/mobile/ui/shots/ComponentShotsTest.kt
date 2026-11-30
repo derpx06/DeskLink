@@ -120,7 +120,7 @@ abstract class ComponentShots : ShotTest() {
             }
             SectionHeader("Turn on what you will use")
             RowGroup {
-                ChecklistRow(R.drawable.sym_notifications, "Notifications", "Show this phone's notifications on arch-desk", ChecklistState.Todo, "Allow", "On", {})
+                ChecklistRow(R.drawable.sym_notifications, "Notifications", "Show this device's notifications on arch-desk", ChecklistState.Todo, "Allow", "On", {})
                 ChecklistRow(R.drawable.sym_mic, "Microphone", "Talk through arch-desk", ChecklistState.Done, "Allow", "On", {})
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
