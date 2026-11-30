@@ -33,7 +33,9 @@ pub use handover::{
 pub(crate) use peer_backend::create_peer;
 #[allow(unused_imports)]
 pub use peer_backend::PeerBackend;
-pub(crate) use peer_connection::{plugin_problem, REQUIRED_ELEMENTS};
+pub(crate) use peer_connection::{
+    plugin_problem, register_bundled_paintable_sink, REQUIRED_ELEMENTS,
+};
 #[allow(unused_imports)]
 pub use peer_connection::{DesktopWebRtcPeer, PeerEvent};
 #[allow(unused_imports)]

@@ -189,6 +189,12 @@ impl InputInjector for PortalInput {
 /// (VP8 encode) and the view (VP8 decode and the GTK sink) need.
 fn probe_screen_halves() -> ScreenHalves {
     let _ = gst::init();
+    // The viewer's sink is compiled into DeskLink where the distribution has none
+    // (Ubuntu, Debian, Fedora, openSUSE): look only after registering it, or this
+    // computer would say it cannot show another screen when it can.
+    if !cfg!(test) {
+        crate::device_links::webrtc::register_bundled_paintable_sink();
+    }
     let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
     ScreenHalves {
         share: found("vp8enc"),

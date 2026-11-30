@@ -200,6 +200,8 @@ pub(super) struct Page {
     /// No sessions: start one (or, access off, why the phone cannot).
     empty: super::clipboard::EmptyState,
     off: super::clipboard::EmptyState,
+    /// "Open settings" on the banner and on the empty page: hidden when the peer cannot open terminals at all.
+    settings_buttons: [gtk::Button; 2],
     /// A search that finds nothing.
     none: super::clipboard::EmptyState,
     detail: gtk::Box,
@@ -370,6 +372,7 @@ impl Page {
             list,
             note,
             access,
+            settings_buttons: [open_settings, turn_on],
             empty,
             off,
             none,
@@ -505,17 +508,34 @@ impl Page {
         // The button says "Detach"; whose it is is its tooltip and its name for
         // a screen reader, so a long phone name cannot widen the page.
         let access_off = !device.terminal_access;
-        self.access.set_text(
-            &format!("Terminal access is off for {}", device.name),
-            Some("Turn it on under Privacy and security to open these on the device."),
-        );
+        // A computer has no terminal client yet: there is no switch to turn on, so
+        // say so instead of sending the person to a greyed-out setting.
+        let cannot = device.lacks("terminal.client");
+        for button in &self.settings_buttons {
+            button.set_visible(!cannot);
+        }
+        let (headline, help) = if cannot {
+            (
+                format!("Terminals are not available on {}", device.name),
+                "A computer cannot open shared terminals yet.",
+            )
+        } else {
+            (
+                format!("Terminal access is off for {}", device.name),
+                "Turn it on under Privacy and security to open these on the device.",
+            )
+        };
+        self.access.set_text(&headline, Some(help));
         let whole = format!("Detach {} from its terminals", device.name);
         self.detach.set_tooltip_text(Some(&whole));
         self.detach
             .update_property(&[gtk::accessible::Property::Label(&whole)]);
-        self.off
-            .title
-            .set_label(&format!("Terminal access is off for {}", device.name));
+        self.off.title.set_label(&headline);
+        self.off.body.set_label(if cannot {
+            help
+        } else {
+            "Terminals still work here. Turn on access to open them from the device too."
+        });
         self.note.set_label(&format!(
             "Terminals keep running after you close this window. {} can open any of them.",
             device.name

@@ -111,11 +111,13 @@ mod tests {
                     stack.push(path);
                     continue;
                 }
-                let rel = path
+                // Relative to the source root it sits in, so a checkout whose own
+                // folder is called `src` reads the same.
+                let rel = [manifest.join("src"), manifest.join("core/src")]
+                    .iter()
+                    .find_map(|root| path.strip_prefix(root).ok())
+                    .unwrap_or(&path)
                     .to_string_lossy()
-                    .split("/src/")
-                    .last()
-                    .unwrap()
                     .to_string();
                 if path.extension().is_none_or(|e| e != "rs")
                     || crate::source_scan::is_test_file(&path)

@@ -758,7 +758,7 @@ fn ensure_gstreamer() -> Result<(), String> {
 /// distributions (Ubuntu 24.04) do not package. The distro's own build is
 /// preferred when present; otherwise the copy compiled into DeskLink is
 /// registered so the viewer works everywhere.
-fn register_bundled_paintable_sink() {
+pub(crate) fn register_bundled_paintable_sink() {
     if gst::ElementFactory::find("gtk4paintablesink").is_some() {
         return;
     }
