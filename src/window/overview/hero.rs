@@ -128,7 +128,10 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     info.append(&line);
     identity.set_widget_name("device-identity");
     tidy_name(&name, &device.name);
-    let actions = wrap_row(1, 2);
+    // Two buttons side by side, or one above the other when the card is too
+    // narrow for both: a FlowBox that has to wrap reports one row's height
+    // and the second button is cut off.
+    let actions = wrap_row(1, if width < 460 { 1 } else { 2 });
     actions.set_halign(gtk::Align::Start);
     // The status line's wording (`dynamic::status_line`) is the pill row's
     // tooltip and spoken description.

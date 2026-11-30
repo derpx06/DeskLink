@@ -259,7 +259,14 @@ fn the_device_type_picks_the_preview_shape() {
     assert_eq!(shape_of("phone"), Shape::Phone);
     assert_eq!(shape_of("tablet"), Shape::Tablet);
     assert_eq!(shape_of("Tablet"), Shape::Tablet);
-    for other in ["", "tv", "desktop", "laptop", "unknown"] {
+    for landscape in ["tv", "desktop", "Laptop"] {
+        assert_eq!(
+            shape_of(landscape),
+            Shape::Tablet,
+            "{landscape}: a screen wider than tall"
+        );
+    }
+    for other in ["", "unknown"] {
         assert_eq!(shape_of(other), Shape::Phone, "{other}: a generic phone");
     }
     let (pw, ph) = Shape::Phone.area();

@@ -23,12 +23,12 @@ pub(super) enum Shape {
 }
 
 /// The device type the app knows ("phone", "tablet", "tv", ...) as a shape:
-/// a tablet is its own, everything else is drawn as a phone.
+/// a screen wider than tall (a tablet, a laptop, a desktop, a TV) is drawn
+/// landscape; a phone, and anything unknown, is drawn as a phone.
 pub(super) fn shape_of(device_type: &str) -> Shape {
-    if device_type.eq_ignore_ascii_case("tablet") {
-        Shape::Tablet
-    } else {
-        Shape::Phone
+    match device_type.to_ascii_lowercase().as_str() {
+        "tablet" | "laptop" | "desktop" | "tv" | "television" => Shape::Tablet,
+        _ => Shape::Phone,
     }
 }
 
