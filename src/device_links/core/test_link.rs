@@ -218,7 +218,13 @@ impl LinkTransport for TestLink {
         match inner.queues[self.end].pop_front() {
             Some(byte) => Ok(ReadOutcome::Byte(byte)),
             None if inner.dropped[self.end] => Ok(ReadOutcome::Closed),
-            None => Ok(ReadOutcome::Idle),
+            None => {
+                // The real transport waits up to a second for data; without
+                // this every idle test reader spins a core until the process ends.
+                drop(inner);
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                Ok(ReadOutcome::Idle)
+            }
         }
     }
 
