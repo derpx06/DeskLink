@@ -83,8 +83,9 @@ abstract class UiFixShots : ShotTest() {
         // Scroll the list to its end (the chip row above it scrolls too, and does nothing here).
         for (n in 0 until compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNodes().size) runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction())[n].performScrollToIndex(14) }
         compose.waitForIdle()
-        val rows = compose.onAllNodes(androidx.compose.ui.test.hasText("Body of", substring = true)).fetchSemanticsNodes()
-        val bottom = rows.maxOf { it.boundsInRoot.bottom }
+        // The last row is the oldest note: a row composed ahead of the screen edge (prefetch, which varies
+        // with timing) is not what this checks.
+        val bottom = compose.onNode(androidx.compose.ui.test.hasText("Body of the oldest note", substring = true)).fetchSemanticsNode().boundsInRoot.bottom
         val fab = compose.onNode(androidx.compose.ui.test.hasContentDescription(ctx.getString(org.desklink.mobile.R.string.notes_new))).fetchSemanticsNode().boundsInRoot
         check(bottom <= fab.top) { "the last row ends at $bottom, under the button (top ${fab.top})" }
     }
