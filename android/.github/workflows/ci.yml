@@ -18,13 +18,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # The runner image ships the Android SDK (ANDROID_HOME); the setup action added nothing but a way to fail.
-      - name: Install SDK platform
-        run: |
-          echo "::notice::ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT tools=$(ls "$ANDROID_HOME/cmdline-tools" 2>&1 | tr '\n' ' ') platforms=$(ls "$ANDROID_HOME/platforms" 2>&1 | tr '\n' ' ') owner=$(stat -c %U "$ANDROID_HOME" 2>&1)"
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          { yes | "$SDKMANAGER" --licenses; } > /tmp/licenses.txt 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37" > /tmp/sdk.txt 2>&1 || { echo "::error::sdkmanager failed: $(tail -6 /tmp/sdk.txt | tr '\n' '|')"; exit 1; }
+      # No SDK step: the runner image ships the Android SDK with platform android-37.0 (the old
+      # `sdkmanager platforms;android-37` name no longer exists, and setup-android failed before it).
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
