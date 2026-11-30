@@ -262,7 +262,7 @@ impl DaemonHandle {
         if let Ok(fake) = DEBUG_SHELL_DEVICES.lock() {
             devices.extend(fake.iter().cloned());
         }
-        devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        devices.sort_by_cached_key(|device| device.name.to_lowercase());
         devices
     }
 

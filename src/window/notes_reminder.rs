@@ -207,13 +207,13 @@ pub(super) fn event_at_or_after(r: &Reminder, tz: &TimeZone, t: i64) -> i64 {
         return r.at;
     }
     let days = (t - r.at) / 86_400;
-    let mut n = match r.repeat {
+    let first = match r.repeat {
         Repeat::Daily | Repeat::Weekdays => days - 1,
         Repeat::Weekly => days / 7 - 1,
         _ => (t - r.at) / (32 * 86_400) - 1,
     }
     .clamp(0, 100_000) as i32;
-    for _ in 0..100_000 {
+    for n in first..first + 100_000 {
         let Some(at) = occurrence(&base, r.repeat, n) else {
             return r.at;
         };
@@ -222,7 +222,6 @@ pub(super) fn event_at_or_after(r: &Reminder, tz: &TimeZone, t: i64) -> i64 {
         if at >= t && !weekend {
             return at;
         }
-        n += 1;
     }
     r.at
 }

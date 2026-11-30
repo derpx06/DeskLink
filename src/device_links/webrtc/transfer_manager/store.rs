@@ -497,7 +497,7 @@ impl Store {
                 Some((metadata.modified().ok()?, entry.path()))
             })
             .collect();
-        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.sort_by_key(|entry| std::cmp::Reverse(entry.0));
         for (index, (modified, path)) in found.into_iter().enumerate() {
             let old = now
                 .duration_since(modified)

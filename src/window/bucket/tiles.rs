@@ -945,7 +945,7 @@ pub(super) fn item_menu(
         .build();
     button.update_property(&[gtk::accessible::Property::Label(&format!(
         "More for {}",
-        &item.path
+        item.path
     ))]);
     button
 }

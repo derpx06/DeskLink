@@ -231,11 +231,13 @@ impl HandshakeSlot {
         if held >= MAX_PREAUTH_HANDSHAKES_PER_HOST {
             return None;
         }
-        PREAUTH_HANDSHAKES
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+        // `try_update` is the new name; it is not available on the oldest supported Rust (1.85).
+        #[allow(deprecated)]
+        let reserved =
+            PREAUTH_HANDSHAKES.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < MAX_PREAUTH_HANDSHAKES).then_some(count + 1)
-            })
-            .ok()?;
+            });
+        reserved.ok()?;
         match by_host.iter_mut().find(|(ip, _)| *ip == host) {
             Some((_, count)) => *count += 1,
             None => by_host.push((host, 1)),

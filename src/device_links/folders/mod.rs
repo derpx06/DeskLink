@@ -326,6 +326,7 @@ fn queue() -> &'static OnceLock<SyncSender<Message>> {
     &SENDER
 }
 
+#[allow(clippy::result_large_err)] // the error is thrown away at once
 fn send_message(message: Message) -> bool {
     match queue().get().map(|sender| sender.try_send(message)) {
         Some(Ok(())) => true,
