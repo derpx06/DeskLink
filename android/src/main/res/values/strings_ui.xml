@@ -39,7 +39,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="device_encryption">Encryption</string>
     <string name="device_tap_permission">Tap to allow</string>
     <string name="device_unpair_title">Unpair %1$s?</string>
-    <string name="device_unpair_message">The phone and the computer will stop trusting each other until you pair them again.</string>
+    <string name="device_unpair_message">The two devices will stop trusting each other until you pair them again.</string>
     <string name="device_try_again">Try again</string>
     <string name="active_session_end">End</string>
 
@@ -270,7 +270,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_theme">Style</string>
     <string name="settings_dynamic_colors_summary">Off keeps DeskLink\'s own colours</string>
     <string name="settings_connect_on_startup">Connect on startup</string>
-    <string name="settings_connect_on_startup_summary">DeskLink starts and connects after the phone restarts</string>
+    <string name="settings_connect_on_startup_summary">DeskLink starts and connects after this device restarts</string>
     <string name="settings_permissions">Permissions</string>
     <plurals name="settings_permissions_waiting">
         <item quantity="one">%1$d needs your OK</item>
@@ -332,7 +332,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_search">Search terminals</string>
     <string name="terminal_search_hint">Name</string>
     <string name="terminal_new_terminal">New terminal</string>
-    <string name="terminal_new_runs_on">Runs on %1$s. Open it from the phone or the computer.</string>
+    <string name="terminal_new_runs_on">Runs on %1$s. Open it from either device.</string>
     <string name="terminal_new_start">Start</string>
     <string name="terminal_open_session">open</string>
     <string name="terminal_new_start_button">Start terminal</string>
@@ -433,7 +433,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="terminal_bad_cwd">That folder is no longer on %1$s.</string>
     <string name="terminal_new_start_in">Start in</string>
-    <string name="terminal_open_elsewhere">Open on another phone</string>
+    <string name="terminal_open_elsewhere">Open on another device</string>
     <string name="terminal_job_default">A command</string>
     <string name="terminal_job_finished_after">%1$s finished after %2$s</string>
     <string name="terminal_job_finished">%1$s finished</string>
@@ -987,10 +987,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_saving_title">Saving %1$s</string>
     <string name="files_saving_text">From %1$s</string>
     <string name="files_fell_back">The folder you chose isn\'t available; saved in Downloads.</string>
-    <string name="files_save_failed_full">%1$s could not be saved: not enough space on the phone. It is kept so you can try again.</string>
+    <string name="files_save_failed_full">%1$s could not be saved: not enough space on this device. It is kept so you can try again.</string>
     <string name="files_storage_free_up">Free up about %1$s, then try again.</string>
     <string name="files_saving_label">Saving…</string>
-    <string name="files_unsaved_body_full">There wasn\'t enough space on the phone. Free some up, then try again.</string>
+    <string name="files_unsaved_body_full">There wasn\'t enough space on this device. Free some up, then try again.</string>
     <string name="send_failed_unknown">The computer did not take the file. Try again.</string>
     <string name="send_again_title">%1$s couldn\'t be sent again</string>
     <string name="send_again_body_unreadable">Android no longer lets DeskLink read it. Share it again.</string>
@@ -1023,7 +1023,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_full">500 snippets are pinned: unpin one first</string>
     <string name="first_share_title">What should DeskLink share with %1$s?</string>
     <string name="first_share_body">Nothing is shared until you say so. You can change both at any time.</string>
-    <string name="first_share_clipboard">Clipboard: what you copy on the phone or the computer can be pasted on the other</string>
+    <string name="first_share_clipboard">Clipboard: what you copy on one device can be pasted on the other</string>
     <string name="first_share_notifications">Notifications: this device\'s notifications (not secret ones) appear on %1$s, and you can reply from there</string>
     <string name="first_share_later">Files and links are always sent only when you choose to send them.</string>
     <string name="first_share_done">Done</string>

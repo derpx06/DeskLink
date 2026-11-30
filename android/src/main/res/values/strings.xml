@@ -298,7 +298,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="about_developer" translatable="false">derpx06</string>
     <string name="about_developer_url" translatable="false">https://github.com/derpx06</string>
     <string name="about_issues_url" translatable="false">https://github.com/derpx06/desklink-mobile/issues</string>
-    <string name="about_tagline">Your phone and your Linux computer, working together.</string>
+    <string name="about_tagline">Your phones, tablets and Linux computers, working together.</string>
     <string name="about_build">Build %s</string>
     <string name="about_made_by">Made by %s</string>
     <string name="about_whats_new">What\'s new in %s</string>
