@@ -58,11 +58,13 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          set +e +o pipefail
           echo "::notice title=logs::$(ls -l /tmp/ci-*.log 2>&1 | awk '{print $5, $9}' | tr '\n' '|')"
           for f in /tmp/ci-fmt.log /tmp/ci-clippy.log /tmp/ci-test.log; do
             [ -s "$f" ] || continue
             lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^(error|Diff in)|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
-            echo "::error title=$(basename "$f")::${lines:-no-matching-lines; tail: $(tail -n 6 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-160 | tr '\n' '|')}"
+            tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
+            echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
           done
           true
 
@@ -160,11 +162,13 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          set +e +o pipefail
           echo "::notice title=logs::$(ls -l /tmp/ci-*.log 2>&1 | awk '{print $5, $9}' | tr '\n' '|')"
           for f in /tmp/ci-build.log /tmp/ci-test.log; do
             [ -s "$f" ] || continue
             lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^error|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
-            echo "::error title=$(basename "$f")::${lines:-no-matching-lines; tail: $(tail -n 6 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-160 | tr '\n' '|')}"
+            tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
+            echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
           done
           true
 
