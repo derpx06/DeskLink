@@ -85,9 +85,9 @@ yay -S desklink-bin   # installs the prebuilt release tarball
 
 Each [release](https://github.com/derpx06/DeskLink/releases) has
 `desklink-<version>-x86_64.tar.gz` (the app, built for `/usr`), a Flatpak
-bundle, and the relay server binary. The tarball is built on Arch Linux, so it
-needs a glibc at least as new as Arch's; elsewhere use the Flatpak or a native
-package. Install it with:
+bundle, and the relay server binary. The tarball is built on Arch Linux against
+its newest GTK, libadwaita, VTE and GStreamer, so it only runs on Arch and its
+derivatives; everywhere else use the Flatpak or build from source. Install it with:
 
 ```sh
 tar -xzf desklink-0.3.0-x86_64.tar.gz
