@@ -24,7 +24,7 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel rust meson gtk4 libadwaita openssl libnice \
+            base-devel rust meson gtk4 libadwaita vte4 openssl libnice \
             gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad \
             gst-plugin-pipewire gst-plugin-gtk4 gst-libav \
             desktop-file-utils appstream xorg-server-xvfb
@@ -107,7 +107,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl git pkg-config gettext \
-            libglib2.0-dev-bin libgtk-4-dev libadwaita-1-dev libssl-dev \
+            libglib2.0-dev-bin libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev libssl-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libgstreamer-plugins-bad1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \

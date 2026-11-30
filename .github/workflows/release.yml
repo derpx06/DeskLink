@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel rust meson gtk4 libadwaita openssl libnice \
+            base-devel rust meson gtk4 libadwaita vte4 openssl libnice \
             gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad \
             gst-plugin-pipewire gst-plugin-gtk4 gst-libav \
             desktop-file-utils appstream
