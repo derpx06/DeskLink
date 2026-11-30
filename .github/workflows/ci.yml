@@ -132,6 +132,11 @@ jobs:
           restore-keys: cargo-${{ matrix.image }}-
 
       - name: Build and test
+        # No display here: the widget tests run in the Arch job above; these
+        # builds keep the code compiling and the logic tests passing on the
+        # oldest supported libraries.
+        env:
+          DESKLINK_TEST_NO_DISPLAY: "1"
         run: |
           cargo build --locked
           cargo test --locked
