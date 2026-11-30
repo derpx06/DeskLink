@@ -58,11 +58,13 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          echo "::notice title=logs::$(ls -l /tmp/ci-*.log 2>&1 | awk '{print $5, $9}' | tr '\n' '|')"
           for f in /tmp/ci-fmt.log /tmp/ci-clippy.log /tmp/ci-test.log; do
             [ -s "$f" ] || continue
-            lines=$(grep -E '^(error|warning: unused|Diff in)|FAILED|panicked at|failures:|could not compile|test result: FAILED' "$f" | head -25 | cut -c1-220 | tr '\n' '|')
-            [ -n "$lines" ] && echo "::error title=$(basename "$f")::$lines"
+            lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^(error|Diff in)|FAILED|panicked at|failures:|could not compile' | head -25 | cut -c1-220 | tr '\n' '|')
+            echo "::error title=$(basename "$f")::${lines:-no-matching-lines; tail: $(tail -n 6 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-160 | tr '\n' '|')}"
           done
+          true
 
       - name: Third-party licences are current
         run: |
@@ -158,11 +160,13 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          echo "::notice title=logs::$(ls -l /tmp/ci-*.log 2>&1 | awk '{print $5, $9}' | tr '\n' '|')"
           for f in /tmp/ci-build.log /tmp/ci-test.log; do
             [ -s "$f" ] || continue
-            lines=$(grep -E '^error|FAILED|panicked at|failures:|could not compile|test result: FAILED' "$f" | head -25 | cut -c1-220 | tr '\n' '|')
-            [ -n "$lines" ] && echo "::error title=$(basename "$f")::$lines"
+            lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^error|FAILED|panicked at|failures:|could not compile' | head -25 | cut -c1-220 | tr '\n' '|')
+            echo "::error title=$(basename "$f")::${lines:-no-matching-lines; tail: $(tail -n 6 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-160 | tr '\n' '|')}"
           done
+          true
 
   # Licences, banned crates and sources (deny.toml), and known advisories.
   deny:
