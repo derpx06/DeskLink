@@ -10,7 +10,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       # Not a secret. Only needed once the relay is compiled in (RELAY_ENABLED).
       DESKLINK_RELAY_URL: ${{ vars.DESKLINK_RELAY_URL }}
