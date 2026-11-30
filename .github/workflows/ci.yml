@@ -65,6 +65,8 @@ jobs:
             lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^(error|Diff in)|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
             tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
             echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
+            priv=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -A7 'panicked at src/test_privileges' | head -16 | cut -c1-400 | tr '\n' '|')
+            [ -n "$priv" ] && echo "::error title=privileges::$priv"
           done
           true
 
@@ -169,6 +171,8 @@ jobs:
             lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^error|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
             tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
             echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
+            priv=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -A7 'panicked at src/test_privileges' | head -16 | cut -c1-400 | tr '\n' '|')
+            [ -n "$priv" ] && echo "::error title=privileges::$priv"
           done
           true
 

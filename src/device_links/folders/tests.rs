@@ -485,6 +485,17 @@ fn a_file_the_phone_does_not_have_is_not_shown_as_synced() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// The folder is another directory now, empty (an unmounted drive, a folder
+/// swapped for a new one). The new one is made while the old still exists, so
+/// it has another inode on every file system: removing the old folder first
+/// lets some of them hand the same inode number straight back.
+fn swap_for_an_empty_folder(root: &std::path::Path) {
+    let fresh = root.with_extension("fresh");
+    fs::create_dir(&fresh).unwrap();
+    fs::remove_dir_all(root).unwrap();
+    fs::rename(&fresh, root).unwrap();
+}
+
 #[test]
 fn removing_everything_reaches_the_phone_and_a_later_empty_scan_is_still_held() {
     let (base, root, mut worker) = scratch_bucket("bucket-remove-all");
@@ -524,8 +535,7 @@ fn removing_everything_reaches_the_phone_and_a_later_empty_scan_is_still_held() 
     worker.rescan(0);
     assert!(!worker.pairs[0].allow_empty);
     // An unmounted drive: the folder is another directory now, empty.
-    fs::remove_dir_all(&root).unwrap();
-    fs::create_dir_all(&root).unwrap();
+    swap_for_an_empty_folder(&root);
     worker.rescan(0);
     assert_eq!(worker.pairs[0].phase, Phase::EmptyHeld);
     let _ = fs::remove_dir_all(&base);
@@ -2105,8 +2115,7 @@ fn a_missing_unreadable_or_replaced_folder_is_not_a_deliberate_removal() {
                 fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).unwrap();
             }
             _ => {
-                fs::remove_dir_all(&root).unwrap();
-                fs::create_dir_all(&root).unwrap();
+                swap_for_an_empty_folder(&root);
             }
         }
         worker.rescan(0);
@@ -2156,8 +2165,7 @@ fn an_empty_folder_is_held_until_confirmed() {
     worker.rescan(0);
     // The folder is swapped for an empty one (a drive that is not
     // mounted): held, nothing tombstoned.
-    fs::remove_dir_all(&root).unwrap();
-    fs::create_dir_all(&root).unwrap();
+    swap_for_an_empty_folder(&root);
     worker.rescan(0);
     assert_eq!(worker.pairs[0].phase, Phase::EmptyHeld);
     assert!(
