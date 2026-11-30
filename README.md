@@ -60,6 +60,8 @@ screen sharing. It captures every monitor as one picture.
 ### Flatpak bundle
 
 ```sh
+# once, if you have no Flathub remote yet (the GNOME runtime comes from it)
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user ./desklink-0.3.0-x86_64.flatpak
 ```
 

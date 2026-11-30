@@ -29,7 +29,7 @@ without an update address shows "Updates aren't set up in this build" and does n
 
 | You installed with | Update with |
 |---|---|
-| Flatpak | `flatpak update derx06.desklink.com` |
+| Flatpak (bundle) | download the new `.flatpak` from the release page and `flatpak install --user` it again (a bundle has no remote to update from) |
 | Arch (AUR) | `yay -Syu desklink` (or `desklink-bin`, or your AUR helper) |
 | Debian, Ubuntu | `sudo apt update && sudo apt install --only-upgrade desklink` |
 | Fedora | `sudo dnf upgrade desklink` |

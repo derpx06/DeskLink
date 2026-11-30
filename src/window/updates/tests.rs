@@ -87,10 +87,9 @@ fn the_guidance_is_the_documented_one_per_source() {
         debian.lag.as_deref(),
         Some("Your distribution may not have 0.4.0 yet.")
     );
-    assert_eq!(
-        g(Source::Flatpak).command.map(|c| c.0),
-        Some("flatpak update derx06.desklink.com")
-    );
+    let flatpak = g(Source::Flatpak);
+    assert!(flatpak.command.is_none() && flatpak.open_page);
+    assert!(flatpak.text.unwrap().contains("release page"));
     let manual = g(Source::Manual);
     assert!(manual.command.is_none() && manual.open_page && manual.lag.is_none());
     let appimage = g(Source::AppImage);

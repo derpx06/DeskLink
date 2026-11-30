@@ -114,7 +114,7 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --repo=repo --force-clean build-flatpak ci-manifest.json
-          flatpak build-bundle repo "desklink-$version-x86_64.flatpak" derx06.desklink.com
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo "desklink-$version-x86_64.flatpak" derx06.desklink.com
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

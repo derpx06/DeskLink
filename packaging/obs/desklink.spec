@@ -59,6 +59,7 @@ Requires:       gstreamer-libnice
 Requires:       gstreamer-plugin-pipewire
 # H.264 for phones that encode their screen in hardware; VP8 otherwise.
 Recommends:     gstreamer-plugins-libav
+Recommends:     wl-clipboard
 %else
 Requires:       gstreamer1-plugins-base
 Requires:       gstreamer1-plugins-good
@@ -67,6 +68,7 @@ Requires:       libnice-gstreamer1
 Requires:       pipewire-gstreamer
 # H.264 for phones that encode their screen in hardware; VP8 otherwise.
 Recommends:     (gstreamer1-plugin-libav or gstreamer1-plugin-openh264)
+Recommends:     wl-clipboard
 %endif
 
 %description

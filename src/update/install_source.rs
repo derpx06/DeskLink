@@ -141,10 +141,10 @@ impl Source {
 
     pub(crate) fn guidance(self) -> Guidance {
         match self {
-            Source::Flatpak => Guidance::Command {
-                command: "flatpak update derx06.desklink.com",
-                note: None,
-            },
+            // A bundle installed from a file has no remote to update from.
+            Source::Flatpak => Guidance::ReleasePage(
+                "Download the new Flatpak bundle from the release page and install it the same way (flatpak install --user). A Flatpak installed from a file has no remote to update from.",
+            ),
             Source::AppImage => Guidance::ReleasePage(
                 "Download the new AppImage from the release page and replace this file. DeskLink can't update itself.",
             ),

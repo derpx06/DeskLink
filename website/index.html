@@ -84,8 +84,9 @@
   <p class="sub">DeskLink 0.3.0 beta. You need it on both devices you want to connect.</p>
   <div class="dl">
     <div class="card"><h3>Linux desktop</h3>
-      <p>Flatpak bundle, tarball and relay from the release page. Arch and Manjaro users can use the AUR.</p>
-      <pre>flatpak install --user ./desklink-0.3.0-x86_64.flatpak
+      <p>The Flatpak bundle from the release page works on any distribution. Arch and Manjaro users can use the AUR. The tarball is built on Arch and only runs on Arch and its derivatives.</p>
+      <pre>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./desklink-0.3.0-x86_64.flatpak
 yay -S desklink
 nix run github:derpx06/DeskLink</pre>
       <p class="push"><a class="btn" href="https://github.com/derpx06/DeskLink/releases">Releases on GitHub</a></p></div>
@@ -102,7 +103,7 @@ nix run github:derpx06/DeskLink</pre>
     <tr><td>Cinnamon, MATE, Xfce and other X11 desktops</td><td>Yes</td><td>Yes, after approving the phone at the desk</td></tr>
     <tr><td>COSMIC, Sway, Hyprland</td><td>Yes (view only)</td><td>No (no remote desktop portal)</td></tr>
     </tbody></table></div>
-  <p class="fine">Packages: Debian 13, Ubuntu 24.04 and newer, Fedora 43 and newer, openSUSE Tumbleweed, Arch, Nix. Run <code>desklink --check</code> to see what works on your computer.</p>
+  <p class="fine">Builds and runs on Debian 13, Ubuntu 24.04 and newer, Fedora, openSUSE Tumbleweed and Arch. Packaging files for Debian, RPM, the AUR and Nix are in the source repository; the release carries the Flatpak bundle. Run <code>desklink --check</code> to see what works on your computer.</p>
 </div></section>
 
 <section id="faq"><div class="wrap">

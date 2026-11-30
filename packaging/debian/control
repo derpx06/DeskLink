@@ -35,6 +35,7 @@ Depends: ${shlibs:Depends},
          gstreamer1.0-pipewire,
          xdg-desktop-portal,
 Recommends: gstreamer1.0-libav,
+            wl-clipboard,
             gstreamer1.0-x,
             xdg-desktop-portal-gnome | xdg-desktop-portal-backend,
 Description: use an Android phone and a Linux desktop together

@@ -36,6 +36,7 @@ optdepends=(
   'xdg-desktop-portal-gnome: screen sharing and remote control on GNOME'
   'xdg-desktop-portal-kde: the same on KDE Plasma'
   'xdg-desktop-portal-gtk: the same on Xfce, MATE, Cinnamon, Budgie'
+  'wl-clipboard: clipboard sync on Wayland desktops other than GNOME'
   'xdg-desktop-portal-wlr: screen sharing on sway and other wlroots compositors'
   'xdg-desktop-portal-cosmic: the same on COSMIC'
   'pipewire-pulse: PulseAudio clients alongside PipeWire (sound with the phone needs PipeWire)'

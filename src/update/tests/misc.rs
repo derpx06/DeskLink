@@ -72,10 +72,10 @@ fn the_commands_are_exactly_the_documented_ones() {
         Guidance::Command { command, .. } => command,
         other => panic!("{other:?}"),
     };
-    assert_eq!(
-        command(Source::Flatpak),
-        "flatpak update derx06.desklink.com"
-    );
+    assert!(matches!(
+        Source::Flatpak.guidance(),
+        Guidance::ReleasePage(_)
+    ));
     assert_eq!(command(Source::Package(Family::Arch)), "yay -Syu desklink");
     assert_eq!(
         command(Source::Package(Family::Debian)),
