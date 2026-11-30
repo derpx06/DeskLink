@@ -39,9 +39,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-      - name: Install SDK platform
-        run: sdkmanager "platforms;android-37"
+      # No SDK step: the runner image ships the Android SDK with platform android-37.0.
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Restore the upload key
         id: signing
