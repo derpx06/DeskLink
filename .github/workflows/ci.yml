@@ -71,9 +71,13 @@ jobs:
           true
 
       - name: Third-party licences are current
+        shell: bash
         run: |
           scripts/third-party-licenses.sh /tmp/THIRD_PARTY_LICENSES
-          diff -q /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES
+          if ! diff -q /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES; then
+            echo "::error title=licences::$(diff /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES | head -12 | cut -c1-200 | tr '\n' '|')"
+            exit 1
+          fi
 
       - name: Flatpak manifest agrees with the version and SECURITY.md
         run: python3 flatpak/check-manifest.py
