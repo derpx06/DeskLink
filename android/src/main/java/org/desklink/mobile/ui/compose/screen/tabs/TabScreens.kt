@@ -263,7 +263,11 @@ fun FilesTab(
         list = listPane,
         detail = {
             org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(
-                if (previewClosed) null else shownRecords.firstOrNull { it.id == selectedId } ?: shownRecords.firstOrNull(),
+                // Only what the filter lists can be previewed: a PDF stays open under "Images" no longer.
+                if (previewClosed) null else {
+                    val listed = org.desklink.mobile.ui.compose.screen.transfers.FilesView.of(shownRecords, FileFilter.entries[filter], Int.MAX_VALUE).groups.flatMap { it.second }
+                    listed.firstOrNull { it.id == selectedId } ?: listed.firstOrNull()
+                },
                 deskName, revision, detailActions, onClose = { previewClosed = true },
             )
         },
@@ -444,9 +448,10 @@ fun NotesTab(
                 org.desklink.mobile.ui.compose.components.DetailPane(Modifier.fillMaxSize().then(Modifier.enter()), padding = 0.dp) {
                     if (id != null) editor(id)
                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
+                        // Only the Notes tab starts a note here: Snippets and Clipboard have their own lists.
+                        if (segment == 0) EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
                             PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
-                        }
+                        } else EmptyState(R.drawable.sym_edit_note, stringResource(if (segment == 1) R.string.snippets_select_title else R.string.clips_select_title), stringResource(R.string.notes_select_list_body)) {}
                     }
                 }
             }
