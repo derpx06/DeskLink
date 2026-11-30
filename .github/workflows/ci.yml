@@ -73,6 +73,10 @@ jobs:
       - name: Third-party licences are current
         shell: bash
         run: |
+          # The script reads crate sources offline, and the relay's crates are only
+          # downloaded by its own step further down.
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path relay/Cargo.toml
           scripts/third-party-licenses.sh /tmp/THIRD_PARTY_LICENSES
           if ! diff -q /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES; then
             echo "::error title=licences::$(diff /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES | head -12 | cut -c1-200 | tr '\n' '|')"
