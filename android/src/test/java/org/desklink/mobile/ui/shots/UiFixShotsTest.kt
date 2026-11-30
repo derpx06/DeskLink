@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.shots
 
+import androidx.compose.ui.test.onRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import org.desklink.mobile.DeviceType
@@ -83,9 +84,13 @@ abstract class UiFixShots : ShotTest() {
         // Scroll the list to its end (the chip row above it scrolls too, and does nothing here).
         for (n in 0 until compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNodes().size) runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction())[n].performScrollToIndex(14) }
         compose.waitForIdle()
-        // The last row is the oldest note: a row composed ahead of the screen edge (prefetch, which varies
-        // with timing) is not what this checks.
-        val bottom = compose.onNode(androidx.compose.ui.test.hasText("Body of the oldest note", substring = true)).fetchSemanticsNode().boundsInRoot.bottom
+        // The lowest row ON SCREEN must end above the button. Rows composed ahead of the screen edge
+        // (prefetch, which varies with timing) are not on screen, and notes made in the same millisecond
+        // have no fixed order, so neither "the oldest note" nor "any composed row" is the right row.
+        val screenBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        val onScreen = compose.onAllNodes(androidx.compose.ui.test.hasText("Body of", substring = true)).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.top < screenBottom }
+        val bottom = onScreen.maxOf { it.boundsInRoot.bottom }
         val fab = compose.onNode(androidx.compose.ui.test.hasContentDescription(ctx.getString(org.desklink.mobile.R.string.notes_new))).fetchSemanticsNode().boundsInRoot
         check(bottom <= fab.top) { "the last row ends at $bottom, under the button (top ${fab.top})" }
     }
