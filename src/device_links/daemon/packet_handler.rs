@@ -325,24 +325,14 @@ pub(super) fn apply_lan_packet(
         if !paired {
             return;
         }
-        // Two computers send no beats of their own: the one that hears this
-        // beat answers it once (a reply is never answered), so the sender's
-        // LAN silence clock sees the link alive.
+        // Two computers send no beats of their own, so the one that hears a
+        // beat answers it once (a reply is never answered): the sender's LAN
+        // silence clock then sees the link alive. Whoever the peer is, the
+        // answer is one small packet per beat.
         if !packet.get_bool("reply").unwrap_or(false) {
-            let computer = devices
-                .lock()
-                .ok()
-                .and_then(|devices| {
-                    devices
-                        .get(&device_id)
-                        .map(|view| matches!(view.device_type.as_str(), "desktop" | "laptop"))
-                })
-                .unwrap_or(false);
-            if computer {
-                let mut answer = NetworkPacket::new(PACKET_TYPE_HEARTBEAT);
-                answer.set("reply", true);
-                let _ = binding.link.send_packet(&answer);
-            }
+            let mut answer = NetworkPacket::new(PACKET_TYPE_HEARTBEAT);
+            answer.set("reply", true);
+            let _ = binding.link.send_packet(&answer);
         }
         // Its one field is a state report: whether the phone is dozing.
         let woke = crate::device_links::webrtc::coordinator::note_heartbeat(&device_id, &packet);
