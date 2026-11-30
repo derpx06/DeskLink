@@ -43,14 +43,26 @@ jobs:
           restore-keys: cargo-
 
       - name: Desktop app
+        shell: bash
         run: |
-          cargo fmt --check
-          cargo clippy --all-targets --locked -- -D warnings
+          cargo fmt --check 2>&1 | tee /tmp/ci-fmt.log
+          cargo clippy --all-targets --locked -- -D warnings 2>&1 | tee /tmp/ci-clippy.log
           # Never a real session: widget tests run only on a dedicated Xvfb
           # (DESKLINK_TEST_DISPLAY), otherwise they skip.
           Xvfb :56 -screen 0 1280x800x24 >/dev/null 2>&1 &
           sleep 1
-          env -u DISPLAY -u WAYLAND_DISPLAY DESKLINK_TEST_DISPLAY=:56 cargo test --locked
+          env -u DISPLAY -u WAYLAND_DISPLAY DESKLINK_TEST_DISPLAY=:56 cargo test --locked 2>&1 | tee /tmp/ci-test.log
+
+      # The log is not readable without a login, so say what failed as annotations.
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          for f in /tmp/ci-fmt.log /tmp/ci-clippy.log /tmp/ci-test.log; do
+            [ -s "$f" ] || continue
+            lines=$(grep -E '^(error|warning: unused|Diff in)|FAILED|panicked at|failures:|could not compile|test result: FAILED' "$f" | head -25 | cut -c1-220 | tr '\n' '|')
+            [ -n "$lines" ] && echo "::error title=$(basename "$f")::$lines"
+          done
 
       - name: Third-party licences are current
         run: |
@@ -135,11 +147,22 @@ jobs:
         # No display here: the widget tests run in the Arch job above; these
         # builds keep the code compiling and the logic tests passing on the
         # oldest supported libraries.
+        shell: bash
         env:
           DESKLINK_TEST_NO_DISPLAY: "1"
         run: |
-          cargo build --locked
-          cargo test --locked
+          cargo build --locked 2>&1 | tee /tmp/ci-build.log
+          cargo test --locked 2>&1 | tee /tmp/ci-test.log
+
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          for f in /tmp/ci-build.log /tmp/ci-test.log; do
+            [ -s "$f" ] || continue
+            lines=$(grep -E '^error|FAILED|panicked at|failures:|could not compile|test result: FAILED' "$f" | head -25 | cut -c1-220 | tr '\n' '|')
+            [ -n "$lines" ] && echo "::error title=$(basename "$f")::$lines"
+          done
 
   # Licences, banned crates and sources (deny.toml), and known advisories.
   deny:
