@@ -710,6 +710,10 @@ pub(super) fn capture_to_shown_ms(report: (u64, u32), rtp: u32, shown_unix_ns: i
 pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
     static DIR: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
+        // A measurement tool: a release build never dumps the phone's screen to disk.
+        if !cfg!(debug_assertions) {
+            return None;
+        }
         let dir = std::path::PathBuf::from(std::env::var_os("DESKLINK_FRAME_DIR")?);
         if private_dir(&dir) {
             Some(dir)

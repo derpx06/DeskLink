@@ -240,11 +240,11 @@ impl Book {
         if is_paired(&intro.to) {
             return Err("Already paired with that device".to_string());
         }
-        let age = now - nonce_time(&intro.nonce)?;
+        let age = now.saturating_sub(nonce_time(&intro.nonce)?);
         if age > MAX_AGE_SECS {
             return Err("The introduction is stale".to_string());
         }
-        if -age > MAX_FUTURE_SECS {
+        if age.saturating_neg() > MAX_FUTURE_SECS {
             return Err("The introduction is from the future: the clocks differ".to_string());
         }
         if self.seen.contains_key(&intro.nonce) {

@@ -67,7 +67,7 @@ fn the_steps_go_in_order_and_skip_lands_on_setup() {
     );
     assert_eq!(next_label(1, true), "Next");
     assert_eq!(next_label(SETUP, true), "Continue");
-    assert_eq!(next_label(LAST, true), "Pair a phone");
+    assert_eq!(next_label(LAST, true), "Pair a device");
     assert_eq!(next_label(LAST, false), "Done");
 }
 

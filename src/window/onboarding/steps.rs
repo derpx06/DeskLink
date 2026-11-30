@@ -130,8 +130,8 @@ pub(in crate::window) const PRIVACY_BODY: &str =
 /// "You're all set". Desktop-only.
 pub(in crate::window) const ALL_SET_KICKER: &str = "All set";
 pub(in crate::window) const ALL_SET_TITLE: &str = "You're all set";
-pub(in crate::window) const ALL_SET_BODY: &str = "Pair a phone to start, or look around first.";
-pub(in crate::window) const ALL_SET_PAIR: &str = "Pair a phone";
+pub(in crate::window) const ALL_SET_BODY: &str = "Pair a device to start, or look around first.";
+pub(in crate::window) const ALL_SET_PAIR: &str = "Pair a device";
 pub(in crate::window) const ALL_SET_SETTINGS: &str = "Open Settings";
 pub(in crate::window) const ALL_SET_AROUND: &str = "Take a look around";
 pub(in crate::window) const ALL_SET_REPLAY: &str =

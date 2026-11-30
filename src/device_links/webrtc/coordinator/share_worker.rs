@@ -732,11 +732,11 @@ fn run_desktop_portal_worker(
     let shown = std::cell::Cell::new(0usize);
     let switch_screen = || {
         let next = portal.next_stream();
-        shown.set((shown.get() + 1) % portal.stream_count().max(1));
         if let Err(error) = capture(next) {
             eprintln!("[DeskLink] Could not switch screens: {error}");
             return;
         }
+        shown.set((shown.get() + 1) % portal.stream_count().max(1));
         let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
             open.get_mut(&device_id)
                 .map(|session| session.next_sequence())

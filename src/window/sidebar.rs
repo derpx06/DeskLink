@@ -455,14 +455,14 @@ impl Sidebar {
             widget.add_controller(keys);
         }
 
-        // PHONE above Home, TOOLS above Terminals: 11 px uppercase headings.
+        // DEVICE above Home, TOOLS above Terminals: 11 px uppercase headings.
         // Headings are not rows (no focus stop); a screen reader reads them
         // as headings in the list's order.
         {
             let window = win.downgrade();
             imp.nav_list.set_header_func(move |row, _| {
                 let (shown, spoken) = match row.widget_name().as_str() {
-                    "home" => ("PHONE", "Phone"),
+                    "home" => ("DEVICE", "Device"),
                     "terminals" => ("TOOLS", "Tools"),
                     _ => {
                         row.set_header(gtk::Widget::NONE);
@@ -475,7 +475,7 @@ impl Sidebar {
                 let heading = gtk::Box::builder()
                     .css_classes(["dl-side-heading-box"])
                     .build();
-                if shown == "PHONE" {
+                if shown == "DEVICE" {
                     heading.add_css_class("first");
                 }
                 let label = gtk::Label::builder()
@@ -1755,7 +1755,7 @@ mod tests {
         (window, commands, id)
     }
 
-    /// The shell: PHONE and TOOLS headings over the pages, and the primary
+    /// The shell: DEVICE and TOOLS headings over the pages, and the primary
     /// "Send files" above Settings, which does what Home's does (the
     /// `win.send-files` action) and is off, with the reason as its tooltip and
     /// its description, while no phone can take files.
@@ -1771,7 +1771,7 @@ mod tests {
                     .map(|label| label.label().to_string())
                     .collect();
             heads.sort(); // the walk is not in list order
-            assert_eq!(heads, ["PHONE", "TOOLS"]);
+            assert_eq!(heads, ["DEVICE", "TOOLS"]);
             let sidebar = window.imp().sidebar.borrow();
             let sidebar = sidebar.as_ref().expect("the sidebar");
             assert_eq!(

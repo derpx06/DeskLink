@@ -800,7 +800,7 @@ fn queue_checked(
         None => {
             let notification = gio::Notification::new("No phone to send to");
             let body = if device.is_empty() {
-                "Pair a phone in DeskLink first."
+                "Pair a device in DeskLink first."
             } else {
                 "That phone isn't paired with this computer."
             };

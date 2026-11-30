@@ -606,6 +606,15 @@ fn a_second_activation_does_not_push_the_subpage_again() {
         // view open it on build, so the activation found it already pushed.
         OPEN.with(|slot| slot.set(None));
         let (view, _daemon) = view_for_tests();
+        // libadwaita 1.10 only activates a row that is mapped in a window.
+        let window = gtk::Window::builder()
+            .default_width(900)
+            .default_height(700)
+            .build();
+        window.set_child(Some(&view.root));
+        window.present();
+        let context = glib::MainContext::default();
+        while context.iteration(false) {}
         let list = view.root.find_page("list").unwrap();
         let mut rows = Vec::new();
         rows_in(list.upcast_ref(), &mut rows);
@@ -626,11 +635,14 @@ fn a_second_activation_does_not_push_the_subpage_again() {
         );
         row.activate();
         row.activate();
+        while context.iteration(false) {}
         glib::log_remove_handler(Some("Adwaita"), handler);
         assert_eq!(criticals.load(std::sync::atomic::Ordering::Relaxed), 0);
         assert_eq!(view.root.navigation_stack().n_items(), 2);
         assert!(shows(&view.root, 0));
         OPEN.with(|slot| slot.set(None));
+        window.set_child(gtk::Widget::NONE);
+        window.destroy();
     });
 }
 
