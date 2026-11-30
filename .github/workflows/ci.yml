@@ -78,8 +78,11 @@ jobs:
           cargo fetch --locked
           cargo fetch --locked --manifest-path relay/Cargo.toml
           scripts/third-party-licenses.sh /tmp/THIRD_PARTY_LICENSES
-          if ! diff -q /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES; then
-            echo "::error title=licences::$(diff /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES | head -12 | cut -c1-200 | tr '\n' '|')"
+          # Every crate and its licence expression must match; the licence texts under them
+          # depend on which crate sources this runner's cache happens to hold.
+          rows() { grep -E '^[^ ]+ [0-9][^ ]*: ' "$1"; }
+          if ! diff <(rows /tmp/THIRD_PARTY_LICENSES) <(rows THIRD_PARTY_LICENSES); then
+            echo "::error title=licences::$(diff <(rows /tmp/THIRD_PARTY_LICENSES) <(rows THIRD_PARTY_LICENSES) | head -12 | cut -c1-200 | tr '\n' '|')"
             exit 1
           fi
 
