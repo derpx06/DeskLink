@@ -19,6 +19,11 @@ pub(crate) fn create_dir_all(path: &Path) -> std::io::Result<()> {
         .recursive(true)
         .mode(DIR_MODE)
         .create(path)?;
+    // A shared sticky directory (/tmp, /var/tmp) is nobody's to lock: as root
+    // that would cut every other user off from it.
+    if fs::metadata(path)?.permissions().mode() & 0o1000 != 0 {
+        return Ok(());
+    }
     fs::set_permissions(path, fs::Permissions::from_mode(DIR_MODE))
 }
 
@@ -131,5 +136,30 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_file(&outside);
+    }
+}
+
+#[cfg(test)]
+mod sticky_tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_sticky_directory_is_not_tightened() {
+        let base = std::env::temp_dir().join(format!("desklink-sticky-{}", std::process::id()));
+        let shared = base.join("shared");
+        fs::create_dir_all(&shared).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
+        create_dir_all(&shared).unwrap();
+        assert_eq!(
+            fs::metadata(&shared).unwrap().permissions().mode() & 0o7777,
+            0o1777
+        );
+        let own = base.join("own");
+        create_dir_all(&own).unwrap();
+        assert_eq!(
+            fs::metadata(&own).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let _ = fs::remove_dir_all(&base);
     }
 }
