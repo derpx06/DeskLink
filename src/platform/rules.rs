@@ -110,6 +110,18 @@ fn portal_backend(family: Family) -> &'static str {
     }
 }
 
+/// The same package on every family of distribution, so the System check can print the
+/// one command (Hyprland's own backend is named in the sentence above it).
+fn portal_packages(family: Family) -> Packages {
+    Packages::same(match family {
+        Family::Gnome => "xdg-desktop-portal-gnome",
+        Family::Kde => "xdg-desktop-portal-kde",
+        Family::Cosmic => "xdg-desktop-portal-cosmic",
+        Family::Wlroots => "xdg-desktop-portal-wlr",
+        Family::Classic | Family::BareWm => "xdg-desktop-portal-gtk",
+    })
+}
+
 // ---- the judgement ----------------------------------------------------------
 
 fn check(
@@ -439,7 +451,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                  Install {}, then log out and back in.",
                 portal_backend(family)
             ),
-            None,
+            Some(portal_packages(family)),
         )
         .tech("No xdg-desktop-portal ScreenCast interface answered.")
     } else if !any(&["pipewiresrc"]) {

@@ -16,6 +16,34 @@ License: CC0-1.0
  On Debian systems, the complete text of the CC0 1.0 Universal license can be
  found in "/usr/share/common-licenses/CC0-1.0".
 
+Files: gnome-shell-extension/*
+Copyright: 2026 manas (derpx06)
+License: GPL-2.0-or-later
+ This extension is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation; either version 2 of the License, or (at your option)
+ any later version.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in "/usr/share/common-licenses/GPL-2".
+
+Files: src/fonts/Fraunces.ttf src/fonts/JetBrainsMono.ttf
+Copyright: The Fraunces Project Authors; The JetBrains Mono Project Authors
+License: OFL-1.1
+ These fonts are licensed under the SIL Open Font License, Version 1.1. The
+ licence texts are src/fonts/Fraunces-OFL.txt and src/fonts/JetBrainsMono-OFL.txt,
+ and https://openfontlicense.org.
+
+Files: src/icons/desklink-*-symbolic.svg
+Copyright: Google LLC (glyphs from Material Symbols); 2026 manas (derpx06) for the device, globe and ring icons
+License: Apache-2.0
+ The Material Symbols glyphs are licensed under the Apache License, Version
+ 2.0; paths are unchanged. The device, globe and ring icons are DeskLink's
+ own, under the licence of the rest of the package.
+ .
+ On Debian systems, the complete text of the Apache License 2.0 can be found
+ in "/usr/share/common-licenses/Apache-2.0".
+
 Files: vendor/*
 Copyright: The authors of the vendored Rust crates
 License: various
