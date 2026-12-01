@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -240,6 +241,16 @@ fun LabelChip(text: String, modifier: Modifier = Modifier, onDark: Boolean = tru
         modifier = modifier
             .background(if (onDark) Color.White.copy(alpha = 0.08f) else t.surface2, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/** The detail pane's hint when nothing is picked: one dim line, no icon or button (the list beside it carries the full empty state). */
+@Composable
+fun QuietHint(title: String, body: String, modifier: Modifier = Modifier) {
+    androidx.compose.material3.Text(
+        body, style = org.desklink.mobile.ui.compose.DeskLinkType.body, color = org.desklink.mobile.ui.compose.tokens.textDim,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.padding(horizontal = 32.dp).semantics { this.contentDescription = "$title. $body" },
     )
 }
 

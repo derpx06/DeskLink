@@ -144,6 +144,25 @@ abstract class TabletShots : ShotTest() {
         }
     }
 
+    @Test fun termsEmpty() = shoot("tb-terms-empty") {
+        InShell(AppTab.TERMINALS) {
+            TerminalsContent(desk, TerminalsPanel.LIST, TerminalClientState(link = TerminalLinkState.CONNECTED, listLoaded = true, sessions = emptyList()), emptyMap(), emptyMap(), TerminalsActions())
+        }
+    }
+
+    @Test fun filesEmpty() = shoot("tb-files-empty") {
+        InShell(AppTab.FILES) {
+            BucketEngine.setViewsForTest(emptyMap())
+            FilesTab(BucketUi(ctx, isConnected = { true }), "d1", desk, null, emptyList(), 0, noopTransfers, savedIn = "the Downloads folder")
+        }
+    }
+
+    @Test fun homeSetup() = shoot("tb-home-setup") {
+        InShell(AppTab.HOME, setOf(AppTab.HOME)) {
+            HomeScreen(busy().copy(notificationsOff = true, serviceKeepsStopping = true), noopHome, null)
+        }
+    }
+
     private fun deskSettings() = DeskSettings(
         id = "d1", name = desk, clipboardOn = true, notificationsOn = true, key = "3C:91:0B:7E",
         remote = DeskSettingsState(keepAwake = true, clipboard = true, notifications = true, relayConfigured = true, relay = false, commandAlerts = true, unlockNearby = false, sessionPasswordSet = true),

@@ -710,7 +710,7 @@ private fun SessionDetailPane(session: TerminalSessionState?, name: String?, lin
             org.desklink.mobile.ui.compose.components.DetailPane(Modifier.fillMaxSize().enter()) {
                 if (session == null || name == null || pill == null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        EmptyState(R.drawable.sym_terminal, stringResource(R.string.terminals_none_detail_title), stringResource(R.string.terminals_none_detail_body, deskName))
+                        org.desklink.mobile.ui.compose.components.QuietHint(stringResource(R.string.terminals_none_detail_title), stringResource(R.string.terminals_none_detail_body, deskName))
                     }
                     return@DetailPane
                 }

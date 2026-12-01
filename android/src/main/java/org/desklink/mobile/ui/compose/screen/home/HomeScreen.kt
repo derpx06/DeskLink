@@ -196,21 +196,31 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                             HappeningNow(state, actions)
                         }
                         val shortcuts: @Composable () -> Unit = { Shortcuts(state, gate, actions, onSendLink = { linkDialog = true }, Modifier.enter(3)) }
-                        val going: @Composable () -> Unit = {
+                        val notesCard: @Composable () -> Unit = {
                             org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES, modifier = Modifier.enter(4))
-                            JustArrived(state, actions, Modifier.enter(5))
-                            TerminalsBlock(state, actions, Modifier.enter(6))
+                        }
+                        val arrived: @Composable () -> Unit = { JustArrived(state, actions, Modifier.enter(5)) }
+                        val terminals: @Composable () -> Unit = { TerminalsBlock(state, actions, Modifier.enter(6)) }
+                        val bucket: @Composable () -> Unit = {
                             org.desklink.mobile.plugins.folders.BucketHomeCard(state.deviceId, state.name, onOpen = actions.onBucket)
                             MirroredLine(state)
                         }
+                        val going: @Composable () -> Unit = { notesCard(); arrived(); terminals(); bucket() }
                         if (two) {
+                            // A bento: the greeting across the top, then two balanced columns. The computer and what arrived on the left; the setup
+                            // card, shortcuts, notes and terminals on the right, so the first screen is never one tall column with the rest half empty.
+                            greeting()
                             Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
-                                    greeting(); setup(); computer()
-                                    if (quiet) ThingsToCheck(state) else shortcuts()
+                                    computer()
+                                    if (quiet) shortcuts()
+                                    arrived(); bucket()
                                 }
-                                // Shortcuts sit under the buttons on the left; the notes and files fill the right, so neither column ends in empty space.
-                                Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) { going(); if (quiet) shortcuts() }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+                                    setup()
+                                    if (quiet) ThingsToCheck(state) else shortcuts()
+                                    notesCard(); terminals()
+                                }
                             }
                         } else {
                             greeting(); setup(); computer(); shortcuts(); going()
