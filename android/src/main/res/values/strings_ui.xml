@@ -941,7 +941,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sg_updates">Updates</string>
     <string name="sg_updates_summary">Checks, channel, Wi-Fi only</string>
     <string name="sg_updates_summary_on">Version %1$s · checks daily</string>
-    <string name="sg_updates_summary_unset">Version %1$s · update checks off</string>
+    <string name="sg_updates_summary_unset">Version %1$s · update checks are off in this build</string>
     <string name="sg_updates_summary_off">Version %1$s · manual checks</string>
     <string name="sg_needs_computer">Pair a computer to see these settings.</string>
     <string name="sg_notifications_phone">This device\'s notifications on %1$s</string>
