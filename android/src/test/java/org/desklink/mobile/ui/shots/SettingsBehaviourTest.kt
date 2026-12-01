@@ -84,8 +84,8 @@ class SettingsBehaviourTest {
 
     @Test fun advancedCarriesTheCountOfPermissionsThatWait() {
         show(null, waiting = 3)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("need your OK", substring = true))
-        compose.onNode(hasText("need your OK", substring = true) and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Needs your OK", substring = true))
+        compose.onNode(hasText("Needs your OK", substring = true) and hasClickAction()).assertIsDisplayed()
     }
 
     @Test fun aLinkToAPartOfSharingLandsOnThatPart() {

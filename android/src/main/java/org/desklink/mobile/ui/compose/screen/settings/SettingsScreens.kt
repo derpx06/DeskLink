@@ -497,28 +497,75 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val rows = remember(tick, asked, desk) { permissionRows(context, deskName, ask) } +
         desk?.pluginPermissions.orEmpty().map { (name, open) -> PermissionRow(R.drawable.sym_info, name, tapToGrant, false, allow = open) }
     val waiting = rows.count { !it.granted && !it.unknown }
-    // The page's title is "Permissions": one status line under it (amber while something waits), not a second heading.
-    Text(
-        if (waiting > 0) org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)) else stringResource(R.string.sg_permissions_all_set),
-        style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = if (waiting > 0) FontWeight.SemiBold else FontWeight.Normal),
-        color = if (waiting > 0) t.amber else t.textDim,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    )
-    // What needs an answer comes first; what is allowed opens Android's page for the app (to review or take it back).
+    // What counts: rows Android can report on (an "Open"-only page is not a missing permission).
+    val counted = rows.filter { it.granted || !it.unknown }
+    val doneCount = counted.count { it.granted }
+    val missing = rows.filter { !it.granted }
+    val allowed = rows.filter { it.granted }
+    var showAllowed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val details = {
         runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         Unit
     }
-    RowGroup {
-        rows.sortedBy { it.granted }.forEach { row ->
-            GroupRow(row.title, icon = row.icon, subtitle = row.summary, onClick = if (row.granted) details else null) {
-                // Allow turns into a check that draws itself when the person comes back with the permission given.
-                androidx.compose.animation.Crossfade(row.granted, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 90 else 250), label = "allow") { granted ->
-                    if (granted) org.desklink.mobile.ui.compose.components.AllowedMark(stringResource(R.string.settings_allowed))
-                    else org.desklink.mobile.ui.compose.components.AllowButton(stringResource(row.actionLabel()), row.title, row.allow)
+    // The ring, what waits (or that nothing does) and the one line of advice.
+    androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+        SetupRing(doneCount, counted.size)
+        androidx.compose.foundation.layout.Column {
+            Text(
+                if (waiting > 0) org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)) else stringResource(R.string.sg_permissions_all_set),
+                style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = if (waiting > 0) t.accentText else t.text,
+            )
+            Text(stringResource(R.string.settings_perm_hint), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
+        }
+    }
+    // What needs an answer first, on one grouped surface; what is allowed folds into one row that opens (or is open when nothing waits).
+    GroupCard {
+        missing.forEachIndexed { i, row ->
+            if (i > 0) InsetDivider(70.dp)
+            PermissionRowView(row, null)
+        }
+        if (allowed.isNotEmpty()) {
+            val open = showAllowed || missing.isEmpty()
+            if (missing.isNotEmpty()) {
+                if (missing.isNotEmpty()) InsetDivider(0.dp)
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { showAllowed = !showAllowed }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.settings_allowed_count, allowed.size), style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = t.text, modifier = Modifier.weight(1f))
+                    Icon(painterResource(if (open) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim)
                 }
             }
+            if (open) allowed.forEachIndexed { i, row ->
+                if (i > 0 || missing.isNotEmpty()) InsetDivider(70.dp)
+                PermissionRowView(row, details)
+            }
         }
+    }
+}
+
+/** One permission: a 40 dp tile (accent-tinted once allowed), its words, then a filled "Allow" pill or a quiet "Allowed". */
+@Composable
+private fun PermissionRowView(row: PermissionRow, onAllowedClick: (() -> Unit)?) {
+    val t = tokens
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val action: @Composable () -> Unit = {
+        if (row.granted) Text(stringResource(R.string.settings_allowed), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
+        else org.desklink.mobile.ui.compose.components.AllowButton(stringResource(row.actionLabel()), row.title, row.allow)
+    }
+    val words: @Composable (Modifier) -> Unit = { m ->
+        androidx.compose.foundation.layout.Column(m) {
+            Text(row.title, style = org.desklink.mobile.ui.compose.DeskLinkType.rowTitle, color = t.text)
+            Text(row.summary, style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
+        }
+    }
+    val base = Modifier.fillMaxWidth().then(if (row.granted && onAllowedClick != null) Modifier.clickable(onClick = onAllowedClick) else Modifier).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp)
+    // At the largest text the tile goes and the button sits under the words: nothing is squeezed.
+    if (big) androidx.compose.foundation.layout.Column(base, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { words(Modifier); action() }
+    else androidx.compose.foundation.layout.Row(base, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+        SettingsTile(row.icon, done = row.granted, size = 40.dp)
+        words(Modifier.weight(1f))
+        action()
     }
 }
 
@@ -653,8 +700,8 @@ fun NetworkScreen(onBack: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     SettingsColumn(stringResource(R.string.setting_advanced_network), onBack, flat = true) {
         // No relay address, TURN switch or TURN servers here: the relay and its TURN follow BuildConfig.RELAY_ENABLED only.
-        SectionLabel(stringResource(R.string.setting_webrtc_transport))
-        RowGroup {
+        SettingsSection(stringResource(R.string.setting_webrtc_transport))
+        SettingsGroup {
             GroupRow(
                 stringResource(R.string.setting_webrtc_stun_servers),
                 subtitle = prefs.getString(DeviceHelper.KEY_WEBRTC_STUN_SERVERS_PREFERENCE, null)?.takeIf(String::isNotBlank)

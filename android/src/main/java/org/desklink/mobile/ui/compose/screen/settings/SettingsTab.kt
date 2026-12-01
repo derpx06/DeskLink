@@ -276,7 +276,6 @@ private fun SettingsList(
         onDispose { file.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val entries = remember(name, pages, desk != null) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null) }
-    val missing = remember(waitingPermissions, name) { if (waitingPermissions > 0) missingPermissionTitles(context, name) else emptyList() }
     val results = remember(entries, query) { SettingsSearch.search(entries, query) }
     SettingsColumn(stringResource(R.string.settings), null) {
         if (desk != null) ComputerCard(desk, { onOpen(SettingsPage.DEVICE.route) }, onSwitchComputer)
@@ -287,37 +286,33 @@ private fun SettingsList(
             }
             results.groupBy { it.page }.forEach { (page, found) ->
                 Column {
-                    SectionLabel(stringResource(page.title))
+                    SettingsSection(stringResource(page.title))
                     // The section itself is left out when rows of it match too: "Sharing" under the label "Sharing" says nothing.
                     found.filter { !it.isPage || found.size == 1 }.forEach { e -> GroupRow(e.title, subtitle = e.summary, plain = true, wide = true, onClick = { onOpen(e.route) }) { Chevron() } }
                 }
             }
             return@SettingsColumn
         }
-        Column {
+        GroupCard {
             pages.forEach { page ->
                 val waiting = page == SettingsPage.ADVANCED && waitingPermissions > 0
                 PageRow(
                     page, roomy,
-                    when {
-                        // At the largest text the short count: the named line would break inside a word in the narrow list.
-                        waiting -> missing.firstOrNull()?.takeIf { roomy }?.let { first ->
-                            if (missing.size == 1) stringResource(R.string.settings_permission_named, first)
-                            else androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permission_named_more, missing.size - 1, first, missing.size - 1)
-                        } ?: androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions)
-                        page == SettingsPage.UPDATES -> stringResource(updatesSummary(updatesConfigured, autoChecks), BuildConfig.VERSION_NAME.substringBefore('-'))
+                    when (page) {
+                        SettingsPage.UPDATES -> stringResource(updatesSummary(updatesConfigured, autoChecks), BuildConfig.VERSION_NAME.substringBefore('-'))
                         else -> stringResource(page.summary, name)
                     },
-                    badge = if (waiting) waitingPermissions else 0,
+                    needsOk = waiting,
                     selected = page == selected,
                     onClick = { onOpen(page.route) },
                 )
+                InsetDivider(if (roomy) 66.dp else 14.dp)
             }
             GuideRow(roomy, guideSelected, onGuide)
         }
         if (desk != null && !split) {
             Column {
-                SectionLabel(stringResource(R.string.settings_quick_switches))
+                SettingsSection(stringResource(R.string.settings_quick_switches))
                 // One short line each: what a switch does is on its page, the list is for flipping them.
                 GroupRow(
                     stringResource(R.string.settings_quick_clipboard), icon = R.drawable.sym_content_paste.takeIf { roomy }, plain = true, wide = true,
@@ -396,53 +391,43 @@ private fun ComputerCard(desk: DeskSettings, onOpen: () -> Unit, onSwitch: (() -
 }
 
 /**
- * A section of the list, Pixel-style: a 24 dp icon, the title (16 sp, medium), what is in it (14 sp) and a chevron, straight on the
- * page. [badge] > 0 shows how many things wait.
+ * A section of the list: a 38 dp neutral tile, the title (16 sp, medium), one short line and a chevron, on the list's one grouped
+ * surface. [needsOk] adds the "Needs your OK" chip (beside the title at normal text, under the line at the largest).
  */
 @Composable
-private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, badge: Int, selected: Boolean = false, onClick: () -> Unit) {
+private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, needsOk: Boolean, selected: Boolean = false, onClick: () -> Unit) {
     val t = tokens
+    // The chip sits beside the title only while the text is not enlarged; larger, it goes under the line so no word is squeezed.
+    val chipBeside = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.05f && !LocalSettingsList.current
     // Beside a page the list can be taller than the screen: the open page's row is scrolled into view.
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(selected) { if (selected) { androidx.compose.runtime.withFrameNanos { }; bring.bringIntoView() } }
-    val rowShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth().bringIntoViewRequester(bring)) {
-        Row(
-            // The open page beside the list lifts onto strong glass and is announced as selected.
-            Modifier.fillMaxWidth().then(if (selected) Modifier.background(t.glassStrong, rowShape).border(1.dp, t.hairline, rowShape) else Modifier)
-                .clip(rowShape).semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // A glass tile with a hairline and a plain glyph, as in the design's list (dropped at the largest text: it leaves the words a sliver).
-            if (roomy) Box(Modifier.size(48.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                Icon(painterResource(page.icon), contentDescription = null, tint = if (selected) t.accentText else t.text, modifier = Modifier.size(22.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(page.title), style = DeskLinkType.rowTitle, color = t.text)
-                // In its own direction: "2 need your OK" keeps its order in a right-to-left list.
-                Text(org.desklink.mobile.ui.compose.isolatedRun(summary), style = DeskLinkType.rowSummary, color = if (badge > 0) t.coralText else t.textDim)
-            }
-            // Something waits: a warm dot (the words under the title say what), never a count in a pill.
-            if (badge > 0) Box(Modifier.size(8.dp).background(t.amber, CircleShape).clearAndSetSemantics {})
-            else Chevron()
+    Row(
+        Modifier.fillMaxWidth().bringIntoViewRequester(bring).then(if (selected) Modifier.background(t.accentContainer) else Modifier)
+            .semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (roomy) SettingsTile(page.icon)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(page.title), style = DeskLinkType.rowTitle, color = t.text)
+            Text(org.desklink.mobile.ui.compose.isolatedRun(summary), style = DeskLinkType.rowSummary, color = t.textDim)
+            if (needsOk && !chipBeside) Box(Modifier.padding(top = 6.dp)) { NeedsChip() }
         }
-        if (!selected) Box(Modifier.fillMaxWidth().padding(start = if (roomy) 74.dp else 12.dp, end = 12.dp).height(1.dp).background(t.hairline))
+        if (needsOk && chipBeside) NeedsChip()
+        Chevron()
     }
 }
 
-/** "Get started guide" laid out as the section rows above it (tile, title, summary, chevron), so the list reads as one column. */
+/** "Get started guide" as the last row of the list's group. */
 @Composable
 private fun GuideRow(roomy: Boolean, selected: Boolean, onClick: () -> Unit) {
     val t = tokens
-    val rowShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
     Row(
-        Modifier.fillMaxWidth().then(if (selected) Modifier.background(t.glassStrong, rowShape).border(1.dp, t.hairline, rowShape) else Modifier)
-            .clip(rowShape).semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().then(if (selected) Modifier.background(t.accentContainer) else Modifier)
+            .semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (roomy) Box(Modifier.size(48.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.sym_info), contentDescription = null, tint = if (selected) t.accentText else t.text, modifier = Modifier.size(22.dp))
-        }
+        if (roomy) SettingsTile(R.drawable.sym_info)
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.guide_open), style = DeskLinkType.rowTitle, color = t.text)
             Text(stringResource(R.string.guide_open_summary), style = DeskLinkType.rowSummary, color = t.textDim)
@@ -463,7 +448,7 @@ private fun SettingsGroupPage(page: SettingsPage, anchor: String?, linkCount: In
             when (page) {
                 SettingsPage.DEVICE -> {
                     ConnectionGroup(desk, actions, prefs) { revision++ }
-                    SectionLabel(stringResource(R.string.sg_appearance))
+                    SettingsSection(stringResource(R.string.sg_appearance))
                     AppearanceGroup(actions, prefs, onOpen) { revision++ }
                     AlwaysOnGroup()
                 }
@@ -506,7 +491,7 @@ private fun Anchored(id: String, anchor: String?, linkCount: Int, header: String
         }
     }
     Column(Modifier.onGloballyPositioned { top = it.positionInRoot().y }, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (header != null) SectionLabel(header)
+        if (header != null) SettingsSection(header)
         content()
     }
 }
@@ -555,7 +540,7 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
     val context = LocalContext.current
     val t = tokens
     var editingName by rememberSaveable { mutableStateOf(false) }
-    RowGroup {
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_phone_name),
             icon = R.drawable.sym_badge,
@@ -579,7 +564,7 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
             DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport), notAvailable = !org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
         }
     }
-    RowGroup {
+    SettingsGroup {
         // The computer's name and key are the card at the top of Settings (and Privacy has the encryption row): not said twice here.
         GroupRow(stringResource(R.string.home_pair_another), icon = R.drawable.sym_add, subtitle = stringResource(R.string.sum_home_pair_another), onClick = actions.onPairAnother) { Chevron() }
         GroupRow(stringResource(R.string.show_code_title), icon = R.drawable.sym_qr_code_scanner, subtitle = stringResource(R.string.sum_show_code), onClick = actions.onShowCode) { Chevron() }
@@ -628,8 +613,8 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
             runCatching { RingtoneManager.getRingtone(context, ringtone)?.getTitle(context) }.getOrNull().orEmpty()
         }
     }
-    SectionLabel(stringResource(R.string.sg_notifications_phone, desk.name))
-    RowGroup {
+    SettingsSection(stringResource(R.string.sg_notifications_phone, desk.name))
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_phone_notifications, desk.name),
             icon = R.drawable.sym_notifications,
@@ -663,8 +648,8 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
             }
         }
     }
-    SectionLabel(stringResource(R.string.sg_notifications_desk, desk.name))
-    RowGroup {
+    SettingsSection(stringResource(R.string.sg_notifications_desk, desk.name))
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_desk_notifications_here, desk.name),
             icon = R.drawable.sym_notifications_active,
@@ -730,7 +715,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
 private fun AlwaysOnGroup() {
     val context = LocalContext.current
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        RowGroup {
+        SettingsGroup {
             GroupRow(
                 stringResource(R.string.setting_persistent_notification_oreo),
                 icon = R.drawable.sym_open_in_new,
@@ -750,7 +735,7 @@ private fun AlwaysOnGroup() {
 @Composable
 private fun ClipboardGroup(desk: DeskSettings?, actions: SettingsActions, prefs: android.content.SharedPreferences, changed: () -> Unit) {
     if (desk == null) return NoComputer()
-    RowGroup {
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_phone_clipboard),
             icon = R.drawable.sym_content_paste,
@@ -798,7 +783,7 @@ private fun clipboardStatus(desk: DeskSettings): String {
 private fun CallsGroup(desk: DeskSettings?, actions: SettingsActions) {
     val context = LocalContext.current
     if (desk == null) return NoComputer()
-    RowGroup {
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_calls_on, desk.name),
             icon = R.drawable.sym_call,
@@ -832,7 +817,7 @@ private fun CallsGroup(desk: DeskSettings?, actions: SettingsActions) {
 @Composable
 private fun SoundGroup(desk: DeskSettings?, actions: SettingsActions) {
     if (desk == null) return NoComputer()
-    RowGroup {
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_desk_sound, desk.name),
             icon = R.drawable.sym_volume_up,
@@ -881,11 +866,11 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
     val speed = prefs.getString(speedKey, stringResource(R.string.mousepad_default_sensitivity))
     // The feature has a name people look for ("Glide"); the row below says what it does to this phone.
     GlideNote(desk.name)
-    SectionLabel(stringResource(R.string.sg_control_phone, desk.name))
+    SettingsSection(stringResource(R.string.sg_control_phone, desk.name))
     // Glide is a computer's: with a phone or tablet the row stays, greyed, and says why.
     val glideHere = desk.kind == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP
-    RowGroup {
-        if (glideHere && desk.glideOn && deskAskable(desk, "glide")) AskRow(desk, "glide", stringResource(R.string.settings_glide, desk.name), R.drawable.sym_mouse, stringResource(R.string.settings_turn_on_at, desk.name)) else GroupRow(
+    SettingsGroup {
+        GroupRow(
             stringResource(R.string.settings_glide, desk.name),
             icon = R.drawable.sym_mouse,
             subtitle = when {
@@ -907,14 +892,16 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
                 }
             },
         )
+        // The computer has not allowed it: the toggle above stays (it is this device's own), the ask is its own row beneath.
+        if (glideHere && desk.glideOn && deskAskable(desk, "glide")) AskRow(desk, "glide", stringResource(R.string.settings_desk_allows, desk.name), R.drawable.sym_desktop_windows, stringResource(R.string.settings_turn_on_at, desk.name))
     }
     // Below the row, so the row itself stays where people look for it; the card goes when the service runs (this page re-reads every second).
     if (glideHere && desk.glideOn && !desk.accessibilityOn) {
         org.desklink.mobile.ui.compose.screen.home.GlideSetupCardLive(desk.name)
     }
     AccessibilityFootprint(desk.accessibilityOn, prefs, changed)
-    SectionLabel(stringResource(R.string.sg_control_desk_screen, desk.name))
-    RowGroup {
+    SettingsSection(stringResource(R.string.sg_control_desk_screen, desk.name))
+    SettingsGroup {
         // Control of the computer's screen from this phone needs the computer's approval (its portal): asked from here.
         if (deskAskable(desk, "control")) AskRow(desk, "control", stringResource(R.string.settings_control_desk, desk.name), R.drawable.sym_desktop_windows, stringResource(R.string.settings_turn_on_at, desk.name))
         GroupRow(
@@ -955,7 +942,7 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
     val context = LocalContext.current
     val gate = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate
     if (gate.canSelfToggle(context)) {
-        RowGroup {
+        SettingsGroup {
             GroupRow(
                 stringResource(R.string.settings_a11y_keep_off),
                 icon = R.drawable.sym_mouse,
@@ -965,7 +952,7 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
             )
         }
     } else if (accessibilityOn) {
-        RowGroup {
+        SettingsGroup {
             AllowRow(stringResource(R.string.settings_a11y_payment_title), stringResource(R.string.settings_a11y_payment_note), label = stringResource(R.string.perm_open_settings)) {
                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
@@ -1040,7 +1027,7 @@ private fun FilesGroup(desk: DeskSettings?, actions: SettingsActions, prefs: and
     }
     val custom = org.desklink.mobile.plugins.share.ShareDestination.isCustomDestinationEnabled(context)
     val where = if (custom) prefs.getString("share_destination_folder_uri", null)?.let { Uri.parse(it).path } else null
-    RowGroup {
+    SettingsGroup {
         if (desk != null) {
             GroupRow(stringResource(R.string.settings_bucket_with, desk.name), icon = R.drawable.sym_inventory, subtitle = stringResource(R.string.more_bucket_summary), onClick = actions.onOpenBucket) { Chevron() }
         }
@@ -1090,7 +1077,7 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
     val waiting = if (desk == null) "" else stringResource(R.string.settings_waiting_for, desk.name)
     val remote = desk?.remote
     val live = desk != null && desk.ready && remote != null
-    RowGroup {
+    SettingsGroup {
         // First, as on the computer (read-only here: the password is set there).
         if (desk != null) {
             remote?.sessionPasswordSet?.let { set ->
@@ -1143,7 +1130,7 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
         })
     }
     // Unpair is the last row of Privacy & security, as on the computer, set apart in a group of its own.
-    if (desk != null) RowGroup { UnpairRow(desk, actions) }
+    if (desk != null) UnpairRow(desk, actions)
 }
 
 @Composable
@@ -1151,14 +1138,7 @@ private fun UnpairRow(desk: DeskSettings?, actions: SettingsActions) {
     val t = tokens
     var confirmUnpair by rememberSaveable { mutableStateOf(false) }
     if (desk == null) return
-    GroupRow(
-        stringResource(R.string.settings_unpair_row, desk.name),
-        icon = R.drawable.sym_link_off,
-        subtitle = stringResource(R.string.sum_settings_unpair_row, desk.name),
-        titleColor = t.red,
-        iconTint = t.red,
-        onClick = { confirmUnpair = true },
-    )
+    DangerPill(stringResource(R.string.settings_unpair_row, desk.name)) { confirmUnpair = true }
     if (confirmUnpair) {
         org.desklink.mobile.ui.compose.components.UnpairDialog(desk.name, onUnpair = { confirmUnpair = false; actions.onUnpair() }, onDismiss = { confirmUnpair = false })
     }
@@ -1170,7 +1150,7 @@ private fun AppearanceGroup(actions: SettingsActions, prefs: android.content.Sha
     val themeNames = stringArrayResource(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) R.array.theme_list_v28 else R.array.theme_list)
     val theme = prefs.getString(KEY_APP_THEME, ThemeUtil.DEFAULT_MODE) ?: ThemeUtil.DEFAULT_MODE
     val accent = org.desklink.mobile.ui.compose.rememberAccentChoice(LocalContext.current)
-    RowGroup {
+    SettingsGroup {
         // Style opens the Appearance page: theme, accent colour, wallpaper colours and reduce motion, with the choice said in the row.
         GroupRow(
             stringResource(R.string.settings_theme), icon = R.drawable.sym_dark_mode,
@@ -1227,7 +1207,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
     val stopped by org.desklink.mobile.helpers.Guarded.stopped.collectAsState()
     if (stopped.isNotEmpty()) {
         // A feature threw and was caught (its report is kept): one tap reloads what is turned on.
-        RowGroup {
+        SettingsGroup {
             GroupRow(
                 stringResource(R.string.feature_stopped_title),
                 icon = R.drawable.sym_refresh,
@@ -1237,8 +1217,8 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
         }
     }
     // No relay rows, ever: BuildConfig.RELAY_ENABLED is the only control for the relay and TURN.
-    SectionLabel(stringResource(R.string.settings_category_connection))
-    RowGroup {
+    SettingsSection(stringResource(R.string.settings_category_connection))
+    SettingsGroup {
         GroupRow(stringResource(R.string.setting_advanced_network), icon = R.drawable.sym_tune, subtitle = stringResource(R.string.setting_advanced_network_summary), onClick = { onOpen(SettingsPage.NETWORK) }) { Chevron() }
         GroupRow(stringResource(R.string.trusted_networks), icon = R.drawable.sym_public, subtitle = stringResource(R.string.trusted_networks_desc), onClick = { trustedNetworks.launch(Intent(context, TrustedNetworksActivity::class.java)) })
         GroupRow(
@@ -1249,7 +1229,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
         )
     }
     // No heading: it would only repeat the row's own title.
-    RowGroup {
+    SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_permissions),
             icon = R.drawable.sym_accessibility_new,
@@ -1270,8 +1250,8 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
             GroupRow(stringResource(R.string.surfaces_add_tiles), icon = R.drawable.sym_tune, subtitle = stringResource(R.string.surfaces_add_tiles_summary), onClick = actions.onAddTiles) { Chevron() }
         }
     }
-    SectionLabel(stringResource(R.string.settings_category_help))
-    RowGroup {
+    SettingsSection(stringResource(R.string.settings_category_help))
+    SettingsGroup {
         GroupRow(stringResource(R.string.settings_export_logs), icon = R.drawable.sym_upload_file, subtitle = stringResource(R.string.settings_export_logs_text), onClick = { exportLogs.launch(CreateFileParams("text/plain", "desklink-log.txt")) })
         GroupRow(stringResource(R.string.about), icon = R.drawable.sym_info, subtitle = stringResource(R.string.sum_about), onClick = { onOpen(SettingsPage.ABOUT) }) { Chevron() }
     }
