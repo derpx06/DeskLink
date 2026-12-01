@@ -17,7 +17,7 @@ class ColourLiteralScanTest {
     private fun rel(f: File) = f.relativeTo(root).path.removePrefix("org/desklink/mobile/")
 
     /** The files that may write a colour literal: the tokens themselves. */
-    private val colourFiles = setOf("ui/compose/DeskLinkTheme.kt", "ui/compose/Accent.kt")
+    private val colourFiles = setOf("ui/compose/DeskLinkTheme.kt", "ui/compose/Accent.kt", "ui/compose/Background.kt") // Background.kt: the Midnight palette is a token set
 
     /**
      * Gradients that are built from tokens at the place that draws them, kept as they were when this test began (each could move to
@@ -29,6 +29,7 @@ class ColourLiteralScanTest {
         "ui/compose/components/Surfaces.kt", "ui/compose/components/DeskLinkComponents.kt", "ui/compose/components/DesignParts.kt",
         "ui/compose/shell/TabsShell.kt", "ui/compose/screen/home/HomeMediaUi.kt",
         "plugins/mousepad/DeskControls.kt", "plugins/terminal/TerminalChrome.kt",
+        "ui/compose/components/DesignKit.kt", "ui/compose/screen/pairing/PairingFlowScreens.kt", "ui/compose/screen/pairing/WelcomeArt.kt", // onboarding art and bento cards: built from accent tokens
     )
 
     @Test
