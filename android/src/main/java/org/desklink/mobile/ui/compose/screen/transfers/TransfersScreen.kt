@@ -220,7 +220,7 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
     val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
     val failed = live.state == LiveState.FAILED
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.glass(RoundedCornerShape(16.dp)))
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.background(t.surface))
             .semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

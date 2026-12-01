@@ -71,11 +71,9 @@ fun FileChipsRow(selected: FileFilter, onSelect: (FileFilter) -> Unit, modifier:
 fun FileThumb(kindOf: org.desklink.mobile.plugins.share.PreviewKind, preview: FilePreview, seed: String = "") {
     val t = tokens
     val bitmap = preview.bitmap
-    val sheet = if (t.isHighContrast) listOf(t.surface2, t.surface2) else when {
-        kindOf == org.desklink.mobile.plugins.share.PreviewKind.PDF -> listOf(DeskLinkFixed.sheetA, DeskLinkFixed.sheetB, DeskLinkFixed.sheetC)[Math.floorMod(seed.hashCode(), 3)]
-        else -> DeskLinkFixed.sheetB
-    }
-    val ink = if (t.isHighContrast) t.text else DeskLinkFixed.sheetInk
+    // Neutral sheet in every kind: the glyph or lines say what it is.
+    val sheet = listOf(t.surface2, t.surface2)
+    val ink = t.textDim
     Box(Modifier.fillMaxSize().border(1.dp, t.hairline, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         when {
             preview.loading && kindOf.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
@@ -83,7 +81,7 @@ fun FileThumb(kindOf: org.desklink.mobile.plugins.share.PreviewKind, preview: Fi
             else -> {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(sheet)))
                 if (preview.missing) {
-                    Icon(painterResource(R.drawable.sym_broken_image), contentDescription = null, tint = if (t.isHighContrast) t.red else DeskLinkFixed.sheetInk, modifier = Modifier.size(24.dp))
+                    Icon(painterResource(R.drawable.sym_broken_image), contentDescription = null, tint = t.red, modifier = Modifier.size(24.dp))
                 } else if (kindOf == org.desklink.mobile.plugins.share.PreviewKind.PDF || kindOf == org.desklink.mobile.plugins.share.PreviewKind.TEXT || kindOf == org.desklink.mobile.plugins.share.PreviewKind.OTHER) {
                     // Three lines, 9 dp in from the sides, 13 down, 7 apart.
                     Column(Modifier.fillMaxSize().padding(horizontal = 9.dp).padding(top = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

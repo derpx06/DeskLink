@@ -188,7 +188,7 @@ fun FilesTab(
                 ).joinToString(" \u00b7 ")
                 val action = stringResource(if (open) R.string.files_hide_details else R.string.files_show_details)
                 Row(
-                    Modifier.padding(top = gap).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(RoundedCornerShape(16.dp))
+                    Modifier.padding(top = gap).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.surface)
                         .clickable(role = Role.Button, onClickLabel = action) { open = !open }
                         .heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

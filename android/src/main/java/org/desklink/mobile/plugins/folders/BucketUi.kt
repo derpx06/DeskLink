@@ -778,11 +778,10 @@ class BucketUi(
     @Composable
     private fun BucketInvite(desk: String, waiting: Boolean, offered: Boolean, onTurnOn: () -> Unit, onDecline: () -> Unit) {
         val t = tokens
-        // The same card as the Bucket row once it is on: a 24 dp glass card, 16 inside.
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The same card as the Bucket row once it is on: surface, radius 16, 16 inside.
+        Column(Modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(16.dp)).border(1.dp, t.hairline, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                val tint = t.hueTint(IconHues.bucket)
-                IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = tint.tile, content = tint.glyph)
+                IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = t.surface2, content = t.textDim)
                 Text(
                     stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_turn_on_title, desk),
                     style = DeskLinkType.stateTitle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f).semantics { heading() },
@@ -831,15 +830,14 @@ class BucketUi(
             Banners(view, desk, deviceId, onFix, Modifier.padding(bottom = 8.dp))
             // `.bkt`: 14 inside, 14 between, a 24 dp radius on glass; the art tile is 58 x 58 with a 16 dp radius; "Bucket" 15/700, the line 13/500 dim.
             Row(
-                Modifier.fillMaxWidth().pressScale().glass(RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+                Modifier.fillMaxWidth().pressScale().background(t.surface, RoundedCornerShape(16.dp)).border(1.dp, t.hairline, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
                     .semantics(mergeDescendants = true) { contentDescription = rowCd }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                val tint = t.hueTint(IconHues.bucket)
-                IconTile(R.drawable.sym_inventory, size = 58.dp, radius = 16.dp, container = tint.tile, content = tint.glyph)
+                IconTile(R.drawable.sym_inventory, size = 58.dp, radius = 16.dp, container = t.surface2, content = t.textDim)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = DeskLinkType.rowTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
                     if (summary != null) {
@@ -977,7 +975,7 @@ class BucketUi(
     @Composable
     private fun KindTile(@DrawableRes icon: Int, kind: PreviewKind?, badge: String) {
         val t = tokens
-        val tint = if (kind == null) t.hueTint(IconHues.bucket).glyph else kindGlyphTint(kind)
+        val tint = if (kind == null) t.textDim else kindGlyphTint(kind)
         Box(Modifier.fillMaxSize().background(t.surface2), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
