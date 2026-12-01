@@ -45,7 +45,7 @@ pub(crate) const MIN_HIT: i32 = 40;
 
 /// The radii of the shape scale (px): controls, rows and tiles, panels; 3 is
 /// a progress bar, 999 a stadium.
-pub(crate) const RADII: [i32; 8] = [3, 6, 10, 12, 14, 18, 22, 999];
+pub(crate) const RADII: [i32; 6] = [3, 8, 12, 16, 24, 999];
 
 /// The shape scale of the computer app (px): controls 8, rows and tiles 12,
 /// cards and groups 16, the hero and panels 24.

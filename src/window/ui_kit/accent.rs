@@ -645,7 +645,7 @@ mod tests {
             }
         }
         assert_eq!(SWATCHES[0].id, "system");
-        assert_eq!(SWATCHES.len(), 10);
+        assert_eq!(SWATCHES.len(), 11);
     }
 
     /// "System" and an unknown id replace nothing; a swatch replaces all six
