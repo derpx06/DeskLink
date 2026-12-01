@@ -391,7 +391,12 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
     let name = &phone.name;
     // What the phone asks this computer for: Allow or Not now, here.
     needs.extend(asked_needs(phone));
-    if !phone.terminal_access {
+    // A computer has no terminal client and no unlock approval: nothing to turn on for it, and
+    // its row says "Not available" in Settings (an unknown peer, no caps yet, is not "lacking").
+    let lacks = |cap: &str| {
+        !phone.peer_caps.is_empty() && !phone.peer_caps.iter().any(|known| known == cap)
+    };
+    if !phone.terminal_access && !lacks("terminal.client") {
         needs.push(Need {
             id: "terminal-access",
             on_phone: false,
@@ -402,6 +407,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
         });
     }
     if !phone.unlock_on
+        && !lacks("unlock.approve")
         && facts
             .check("lock")
             .is_some_and(|check| check.level == Level::Ok)
