@@ -90,8 +90,20 @@ function box(params = {}) {
     return new St.BoxLayout({x_expand: true, ...params});
 }
 
+/// A vertical St.BoxLayout on every supported shell: GNOME Shell 51 removed the
+/// `vertical` property (the extension then failed to enable, "No property
+/// vertical on StBoxLayout"), `orientation` is what 46 and later take, and
+/// 45 only knows `vertical`.
+function verticalBox(params = {}) {
+    try {
+        return new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, ...params});
+    } catch (_error) {
+        return new St.BoxLayout({vertical: true, ...params});
+    }
+}
+
 function column(params = {}) {
-    return new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER, ...params});
+    return verticalBox({x_expand: true, y_align: Clutter.ActorAlign.CENTER, ...params});
 }
 
 /// The battery as a ring around its percentage: mint, coral when low.
@@ -150,7 +162,7 @@ class BatteryRing extends St.Widget {
 /// One large tile of the action row: an icon over a short label that is cut
 /// short rather than widening the menu.
 function tile(icon, text, {name = text, enabled = true, variant = '', on = null, onClick}) {
-    const content = new St.BoxLayout({vertical: true, x_expand: true, x_align: Clutter.ActorAlign.CENTER, style_class: 'desklink-tile-content'});
+    const content = verticalBox({x_expand: true, x_align: Clutter.ActorAlign.CENTER, style_class: 'desklink-tile-content'});
     content.add_child(new St.Icon({icon_name: icon, style_class: 'desklink-tile-icon', x_align: Clutter.ActorAlign.CENTER}));
     content.add_child(label(text, 'desklink-tile-label', {x_align: Clutter.ActorAlign.CENTER}));
     const button = new St.Button({
