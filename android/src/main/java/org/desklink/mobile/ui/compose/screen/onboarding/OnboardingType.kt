@@ -12,8 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -22,13 +20,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.SerifFamily
 import org.desklink.mobile.ui.compose.tokens
 
-// The first-run screens' three faces, in one place: swap here when the shared typography tokens carry them.
-val SerifFamily = FontFamily(Font(R.font.instrument_serif_regular), Font(R.font.instrument_serif_italic, style = FontStyle.Italic))
-val GeistFamily = FontFamily(Font(R.font.geist_regular), Font(R.font.geist_medium, FontWeight.Medium), Font(R.font.geist_semibold, FontWeight.SemiBold))
-val GeistMonoFamily = FontFamily(Font(R.font.geist_mono_regular), Font(R.font.geist_mono_medium, FontWeight.Medium))
 
 /** The serif headline of a screen: [plain] then [accent] in italic and the accent colour ("Pair your" + "computer."). Large text scales, but stops at 1.3x so two lines stay two. */
 @Composable
@@ -53,5 +48,5 @@ private fun Modifier.androidx_heading(): Modifier = this.then(Modifier.semantics
 /** A small mono label above a headline ("STEP 1 OF 2"). */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = tokens.textDim) {
-    Text(text.uppercase(), modifier, color = color, style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.4.sp))
+    Text(text.uppercase(), modifier, color = color, style = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.4.sp))
 }

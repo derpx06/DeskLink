@@ -6,6 +6,9 @@ package org.desklink.mobile.ui.compose.screen.devices
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -194,6 +197,53 @@ internal fun YourDevicesSheetContent(devices: List<YourDevice>, onPairAnother: (
                     }
                     if (i < devices.lastIndex) Box(Modifier.padding(start = 74.dp).fillMaxWidth().height(1.dp).background(t.hairline))
                 }
+            }
+        }
+        org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.home_pair_another), onPairAnother, Modifier.fillMaxWidth(), icon = R.drawable.sym_add)
+    }
+}
+
+/** Home's switcher sheet in the new look: serif title with a mono "N PAIRED", one tonal-tile row per computer (name, kind and link, state chip, a check on the selected one) and a pill to pair another. */
+@Composable
+fun ComputersSheetBody(
+    title: String,
+    computers: List<org.desklink.mobile.ui.compose.screen.home.ComputerRow>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+    onPairAnother: () -> Unit,
+) {
+    val t = tokens
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            org.desklink.mobile.ui.compose.screen.onboarding.SerifHeadline(title, "", size = 30.sp)
+            org.desklink.mobile.ui.compose.screen.onboarding.Eyebrow(stringResource(R.string.your_devices_paired, computers.size), Modifier.padding(bottom = 6.dp))
+        }
+        val shape = RoundedCornerShape(24.dp)
+        Column(Modifier.fillMaxWidth().background(t.bg, shape).border(1.dp, t.hairline, shape)) {
+            computers.forEachIndexed { i, c ->
+                val selected = c.id == selectedId
+                val live = c.connection != DeviceConnection.OFFLINE && c.connection != DeviceConnection.UNAVAILABLE
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onSelect(c.id) }
+                        .semantics(mergeDescendants = true) { this.selected = selected }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.size(44.dp).background(if (live) t.accentContainer else t.fill, RoundedCornerShape(15.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_device_laptop_32dp), null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(22.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(c.name, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2)
+                        Text(stringResource(org.desklink.mobile.ui.compose.screen.home.HomeDerive.kindWord(c.kind)), style = DeskLinkType.meta, color = t.textDim)
+                        Row(Modifier.background(if (live) t.mint.copy(alpha = 0.16f) else t.fill, DeskLinkShape.stadium).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(8.dp).background(if (live) t.mint else t.textFaint, CircleShape))
+                            Text(connectionShort(c.connection, c.path), style = DeskLinkType.meta, color = if (live) t.mintText else t.textDim)
+                        }
+                    }
+                    if (selected) Icon(painterResource(R.drawable.ic_stroke_check), null, tint = t.accentText, modifier = Modifier.size(24.dp))
+                }
+                if (i < computers.lastIndex) Box(Modifier.padding(start = 74.dp).fillMaxWidth().height(1.dp).background(t.hairline))
             }
         }
         org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.home_pair_another), onPairAnother, Modifier.fillMaxWidth(), icon = R.drawable.sym_add)

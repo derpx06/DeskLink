@@ -475,7 +475,7 @@ internal fun QrCamera(onError: (() -> Unit)? = null, torch: Boolean = false, onC
 // ---- comparing codes ----------------------------------------------------------------------------------------
 
 enum class PairStage {
-    /** The computer asked: compare the codes, then Codes match or Cancel. */
+    /** The computer asked: compare the codes, then They match or They don't. */
     ASKED,
 
     /** This phone asked: the computer has to accept. */
@@ -587,11 +587,11 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
         if (LocalDensity.current.fontScale > 1.3f) {
             Column(padding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 primary?.invoke(Modifier.fillMaxWidth())
-                SecondaryButton(stringResource(R.string.cancel), onCancel, Modifier.fillMaxWidth())
+                SecondaryButton(stringResource(if (state.stage == PairStage.ASKED) R.string.pair_codes_no_match else R.string.cancel), onCancel, Modifier.fillMaxWidth())
             }
         } else {
             Row(padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(stringResource(R.string.cancel), onCancel, Modifier.weight(1f))
+                SecondaryButton(stringResource(if (state.stage == PairStage.ASKED) R.string.pair_codes_no_match else R.string.cancel), onCancel, Modifier.weight(1f))
                 primary?.invoke(Modifier.weight(1.3f))
             }
         }
