@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Symbols Rounded "mouse", weight 400, unfilled (Apache-2.0). -->
+<!-- Phosphor Icons "mouse-simple", MIT. See docs/ASSETS.md. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960"
-    android:tint="?attr/colorControlNormal">
-  <path
-      android:fillColor="@android:color/white"
-      android:pathData="M480,880Q364,880 282,798Q200,716 200,600L200,360Q200,244 282,162Q364,80 480,80Q596,80 678,162Q760,244 760,360L760,600Q760,716 678,798Q596,880 480,880ZM520,360L680,360Q680,288 634.5,233Q589,178 520,164L520,360ZM280,360L440,360L440,164Q371,178 325.5,233Q280,288 280,360ZM480,800Q563,800 621.5,741.5Q680,683 680,600L680,440L280,440L280,600Q280,683 338.5,741.5Q397,800 480,800ZM480,440Q480,440 480,440Q480,440 480,440L480,440L480,440L480,440L480,440L480,440L480,440ZM520,360L520,360Q520,360 520,360Q520,360 520,360ZM440,360Q440,360 440,360Q440,360 440,360L440,360ZM480,440Q480,440 480,440Q480,440 480,440L480,440L480,440L480,440Q480,440 480,440Q480,440 480,440Z"/>
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M144,16H112A64.07,64.07,0,0,0,48,80v96a64.07,64.07,0,0,0,64,64h32a64.07,64.07,0,0,0,64-64V80A64.07,64.07,0,0,0,144,16Zm48,160a48.05,48.05,0,0,1-48,48H112a48.05,48.05,0,0,1-48-48V80a48.05,48.05,0,0,1,48-48h32a48.05,48.05,0,0,1,48,48ZM136,64v48a8,8,0,0,1-16,0V64a8,8,0,0,1,16,0Z" />
 </vector>
