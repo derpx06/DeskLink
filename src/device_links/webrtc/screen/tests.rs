@@ -863,3 +863,67 @@ fn a_phone_h264_screen_keeps_its_signalled_matrix_and_range() {
     // Already right: left alone.
     assert!(screen_colorimetry(&fixed, false, true).is_none());
 }
+
+/// A screen-cast frame arrives without a duration; the rate limiter must see one (on GStreamer 1.24 it
+/// aborts the process otherwise).
+#[test]
+fn a_frame_without_a_duration_gets_one_before_the_rate_limiter() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+    gst::init().unwrap();
+    let source = gst::ElementFactory::make("appsrc")
+        .property(
+            "caps",
+            gst::Caps::builder("video/x-raw")
+                .field("format", "RGBA")
+                .field("width", 4i32)
+                .field("height", 4i32)
+                .field("framerate", gst::Fraction::new(0, 1))
+                .build(),
+        )
+        .property("format", gst::Format::Time)
+        .build()
+        .unwrap();
+    // Any element with a sink pad stands in for the rate limiter.
+    let stand_in = gst::ElementFactory::make("identity").build().unwrap();
+    let sink = gst::ElementFactory::make("fakesink")
+        .property("sync", false)
+        .build()
+        .unwrap();
+    super::encoder::ensure_buffer_durations(&stand_in, 30);
+    let with_duration = Arc::new(AtomicU32::new(0));
+    {
+        let counter = Arc::clone(&with_duration);
+        sink.static_pad("sink")
+            .unwrap()
+            .add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data {
+                    if buffer.duration().is_some() {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+                gst::PadProbeReturn::Ok
+            });
+    }
+    let pipeline = gst::Pipeline::new();
+    pipeline.add_many([&source, &stand_in, &sink]).unwrap();
+    gst::Element::link_many([&source, &stand_in, &sink]).unwrap();
+    pipeline.set_state(gst::State::Playing).unwrap();
+    for n in 0..3u64 {
+        let mut buffer = gst::Buffer::with_size(4 * 4 * 4).unwrap();
+        buffer
+            .get_mut()
+            .unwrap()
+            .set_pts(gst::ClockTime::from_mseconds(n * 33));
+        let flow = source.emit_by_name::<gst::FlowReturn>("push-buffer", &[&buffer]);
+        assert_eq!(flow, gst::FlowReturn::Ok);
+    }
+    let _ = source.emit_by_name::<gst::FlowReturn>("end-of-stream", &[]);
+    let bus = pipeline.bus().unwrap();
+    let _ = bus.timed_pop_filtered(
+        gst::ClockTime::from_seconds(5),
+        &[gst::MessageType::Eos, gst::MessageType::Error],
+    );
+    pipeline.set_state(gst::State::Null).unwrap();
+    assert_eq!(with_duration.load(Ordering::SeqCst), 3);
+}
