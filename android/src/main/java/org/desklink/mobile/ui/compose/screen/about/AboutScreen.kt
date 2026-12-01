@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -212,7 +213,19 @@ private fun AppCard(aboutData: AboutData, onOpenUrl: (String) -> Unit, onEasterE
                 }
             },
         )
-        Text(aboutData.name, style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+        // The last word of the name in italic and the accent, as the other big names are.
+        val cut = if (aboutData.name.endsWith("Link") && aboutData.name.length > 4) aboutData.name.length - 4 else -1
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                if (cut > 0) {
+                    append(aboutData.name.substring(0, cut))
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = t.accentText))
+                    append(aboutData.name.substring(cut))
+                    pop()
+                } else append(aboutData.name)
+            },
+            style = DeskLinkType.displaySerif, color = t.text, modifier = Modifier.padding(top = 8.dp).semantics { heading(); contentDescription = aboutData.name },
+        )
         Text(stringResource(R.string.about_tagline), style = DeskLinkType.rowSummary, color = t.textDim, textAlign = TextAlign.Center)
         // Inter and dim; only the build number is mono.
         val build = stringResource(R.string.about_build, aboutData.build)
@@ -223,7 +236,7 @@ private fun AppCard(aboutData: AboutData, onOpenUrl: (String) -> Unit, onEasterE
                 append(line)
                 if (at >= 0) addStyle(androidx.compose.ui.text.SpanStyle(fontFamily = MonoFamily), at, at + aboutData.build.length)
             },
-            style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp),
+            style = DeskLinkType.monoLabel, color = t.textDim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp),
         )
         aboutData.developerURL?.let { url ->
             val pill = RoundedCornerShape(50)

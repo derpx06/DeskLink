@@ -470,6 +470,9 @@ object DeskLinkType {
     val hero = inter(32, 38, FontWeight.Bold, -0.5)
 
     /** A tab's big title ("Files", "Notes"): 28 semibold. */
+    /** A page's one big line (Ring, an ask, About): serif 48 / 50 with the serif switch on, else the bold 32. */
+    val displaySerif get() = serifOr(inter(32, 38, FontWeight.Bold, -0.5), 48f, 50f, -1.2)
+
     val screenTitle get() = serifOr(inter(28, 34, FontWeight.SemiBold, -0.7), 36f, 40f, -0.8)
 
     /** The greeting on the splash: 26/32. */
@@ -547,7 +550,7 @@ object DeskLinkType {
 
     /** A sheet's title (24/30) and a dialog's (20/26), both semibold. */
     val sheetTitle get() = serifOr(inter(24, 30, FontWeight.SemiBold, -0.3), 32f, 36f, -0.6)
-    val dialogTitle get() = serifOr(inter(20, 26, FontWeight.SemiBold), 28f, 32f, -0.4)
+    val dialogTitle = inter(22, 28, FontWeight.SemiBold, -0.2)
 
     /** The scan screen's bar title: 18/24 medium. */
     val barTitle = inter(18, 24, FontWeight.Medium)

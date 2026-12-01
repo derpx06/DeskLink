@@ -65,7 +65,7 @@ fun RingScreen(computer: String, onStop: () -> Unit, onFound: () -> Unit, reduce
                 Text(
                     stringResource(R.string.ring_from, computer),
                     Modifier.padding(top = 24.dp).semantics { heading(); liveRegion = LiveRegionMode.Assertive },
-                    color = t.text, style = org.desklink.mobile.ui.compose.DeskLinkType.screenTitle, textAlign = TextAlign.Center,
+                    color = t.text, style = org.desklink.mobile.ui.compose.DeskLinkType.displaySerif, textAlign = TextAlign.Center,
                 )
                 Text(stringResource(R.string.ring_phone_is_ringing), Modifier.padding(top = 8.dp), color = t.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.lede, textAlign = TextAlign.Center)
             }
