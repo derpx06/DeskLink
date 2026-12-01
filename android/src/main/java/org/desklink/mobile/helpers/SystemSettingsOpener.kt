@@ -12,6 +12,12 @@ import org.desklink.mobile.R
  * do nothing at all. Now it falls back to DeskLink's own App info page and says what to do there.
  */
 object SystemSettingsOpener {
+    /** Starts [intent] and says whether it opened; no fallback, no toast. */
+    fun tryStart(context: Context, intent: Intent): Boolean {
+        val launch = if (context is android.app.Activity) intent else Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try { context.startActivity(launch); true } catch (_: android.content.ActivityNotFoundException) { false } catch (_: SecurityException) { false }
+    }
+
     /** True when [intent] opened; false when the App info fallback did. */
     fun open(context: Context, intent: Intent): Boolean {
         val launch = if (context is android.app.Activity) intent else Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -44,13 +44,14 @@ class StartActivityAlertDialogFragment : AlertDialogFragment() {
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.open(activity)
                     return true
                 }
-                val requestedIntent =
-                    SettingsIntentFactory.buildRequestedIntent(intentAction, intentUrl)
-                val launchIntent = SettingsIntentFactory.bestAvailableIntent(
-                    context = activity,
-                    requested = requestedIntent
-                )
-                launchSettingsIntent(launchIntent)
+                // Notification access: the same guided "restricted settings" steps as its Allow buttons.
+                if (intentAction == android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) {
+                    org.desklink.mobile.helpers.NotificationAccessRoute.open(activity)
+                    return true
+                }
+                // Started as asked, not pre-checked with resolveActivity (null for other apps' pages on API 30+ without <queries>):
+                // launchSettingsIntent falls back to the app details page when the start itself fails.
+                launchSettingsIntent(SettingsIntentFactory.buildRequestedIntent(intentAction, intentUrl))
                 return true
             }
         })
