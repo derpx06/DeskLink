@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Phosphor Icons "laptop", MIT. See docs/ASSETS.md. -->
+<!-- Material Symbols Rounded "laptop_mac", weight 400 (Apache-2.0). See docs/ASSETS.md. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="256"
-    android:viewportHeight="256">
+    android:viewportWidth="960"
+    android:viewportHeight="960">
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M0,0h256v256h-256z" />
+        android:pathData="M0,0h960v960h-960z" />
     <group
-        android:pivotX="128"
-        android:pivotY="128"
+        android:pivotX="480"
+        android:pivotY="480"
         android:scaleX="0.62"
         android:scaleY="0.62">
         <path
             android:fillColor="@android:color/black"
-            android:pathData="M232,168h-8V72a24,24,0,0,0-24-24H56A24,24,0,0,0,32,72v96H24a8,8,0,0,0-8,8v16a24,24,0,0,0,24,24H216a24,24,0,0,0,24-24V176A8,8,0,0,0,232,168ZM48,72a8,8,0,0,1,8-8H200a8,8,0,0,1,8,8v96H48ZM224,192a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8v-8H224ZM152,88a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h32A8,8,0,0,1,152,88Z" />
+            android:pathData="M80,800Q47,800 23.5,776.5Q0,753 0,720L160,720Q127,720 103.5,696.5Q80,673 80,640L80,200Q80,167 103.5,143.5Q127,120 160,120L800,120Q833,120 856.5,143.5Q880,167 880,200L880,640Q880,673 856.5,696.5Q833,720 800,720L960,720Q960,753 936.5,776.5Q913,800 880,800L80,800ZM480,760Q497,760 508.5,748.5Q520,737 520,720Q520,703 508.5,691.5Q497,680 480,680Q463,680 451.5,691.5Q440,703 440,720Q440,737 451.5,748.5Q463,760 480,760ZM160,640L800,640Q800,640 800,640Q800,640 800,640L800,200Q800,200 800,200Q800,200 800,200L160,200Q160,200 160,200Q160,200 160,200L160,640Q160,640 160,640Q160,640 160,640ZM160,640Q160,640 160,640Q160,640 160,640L160,200Q160,200 160,200Q160,200 160,200L160,200Q160,200 160,200Q160,200 160,200L160,640Q160,640 160,640Q160,640 160,640L160,640Z" />
     </group>
 </vector>
