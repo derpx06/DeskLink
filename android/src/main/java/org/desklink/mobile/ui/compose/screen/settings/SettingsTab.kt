@@ -698,7 +698,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
         org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "dndSync")
         if (dndSync && !org.desklink.mobile.plugins.battery.DndSync.canSet(context)) {
             AllowRow(stringResource(R.string.settings_dnd_access), stringResource(R.string.settings_dnd_access_summary, desk.name)) {
-                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             }
         }
         // Where the ring sound lives: the desk "rings" this phone through Notifications.
@@ -730,7 +730,8 @@ private fun AlwaysOnGroup() {
                 icon = R.drawable.sym_open_in_new,
                 subtitle = stringResource(R.string.setting_persistent_notification_description),
                 onClick = {
-                    context.startActivity(
+                    org.desklink.mobile.helpers.SystemSettingsOpener.open(
+                        context,
                         Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             .putExtra(Settings.EXTRA_CHANNEL_ID, NotificationHelper.Channels.PERSISTENT),
@@ -962,7 +963,7 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
     } else if (accessibilityOn) {
         RowGroup {
             AllowRow(stringResource(R.string.settings_a11y_payment_title), stringResource(R.string.settings_a11y_payment_note), label = stringResource(R.string.perm_open_settings)) {
-                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(context, android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
     }

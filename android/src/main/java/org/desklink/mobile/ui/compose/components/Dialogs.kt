@@ -92,6 +92,7 @@ fun DeskDialog(
         if (protectTouches) {
             val view = androidx.compose.ui.platform.LocalView.current
             androidx.compose.runtime.SideEffect { view.filterTouchesWhenObscured = true }
+            ObscuredTouchHint((view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window, view.context)
         }
         DeskDialogCardWith(title, confirm, dismiss, extra, text, extra2)
     }
@@ -235,5 +236,27 @@ private fun ScrollCue(top: Boolean, modifier: Modifier) {
             androidx.compose.ui.res.painterResource(if (top) org.desklink.mobile.R.drawable.sym_expand_less else org.desklink.mobile.R.drawable.sym_expand_more),
             contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/**
+ * A protected dialog drops taps while another app's overlay covers it, in silence. The window still sees the touch with
+ * FLAG_WINDOW_IS_OBSCURED before the view filters it, so say once per touch why nothing happened.
+ */
+@Composable
+internal fun ObscuredTouchHint(window: android.view.Window?, context: android.content.Context) {
+    androidx.compose.runtime.DisposableEffect(window) {
+        val original = window?.callback
+        if (window != null && original != null) {
+            window.callback = object : android.view.Window.Callback by original {
+                override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && event.flags and android.view.MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0) {
+                        DeskToast.system(context, org.desklink.mobile.R.string.touch_obscured_hint)
+                    }
+                    return original.dispatchTouchEvent(event)
+                }
+            }
+        }
+        onDispose { if (window != null && original != null) window.callback = original }
     }
 }

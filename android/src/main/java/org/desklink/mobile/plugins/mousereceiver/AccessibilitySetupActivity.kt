@@ -79,6 +79,18 @@ class AccessibilitySetupActivity : AppCompatActivity() {
             return finish()
         }
         choose()
+        // The service binds a moment after its switch goes on, and the person may be back before it has: look again.
+        recheck.removeCallbacksAndMessages(null)
+        for (delay in longArrayOf(500, 1500)) recheck.postDelayed({
+            if (!isFinishing && running()) { DeskToast.system(this, R.string.accessibility_setup_done); finish() }
+        }, delay)
+    }
+
+    private val recheck = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun onPause() {
+        recheck.removeCallbacksAndMessages(null)
+        super.onPause()
     }
 
     /** Prominent disclosure and consent first: nothing sends the person to Accessibility settings before they said yes. */
@@ -93,7 +105,8 @@ class AccessibilitySetupActivity : AppCompatActivity() {
     }
 
     private fun open(intent: Intent) {
-        if (runCatching { startActivity(intent) }.isFailure) finish()
+        // Never closes the screen on failure: the person is told and sent to app info instead.
+        org.desklink.mobile.helpers.SystemSettingsOpener.open(this, intent)
     }
 
     companion object {

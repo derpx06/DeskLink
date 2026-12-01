@@ -350,11 +350,10 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
             icon = R.drawable.sym_open_in_new,
             subtitle = stringResource(R.string.settings_clipboard_overlay_summary),
             onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
-                    )
-                }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(
+                    context,
+                    Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
+                )
             },
         ) { Chevron() }
     }
@@ -549,9 +548,7 @@ internal fun permissionRows(
         blocked = org.desklink.mobile.helpers.PermissionRecovery.blocked(context, permissions.toList()).isNotEmpty(),
     ) { request(arrayOf(*permissions)) }
     fun open(intent: Intent) = {
-        runCatching { context.startActivity(intent) }.onFailure {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-        }
+        org.desklink.mobile.helpers.SystemSettingsOpener.open(context, intent)
         Unit
     }
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -610,7 +607,7 @@ internal fun permissionRows(
                     prefs.edit { putBoolean(KEY_OEM_VISITED, true) }
                     // App info (Battery usage → Allow background activity) underneath, and on
                     // ColorOS its auto-launch list on top; back from that lands on app info.
-                    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
+                    org.desklink.mobile.helpers.SystemSettingsOpener.tryStart(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                     org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER)
                 },
             ))
