@@ -12,6 +12,13 @@ import org.desklink.mobile.R
  * do nothing at all. Now it falls back to DeskLink's own App info page and says what to do there.
  */
 object SystemSettingsOpener {
+    /** A web page in the browser, never in an app that claims its host (github.com opens the GitHub app). False when there is no browser. */
+    fun openInBrowser(context: Context, url: String): Boolean {
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        val viaBrowser = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(Uri.parse(url))
+        return tryStart(context, viaBrowser) || tryStart(context, view)
+    }
+
     /** Starts [intent] and says whether it opened; no fallback, no toast. */
     fun tryStart(context: Context, intent: Intent): Boolean {
         val launch = if (context is android.app.Activity) intent else Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

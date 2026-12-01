@@ -435,6 +435,8 @@ internal class PermissionRow(
     val permissions: List<String> = emptyList(),
     /** Android will not ask for [permissions] any more: [allow] opens the app's permission page. */
     val blocked: Boolean = false,
+    /** What a tap on an "Allowed" row opens: the system page where it can be reviewed or taken back. */
+    val review: (() -> Unit)? = null,
     val allow: () -> Unit,
 )
 
@@ -501,10 +503,10 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     }
     RowGroup {
         rows.forEach { row ->
-            GroupRow(row.title, icon = row.icon, subtitle = row.summary) {
+            GroupRow(row.title, icon = row.icon, subtitle = row.summary, onClick = if (row.granted) row.review else null) {
                 // Allow turns into a check that draws itself when the person comes back with the permission given.
                 androidx.compose.animation.Crossfade(row.granted, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 90 else 250), label = "allow") { granted ->
-                    if (granted) org.desklink.mobile.ui.compose.components.AllowedMark(stringResource(R.string.settings_allowed))
+                    if (granted) org.desklink.mobile.ui.compose.components.AllowedMark(stringResource(if (row.id == "oem") R.string.settings_opened else R.string.settings_allowed))
                     else org.desklink.mobile.ui.compose.components.AllowButton(stringResource(row.actionLabel()), row.title, row.allow)
                 }
             }
@@ -546,7 +548,14 @@ internal fun permissionRows(
         id = id,
         permissions = permissions.toList(),
         blocked = org.desklink.mobile.helpers.PermissionRecovery.blocked(context, permissions.toList()).isNotEmpty(),
-    ) { request(arrayOf(*permissions)) }
+        review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },
+    ) {
+        // Approximate location (Android 12+) when precise is needed: Android will not offer the upgrade again, the page does.
+        val fine = Manifest.permission.ACCESS_FINE_LOCATION
+        if (fine in permissions && !granted(fine) && granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        } else request(arrayOf(*permissions))
+    }
     fun open(intent: Intent) = {
         org.desklink.mobile.helpers.SystemSettingsOpener.open(context, intent)
         Unit
@@ -565,6 +574,7 @@ internal fun permissionRows(
             // Not counted as waiting while nothing the person turned on needs it.
             unknown = !needs.notificationAccess && !NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             allow = { org.desklink.mobile.helpers.NotificationAccessRoute.open(context) },
+            review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             relevant = needs.notificationAccess || NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             id = "notification_access",
         ))
@@ -594,6 +604,7 @@ internal fun permissionRows(
             R.drawable.sym_battery_full, context.getString(R.string.settings_perm_battery), context.getString(R.string.settings_perm_battery_summary),
             power?.isIgnoringBatteryOptimizations(context.packageName) == true,
             allow = { org.desklink.mobile.helpers.BatteryExemption.request(context) },
+            review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
             id = "battery",
         ))
         if (needsOemBackgroundSetting(Build.MANUFACTURER)) {
@@ -603,6 +614,7 @@ internal fun permissionRows(
                 granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), prefs.getBoolean(KEY_OEM_VISITED, false)) == true,
                 unknown = true,
                 id = "oem",
+                review = { org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER) },
                 allow = {
                     prefs.edit { putBoolean(KEY_OEM_VISITED, true) }
                     // App info (Battery usage → Allow background activity) underneath, and on
@@ -624,6 +636,7 @@ internal fun permissionRows(
             AccessibilitySetupActivity.running(),
             unknown = !needs.accessibility && !AccessibilitySetupActivity.running(),
             allow = { AccessibilitySetupActivity.open(context) },
+            review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             relevant = needs.accessibility || AccessibilitySetupActivity.running(),
             id = "accessibility",
         ))

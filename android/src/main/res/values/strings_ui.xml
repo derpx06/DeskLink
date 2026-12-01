@@ -303,7 +303,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_a11y_payment_title">Accessibility is on</string>
     <string name="settings_a11y_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. Switch DeskLink off in Settings > Accessibility when you are not controlling this device.</string>
     <string name="accessibility_setup_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. When you are done, switch DeskLink off again in Accessibility settings.</string>
-    <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info → ⋮ (top right) → Allow restricted settings, confirm, then turn DeskLink on in Accessibility settings.</string>
+    <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info and find Allow restricted settings (stock Android: the ⋮ menu at the top right; ColorOS and realme have no such menu: tap the greyed switch, then App info, and look on that page or under Permissions), confirm, then turn DeskLink on in Accessibility settings.</string>
     <string name="accessibility_setup_open">Accessibility settings</string>
     <string name="accessibility_setup_app_info">App info</string>
     <string name="accessibility_setup_done">DeskLink\'s accessibility service is on</string>
@@ -731,7 +731,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="glide_setup_route_open">Settings → Accessibility → Installed apps (or Downloaded apps) → DeskLink → On. On ColorOS and realme: Settings → Additional settings → Accessibility → Downloaded apps → DeskLink.</string>
     <string name="glide_setup_open_accessibility">Open Accessibility settings</string>
     <string name="glide_setup_step_restricted">DeskLink greyed out, or \"Restricted setting\"? Allow it first</string>
-    <string name="glide_setup_route_restricted">Settings → Apps → DeskLink (ColorOS: App management → DeskLink) → the three-dot menu at the top right → Allow restricted settings → confirm. Then do step 1 again.</string>
+    <string name="glide_setup_route_restricted">Settings → Apps → DeskLink (ColorOS: App management → DeskLink) → Allow restricted settings (stock Android: the ⋮ menu at the top right of App info; ColorOS: tap the greyed switch in Accessibility, then App info, and look on that page or under Permissions) → confirm. Then do step 1 again.</string>
     <string name="glide_setup_open_app_info">Open App info</string>
     <string name="glide_setup_status_waiting">Waiting for DeskLink to be turned on…</string>
     <string name="glide_setup_status_restart">It is on in Settings but Android has not started it: switch DeskLink off and on again.</string>

@@ -55,7 +55,7 @@ class PhoneAudioActivity : AppCompatActivity() {
         setContent {
             DeskLinkTheme(this) {
                 org.desklink.mobile.ui.compose.components.PrimerHost()
-                consent?.invoke()
+                consent.value?.invoke()
             }
         }
         PhoneAudio.screen = { runOnUiThread { finish() } }
@@ -67,7 +67,7 @@ class PhoneAudioActivity : AppCompatActivity() {
         val mic = request.source == "mic"
         val title = getString(if (mic) R.string.audio_consent_mic else R.string.audio_consent_sound, desk)
         val message = getString(if (mic) R.string.audio_consent_mic_text else R.string.audio_consent_sound_text, desk)
-        consent = @androidx.compose.runtime.Composable {
+        consent.value = @androidx.compose.runtime.Composable {
             run {
                 // Allow is dead for a moment and while another window covers the dialog: it opens the microphone or the screen capture.
                 val armed = rememberArmed()
@@ -89,7 +89,7 @@ class PhoneAudioActivity : AppCompatActivity() {
     }
 
     private var answered = false
-    private var consent by androidx.compose.runtime.mutableStateOf<(@androidx.compose.runtime.Composable () -> Unit)?>(null)
+    private val consent = androidx.compose.runtime.mutableStateOf<(@androidx.compose.runtime.Composable () -> Unit)?>(null)
 
     override fun onDestroy() {
         PhoneAudio.screen = null

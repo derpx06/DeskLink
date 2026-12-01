@@ -69,4 +69,10 @@ class PermissionLogicTest {
         assertFalse(LanListener.failed(true, true))
         assertFalse(LanListener.failed(false, false))
     }
+
+    @Test fun deniedForGoodNeedsNothingGrantedAndNoRationale() {
+        assertTrue(PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = false))
+        assertFalse(PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = true))
+        assertFalse(PermissionRecovery.deniedForGood(anyGranted = true, showsRationale = false))
+    }
 }

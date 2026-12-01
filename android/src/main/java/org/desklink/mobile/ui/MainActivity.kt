@@ -1599,7 +1599,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 clipboardOn = it.isPluginEnabled(HomeModel.clipboardKey),
                 notificationsOn = it.isPluginEnabled(Plugin.getPluginKey(NotificationsPlugin::class.java)),
                 key = SslHelper.getCertificateHash(it.certificate).filter(Char::isLetterOrDigit).uppercase().take(8).chunked(2).joinToString(":"),
-                pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
+                // Mouse receiver and Lock device wait on the same one Accessibility switch as its own row: counted there, once.
+                pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) && p !is org.desklink.mobile.plugins.mousereceiver.MouseReceiverPlugin && p !is org.desklink.mobile.plugins.lockdevice.LockDevicePlugin }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
                     it.pluginsWithoutOptionalPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = true) } },
                 // The desk-only switches are a desk's alone: a phone's report has the generic parts only.
                 remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings?.takeIf { s -> s.fromDesk },
@@ -1822,7 +1823,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             Box(Modifier.weight(1f)) {
                 AboutScreen(
                     aboutData = about,
-                    onOpenUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } },
+                    onOpenUrl = { url -> org.desklink.mobile.helpers.SystemSettingsOpener.openInBrowser(this@MainActivity, url) },
                     onCopyDetails = {
                         getSystemService(android.content.ClipboardManager::class.java)
                             ?.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.about_copy_details), aboutReportDetails(about)))
