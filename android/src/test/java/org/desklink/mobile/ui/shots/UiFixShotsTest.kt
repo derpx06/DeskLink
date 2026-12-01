@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.shots
 
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,8 +82,13 @@ abstract class UiFixShots : ShotTest() {
             }
         }
         compose.waitForIdle()
-        // Scroll the list to its end (the chip row above it scrolls too, and does nothing here).
-        for (n in 0 until compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNodes().size) runCatching { compose.onAllNodes(androidx.compose.ui.test.hasScrollAction())[n].performScrollToIndex(14) }
+        // Scroll every list to its real last item (its own row count: a fixed index is not the end once
+        // other rows sit above the notes or the text is larger). The chip row scrolls too, and has one row.
+        val scrollables = compose.onAllNodes(androidx.compose.ui.test.hasScrollAction())
+        for (n in 0 until scrollables.fetchSemanticsNodes().size) {
+            val rows = scrollables.fetchSemanticsNodes()[n].config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo)?.rowCount ?: 0
+            if (rows > 1) runCatching { scrollables[n].performScrollToIndex(rows - 1) }
+        }
         compose.waitForIdle()
         // The lowest row ON SCREEN must end above the button. Rows composed ahead of the screen edge
         // (prefetch, which varies with timing) are not on screen, and notes made in the same millisecond
