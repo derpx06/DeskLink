@@ -69,7 +69,7 @@ internal fun WelcomeArt(modifier: Modifier = Modifier) {
                 Column(
                     Modifier.align(Alignment.TopEnd).rotate(4f).size(112.dp, 220.dp)
                         .shadow(28.dp, RoundedCornerShape(30.dp))
-                        .background(Color(0xFF1B1916), RoundedCornerShape(30.dp)).padding(8.dp),
+                        .background(org.desklink.mobile.ui.compose.DeskLinkFixed.scanBg, RoundedCornerShape(30.dp)).padding(8.dp),
                 ) {
                     Column(Modifier.fillMaxSize().background(t.bg, RoundedCornerShape(23.dp)).padding(horizontal = 10.dp, vertical = 14.dp)) {
                         Text("desk", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = t.text)

@@ -62,7 +62,7 @@ fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, ac
             if (r == null) {
                 SurfaceDetail {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        EmptyState(R.drawable.sym_folder, stringResource(R.string.files_select_title), stringResource(R.string.files_select_body))
+                        org.desklink.mobile.ui.compose.components.QuietHint(stringResource(R.string.files_select_title), stringResource(R.string.files_select_body))
                     }
                 }
             } else {

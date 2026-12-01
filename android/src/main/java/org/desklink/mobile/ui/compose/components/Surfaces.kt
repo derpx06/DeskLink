@@ -152,6 +152,7 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = 560.dp,
         containerColor = t.surface2.copy(alpha = 1f),
         shape = DeskLinkShape.sheet,
         // No border modifier here: ModalBottomSheet applies it before the sheet slides into place, so the outline was drawn a second time at

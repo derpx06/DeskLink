@@ -56,3 +56,9 @@ fun rememberBackgroundChoice(context: Context): BackgroundChoice {
     }
     return choice
 }
+
+/** "Serif titles" in Appearance: on by default. */
+object SerifTitles {
+    const val PREF_KEY = "appearance_serif_titles"
+    fun get(context: Context): Boolean = PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_KEY, true)
+}

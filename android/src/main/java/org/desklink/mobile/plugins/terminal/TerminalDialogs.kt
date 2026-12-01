@@ -68,6 +68,7 @@ fun NewTerminalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = 560.dp,
         containerColor = t.surface2.copy(alpha = 1f),
         scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = org.desklink.mobile.ui.compose.components.SHEET_SCRIM),
         // The stock handle: TalkBack names it and it expands or collapses the sheet.
