@@ -9,6 +9,7 @@ package org.desklink.mobile.ui.compose.screen.share
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -115,7 +117,7 @@ private fun ShareScreenContent(
             state = state
         ) {
             item {
-                SectionHeader(title = sectionTitle)
+                org.desklink.mobile.ui.compose.screen.tabs.SerifTitle(sectionTitle, Modifier.padding(top = 8.dp, bottom = 16.dp), size = 32)
             }
             if (devices.isEmpty()) item(key = "none") {
                 // A dead end from another app's share sheet: say why, and the two things that help.
@@ -123,11 +125,14 @@ private fun ShareScreenContent(
                     org.desklink.mobile.ui.compose.SecondaryButton(stringResource(R.string.refresh), onRefresh, tonal = true, height = 48.dp, icon = R.drawable.sym_refresh)
                 }
             }
-            items(
+            itemsIndexed(
                 items = devices,
-                key = { device -> device.id }
-            ) { device ->
-                ShareScreenRow(device, onClick = { if (!isSending) onDeviceClick(device.id) })
+                key = { _, device -> device.id }
+            ) { i, device ->
+                // One grouped 16 dp surface: the first row rounds the top, the last the bottom.
+                Box(Modifier.clip(org.desklink.mobile.ui.compose.screen.tabs.groupShape(i == 0, i == devices.lastIndex)).background(tokens.surface)) {
+                    ShareScreenRow(device, divider = i < devices.lastIndex, onClick = { if (!isSending) onDeviceClick(device.id) })
+                }
             }
         }
     }
@@ -145,7 +150,7 @@ private fun ShareScreenContent(
 
 /** A computer to send to, flat: its glyph, its name, and in coral why it cannot be reached; 64 dp tall, the whole row is the button. */
 @Composable
-internal fun ShareScreenRow(device: DeviceUiModel, onClick: () -> Unit) {
+internal fun ShareScreenRow(device: DeviceUiModel, divider: Boolean = true, onClick: () -> Unit) {
     val t = tokens
     Column {
         Row(
@@ -153,7 +158,7 @@ internal fun ShareScreenRow(device: DeviceUiModel, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 64.dp)
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
-                .padding(horizontal = 4.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -166,7 +171,7 @@ internal fun ShareScreenRow(device: DeviceUiModel, onClick: () -> Unit) {
             }
             Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         }
-        FlatDivider(start = 44.dp)
+        if (divider) org.desklink.mobile.ui.compose.components.Hairline(Modifier.padding(start = 56.dp))
     }
 }
 

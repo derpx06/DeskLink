@@ -482,7 +482,7 @@ internal fun Key(
                 label,
                 fontFamily = MonoFamily,
                 style = DeskLinkType.metaSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = if (latched) TermOnAccent else TermText,
                 textDecoration = if (state == Sticky.LOCKED) TextDecoration.Underline else null,
                 maxLines = 1,

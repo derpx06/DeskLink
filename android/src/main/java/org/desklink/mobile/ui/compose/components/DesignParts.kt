@@ -59,6 +59,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.desklink.mobile.R
@@ -182,13 +183,13 @@ fun DeviceHeader(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Room at the end for the computers dropdown that floats over this row, so a long status wraps before it and not under it.
             Row(Modifier.weight(1f).padding(end = if (trailing != null) 112.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).background(statusColor, CircleShape))
+                LiveDot(statusColor, live = statusColor == t.mint)
                 Text(
                     buildAnnotatedString {
-                        withStyle(DeskLinkType.statusWord.toSpanStyle().copy(color = statusColor)) { append(status) }
-                        if (detail != null) withStyle(DeskLinkType.statusRest.toSpanStyle().copy(color = t.textDim)) { append(" · $detail") }
+                        withStyle(DeskLinkType.monoLabel.toSpanStyle().copy(color = statusColor, fontWeight = FontWeight.Medium)) { append(status) }
+                        if (detail != null) withStyle(DeskLinkType.monoLabel.toSpanStyle().copy(color = t.textDim)) { append(" · $detail") }
                     },
-                    style = DeskLinkType.statusRest, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = DeskLinkType.monoLabel, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -197,7 +198,7 @@ fun DeviceHeader(
         CappedFontScale(1.2f) { Text(
             buildAnnotatedString {
                 withStyle(lightStyle.toSpanStyle()) { append(light) }
-                if (bold.isNotEmpty()) withStyle(boldStyle.toSpanStyle()) { append(bold) }
+                if (bold.isNotEmpty()) withStyle(boldStyle.toSpanStyle().copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = t.accentText)) { append(bold) }
             },
             style = lightStyle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading(); contentDescription = name },

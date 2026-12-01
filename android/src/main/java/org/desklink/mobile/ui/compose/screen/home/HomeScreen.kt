@@ -77,6 +77,8 @@ import org.desklink.mobile.plugins.share.previewKind
 import org.desklink.mobile.ui.compose.AtmosphereTone
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.components.BentoHeroCard
+import org.desklink.mobile.ui.compose.components.BentoSmallCard
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.MonoFamily
@@ -380,8 +382,22 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
         if (tilesAcross(maxWidth.value, 3, gap = 9f, fixed = ACTION_BUTTON_PADDING, word = word) < 3) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { buttons.forEach { it(Modifier.fillMaxWidth()) } }
         } else {
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                buttons.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+            // The bento: Computer screen as the one large accent card, Send files and Terminals as two small ones beside it.
+            val blockedOf = { a: String -> HomeDerive.blocker(state, a) }
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BentoHeroCard(
+                    R.drawable.sym_desktop_windows, labels[0], stringResource(R.string.home_screen_sub), { gate(actions.onDeskScreen) },
+                    Modifier.weight(1.15f).fillMaxHeight(), enabled = blockedOf(PaletteModel.Action.DESK_SCREEN) == null,
+                    onDisabledClick = { blockedOf(PaletteModel.Action.DESK_SCREEN)?.let { b -> actions.onBlocked(PaletteModel.Action.DESK_SCREEN, labels[0], b) } },
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BentoSmallCard(
+                        R.drawable.sym_upload_file, labels[1], { gate(actions.onSendFiles) }, Modifier.weight(1f).fillMaxWidth(),
+                        enabled = blockedOf(PaletteModel.Action.SEND_FILES) == null,
+                        onDisabledClick = { blockedOf(PaletteModel.Action.SEND_FILES)?.let { b -> actions.onBlocked(PaletteModel.Action.SEND_FILES, labels[1], b) } },
+                    )
+                    BentoSmallCard(R.drawable.sym_terminal, labels[2], { gate(actions.onTerminals) }, Modifier.weight(1f).fillMaxWidth())
+                }
             }
         }
     }
