@@ -389,6 +389,32 @@ fn wayland_copies_on_a_non_gnome_desktop_need_wl_clipboard_and_say_so() {
 }
 
 #[test]
+fn plasma_on_x11_shares_through_the_x11_path_even_with_a_portal() {
+    // xdg-desktop-portal-kde answers the screen interfaces on X11 and then refuses the session.
+    let rows = evaluate(&Probe {
+        desktop: "KDE".into(),
+        session_type: Some("x11".into()),
+        wayland_display: false,
+        x11_display: true,
+        ..full()
+    });
+    let share = row(&rows, "share");
+    assert!(
+        !share.detail.starts_with(SHARE_THROUGH_DESKTOP),
+        "not through the portal: {}",
+        share.detail
+    );
+    // Plasma on Wayland keeps the portal.
+    let wayland = evaluate(&Probe {
+        desktop: "KDE".into(),
+        ..full()
+    });
+    assert!(row(&wayland, "share")
+        .detail
+        .starts_with(SHARE_THROUGH_DESKTOP));
+}
+
+#[test]
 fn another_listener_on_the_discovery_port_is_named_and_kept_in_view() {
     assert_eq!(level(&evaluate(&full()), "discovery"), Level::Ok);
     let rows = evaluate(&Probe {

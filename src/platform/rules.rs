@@ -407,13 +407,15 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     // Desktop to phone video is VP8 (an H.264 encoder is only an experiment).
     let encoder = has("vp8enc");
     let portal_complete = has_portal("ScreenCast") && has_portal("RemoteDesktop");
+    // KWin on X11 cannot cast to a portal (its backend answers and then refuses the session), so
+    // Plasma on X11 shares through the X11 path whatever the portal says.
     let x11_direct = !wayland
         && x11_session(
             probe.session_type.as_deref(),
             probe.wayland_display,
             probe.x11_display,
         )
-        && !portal_complete;
+        && (matches!(family, Family::Kde) || !portal_complete);
     rows.push(if !probe.session_bus && !x11_direct {
         check(
             "share",

@@ -2,8 +2,9 @@
 //! portal (Cinnamon, MATE, XFCE): the picture comes from `ximagesrc`
 //! (`screen::DesktopSource::X11`) and input goes in through XTest.
 //!
-//! Chosen only when the session is X11 *and* the portal lacks those
-//! interfaces; GNOME and KDE on X11 keep the portal and its consent dialog.
+//! Chosen when the session is X11 and the portal lacks those interfaces, and
+//! always for Plasma on X11 (KWin cannot cast to the portal); GNOME on X11
+//! keeps the portal and its consent dialog.
 //! Nothing here asks at the desk, so a share is allowed only after someone at
 //! this computer approved the phone in DeskLink ("Approve…" under Remote
 //! Control), which records [`DESK_APPROVAL`] in memory — gone on restart,
@@ -33,18 +34,28 @@ const XK_SHIFT_L: u32 = 0xffe1;
 /// Whether desktop shares should use this module instead of the portal.
 pub(crate) fn wanted() -> bool {
     let set = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+        desktop
+            .split(':')
+            .any(|part| part.eq_ignore_ascii_case("KDE"))
+    });
     use_fallback(
         crate::platform::x11_session(
             std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
             set("WAYLAND_DISPLAY"),
             set("DISPLAY"),
         ),
+        kde,
         super::remote_desktop_portal::portal_available,
     )
 }
 
-fn use_fallback(x11: bool, portal_available: impl FnOnce() -> bool) -> bool {
-    x11 && !portal_available()
+/// KWin on X11 cannot cast the screen: xdg-desktop-portal-kde answers the portal calls but refuses
+/// the session ("zkde_screencast_unstable_v1 does not seem to be available", seen on a real Plasma
+/// X11 session), so Plasma on X11 always takes this path, as `docs/LINUX-COMPAT.md` promises. Any
+/// other X11 desktop takes it when its portal lacks the screen interfaces.
+fn use_fallback(x11: bool, kde: bool, portal_available: impl FnOnce() -> bool) -> bool {
+    x11 && (kde || !portal_available())
 }
 
 /// Group 1 of the server's keyboard mapping.
@@ -396,8 +407,14 @@ mod tests {
 
     #[test]
     fn the_fallback_is_for_x11_sessions_without_a_portal_only() {
-        assert!(use_fallback(true, || false));
-        assert!(!use_fallback(true, || true));
-        assert!(!use_fallback(false, || false));
+        assert!(use_fallback(true, false, || false));
+        assert!(!use_fallback(true, false, || true));
+        assert!(!use_fallback(false, false, || false));
+        // Plasma on X11 has a portal that cannot cast: it uses this path whatever the portal says.
+        assert!(use_fallback(true, true, || true));
+        assert!(
+            !use_fallback(false, true, || true),
+            "Plasma on Wayland keeps the portal"
+        );
     }
 }
