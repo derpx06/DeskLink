@@ -48,6 +48,6 @@ class BlockedActionsTest {
         // Each place really shows the button: the key appears in an AskOnComputer call or an askDesk call in the code.
         val root = File("src/main/java").takeIf { it.isDirectory } ?: File("desklink-mobile/src/main/java")
         val code = root.walkTopDown().filter { it.extension == "kt" }.joinToString("\n") { it.readText() }
-        toDesk.forEach { key -> assertTrue("$key has an Ask on computer", Regex("""AskOnComputer\([^)]*"$key"|askDesk\((ASK_UNLOCK|"$key")""").containsMatchIn(code) || (key == "unlockNearby" && code.contains("ASK_UNLOCK = \"unlockNearby\""))) }
+        toDesk.forEach { key -> assertTrue("$key has an Ask on computer", Regex("""(AskOnComputer|AskRow)\([^)]*"$key"|askDesk\((ASK_UNLOCK|"$key")""").containsMatchIn(code) || (key == "unlockNearby" && code.contains("ASK_UNLOCK = \"unlockNearby\""))) }
     }
 }

@@ -498,11 +498,16 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val rows = remember(tick, asked, desk) { permissionRows(context, deskName, ask) } +
         desk?.pluginPermissions.orEmpty().map { (name, open) -> PermissionRow(R.drawable.sym_info, name, tapToGrant, false, allow = open) }
     val waiting = rows.count { !it.granted && !it.unknown }
-    SectionLabel(stringResource(R.string.settings_permissions)) {
-        if (waiting > 0) Text(org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)), style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall.copy(fontWeight = FontWeight.SemiBold), color = t.amber)
-    }
+    // The page's title is "Permissions": one status line under it (amber while something waits), not a second heading.
+    Text(
+        if (waiting > 0) org.desklink.mobile.ui.compose.isolatedRun(pluralsString(R.plurals.settings_permissions_waiting, waiting)) else stringResource(R.string.sg_permissions_all_set),
+        style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = if (waiting > 0) FontWeight.SemiBold else FontWeight.Normal),
+        color = if (waiting > 0) t.amber else t.textDim,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    // What needs an answer comes first; what is allowed opens Android's page for the app (to review or take it back).
     RowGroup {
-        rows.forEach { row ->
+        rows.sortedBy { it.granted }.forEach { row ->
             GroupRow(row.title, icon = row.icon, subtitle = row.summary, onClick = if (row.granted) row.review else null) {
                 // Allow turns into a check that draws itself when the person comes back with the permission given.
                 androidx.compose.animation.Crossfade(row.granted, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 90 else 250), label = "allow") { granted ->
