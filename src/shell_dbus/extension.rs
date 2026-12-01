@@ -44,6 +44,15 @@ fn extension_info(reply: &Variant) -> glib::VariantDict {
     )
 }
 
+/// The extension's `state` when GNOME Shell failed to load it (ERROR).
+const EXTENSION_ERROR: f64 = 3.0;
+
+/// GNOME tried to load ours and it failed (an old copy that threw): it stays so until the next
+/// log-in on Wayland, whatever is switched on in between.
+pub(super) fn is_errored(info: &glib::VariantDict) -> bool {
+    info.lookup::<f64>("state").ok().flatten() == Some(EXTENSION_ERROR)
+}
+
 pub(super) fn is_active(info: &glib::VariantDict) -> bool {
     info.lookup::<f64>("state").ok().flatten() == Some(EXTENSION_ACTIVE)
 }
@@ -56,6 +65,8 @@ const APPINDICATOR_UUIDS: [&str; 2] = [
 
 thread_local! {
     pub(super) static EXTENSION_IS_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// GNOME failed to load ours ([`is_errored`]): only a log-in loads it again.
+    pub(super) static EXTENSION_ERRORED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// GNOME Shell has loaded ours (it may still be off): `GetExtensionInfo`
     /// is not empty. A copy written this session is not loaded until the
     /// next login on Wayland.
@@ -78,15 +89,23 @@ pub fn extension_status() -> ExtensionStatus {
         extension_active(),
         EXTENSION_KNOWN.with(|known| known.get()),
         user_extension_dir().join("metadata.json").is_file(),
+        EXTENSION_ERRORED.with(|errored| errored.get()),
     )
 }
 
 /// A running menu whose files are gone (DeskLink's data was removed) is Off:
 /// GNOME would drop it at the next log-in, and "Turn on" writes it back.
-pub(super) fn status_of(active: bool, known: bool, installed: bool) -> ExtensionStatus {
+pub(super) fn status_of(
+    active: bool,
+    known: bool,
+    installed: bool,
+    errored: bool,
+) -> ExtensionStatus {
     match (active, installed) {
         (true, true) => ExtensionStatus::Active,
-        (false, true) if !known => ExtensionStatus::NeedsLogin,
+        // Not loaded yet, or loaded once and failed: either way only a log-in helps, and
+        // "Turn on" cannot (it is already on in the settings).
+        (false, true) if !known || errored => ExtensionStatus::NeedsLogin,
         _ => ExtensionStatus::Off,
     }
 }
@@ -157,8 +176,9 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
     if !is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
         return;
     }
-    let set = |active: bool| {
-        EXTENSION_IS_ACTIVE.with(|cell| cell.set(active));
+    let set = |info: &glib::VariantDict| {
+        EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
+        EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
         EXTENSION_KNOWN.with(|cell| cell.set(true));
     };
     // Broadcast by the Shell (and the extensions service); any sender.
@@ -171,12 +191,12 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
         gio::DBusSignalFlags::NONE,
         move |_, _, _, _, _, params| {
             crate::guard("top-bar signal", (), || {
-                set(is_active(&glib::VariantDict::new(
+                set(&glib::VariantDict::new(
                     params
                         .try_child_value(1)
                         .filter(|v| v.type_() == glib::VariantTy::VARDICT)
                         .as_ref(),
-                )))
+                ))
             })
         },
     );
@@ -188,6 +208,7 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
             if let Ok(reply) = reply {
                 let info = extension_info(&reply);
                 EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(&info)));
+                EXTENSION_ERRORED.with(|cell| cell.set(is_errored(&info)));
                 EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
             }
         },

@@ -1,0 +1,9 @@
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/desklink.gresource.xml
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/window.ui
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/shortcuts-dialog.ui
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/style.css
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/ui-kit.css
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/files-ui.css
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/wave-c.css
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/icons
+cargo:rerun-if-changed=/home/manas/Documents/phone_connect/DeskLink/.worktrees/ux-fixes/src/fonts

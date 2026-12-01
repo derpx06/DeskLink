@@ -1,0 +1,2 @@
+cargo:rustc-env=COMMIT_ID=RELEASE
+cargo:rustc-env=BUILD_REL_DATE=2025-05-13

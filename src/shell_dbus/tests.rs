@@ -6,11 +6,19 @@ use super::*;
 
 #[test]
 fn a_running_menu_with_its_files_gone_reads_off() {
-    assert_eq!(status_of(true, true, true), ExtensionStatus::Active);
-    assert_eq!(status_of(true, true, false), ExtensionStatus::Off);
-    assert_eq!(status_of(false, false, true), ExtensionStatus::NeedsLogin);
-    assert_eq!(status_of(false, true, true), ExtensionStatus::Off);
-    assert_eq!(status_of(false, false, false), ExtensionStatus::Off);
+    assert_eq!(status_of(true, true, true, false), ExtensionStatus::Active);
+    assert_eq!(status_of(true, true, false, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(false, false, true, false),
+        ExtensionStatus::NeedsLogin
+    );
+    assert_eq!(status_of(false, true, true, false), ExtensionStatus::Off);
+    // Loaded once and failed (the old copy threw): only a log-in loads it again.
+    assert_eq!(
+        status_of(false, true, true, true),
+        ExtensionStatus::NeedsLogin
+    );
+    assert_eq!(status_of(false, false, false, false), ExtensionStatus::Off);
 }
 
 /// W13: the top bar gets a phone's shown items with `base` on this

@@ -1,0 +1,12 @@
+/home/manas/Documents/phone_connect/DeskLink/target-lean/debug/deps/serial2-f0e6597aa3d74986.d: /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/lib.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/mod.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/unix/mod.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/into_settings.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/serial_port.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/settings.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/os.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/unix/linux/mod.rs
+
+/home/manas/Documents/phone_connect/DeskLink/target-lean/debug/deps/libserial2-f0e6597aa3d74986.rmeta: /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/lib.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/mod.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/unix/mod.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/into_settings.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/serial_port.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/settings.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/os.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/unix/linux/mod.rs
+
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/lib.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/mod.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/unix/mod.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/into_settings.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/serial_port.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/settings.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/os.rs:
+/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serial2-0.2.38/src/sys/unix/linux/mod.rs:
