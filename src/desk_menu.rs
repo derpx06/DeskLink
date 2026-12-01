@@ -190,8 +190,11 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         }
     }
     menu.push(
-        TrayEntry::action("Ring phone", format!("ring:{}", phone.id))
-            .icon("audio-volume-high-symbolic"),
+        TrayEntry::action(
+            format!("Ring {}", crate::peer_words::peer_noun(&phone.device_type)),
+            format!("ring:{}", phone.id),
+        )
+        .icon("audio-volume-high-symbolic"),
     );
     menu.push(
         TrayEntry::action(
@@ -245,11 +248,14 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
                 .icon("media-skip-forward-symbolic"),
         );
     }
-    // Insert from the phone (F3, C2): a photo, a scan, text, a QR code into
+    // Insert from the device (F3, C2): a photo, a scan, text, a QR code into
     // whatever is open here, without the window.
     if phone.feature_transport_ready {
         menu.push(TrayEntry::Submenu {
-            label: "Insert from phone".into(),
+            label: format!(
+                "Insert from {}",
+                crate::peer_words::peer_noun(&phone.device_type)
+            ),
             children: crate::window::insert::offered(&phone.id)
                 .map(|(index, (_, _, label, icon))| {
                     TrayEntry::action(*label, format!("insert-{index}:{}", phone.id)).icon(icon)
