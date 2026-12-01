@@ -77,6 +77,13 @@ object PermissionRecovery {
         }
     }
 
+    /** For callers that ask with a bare `requestPermissions` (Java too): a permission Android will no longer ask for opens the app's page, else [launch] asks. */
+    @JvmStatic
+    fun askOrOpenSettings(activity: Activity, permissions: Array<String>, launch: Runnable) {
+        if (blocked(activity, permissions.toList()).isNotEmpty()) openSettings(activity)
+        else requestOrExplain(activity, permissions) { launch.run() }
+    }
+
     /**
      * Asks through [launch], always: [blocked] is only a guess (after a grant revoked in system settings Android asks again), so
      * the request is tried first and, if Android answers "no" at once without asking, [onResult] opens the app's permission page.
