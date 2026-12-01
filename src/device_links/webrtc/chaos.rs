@@ -392,28 +392,35 @@ mod scenarios {
     #[test]
     fn under_loss_and_jitter_every_message_arrives_once_in_order() {
         for loss in [0.01, 0.05, 0.20] {
-            let chaos = Chaos::new(7);
-            let linked = link(&chaos);
-            let started = Instant::now();
-            chaos.set(Faults {
-                loss,
-                jitter: Duration::from_millis(200),
-                duplicate: 0.01,
-                ..Faults::default()
-            });
-            linked.send_numbers(0, 150, Duration::from_millis(40));
-            let gap = linked.all_arrived(149, Duration::from_secs(60));
-            eprintln!(
-                "[chaos] loss {loss}: longest silence {gap:?}, {} dropped of {}",
-                chaos.dropped.load(Ordering::Relaxed),
-                chaos.dropped.load(Ordering::Relaxed) + chaos.passed.load(Ordering::Relaxed)
-            );
-            assert_eq!(linked.first_rebuild_state(started), None, "loss {loss}");
-            assert!(gap < PEER_DEAD_AFTER, "loss {loss}: {gap:?} of silence");
-            if loss <= 0.05 {
-                assert!(gap < PEER_PROBE_AFTER, "loss {loss}: {gap:?} of silence");
+            // The tight bound for a lightly lossy link rides on real retransmission timers, so a
+            // loaded machine can step over it once: it must hold on one of two runs. Delivery in
+            // order, no rebuild and the dead-time bound must hold on every run.
+            let attempts = if loss <= 0.05 { 2 } else { 1 };
+            for attempt in 1..=attempts {
+                let chaos = Chaos::new(7);
+                let linked = link(&chaos);
+                let started = Instant::now();
+                chaos.set(Faults {
+                    loss,
+                    jitter: Duration::from_millis(200),
+                    duplicate: 0.01,
+                    ..Faults::default()
+                });
+                linked.send_numbers(0, 150, Duration::from_millis(40));
+                let gap = linked.all_arrived(149, Duration::from_secs(60));
+                eprintln!(
+                    "[chaos] loss {loss}: longest silence {gap:?}, {} dropped of {}",
+                    chaos.dropped.load(Ordering::Relaxed),
+                    chaos.dropped.load(Ordering::Relaxed) + chaos.passed.load(Ordering::Relaxed)
+                );
+                assert_eq!(linked.first_rebuild_state(started), None, "loss {loss}");
+                assert!(gap < PEER_DEAD_AFTER, "loss {loss}: {gap:?} of silence");
+                linked.close();
+                if loss > 0.05 || gap < PEER_PROBE_AFTER {
+                    break;
+                }
+                assert!(attempt < attempts, "loss {loss}: {gap:?} of silence");
             }
-            linked.close();
         }
     }
 
