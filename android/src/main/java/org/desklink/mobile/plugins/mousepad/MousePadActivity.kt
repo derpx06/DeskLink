@@ -1028,9 +1028,21 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         if (haptics) window.decorView.performHapticFeedback(kind)
     }
 
+    private var lastNotReadyNotice = 0L
+
+    /** Control is not ready (the link is being rebuilt, or the device has not announced it yet): say so and keep the picture. */
+    private fun controlNotReady() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastNotReadyNotice < 3_000) return
+        lastNotReadyNotice = now
+        android.util.Log.w("DeskLink/MousePad", "no mousepad plugin for $deviceId: control is not ready")
+        android.widget.Toast.makeText(this, R.string.remote_control_not_ready, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     private fun sendAcceleratedDelta(dragAmount: Offset) {
+        // Never close the viewer because control is not ready: the person would see the screen vanish the moment they try to move the pointer.
         val plugin = mousePadPlugin() ?: run {
-            finish()
+            controlNotReady()
             return
         }
         accelerationProfile.touchMoved(
