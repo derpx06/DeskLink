@@ -29,6 +29,9 @@ object PermissionRecovery {
     /** Pure: an answer that comes back this fast with nothing granted was not asked of the person: the system had already said no for good. */
     fun systemDidNotAsk(elapsedMs: Long, anyGranted: Boolean): Boolean = !anyGranted && elapsedMs in 0..FAST_ANSWER_MS
 
+    /** Pure: nothing granted and no rationale on offer after a request (markAsked has run) means "don't ask again": a slow tap on Deny too. */
+    fun deniedForGood(anyGranted: Boolean, showsRationale: Boolean): Boolean = !anyGranted && !showsRationale
+
     const val FAST_ANSWER_MS = 350L
 
     /**
@@ -39,7 +42,10 @@ object PermissionRecovery {
         val started = launchedAt
         val permissions = launchedFor
         launchedAt = 0L
-        if (started == 0L || !systemDidNotAsk(now - started, anyGranted)) return false
+        if (started == 0L) return false
+        val activity = activityOf(context)
+        val noRationale = activity != null && permissions.isNotEmpty() && permissions.none { activity.shouldShowRequestPermissionRationale(it) }
+        if (!systemDidNotAsk(now - started, anyGranted) && !deniedForGood(anyGranted, noRationale.not())) return false
         // The Open settings primer when this screen can draw one (its Not now and Open settings call [declined]); else the page at once.
         if (!org.desklink.mobile.ui.compose.components.PrimerGate.showBlocked(context, permissions, declined)) openSettings(context)
         return true
@@ -75,6 +81,13 @@ object PermissionRecovery {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED &&
                 mustOpenSettings(asked(context, it), activity.shouldShowRequestPermissionRationale(it))
         }
+    }
+
+    /** For callers that ask with a bare `requestPermissions` (Java too): a permission Android will no longer ask for opens the app's page, else [launch] asks. */
+    @JvmStatic
+    fun askOrOpenSettings(activity: Activity, permissions: Array<String>, launch: Runnable) {
+        if (blocked(activity, permissions.toList()).isNotEmpty()) openSettings(activity)
+        else requestOrExplain(activity, permissions) { launch.run() }
     }
 
     /**

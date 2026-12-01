@@ -30,7 +30,7 @@
 
     <!-- Get started guide -->
     <string name="guide_title">Get started</string>
-    <string name="guide_subtitle">What DeskLink can do, and how to start each one.</string>
+    <string name="guide_subtitle">What you can do, and how.</string>
     <string name="guide_open">Get started guide</string>
     <string name="guide_open_summary">What DeskLink can do, and how</string>
     <string name="guide_see_what">See what you can do</string>
@@ -40,36 +40,36 @@
     <string name="guide_your_computer">your computer</string>
 
     <string name="guide_pair_title">Pair a computer</string>
-    <string name="guide_pair_how">On your computer, open DeskLink and choose Pair another device. Then scan the code it shows.</string>
-    <string name="guide_pair_how_paired">Paired with %1$s. Add another computer the same way.</string>
+    <string name="guide_pair_how">On your computer, choose Pair another device. Scan its code.</string>
+    <string name="guide_pair_how_paired">Paired with %1$s. Add another the same way.</string>
     <string name="guide_pair_button">Pair a computer</string>
     <string name="guide_pair_another">Pair another computer</string>
 
     <string name="guide_send_title">Send a file</string>
-    <string name="guide_send_how">Tap Send files, or share a photo or file to DeskLink from any app.</string>
+    <string name="guide_send_how">Tap Send files, or share a file to DeskLink.</string>
     <string name="guide_send_button">Send a file</string>
 
     <string name="guide_clip_title">Copy on one, paste on the other</string>
-    <string name="guide_clip_how">What you copy on %1$s arrives here. Tap Send clipboard to send what you copied on this device.</string>
+    <string name="guide_clip_how">What you copy on %1$s arrives here. Tap Send clipboard for the reverse.</string>
     <string name="guide_clip_button">Send clipboard</string>
 
     <string name="guide_desk_title">See your %2$s\'s screen on the phone</string>
-    <string name="guide_desk_how">Open %3$s screen to watch %1$s, and use this device as its touchpad and keyboard.</string>
+    <string name="guide_desk_how">Watch %1$s here, and use this device as its touchpad and keyboard.</string>
     <string name="guide_desk_button">Open %3$s screen</string>
 
     <string name="guide_extend_title">Use the phone as a second screen</string>
-    <string name="guide_extend_how">In %3$s screen, choose Extend. This device becomes a second screen: drag windows onto it.</string>
+    <string name="guide_extend_how">Choose Extend, then drag windows onto this device.</string>
 
     <string name="guide_share_title">Share your phone\'s screen to the %2$s</string>
     <string name="guide_share_how">%1$s shows this device\'s screen in a window.</string>
     <string name="guide_share_button">Share this screen</string>
 
     <string name="guide_notif_title">Phone notifications on the %2$s</string>
-    <string name="guide_notif_how">This device\'s notifications show on %1$s, and you can reply from there.</string>
+    <string name="guide_notif_how">Notifications show on %1$s. Reply from there.</string>
     <string name="guide_notif_button">Notification settings</string>
 
     <string name="guide_term_title">Terminals on both</string>
-    <string name="guide_term_how">Open a terminal on %1$s from here, or pick up one you started there.</string>
+    <string name="guide_term_how">Open a terminal on %1$s, or pick up one it started.</string>
     <string name="guide_term_button">Open terminals</string>
 
     <string name="guide_notes_title">Notes on both</string>
@@ -77,26 +77,26 @@
     <string name="guide_notes_button">New note</string>
 
     <string name="guide_find_title">Find my phone</string>
-    <string name="guide_find_how">Lost this device? Ring it from %1$s, even when it is on silent. From here you can ring %1$s.</string>
+    <string name="guide_find_how">Ring %1$s from here, or this device from there, even on silent.</string>
     <string name="guide_find_button">Ring your %2$s</string>
 
     <string name="guide_lock_title">Lock and unlock</string>
-    <string name="guide_lock_how">Lock %1$s from here, and unlock it too once %1$s allows it.</string>
+    <string name="guide_lock_how">Lock %1$s from here. Unlock too, once it allows.</string>
     <string name="guide_lock_button">Lock your %2$s</string>
 
     <string name="guide_glide_title">Glide: the mouse moves onto the phone</string>
-    <string name="guide_glide_how">Move %1$s\'s mouse past the edge of its screen and it carries on here.</string>
+    <string name="guide_glide_how">Move %1$s\'s mouse past its edge and it carries on here.</string>
     <string name="guide_glide_button">Glide settings</string>
 
     <string name="guide_tiles_title">Widgets and Quick Settings tiles</string>
-    <string name="guide_tiles_how">Add DeskLink tiles to Quick Settings. For widgets, touch and hold your home screen, then tap Widgets.</string>
+    <string name="guide_tiles_how">Add DeskLink tiles to Quick Settings. Widgets: hold your home screen.</string>
     <string name="guide_tiles_button">Add a tile</string>
 
     <string name="guide_topbar_title">Top-bar menu</string>
-    <string name="guide_topbar_how">On a GNOME computer, DeskLink can also sit in the top bar: send files, ring or lock in one click.</string>
+    <string name="guide_topbar_how">On GNOME, send files, ring or lock from the top bar.</string>
 
     <string name="guide_trouble_title">Can\'t connect?</string>
-    <string name="guide_trouble_how">Put both on the same Wi-Fi, and check that the computer\'s firewall lets DeskLink in. Then let DeskLink run in the background on this device.</string>
+    <string name="guide_trouble_how">Use the same Wi-Fi, allow DeskLink in the firewall, and let it run in the background.</string>
     <string name="guide_trouble_retry">Look again</string>
     <string name="guide_trouble_wifi">Wi-Fi settings</string>
 </resources>

@@ -48,7 +48,10 @@ public class PermissionsAlertDialogFragment extends AlertDialogFragment {
                     Log.w(TAG, "Ignoring permission request with no runtime permissions");
                     return true;
                 }
-                ActivityCompat.requestPermissions(requireActivity(), permissions, requestCode);
+                final androidx.fragment.app.FragmentActivity activity = requireActivity();
+                final String[] asked = permissions;
+                final int code = requestCode;
+                org.desklink.mobile.helpers.PermissionRecovery.askOrOpenSettings(activity, asked, () -> ActivityCompat.requestPermissions(activity, asked, code));
                 return true;
             }
         });

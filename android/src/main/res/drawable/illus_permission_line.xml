@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Illustration "permission", line layer (2 dp round strokes, tint text-3). Drawn for DeskLink; stack over illus_permission_fill. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="120dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="160"
+    android:viewportHeight="120">
+    <path android:pathData="M66,14H94A10,10 0 0 1 104,24V94A10,10 0 0 1 94,104H66A10,10 0 0 1 56,94V24A10,10 0 0 1 66,14Z" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M72,24H88" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M70,96H90" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M73.5,56H86.5A7.5,7.5 0 0 1 94,63.5V63.5A7.5,7.5 0 0 1 86.5,71H73.5A7.5,7.5 0 0 1 66,63.5V63.5A7.5,7.5 0 0 1 73.5,56Z" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M82.5,63.5a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0Z" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M68,38H92" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M68,46H84" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

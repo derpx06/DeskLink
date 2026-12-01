@@ -133,22 +133,25 @@ private fun Step(number: Int, title: String, route: String, button: String, onCl
 @Composable
 private fun openAccessibilitySettings(): () -> Unit {
     val context = LocalContext.current
-    return { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    return { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 }
 
 @Composable
 private fun openAppInfo(): () -> Unit {
     val context = LocalContext.current
     return {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
+        org.desklink.mobile.helpers.SystemSettingsOpener.open(
+            context,
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+        )
     }
 }
 
 /** [GlideSetupCard] for the current device state (reads whether Android lists the service on every recomposition). */
 @Composable
-fun GlideSetupCardLive(computerName: String, modifier: Modifier = Modifier) =
-    GlideSetupCard(computerName, modifier, enabledInSettings = AccessibilitySetupActivity.enabled(LocalContext.current), initiallyExpanded = true)
+fun GlideSetupCardLive(computerName: String, modifier: Modifier = Modifier): Unit {
+    val context = LocalContext.current
+    // Read again on every resume: the switch is turned in another screen, which recomposes nothing here.
+    val tick = org.desklink.mobile.ui.compose.screen.settings.rememberResumeTick()
+    GlideSetupCard(computerName, modifier, enabledInSettings = androidx.compose.runtime.remember(tick) { AccessibilitySetupActivity.enabled(context) }, initiallyExpanded = true)
+}

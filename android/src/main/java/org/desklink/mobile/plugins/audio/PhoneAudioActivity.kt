@@ -30,7 +30,9 @@ class PhoneAudioActivity : AppCompatActivity() {
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) proceed()
-        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = { deny("permission") })) deny("permission")
+        else if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, false, declined = { deny("permission") }) ||
+            org.desklink.mobile.ui.compose.components.PrimerGate.pending.value == null // sent to settings with no primer: nobody calls declined
+        ) deny("permission")
     }
 
     private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -49,8 +51,13 @@ class PhoneAudioActivity : AppCompatActivity() {
         PhoneAudio.clearAsk(this, deviceId)
         request = PhoneAudio.pending?.takeIf { it.deviceId == deviceId } ?: return finish()
         PhoneAudio.opened = true
-        // Draws the permission primer, when one is up; nothing else is on this window.
-        setContent { org.desklink.mobile.ui.compose.DeskLinkTheme(this) { org.desklink.mobile.ui.compose.components.PrimerHost() } }
+        // One composition: the permission primer (when one is up) and, once asked, the consent dialog. A second setContent would dispose PrimerHost.
+        setContent {
+            DeskLinkTheme(this) {
+                org.desklink.mobile.ui.compose.components.PrimerHost()
+                consent.value?.invoke()
+            }
+        }
         PhoneAudio.screen = { runOnUiThread { finish() } }
         // Rotated or recreated after the person answered: that answer is already being acted on.
         if (savedInstanceState?.getBoolean(STATE_ANSWERED) == true) return
@@ -60,8 +67,8 @@ class PhoneAudioActivity : AppCompatActivity() {
         val mic = request.source == "mic"
         val title = getString(if (mic) R.string.audio_consent_mic else R.string.audio_consent_sound, desk)
         val message = getString(if (mic) R.string.audio_consent_mic_text else R.string.audio_consent_sound_text, desk)
-        setContent {
-            DeskLinkTheme(this) {
+        consent.value = @androidx.compose.runtime.Composable {
+            run {
                 // Allow is dead for a moment and while another window covers the dialog: it opens the microphone or the screen capture.
                 val armed = rememberArmed()
                 DeskDialog(
@@ -82,6 +89,7 @@ class PhoneAudioActivity : AppCompatActivity() {
     }
 
     private var answered = false
+    private val consent = androidx.compose.runtime.mutableStateOf<(@androidx.compose.runtime.Composable () -> Unit)?>(null)
 
     override fun onDestroy() {
         PhoneAudio.screen = null
@@ -114,7 +122,10 @@ class PhoneAudioActivity : AppCompatActivity() {
         val coordinator = DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)
         if (coordinator?.startAudioSendingWithScreen() == true) return finish()
         val manager = ContextCompat.getSystemService(this, MediaProjectionManager::class.java) ?: return deny("unsupported")
-        projection.launch(manager.createScreenCaptureIntent())
+        projection.launch(
+            if (android.os.Build.VERSION.SDK_INT >= 34) manager.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
+            else manager.createScreenCaptureIntent(),
+        )
     }
 
     private fun deny(reason: String) {
