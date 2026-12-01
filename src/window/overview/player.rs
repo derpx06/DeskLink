@@ -1,8 +1,8 @@
-//! The expanded player: a popover anchored to the now-playing strip. The
-//! strip's chevron, or a click on its cover and words, opens it; Esc, a click
-//! outside, or its Close button closes it. The card behind never changes
-//! (nothing is resized or moved), and the popover's own animation follows the
-//! system's animation switch, so with reduced motion it is instant.
+//! The expanded player: its own window, independent of the main one (like the
+//! device screen window). The strip's chevron, or a click on its cover and
+//! words, opens it; Esc or its close button closes it, and it closes by itself
+//! when nothing plays any more. It follows the track, the play state and the
+//! position on its own, so the main window can be closed or busy.
 //!
 //! The phone's media data has no shuffle or repeat state, so there are no
 //! such buttons. The seek bar and times carry the strip's names
@@ -37,25 +37,11 @@ pub(super) fn expand_button(
         // The track as the page was built with it (the page is built again
         // when the track, the state or the link changes; the time moves on).
         let (panel, daemon, device) = (panel.downgrade(), daemon.clone(), device.clone());
-        let shown: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
         Rc::new(move || {
             let Some(panel) = panel.upgrade() else {
                 return;
             };
-            if shown.borrow().as_ref().is_some_and(|p| p.is_visible()) {
-                return;
-            }
-            let Some(popover) = build(&daemon, &device) else {
-                return;
-            };
-            popover.set_parent(&panel);
-            // Unparented once closed (a popover keeps its parent's child list).
-            popover.connect_closed(|popover| {
-                let popover = popover.clone();
-                gtk::glib::idle_add_local_once(move || popover.unparent());
-            });
-            popover.popup();
-            *shown.borrow_mut() = Some(popover);
+            open_window(&panel, &daemon, &device);
         })
     };
     {
@@ -72,32 +58,140 @@ pub(super) fn expand_button(
     button
 }
 
-/// The player for `device`'s current track; `None` when nothing shows.
-pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Popover> {
+thread_local! {
+    /// The one player window (a second click raises it).
+    static WINDOW: RefCell<Option<gtk::glib::WeakRef<adw::Window>>> = const { RefCell::new(None) };
+}
+
+/// The player's identity for "did the track change": a rebuilt body only then, so a seek in
+/// progress is never interrupted.
+fn track_key(device: &DeviceView) -> Option<(String, String, bool)> {
+    media_to_show(device).map(|m| (m.player.clone(), track_title(m), m.is_playing))
+}
+
+/// Opens the player window for `device` (or raises it).
+fn open_window(anchor: &gtk::Box, daemon: &DaemonHandle, device: &DeviceView) {
+    if let Some(existing) = WINDOW.with(|slot| slot.borrow().as_ref().and_then(|w| w.upgrade())) {
+        existing.present();
+        return;
+    }
+    let Some(body) = build(daemon, device) else {
+        return;
+    };
+    let holder = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .vexpand(true)
+        .build();
+    holder.append(&body);
+    let header = adw::HeaderBar::builder()
+        .css_classes(["flat"])
+        .title_widget(&adw::WindowTitle::new("Now playing", &device.name))
+        .build();
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&holder));
+    let window = adw::Window::builder()
+        .title("Now playing")
+        .default_width(460)
+        .default_height(700)
+        .content(&toolbar)
+        .css_classes(["dl-player-window"])
+        .build();
+    if let Some(app) = anchor
+        .root()
+        .and_downcast::<gtk::Window>()
+        .and_then(|main| main.application())
+    {
+        window.set_application(Some(&app));
+    }
+    let keys = gtk::EventControllerKey::new();
+    {
+        let window = window.downgrade();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::Escape {
+                if let Some(window) = window.upgrade() {
+                    window.close();
+                }
+                return gtk::glib::Propagation::Stop;
+            }
+            gtk::glib::Propagation::Proceed
+        });
+    }
+    window.add_controller(keys);
+    // Follows the phone: a new track or state rebuilds the body; otherwise only the time moves
+    // (never while the seek bar is under a finger); nothing playing closes the window.
+    {
+        let (window, holder, daemon, id) = (
+            window.downgrade(),
+            holder.downgrade(),
+            daemon.clone(),
+            device.id.clone(),
+        );
+        let last = RefCell::new(track_key(device));
+        gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            let (Some(window), Some(holder)) = (window.upgrade(), holder.upgrade()) else {
+                return gtk::glib::ControlFlow::Break;
+            };
+            let Some(view) = daemon.devices().into_iter().find(|d| d.id == id) else {
+                window.close();
+                return gtk::glib::ControlFlow::Break;
+            };
+            let key = track_key(&view);
+            if key.is_none() {
+                window.close();
+                return gtk::glib::ControlFlow::Break;
+            }
+            if *last.borrow() != key {
+                if let (Some(old), Some(new)) = (holder.first_child(), build(&daemon, &view)) {
+                    holder.remove(&old);
+                    holder.append(&new);
+                }
+                *last.borrow_mut() = key;
+            } else if let Some(media) = view.media_status.as_ref() {
+                let at = shown_position(media, std::time::Instant::now());
+                for scale in named_widgets(holder.upcast_ref(), "media-seek:") {
+                    if let Some(scale) = scale
+                        .downcast_ref::<gtk::Scale>()
+                        .filter(|scale| !scale.has_css_class("seeking"))
+                    {
+                        if (scale.value() - at as f64).abs() > 500.0 {
+                            scale.set_value(at as f64);
+                        }
+                    }
+                }
+                for label in named_widgets(holder.upcast_ref(), &format!("media-pos:{id}")) {
+                    if let Some(label) = label.downcast_ref::<gtk::Label>() {
+                        label.set_label(&clock(at));
+                    }
+                }
+                for label in named_widgets(holder.upcast_ref(), &format!("media-left:{id}")) {
+                    if let (Some(label), Some(length)) =
+                        (label.downcast_ref::<gtk::Label>(), media.length)
+                    {
+                        label.set_label(&format!("-{}", clock(length - at)));
+                    }
+                }
+            }
+            gtk::glib::ControlFlow::Continue
+        });
+    }
+    WINDOW.with(|slot| *slot.borrow_mut() = Some(window.downgrade()));
+    window.present();
+}
+
+/// The player body for `device`'s current track; `None` when nothing shows.
+pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
     let media = media_to_show(device)?;
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
-        .width_request(320)
+        .spacing(20)
+        .width_request(360)
+        .vexpand(true)
         .css_classes(["dl-player"])
         .build();
     body.set_widget_name("player");
 
-    let top = gtk::Box::builder().spacing(8).build();
-    let label = text("Now playing", &["dl-secondary", "caption-strong"]);
-    label.set_hexpand(true);
-    label.set_xalign(0.0);
-    top.append(&label);
-    let close = gtk::Button::builder()
-        .icon_name("desklink-expand-more-symbolic")
-        .tooltip_text("Close player")
-        .css_classes(["circular", "flat"])
-        .build();
-    close.update_property(&[gtk::accessible::Property::Label("Close player")]);
-    top.append(&close);
-    body.append(&top);
-
-    let cover = art(224, media.album_art.as_ref());
+    let cover = art(280, media.album_art.as_ref());
     cover.add_css_class("dl-art-big");
     cover.set_halign(gtk::Align::Center);
     body.append(&cover);
@@ -198,21 +292,7 @@ pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::P
     on.set_halign(gtk::Align::Center);
     body.append(&on);
 
-    let popover = gtk::Popover::builder()
-        .child(&body)
-        .autohide(true)
-        .has_arrow(false)
-        .css_classes(["dl-popover", "dl-player-pop"])
-        .build();
-    {
-        let popover = popover.downgrade();
-        close.connect_clicked(move |_| {
-            if let Some(popover) = popover.upgrade() {
-                popover.popdown();
-            }
-        });
-    }
-    Some(popover)
+    Some(body)
 }
 
 #[cfg(test)]
@@ -275,8 +355,7 @@ mod tests {
                 true,
                 true,
             );
-            let popover = build(&daemon, &device).expect("a player");
-            let root = popover.child().unwrap();
+            let root: gtk::Widget = build(&daemon, &device).expect("a player").upcast();
             let labels: Vec<String> = named_widgets(&root, "")
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Label>().ok())
@@ -291,7 +370,7 @@ mod tests {
                 .filter_map(|w| w.downcast::<gtk::Button>().ok())
                 .filter_map(|b| b.tooltip_text().map(|t| t.to_string()))
                 .collect();
-            for name in ["Close player", "Previous", "Pause", "Next", "Mute"] {
+            for name in ["Previous", "Pause", "Next", "Mute"] {
                 assert!(tips.contains(&name.to_string()), "{name} in {tips:?}");
             }
             assert!(!tips
