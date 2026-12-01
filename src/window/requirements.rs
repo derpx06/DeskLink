@@ -2112,6 +2112,54 @@ mod tests {
         });
     }
 
+    /// The card's "Allow all on this computer" button sits inside the card: the card is as tall as
+    /// its content, so the button never hangs below the tinted background (seen on a real screen).
+    #[test]
+    fn the_allow_all_button_is_inside_the_finish_setup_card() {
+        use adw::subclass::prelude::ObjectSubclassIsExt;
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon);
+            let phone = super::super::debug_fake_device("paired-new", "Pixel 9");
+            let id = phone.id.clone();
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.present();
+            let context = glib::MainContext::default();
+            for _ in 0..30 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            window.refresh_devices();
+            let root: gtk::Widget = window.clone().upcast();
+            let card = find(&root, &|w| {
+                w.widget_name() == "finish-setup" && w.is_mapped()
+            })
+            .expect("the Finish setting up card");
+            let all = find(&card, &|w| {
+                w.downcast_ref::<gtk::Button>()
+                    .is_some_and(|b| b.label().as_deref() == Some("Allow all on this computer"))
+            });
+            if let Some(all) = all.filter(|b| b.is_mapped()) {
+                let bounds = all
+                    .compute_bounds(&card)
+                    .expect("the button's place in the card");
+                assert!(
+                    bounds.y() + bounds.height() <= card.height() as f32 + 0.5,
+                    "the button ends at {} but the card at {}",
+                    bounds.y() + bounds.height(),
+                    card.height()
+                );
+            }
+        });
+    }
+
     /// Home with a phone that has no terminal access: the "Finish setting
     /// up" card lists it with its fix, and the Hand off tile is listed,
     /// looks unavailable, and a click says why with the fix (it does not
