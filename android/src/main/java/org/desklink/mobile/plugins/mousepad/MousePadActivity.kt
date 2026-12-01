@@ -454,7 +454,14 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             private fun point(at: Offset) = desktopPointFor(
                 at.x, at.y, zoomTransform, size.width, size.height, desktopWidth, desktopHeight,
             ).also { if (it != null && controlEnabled && !trackpad) localCursor.value = at }
-            private fun pad() = if (controlEnabled) mousePadPlugin() else null
+            // A release that had nowhere to go (control missing for a moment): sent the next time there is.
+            private var releaseOwed = false
+            private fun pad() = (if (controlEnabled) mousePadPlugin() else null)?.also {
+                if (releaseOwed) {
+                    releaseOwed = false
+                    it.sendSingleRelease()
+                }
+            }
 
             private val trackpad get() = controlMode == ControlMode.Trackpad
 
@@ -509,7 +516,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             }
             override fun dragEnd() {
                 if (trackpad) return
-                pad()?.sendSingleRelease()
+                val plugin = if (controlEnabled) mousePadPlugin() else null
+                if (plugin != null) plugin.sendSingleRelease() else releaseOwed = true
             }
             override fun scrollStart(at: Offset) {
                 // The desktop scrolls whatever is under its pointer.
@@ -1036,7 +1044,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         if (now - lastNotReadyNotice < 3_000) return
         lastNotReadyNotice = now
         android.util.Log.w("DeskLink/MousePad", "no mousepad plugin for $deviceId: control is not ready")
-        android.widget.Toast.makeText(this, R.string.remote_control_not_ready, android.widget.Toast.LENGTH_SHORT).show()
+        org.desklink.mobile.ui.compose.components.DeskToast.show(this, R.string.remote_control_not_ready, true)
     }
 
     private fun sendAcceleratedDelta(dragAmount: Offset) {

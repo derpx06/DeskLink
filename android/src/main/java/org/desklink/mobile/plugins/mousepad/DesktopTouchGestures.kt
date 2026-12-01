@@ -70,29 +70,39 @@ suspend fun PointerInputScope.detectDesktopGestures(sink: DesktopGestureSink) {
                 // held drag, which is how a touch screen selects or moves things.
                 sink.longPressFeedback()
                 var dragging = false
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val finger = event.changes.firstOrNull { it.id == down.id && it.pressed } ?: break
-                    if (!dragging && (finger.position - start).getDistance() > slop) {
-                        dragging = true
-                        sink.dragStart(start)
+                // The release always goes out, also when the gesture is cancelled (the view was resized,
+                // the screen left): a hold with no release leaves the desktop's button down, and the
+                // window it grabbed stuck to the pointer.
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val finger = event.changes.firstOrNull { it.id == down.id && it.pressed } ?: break
+                        if (!dragging && (finger.position - start).getDistance() > slop) {
+                            dragging = true
+                            sink.dragStart(start)
+                        }
+                        if (dragging) sink.dragMove(finger.position)
+                        event.changes.forEach(PointerInputChange::consume)
                     }
-                    if (dragging) sink.dragMove(finger.position)
-                    event.changes.forEach(PointerInputChange::consume)
+                } finally {
+                    if (dragging) sink.dragEnd()
                 }
-                if (dragging) sink.dragEnd() else sink.rightClick(start)
+                if (!dragging) sink.rightClick(start)
                 drainUntilAllUp()
             }
             FirstPhase.Tap -> sink.tap(start)
             FirstPhase.Drag -> {
                 sink.dragStart(start)
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val finger = event.changes.firstOrNull { it.id == down.id && it.pressed } ?: break
-                    sink.dragMove(finger.position)
-                    event.changes.forEach(PointerInputChange::consume)
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val finger = event.changes.firstOrNull { it.id == down.id && it.pressed } ?: break
+                        sink.dragMove(finger.position)
+                        event.changes.forEach(PointerInputChange::consume)
+                    }
+                } finally {
+                    sink.dragEnd()
                 }
-                sink.dragEnd()
                 drainUntilAllUp()
             }
             FirstPhase.Multi -> twoFingers(sink, slop)
