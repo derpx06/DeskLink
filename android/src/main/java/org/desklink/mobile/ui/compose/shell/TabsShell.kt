@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -244,6 +245,16 @@ fun TabsShell(
                         LocalFloatingBarInset provides (if (behind) barInset else 0.dp),
                     ) { content(tab) }
                 }
+                // What scrolls up under the clock and icons fades into the page colour instead of colliding with them.
+                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                if (top > 0.dp) Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 6.dp)
+                        .background(Brush.verticalGradient(listOf(tokens.bg.copy(alpha = 0.94f), tokens.bg.copy(alpha = 0.94f), Color.Transparent), startY = 0f)),
+                )
+                if (navInset > 0.dp && !wide) Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, tokens.bg.copy(alpha = 0.94f)))),
+                )
             }
         }
     }
