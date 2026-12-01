@@ -644,7 +644,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     onFinish = { markOnboardingSeen(); startPairing(paired.size) },
                     onSkip = ::markOnboardingSeen,
                 )
-                else -> WelcomeScreen(onPair = { startPairing(paired.size) }, onSettings = { push(SETTINGS) }, onGuide = { push(GUIDE) })
+                else -> WelcomeScreen(onPair = { startPairing(paired.size) }, onSettings = { push(SETTINGS) }, onGuide = { push(GUIDE) }, onShowCode = { push(SHOW_CODE) })
             }
             route == ONBOARDING -> OnboardingRoute(
                 paired = device != null,

@@ -230,6 +230,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="welcome_terminals">Terminals that follow you</string>
     <string name="welcome_screens">Screens in both directions</string>
     <string name="welcome_encrypted">No account, encrypted end to end</string>
+    <string name="welcome_show_code">Show my code</string>
     <string name="welcome_pair">Pair with a computer</string>
     <string name="scan_title">Scan the code</string>
     <string name="scan_again">Scan again</string>
@@ -1236,9 +1237,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="your_devices_feat_keepawake">Keep awake</string>
     <string name="scan_show_code">Show a pairing code instead</string>
     <string name="show_code_title">Show pairing code</string>
-    <string name="show_code_lead">On the phone, tablet or computer that should pair, choose Pair and scan this code. Both devices need to be on the same Wi-Fi.</string>
+    <string name="show_code_lead">Scan this code from the device that should pair. Both need the same Wi-Fi.</string>
     <string name="show_code_description">Pairing code for %1$s. Scan it to pair.</string>
-    <string name="show_code_pin">No camera there? Pick \u201c%1$s\u201d in the list of nearby devices there, and compare the six digits it shows.</string>
+    <string name="show_code_pin">No camera? Pick \u201c%1$s\u201d in its nearby list, and compare the six digits.</string>
     <string name="show_code_new">New code</string>
     <string name="show_code_approve_title">Pair with %1$s?</string>
     <string name="show_code_approve_body">It scanned your code. Pair only if you started this.</string>
