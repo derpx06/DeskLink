@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -85,10 +86,11 @@ fun LicensesScreen(
 
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding()) {
-            ScreenHeader(onBack = onBack, title = stringResource(R.string.licenses)) {
+            ScreenHeader(onBack = onBack) {
                 DeskIconButton(R.drawable.ic_arrow_upward_black_24dp, stringResource(R.string.licenses_scroll_top), onScrollTop)
                 DeskIconButton(R.drawable.ic_arrow_downward_black_24dp, stringResource(R.string.licenses_scroll_bottom), onScrollBottom)
             }
+            org.desklink.mobile.ui.compose.screen.settings.PageTitle(stringResource(R.string.licenses), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             val loaded = paragraphs
             when {
                 loaded == null -> {
@@ -101,7 +103,8 @@ fun LicensesScreen(
                     Text(stringResource(R.string.licenses_unreadable), fontSize = 15.sp, lineHeight = 22.sp, color = t.textDim)
                 }
                 else -> SelectionContainer {
-                    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                    // The text sits on one rounded surface like the settings groups.
+                    LazyColumn(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(t.surface), state = listState, contentPadding = PaddingValues(16.dp)) {
                         items(loaded.size, key = { it }) { i ->
                             val text = loaded[i]
                             if (text.isEmpty()) FlatDivider(Modifier.padding(vertical = 12.dp))

@@ -227,24 +227,29 @@ fun TrustedNetworksScreen(
     onRemove: (String) -> Unit,
 ) {
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
-    DeskScreenFrame(title = stringResource(R.string.trusted_networks), onBack = onBack) {
-        GroupRow(stringResource(R.string.allow_all_networks_text), subtitle = stringResource(R.string.trusted_allow_all_summary), plain = true, checked = allowAll, onClick = { onAllowAll(!allowAll) })
-        if (!allowAll) {
-            if (networks.isEmpty()) {
-                Text(
-                    stringResource(R.string.empty_trusted_networks_list_text), color = tokens.textDim, style = DeskLinkType.rowSummary,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+    org.desklink.mobile.ui.compose.screen.settings.SettingsFrame(title = stringResource(R.string.trusted_networks), onBack = onBack) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            org.desklink.mobile.ui.compose.screen.settings.SettingsGroup {
+                GroupRow(stringResource(R.string.allow_all_networks_text), subtitle = stringResource(R.string.trusted_allow_all_summary), checked = allowAll, onClick = { onAllowAll(!allowAll) })
             }
-            LazyColumn(Modifier.weight(1f)) {
-                itemsIndexed(networks, key = { _, n -> n }) { _, name -> GroupRow(name, plain = true, onClick = { removing = name }, trailing = {
-                    IconButton(onClick = { removing = name }, Modifier.size(48.dp)) {
-                        Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.remove_named, name), tint = tokens.textDim)
+            if (!allowAll) {
+                if (networks.isEmpty()) {
+                    Text(
+                        stringResource(R.string.empty_trusted_networks_list_text), color = tokens.textDim, style = DeskLinkType.rowSummary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                } else org.desklink.mobile.ui.compose.screen.settings.SettingsGroup {
+                    networks.forEach { name ->
+                        GroupRow(name, onClick = { removing = name }, trailing = {
+                            IconButton(onClick = { removing = name }, Modifier.size(48.dp)) {
+                                Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.remove_named, name), tint = tokens.textDim)
+                            }
+                        })
                     }
-                }) }
-            }
-            if (current != null && current !in networks) {
-                StadiumButton(stringResource(R.string.add_trusted_network, current), { onAdd(current) }, Modifier.fillMaxWidth().padding(16.dp), style = DeskButtonStyle.Tonal, height = 48.dp)
+                }
+                if (current != null && current !in networks) {
+                    StadiumButton(stringResource(R.string.add_trusted_network, current), { onAdd(current) }, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp)
+                }
             }
         }
     }
