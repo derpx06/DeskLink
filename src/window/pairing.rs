@@ -363,7 +363,8 @@ impl DesklinkWindow {
             frame.append(&code);
             section.append(&frame);
             // The dialog's one serif line, above the code.
-            let title = super::ui_kit::serif_title("Scan this with your device.", "dl-dialog-title");
+            let title =
+                super::ui_kit::serif_title("Scan this with your device.", "dl-dialog-title");
             title.set_halign(gtk::Align::Center);
             title.set_justify(gtk::Justification::Center);
             section.prepend(&title);
