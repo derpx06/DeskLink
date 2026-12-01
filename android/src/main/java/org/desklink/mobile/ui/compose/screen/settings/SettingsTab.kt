@@ -1259,7 +1259,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
             onClick = { customDevices.launch(Intent(context, CustomDevicesActivity::class.java)) },
         )
     }
-    SectionLabel(stringResource(R.string.settings_permissions))
+    SectionLabel(stringResource(R.string.settings_category_access))
     RowGroup {
         GroupRow(
             stringResource(R.string.settings_permissions),

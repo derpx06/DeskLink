@@ -136,7 +136,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
             .clip(shape).background(t.surface2).background(t.glassStrong)
             .border(1.dp, if (t.isHighContrast) t.hairlineStrong else t.hairline, shape)
             .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         run {
             title?.let { Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.dialogTitle, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
@@ -154,7 +154,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
                 }
             }
             if (confirm != null || dismiss != null || extra != null || extra2 != null) {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     extra?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     extra2?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     dismiss?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }

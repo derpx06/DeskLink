@@ -19,7 +19,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,10 +80,27 @@ fun GlideSetupCard(
     restrictedStep: Boolean = GlideSetup.restrictedStep(),
     onOpenAccessibility: () -> Unit = openAccessibilitySettings(),
     onOpenAppInfo: () -> Unit = openAppInfo(),
+    /** Home keeps it to one line until tapped, so the steps never push the page down; Settings opens it. */
+    initiallyExpanded: Boolean = false,
 ) {
     val t = tokens
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val status = stringResource(if (enabledInSettings) R.string.glide_setup_status_restart else R.string.glide_setup_status_waiting)
+    val stateText = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
     Column(modifier.fillMaxWidth().glass(Radius20).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.glide_setup_title, computerName), style = DeskLinkType.rowTitle, color = t.text)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { stateDescription = stateText },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.glide_setup_title, computerName), style = DeskLinkType.rowTitle, color = t.text, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                if (!expanded) Text(status, style = DeskLinkType.rowSummary, color = t.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(painterResource(if (expanded) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
+        }
+        if (!expanded) return@Column
         Text(stringResource(R.string.glide_setup_why), style = DeskLinkType.rowSummary, color = t.textDim)
         Step(1, stringResource(R.string.glide_setup_step_open), stringResource(R.string.glide_setup_route_open), stringResource(R.string.glide_setup_open_accessibility), onOpenAccessibility)
         if (restrictedStep) {
@@ -80,7 +108,7 @@ fun GlideSetupCard(
         }
         // Live: the card is replaced by nothing when the service starts; until then this line says where it is.
         Text(
-            stringResource(if (enabledInSettings) R.string.glide_setup_status_restart else R.string.glide_setup_status_waiting),
+            status,
             style = DeskLinkType.rowSummary, color = t.accentText,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
@@ -125,5 +153,5 @@ fun GlideSetupCardLive(computerName: String, modifier: Modifier = Modifier): Uni
     val context = LocalContext.current
     // Read again on every resume: the switch is turned in another screen, which recomposes nothing here.
     val tick = org.desklink.mobile.ui.compose.screen.settings.rememberResumeTick()
-    GlideSetupCard(computerName, modifier, enabledInSettings = androidx.compose.runtime.remember(tick) { AccessibilitySetupActivity.enabled(context) })
+    GlideSetupCard(computerName, modifier, enabledInSettings = androidx.compose.runtime.remember(tick) { AccessibilitySetupActivity.enabled(context) }, initiallyExpanded = true)
 }
