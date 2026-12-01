@@ -828,28 +828,36 @@ class BucketUi(
         val rowCd = stringResource(R.string.files_bucket_row_cd, title, said)
         Column {
             Banners(view, desk, deviceId, onFix, Modifier.padding(bottom = 8.dp))
-            // `.bkt`: 14 inside, 14 between, a 24 dp radius on glass; the art tile is 58 x 58 with a 16 dp radius; "Bucket" 15/700, the line 13/500 dim.
-            Row(
+            // The Bucket card: surface, radius 16, 16 inside. A 40 dp neutral tile, the name and its state, then what it holds as a bar.
+            Column(
                 Modifier.fillMaxWidth().pressScale().background(t.surface, RoundedCornerShape(16.dp)).border(1.dp, t.hairline, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
                     .semantics(mergeDescendants = true) { contentDescription = rowCd }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                IconTile(R.drawable.sym_inventory, size = 58.dp, radius = 16.dp, container = t.surface2, content = t.textDim)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = DeskLinkType.rowTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold), modifier = Modifier.semantics { heading() })
-                    if (summary != null) {
-                        SyncHeader(summary, view.userPaused, desk)
-                    } else {
-                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusDot(dot, Modifier.padding(top = 6.dp))
-                            Text(line, style = DeskLinkType.tabSub, color = t.textDim)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconTile(R.drawable.sym_inventory, size = 40.dp, radius = 12.dp, container = t.surface2, content = t.textDim)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = DeskLinkType.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), modifier = Modifier.semantics { heading() })
+                        if (summary != null) {
+                            SyncHeader(summary, view.userPaused, desk)
+                        } else {
+                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatusDot(dot, Modifier.padding(top = 6.dp))
+                                Text(line, style = DeskLinkType.tabSub, color = t.textDim)
+                            }
                         }
                     }
+                    Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
                 }
-                Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
+                if (summary == null && view.bytes > 0) {
+                    DeskProgressBar((view.bytes.toFloat() / FolderSync.MAX_BUCKET_BYTES).coerceIn(0.02f, 1f), Modifier.height(6.dp).fillMaxWidth(), track = t.fill)
+                    Text(
+                        stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(FolderSync.MAX_BUCKET_BYTES)),
+                        style = DeskLinkType.metaSmall, color = t.textDim,
+                    )
+                }
             }
         }
     }

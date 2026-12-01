@@ -842,6 +842,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_not_now">Not now</string>
     <string name="bucket_hero_title">One place for anything you want on %1$s</string>
     <string name="bucket_offered_title">%1$s turned on the Bucket</string>
+    <string name="bucket_used_of">%1$s of %2$s</string>
     <string name="bucket_hero_body">One shared folder, the same here and on %1$s.</string>
     <string name="bucket_pick_hint">Android asks once: pick Documents/DeskLink Bucket.</string>
     <string name="bucket_asking">Waiting for %1$s to set up its side…</string>

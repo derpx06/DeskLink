@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Date
+import androidx.compose.ui.draw.clip
 import org.desklink.mobile.R
 import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.hasPicture
@@ -60,7 +61,7 @@ import org.desklink.mobile.ui.compose.tokens
 fun FileChipsRow(selected: FileFilter, onSelect: (FileFilter) -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.files_filters)
     val options = FileFilter.entries.map { stringResource(it.label) }
-    FilterChips(options, selected.ordinal, { onSelect(FileFilter.entries[it]) }, modifier.selectableGroup().semantics { contentDescription = label })
+    org.desklink.mobile.ui.compose.screen.tabs.TonalChips(options, selected.ordinal, { onSelect(FileFilter.entries[it]) }, modifier.selectableGroup().semantics { contentDescription = label })
 }
 
 /**
@@ -74,7 +75,7 @@ fun FileThumb(kindOf: org.desklink.mobile.plugins.share.PreviewKind, preview: Fi
     // Neutral sheet in every kind: the glyph or lines say what it is.
     val sheet = listOf(t.surface2, t.surface2)
     val ink = t.textDim
-    Box(Modifier.fillMaxSize().border(1.dp, t.hairline, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).border(1.dp, t.hairline, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         when {
             preview.loading && kindOf.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
             bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -82,13 +83,8 @@ fun FileThumb(kindOf: org.desklink.mobile.plugins.share.PreviewKind, preview: Fi
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(sheet)))
                 if (preview.missing) {
                     Icon(painterResource(R.drawable.sym_broken_image), contentDescription = null, tint = t.red, modifier = Modifier.size(24.dp))
-                } else if (kindOf == org.desklink.mobile.plugins.share.PreviewKind.PDF || kindOf == org.desklink.mobile.plugins.share.PreviewKind.TEXT || kindOf == org.desklink.mobile.plugins.share.PreviewKind.OTHER) {
-                    // Three lines, 9 dp in from the sides, 13 down, 7 apart.
-                    Column(Modifier.fillMaxSize().padding(horizontal = 9.dp).padding(top = 13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(4) { i -> Box(Modifier.fillMaxWidth().height(3.dp).background(ink.copy(alpha = if (i == 0) 0.22f else 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
-                    }
                 } else {
-                    Icon(painterResource(iconFor(kindOf)), contentDescription = null, tint = ink.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+                    Icon(painterResource(iconFor(kindOf)), contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -123,7 +119,7 @@ fun FileListRow(
         ListRow(
             record.name, meta,
             onClick = { if (unavailable) menu = true else actions.onOpen(record) },
-            selected = selected, chevron = false, fileName = true,
+            selected = selected, chevron = false, fileName = true, leadingSize = androidx.compose.ui.unit.DpSize(40.dp, 40.dp),
             onLongClick = { menu = true }, onLongClickLabel = moreLabel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
             leading = { FileThumb(kind, preview, record.name) },
@@ -142,7 +138,7 @@ fun FileListRow(
                 }
             },
         )
-        if (divider) Hairline()
+        if (divider) Hairline(Modifier.padding(start = 66.dp))
     }
 }
 
@@ -153,7 +149,7 @@ fun FilesSkeleton(rows: Int = 4, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = loading }) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(54.dp, 70.dp).background(tokens.surface2, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).shimmer())
+                Box(Modifier.size(40.dp).background(tokens.surface2, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).shimmer())
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.fillMaxWidth(0.6f).height(14.dp).background(tokens.surface2, CircleShape).shimmer())
                     Box(Modifier.fillMaxWidth(0.4f).height(12.dp).background(tokens.surface2, CircleShape).shimmer())

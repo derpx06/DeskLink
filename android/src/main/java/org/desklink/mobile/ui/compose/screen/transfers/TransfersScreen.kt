@@ -192,7 +192,9 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
                 items.forEach { record -> FileGridCard(record, deskName, revision, actions, Modifier.width(200.dp)) }
             }
         } else itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
-            Box(Modifier.animateItem()) {
+            // One grouped surface per day: the first row rounds the top, the last the bottom (16 dp).
+            val groupShape = RoundedCornerShape(topStart = if (i == 0) 16.dp else 0.dp, topEnd = if (i == 0) 16.dp else 0.dp, bottomStart = if (i == items.lastIndex) 16.dp else 0.dp, bottomEnd = if (i == items.lastIndex) 16.dp else 0.dp)
+            Box(Modifier.animateItem().padding(top = if (i == 0) 6.dp else 0.dp).clip(groupShape).background(tokens.surface).padding(horizontal = 14.dp)) {
                 // Decided once, when the row first composes: a row scrolled back into view does not enter again.
                 val enters = remember { animateIn }
                 FileListRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId, index = base + i, animateIn = enters)
