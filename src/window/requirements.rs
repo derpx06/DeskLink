@@ -37,6 +37,8 @@ pub(crate) enum Fix {
     OpenSettings(usize),
     /// Glide asks the desktop's permission again.
     AskGlide,
+    /// The desktop's permission dialog was never seen: ends the wait and asks again at once.
+    AskGlideAgain,
     TurnOnExtension,
     LogOut,
     /// Approve the phone controlling this screen, now, at the desk.
@@ -66,6 +68,7 @@ impl Fix {
             Self::OpenSettings(PRIVACY_PAGE) => "Open Privacy and security",
             Self::OpenSettings(_) => "Open Settings",
             Self::AskGlide => "Turn on again",
+            Self::AskGlideAgain => "Ask again",
             Self::TurnOnExtension => "Turn on",
             Self::LogOut => "Log out…",
             Self::ApproveControl(_) => "Approve now",
@@ -463,9 +466,11 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             id: "glide",
             on_phone: false,
             title: "Glide is asking for permission".into(),
-            detail: "Allow it in the Capture Input dialog to move your mouse across to the device."
-                .into(),
-            fix: Fix::None,
+            detail:
+                "Allow it in the Capture Input dialog to move your mouse across to the device. \
+                     No dialog? Ask again."
+                    .into(),
+            fix: Fix::AskGlideAgain,
             allow: None,
         });
     } else if phone.glide_here && facts.glide_can_ask_again {
@@ -853,7 +858,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             window.show_feature_toast("Start at login turned on");
         }
         Fix::OpenSettings(index) => open_settings(&window, *index),
-        Fix::AskGlide => {
+        Fix::AskGlide | Fix::AskGlideAgain => {
             crate::device_links::glide::ask_again();
             window.show_feature_toast("Glide will ask for permission");
         }

@@ -300,7 +300,14 @@ static ASK_AGAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 /// any wait after a Cancel, an unanswered dialog or a closed session.
 pub(crate) fn ask_again() {
     ASK_AGAIN.store(true, std::sync::atomic::Ordering::Release);
+    // A dialog nobody sees keeps the worker waiting the whole time out: this ends that wait (the
+    // request is closed) so the next ask can come at once.
+    CANCEL_ASK.store(true, std::sync::atomic::Ordering::Release);
 }
+
+/// Set by [`ask_again`]; read by the wait for the desktop's dialog.
+pub(super) static CANCEL_ASK: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Starts the worker (once, at daemon start).
 pub(crate) fn start() {

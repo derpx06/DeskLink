@@ -36,11 +36,12 @@ impl Portal {
         context: &glib::MainContext,
         connection: &gio::DBusConnection,
     ) -> Result<Self, String> {
-        let cancel = std::sync::atomic::AtomicBool::new(false);
+        // Cleared as a new ask begins; "Ask again" sets it to end the wait for an unseen dialog.
+        super::CANCEL_ASK.store(false, std::sync::atomic::Ordering::Release);
         let created = request(
             context,
             connection,
-            &cancel,
+            &super::CANCEL_ASK,
             PORTAL_PATH,
             INTERFACE,
             "CreateSession",

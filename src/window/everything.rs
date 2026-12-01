@@ -1535,10 +1535,12 @@ mod tests {
         // The desktop's dialog is up: answer it.
         let mut asking = facts();
         asking.base.glide_asking = true;
-        let (State::Step(words), None) = glide(&asking) else {
+        // ... and when it never shows, "Ask again" ends the wait and asks anew.
+        let (State::Step(words), action) = glide(&asking) else {
             panic!("{:?}", glide(&asking))
         };
-        assert!(words.contains("Capture Input"), "{words}");
+        assert_eq!(action, fix("Ask again", Fix::AskGlideAgain));
+        assert!(words.contains("asking for permission"), "{words}");
         // Refused or unanswered: turn on again.
         let mut paused = facts();
         paused.base.glide_can_ask_again = true;
