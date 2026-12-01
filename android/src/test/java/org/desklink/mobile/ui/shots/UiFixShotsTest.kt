@@ -84,16 +84,27 @@ abstract class UiFixShots : ShotTest() {
         compose.waitForIdle()
         // Scroll every list to its real last item (its own row count: a fixed index is not the end once
         // other rows sit above the notes or the text is larger). Row heights are only known once rows are
-        // measured, so one jump can land short: repeat until the position stops changing. The chip row
+        // measured, so one jump can land short, more so on a slow machine: repeat until the list itself
+        // says it is at its end (VerticalScrollAxisRange: value has reached maxValue). The chip row
         // scrolls too, and has one row.
-        repeat(5) {
+        fun listsAtTheirEnd(): Boolean {
+            val nodes = compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNodes()
+            return nodes.all { node ->
+                val rows = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo)?.rowCount ?: 0
+                val range = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+                rows <= 1 || range == null || range.value() >= range.maxValue()
+            }
+        }
+        var tries = 0
+        do {
             val scrollables = compose.onAllNodes(androidx.compose.ui.test.hasScrollAction())
             for (n in 0 until scrollables.fetchSemanticsNodes().size) {
                 val rows = scrollables.fetchSemanticsNodes()[n].config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo)?.rowCount ?: 0
                 if (rows > 1) runCatching { scrollables[n].performScrollToIndex(rows - 1) }
             }
+            compose.mainClock.advanceTimeBy(300)
             compose.waitForIdle()
-        }
+        } while (!listsAtTheirEnd() && ++tries < 40)
         // The lowest row ON SCREEN must end above the button. Rows composed ahead of the screen edge
         // (prefetch, which varies with timing) are not on screen, and notes made in the same millisecond
         // have no fixed order, so neither "the oldest note" nor "any composed row" is the right row.
