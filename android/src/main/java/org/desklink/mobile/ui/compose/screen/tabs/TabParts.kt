@@ -30,6 +30,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +44,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,17 +59,27 @@ import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.tokens
 
 // Small pieces shared by the Files, Notes and Terminals tabs only (kept here so the shared design system is not touched).
-// ponytail: the serif display font is not bundled; the system serif stands in. TabFonts is the one place to swap the families.
+// TabFonts is the one place to swap the families.
 object TabFonts {
-    val serif: FontFamily = FontFamily.Serif
-    val mono: FontFamily = MonoFamily
+    /** Instrument Serif: regular and italic (one weight). */
+    val serif: FontFamily = FontFamily(Font(R.font.instrument_serif_regular, FontWeight.Normal), Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic))
+    /** Geist Mono: regular and medium. */
+    val mono: FontFamily = FontFamily(Font(R.font.geist_mono_regular, FontWeight.Normal), Font(R.font.geist_mono_medium, FontWeight.Medium))
 }
 
 /** The tab's title: a 40 sp serif, 500, tight tracking. */
 @Composable
-fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40) {
+fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, italic: String? = null) {
+    val shown = androidx.compose.ui.text.buildAnnotatedString {
+        val at = if (italic.isNullOrEmpty()) -1 else text.indexOf(italic)
+        if (at < 0) append(text) else {
+            append(text.substring(0, at))
+            withStyle(androidx.compose.ui.text.SpanStyle(fontStyle = FontStyle.Italic)) { append(italic) }
+            append(text.substring(at + italic!!.length))
+        }
+    }
     Text(
-        text, style = TextStyle(fontFamily = TabFonts.serif, fontWeight = FontWeight.Medium, fontSize = size.sp, lineHeight = (size + 4).sp, letterSpacing = (-0.03 * size).sp),
+        shown, style = TextStyle(fontFamily = TabFonts.serif, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = (size + 4).sp, letterSpacing = (-0.03 * size).sp),
         color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier.semantics { heading() },
     )
 }
@@ -234,9 +248,10 @@ fun ShimmerProgress(progress: Float, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth(p).height(6.dp).background(t.accent).drawWithContent {
                 drawContent()
                 if (!reduced) {
-                    val band = size.width * 0.35f
+                    // A plain translucent band (no gradient) sliding across the filled part.
+                    val band = size.width * 0.2f
                     val x = (size.width + band) * sweep - band
-                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.4f), Color.Transparent), startX = x, endX = x + band))
+                    clipRect { drawRect(Color.White.copy(alpha = 0.3f), topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(band, size.height)) }
                 }
             },
         )

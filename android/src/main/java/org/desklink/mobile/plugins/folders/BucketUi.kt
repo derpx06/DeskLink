@@ -376,9 +376,11 @@ class BucketUi(
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
             // Off, the invitation is the title.
             // The content tabs' title block: light title, the status as dim meta ("Up to date · Last synced 3 minutes ago · 1.3 MiB").
-            if (!embedded && on && !selecting) org.desklink.mobile.ui.compose.components.TabHeader(
-                path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }, status(view!!, desk), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            if (!embedded && on && !selecting) Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                val name = path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }
+                org.desklink.mobile.ui.compose.screen.tabs.SerifTitle(name, italic = name.takeIf { path.isEmpty() }, size = 36)
+                Text(status(view!!, desk), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
+            }
             if (!embedded && !on && path.isEmpty()) LargeTitle(stringResource(R.string.bucket_title), subtitle = null)
             view?.summary?.takeIf { on }?.let { Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { SyncHeader(it, view.userPaused, desk) } }
             Box(Modifier.weight(1f)) {
