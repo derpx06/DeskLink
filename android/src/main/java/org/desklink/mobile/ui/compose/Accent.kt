@@ -20,8 +20,8 @@ import androidx.preference.PreferenceManager
  * [dark]/[darkText] on ink, [light]/[lightText] on paper, with the glow's colour per theme.
  */
 enum class AccentTheme(val key: String, val dark: Color, val darkText: Color, val light: Color, val lightText: Color, val glowDark: Color, val glowLight: Color) {
-    BLUE("blue", Color(0xFF6F9BFF), Color(0xFF8FB4FF), Color(0xFF2F5FDB), Color(0xFF4A78EE), Color(0x596F9BFF), Color(0x4D6F9BFF)),
-    TEAL("teal", Color(0xFF3FCFB4), Color(0xFF6FE0CB), Color(0xFF13927B), Color(0xFF19A98C), Color(0x523FCFB4), Color(0x4219A98C)),
+    BLUE("blue", Color(0xFFA9B4FF), Color(0xFFB8C1FF), Color(0xFF3B47D1), Color(0xFF3B47D1), Color(0x40A9B4FF), Color(0x2E3B47D1)),
+    TEAL("teal", Color(0xFF6FD6C4), Color(0xFF8FE3D3), Color(0xFF0F6B5E), Color(0xFF0F6B5E), Color(0x406FD6C4), Color(0x2E0F6B5E)),
     VIOLET("violet", Color(0xFFA58BFF), Color(0xFFBBA8FF), Color(0xFF6A46E0), Color(0xFF7A5AF0), Color(0x57A58BFF), Color(0x426A46E0)),
     ROSE("rose", Color(0xFFFF7A9C), Color(0xFFFF9AB5), Color(0xFFC93A65), Color(0xFFE0517A), Color(0x52FF7A9C), Color(0x3DC93A65)),
     AMBER("amber", Color(0xFFFFBE5C), Color(0xFFFFD085), Color(0xFFA8690B), Color(0xFFD9890F), Color(0x52FFBE5C), Color(0x3DA8690B)),
@@ -129,7 +129,7 @@ data class AccentChoice(val preset: AccentTheme?, val custom: Int = DEFAULT_CUST
         const val CUSTOM_KEY = "custom"
         const val PREF_CUSTOM = "accent_custom"
         /** Where the picker starts when nothing custom was chosen before (the blue preset's dark colour). */
-        val DEFAULT_CUSTOM: Int = 0xFF6F9BFF.toInt()
+        val DEFAULT_CUSTOM: Int = 0xFFA9B4FF.toInt()
 
         fun get(context: Context): AccentChoice {
             val p = PreferenceManager.getDefaultSharedPreferences(context)
