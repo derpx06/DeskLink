@@ -244,20 +244,26 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = if (wide) 900.dp else if (inList) 720.dp else 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
         // A pushed page: back arrow and title on one row (the design's sub-page bar).
-        if (onBack != null) ScreenHeader(onBack, title = title)
+        if (onBack != null) ScreenHeader(onBack)
         val scroll = rememberScrollState()
         val page = remember(scroll) { PageScroll(scroll) }
         org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
         Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll).padding(side)) {
             when {
                 // A tab's first page: the shared 36 light title, as Files, Notes and Terminals have.
-                onBack == null && !inPane -> org.desklink.mobile.ui.compose.components.TabHeader(title, subtitle, Modifier.padding(top = 10.dp))
+                onBack == null && !inPane -> Column(Modifier.padding(top = 10.dp)) {
+                    PageTitle(title)
+                    if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
+                }
                 // The glass pane's own heading: as the file pane's name.
                 onBack == null -> Column {
                     Text(title, style = org.desklink.mobile.ui.compose.DeskLinkType.paneTitle, color = t.text, modifier = Modifier.semantics { heading() })
                     if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.paneMeta, color = t.textDim)
                 }
-                subtitle != null -> Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
+                else -> Column {
+                    PageTitle(title)
+                    if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
+                }
             }
             Spacer(Modifier.height(if (onBack == null && !inPane && !inList) gap - 14.dp else 14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -350,11 +356,10 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
             icon = R.drawable.sym_open_in_new,
             subtitle = stringResource(R.string.settings_clipboard_overlay_summary),
             onClick = {
-                runCatching {
-                    context.startActivity(
-                        Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
-                    )
-                }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(
+                    context,
+                    Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
+                )
             },
         ) { Chevron() }
     }
@@ -436,6 +441,8 @@ internal class PermissionRow(
     val permissions: List<String> = emptyList(),
     /** Android will not ask for [permissions] any more: [allow] opens the app's permission page. */
     val blocked: Boolean = false,
+    /** What a tap on an "Allowed" row opens: the system page where it can be reviewed or taken back. */
+    val review: (() -> Unit)? = null,
     val allow: () -> Unit,
 )
 
@@ -503,10 +510,6 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val missing = rows.filter { !it.granted }
     val allowed = rows.filter { it.granted }
     var showAllowed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val details = {
-        runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        Unit
-    }
     // The ring, what waits (or that nothing does) and the one line of advice.
     androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
         SetupRing(doneCount, counted.size)
@@ -538,7 +541,7 @@ internal fun PermissionsSection(desk: DeskSettings?) {
             }
             if (open) allowed.forEachIndexed { i, row ->
                 if (i > 0 || missing.isNotEmpty()) InsetDivider(70.dp)
-                PermissionRowView(row, details)
+                PermissionRowView(row, row.review)
             }
         }
     }
@@ -550,7 +553,7 @@ private fun PermissionRowView(row: PermissionRow, onAllowedClick: (() -> Unit)?)
     val t = tokens
     val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val action: @Composable () -> Unit = {
-        if (row.granted) Text(stringResource(R.string.settings_allowed), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
+        if (row.granted) Text(stringResource(if (row.id == "oem") R.string.settings_opened else R.string.settings_allowed), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim)
         else org.desklink.mobile.ui.compose.components.AllowButton(stringResource(row.actionLabel()), row.title, row.allow)
     }
     val words: @Composable (Modifier) -> Unit = { m ->
@@ -603,11 +606,16 @@ internal fun permissionRows(
         id = id,
         permissions = permissions.toList(),
         blocked = org.desklink.mobile.helpers.PermissionRecovery.blocked(context, permissions.toList()).isNotEmpty(),
-    ) { request(arrayOf(*permissions)) }
+        review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },
+    ) {
+        // Approximate location (Android 12+) when precise is needed: Android will not offer the upgrade again, the page does.
+        val fine = Manifest.permission.ACCESS_FINE_LOCATION
+        if (fine in permissions && !granted(fine) && granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        } else request(arrayOf(*permissions))
+    }
     fun open(intent: Intent) = {
-        runCatching { context.startActivity(intent) }.onFailure {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-        }
+        org.desklink.mobile.helpers.SystemSettingsOpener.open(context, intent)
         Unit
     }
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -624,6 +632,7 @@ internal fun permissionRows(
             // Not counted as waiting while nothing the person turned on needs it.
             unknown = !needs.notificationAccess && !NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             allow = { org.desklink.mobile.helpers.NotificationAccessRoute.open(context) },
+            review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             relevant = needs.notificationAccess || NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             id = "notification_access",
         ))
@@ -653,6 +662,7 @@ internal fun permissionRows(
             R.drawable.sym_battery_full, context.getString(R.string.settings_perm_battery), context.getString(R.string.settings_perm_battery_summary),
             power?.isIgnoringBatteryOptimizations(context.packageName) == true,
             allow = { org.desklink.mobile.helpers.BatteryExemption.request(context) },
+            review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
             id = "battery",
         ))
         if (needsOemBackgroundSetting(Build.MANUFACTURER)) {
@@ -662,11 +672,12 @@ internal fun permissionRows(
                 granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), prefs.getBoolean(KEY_OEM_VISITED, false)) == true,
                 unknown = true,
                 id = "oem",
+                review = { org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER) },
                 allow = {
                     prefs.edit { putBoolean(KEY_OEM_VISITED, true) }
                     // App info (Battery usage → Allow background activity) underneath, and on
                     // ColorOS its auto-launch list on top; back from that lands on app info.
-                    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
+                    org.desklink.mobile.helpers.SystemSettingsOpener.tryStart(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                     org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER)
                 },
             ))
@@ -683,6 +694,7 @@ internal fun permissionRows(
             AccessibilitySetupActivity.running(),
             unknown = !needs.accessibility && !AccessibilitySetupActivity.running(),
             allow = { AccessibilitySetupActivity.open(context) },
+            review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             relevant = needs.accessibility || AccessibilitySetupActivity.running(),
             id = "accessibility",
         ))

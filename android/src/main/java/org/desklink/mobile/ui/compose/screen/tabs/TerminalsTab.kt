@@ -414,8 +414,8 @@ fun TerminalsContent(
                 )
             }
             // The round "+": a tap starts a shell at once; a long press opens the sheet that chooses where.
-            if (listed) org.desklink.mobile.ui.compose.components.CircleIconButton(
-                R.drawable.sym_add, stringResource(R.string.terminal_new_terminal),
+            if (listed) AccentPlus(
+                stringResource(R.string.terminal_new_terminal),
                 { if (!connected) actions.onUnavailable() else if (!busy) actions.onNew(null, null) },
                 modifier = Modifier.alpha(if (connected && !busy) 1f else 0.5f),
                 onLongClick = { if (!connected) actions.onUnavailable() else if (!busy) newSheet = true },
@@ -428,8 +428,11 @@ fun TerminalsContent(
         androidx.compose.foundation.layout.BoxWithConstraints {
         val own = big || maxWidth < 190.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f) + 112.dp
         Column {
-        org.desklink.mobile.ui.compose.components.TabHeader(
-            stringResource(R.string.terminal_section),
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            SerifTitle(stringResource(R.string.terminal_section), Modifier.weight(1f))
+            if (!own) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { controls() }
+        }
+        Text(
             when {
                 panel == TerminalsPanel.NOT_SUPPORTED -> stringResource(R.string.settings_not_available_on, deskName)
                 panel == TerminalsPanel.UNAVAILABLE || panel == TerminalsPanel.DISCONNECTED || !connected -> stringResource(R.string.terminal_status_reconnecting)
@@ -438,13 +441,13 @@ fun TerminalsContent(
                 live.isEmpty() -> stringResource(R.string.terminals_subtitle_none, deskName)
                 else -> pluralStringResource(R.plurals.terminal_count_on, live.size, live.size, deskName)
             },
-            Modifier.padding(top = 10.dp),
-        ) { if (!own) controls() }
+            style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp),
+        )
         if (own && listed) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { controls() }
         }
         }
         if (listed && searching) {
-            DeskSearchField(
+            PillSearchField(
                 query, { query = it.take(80) }, stringResource(R.string.terminal_search_hint), stringResource(R.string.palette_clear),
                 Modifier.padding(top = 14.dp),
             )
@@ -631,17 +634,16 @@ private fun SessionRow(
     onOpen: () -> Unit,
     selected: Boolean = false,
 ) {
-    val extra = true
-    org.desklink.mobile.ui.compose.components.TerminalPreviewBlock(
+    SessionCard(
         name = org.desklink.mobile.ui.compose.isolatedRun(name),
         meta = org.desklink.mobile.ui.compose.ltrRun(size),
-        lines = preview, onClick = onOpen, selected = selected, trailing = menu,
+        live = pill != SessionPill.ENDED && pill != SessionPill.EXITED,
+        lines = preview, selected = selected, onClick = onOpen, trailing = menu,
         emptyHint = stringResource(R.string.terminal_preview_open),
         footer = {
-            Text(org.desklink.mobile.ui.compose.isolatedRun(origin), style = DeskLinkType.metaSmall, color = tokens.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-            if (extra) PillLabel(pill, exitCode)
+            Text(org.desklink.mobile.ui.compose.isolatedRun(origin), style = DeskLinkType.metaSmall, color = tokens.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
+            PillLabel(pill, exitCode)
         },
-        modifier = Modifier,
     )
 }
 

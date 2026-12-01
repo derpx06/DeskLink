@@ -101,16 +101,6 @@ internal fun EncryptionInfoDialog(mine: String, theirs: String, version: String,
     )
 }
 
-/** Opens [url] in the browser, not in whichever app has claimed the address (github.com opened the GitHub app). */
-internal fun openInBrowser(context: android.content.Context, url: String) {
-    val uri = android.net.Uri.parse(url)
-    val browser = android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_BROWSER)
-        .setData(uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(browser) }.onFailure {
-        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
-}
-
 // ---- grouped list pieces (local until the shared tokens and rows land) ---------------------------------------------------------
 
 /** Rows on one surface: 24 dp corners, a 1 dp hairline outline; the caller puts an [InsetDivider] between rows. */
@@ -212,13 +202,13 @@ internal fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable (
     }
 }
 
-/** A section name in small spaced monospace (not upper-cased: the name stays findable as written). */
+/** A section name in small spaced Geist Mono capitals. */
 @Composable
 internal fun SettingsSection(text: String, modifier: Modifier = Modifier, trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     androidx.compose.foundation.layout.Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Text(
-            text,
-            style = TextStyle(fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.6.sp),
+            text.uppercase(),
+            style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp),
             color = tokens.textDim,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
@@ -237,4 +227,38 @@ internal fun DangerPill(text: String, onClick: () -> Unit) {
     ) {
         androidx.compose.material3.Text(text, style = DeskLinkType.rowTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.red, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
+}
+
+internal val SerifFamily = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.instrument_serif_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.instrument_serif_italic, androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+)
+
+internal val GeistMonoFamily = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.geist_mono_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.geist_mono_medium, androidx.compose.ui.text.font.FontWeight.Medium),
+)
+
+/**
+ * A page title in the serif at 40 sp, the last word of a longer title in the accent italic. The size stops growing with the system
+ * text size at 1.3x, so the largest settings wrap by words instead of breaking one.
+ */
+@Composable
+internal fun PageTitle(title: String, modifier: Modifier = Modifier) {
+    val t = tokens
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val size = (40f * minOf(scale, 1.3f) / scale).sp
+    val words = title.split(' ')
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        if (words.size < 2) append(title) else {
+            append(words.dropLast(1).joinToString(" ") + " ")
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = t.accentText))
+            append(words.last())
+            pop()
+        }
+    }
+    androidx.compose.material3.Text(
+        text, color = t.text, modifier = modifier.semantics { heading() },
+        style = TextStyle(fontFamily = SerifFamily, fontSize = size, lineHeight = size * 1.06f, letterSpacing = (-0.8).sp),
+    )
 }

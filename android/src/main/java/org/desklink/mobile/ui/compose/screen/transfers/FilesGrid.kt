@@ -2,6 +2,8 @@
 package org.desklink.mobile.ui.compose.screen.transfers
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +61,7 @@ fun FileGridCard(record: TransferRecord, deskName: String, revision: Int, action
     val shape = RoundedCornerShape(16.dp)
     Box(modifier) {
         Column(
-            Modifier.fillMaxWidth().clip(shape).glass(shape)
+            Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)
                 .combinedClickable(role = Role.Button, onLongClick = { menu = true }, onLongClickLabel = moreLabel, onClick = { if (unavailable) menu = true else actions.onOpen(record) })
                 .semantics(mergeDescendants = true) { contentDescription = "${record.name}, $meta" }
                 .padding(10.dp),

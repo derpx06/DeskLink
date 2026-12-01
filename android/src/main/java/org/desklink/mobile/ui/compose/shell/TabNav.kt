@@ -76,6 +76,8 @@ class TabNav(selected: AppTab = AppTab.HOME, stacks: Map<AppTab, List<String>> =
     }
 
     fun select(tab: AppTab) {
+        // Settings opens on its list every time: leaving it drops the sub-page that was open.
+        if (selected == AppTab.SETTINGS && tab != AppTab.SETTINGS) reset(AppTab.SETTINGS)
         selected = tab
     }
 

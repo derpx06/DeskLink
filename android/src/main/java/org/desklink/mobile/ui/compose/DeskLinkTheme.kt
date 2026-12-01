@@ -130,31 +130,31 @@ data class DeskLinkColors(
 
 val LightTokens = DeskLinkColors(
     isDark = false,
-    bg = Color(0xFFF6F4F0),
+    bg = Color(0xFFF7F5F2),
     // Glass (white 70 %) over the paper, settled to one opaque tone for the places that cannot be see-through.
-    surface = Color(0xFFFCFBFA),
-    surface2 = Color(0xFFECE9E3),
+    surface = Color(0xFFFFFDFB),
+    surface2 = Color(0xFFEFECE7),
     raised = Color(0xFFFFFFFF),
     sheet = Color(0xFFFFFFFF),
     hue = FeatureHues(
         sky = Color(0xFF2F6FB0), teal = Color(0xFF11766F), violet = Color(0xFF6C55B4),
         rose = Color(0xFFB0446A), sand = Color(0xFF9A6200), leaf = Color(0xFF3F7A2A),
     ),
-    navBar = Color(0xFFF1EEE9),
+    navBar = Color(0xFFF3F0EC),
     hairline = Color(0x17181C28),
-    hairlineStrong = Color(0xFF7A7F8C),
-    text = Color(0xFF15181F),
-    textDim = Color(0xFF5A6173),
-    textFaint = Color(0xFF6A707F),
-    accent = Color(0xFF2F5FDB),
-    accentText = Color(0xFF2A55C8),
+    hairlineStrong = Color(0xFF8C867D),
+    text = Color(0xFF1C1A17),
+    textDim = Color(0xFF55504A),
+    textFaint = Color(0xFF6B655C),
+    accent = Color(0xFF3B47D1),
+    accentText = Color(0xFF3B47D1),
     onAccent = Color(0xFFFFFFFF),
-    accentContainer = Color(0xFFDADFF0),
-    onAccentContainer = Color(0xFF16256B),
-    primaryContainer = Color(0xFFD3DEFC),
-    onPrimaryContainer = Color(0xFF0E1F5A),
+    accentContainer = Color(0xFFE4E6FA),
+    onAccentContainer = Color(0xFF1B2270),
+    primaryContainer = Color(0xFFDDE1FB),
+    onPrimaryContainer = Color(0xFF1B2270),
     mint = Color(0xFF14966A),
-    mintText = Color(0xFF0A6F4D),
+    mintText = Color(0xFF17784A),
     coral = Color(0xFFA84300),
     coralText = Color(0xFFA84300),
     coralContainer = Color(0xFFFBE9DC),
@@ -166,7 +166,7 @@ val LightTokens = DeskLinkColors(
     red = Color(0xFFC93D3D),
     redFill = Color(0xFFB3261E),
     onRedFill = Color(0xFFFFFFFF),
-    amber = Color(0xFF9A6209),
+    amber = Color(0xFF8A5700),
     terminalBg = Color(0xFF0E0F11),
     terminalFg = Color(0xFFD9DBE0),
     glass = Color(0xB3FFFFFF),
@@ -179,29 +179,29 @@ val LightTokens = DeskLinkColors(
 
 val DarkTokens = DeskLinkColors(
     isDark = true,
-    bg = Color(0xFF0A0C11),
+    bg = Color(0xFF121110),
     // Glass (white 5.5 %) over the ink, settled to one opaque tone.
-    surface = Color(0xFF171A1F),
-    surface2 = Color(0xFF22252B),
-    raised = Color(0xFF1E2127),
-    sheet = Color(0xFF282B32),
+    surface = Color(0xFF1A1816),
+    surface2 = Color(0xFF232120),
+    raised = Color(0xFF1F1D1B),
+    sheet = Color(0xFF2D2A27),
     hue = FeatureHues(
         sky = Color(0xFF8FBFF0), teal = Color(0xFF6FD1C6), violet = Color(0xFFB9A6F2),
         rose = Color(0xFFF0A0BD), sand = Color(0xFFE8B866), leaf = Color(0xFFA6D689),
     ),
-    navBar = Color(0xFF14171C),
+    navBar = Color(0xFF1A1816),
     hairline = Color(0x17FFFFFF),
-    hairlineStrong = Color(0xFF6F768A),
-    text = Color(0xFFF1F3F8),
-    textDim = Color(0xFFA2A9BB),
-    textFaint = Color(0xFF868CA0),
-    accent = Color(0xFF6F9BFF),
-    accentText = Color(0xFF8FB4FF),
-    onAccent = Color(0xFF07163A),
-    accentContainer = Color(0xFF202B45),
-    onAccentContainer = Color(0xFFDCE6FF),
-    primaryContainer = Color(0xFF2A4480),
-    onPrimaryContainer = Color(0xFFE3ECFF),
+    hairlineStrong = Color(0xFF77716A),
+    text = Color(0xFFEDEAE5),
+    textDim = Color(0xFFB8B2A9),
+    textFaint = Color(0xFF8F897F),
+    accent = Color(0xFFA9B4FF),
+    accentText = Color(0xFFA9B4FF),
+    onAccent = Color(0xFF0F1659),
+    accentContainer = Color(0xFF262B6B),
+    onAccentContainer = Color(0xFFDDE1FF),
+    primaryContainer = Color(0xFF30378F),
+    onPrimaryContainer = Color(0xFFDDE1FF),
     mint = Color(0xFF5FE0B0),
     mintText = Color(0xFF5FE0B0),
     coral = Color(0xFFFFA348),
@@ -215,7 +215,7 @@ val DarkTokens = DeskLinkColors(
     red = Color(0xFFFF8585),
     redFill = Color(0xFFB3261E),
     onRedFill = Color(0xFFFFFFFF),
-    amber = Color(0xFFFFC16B),
+    amber = Color(0xFFEDB64A),
     terminalBg = Color(0xFF0E0F11),
     terminalFg = Color(0xFFD9DBE0),
     glass = Color(0x0EFFFFFF),
@@ -274,8 +274,8 @@ object IconHues {
     val terminals = bucket
 }
 
-/** Icon colour = [hue] mixed 82 % with the text colour; the tile behind it = [hue] at 11 % (high contrast: no tile tint, a full-strength glyph). */
-fun DeskLinkColors.hueTint(hue: Color): HueTint = if (glow == Color.Transparent) HueTint(text, fill) else HueTint(lerp(text, hue, 0.82f), hue.copy(alpha = 0.11f))
+/** One calm set for every tile: a neutral tile (the faint fill) and the glyph in the accent text colour. [hue] no longer picks a colour; high contrast: a full-strength text glyph. */
+fun DeskLinkColors.hueTint(@Suppress("UNUSED_PARAMETER") hue: Color): HueTint = if (glow == Color.Transparent) HueTint(text, fill) else HueTint(accentText, fill)
 
 /** Colours that stay the same in every theme because they depict a thing (a lit laptop screen, the logo, the image viewer), not a surface. */
 object DeskLinkFixed {
@@ -422,6 +422,16 @@ val MonoFamily = FontFamily(
     Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
 )
 
+/**
+ * Fraunces (OFL-1.1, the desktop app's face, one variable file): hero and large titles only, soft (SOFT 50), no wonk. Below Android 8 the
+ * variable axes are ignored and the file's default instance shows.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+val FrauncesFamily = FontFamily(
+    Font(R.font.fraunces, FontWeight.Medium, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(500), androidx.compose.ui.text.font.FontVariation.Setting("SOFT", 50f), androidx.compose.ui.text.font.FontVariation.Setting("WONK", 0f))),
+    Font(R.font.fraunces, FontWeight.SemiBold, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(650), androidx.compose.ui.text.font.FontVariation.Setting("SOFT", 50f), androidx.compose.ui.text.font.FontVariation.Setting("WONK", 0f))),
+)
+
 /** Inter (OFL-1.1, bundled): the UI font. Light for the big Home name only comes from [FontWeight.Light], which Inter's regular cut stands in for. */
 val InterFamily = FontFamily(
     Font(R.font.inter_regular, FontWeight.Light),
@@ -440,11 +450,11 @@ object DeskLinkType {
     private fun interF(size: Float, line: Float, weight: FontWeight, tracking: Double = 0.0) =
         TextStyle(fontFamily = InterFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
-    /** The computer's name on Home: 46 light (its suffix is [homeNameBold], bold), tight. Tablet: [homeNameWide], 62. */
-    val homeName = inter(46, 46, FontWeight.Light, -2.3)
-    val homeNameBold = homeName.copy(fontWeight = FontWeight.Bold)
-    val homeNameWide = inter(62, 62, FontWeight.Light, -3.1)
-    val homeNameWideBold = homeNameWide.copy(fontWeight = FontWeight.Bold)
+    /** The computer's name on Home, the one Fraunces line: 44 medium (its suffix is [homeNameBold], semibold). Tablet: [homeNameWide], 58. */
+    val homeName = TextStyle(fontFamily = FrauncesFamily, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.9).sp)
+    val homeNameBold = homeName.copy(fontWeight = FontWeight.SemiBold)
+    val homeNameWide = TextStyle(fontFamily = FrauncesFamily, fontSize = 58.sp, lineHeight = 64.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.2).sp)
+    val homeNameWideBold = homeNameWide.copy(fontWeight = FontWeight.SemiBold)
 
     /** The device name where 46 would not fit (a header on a detail page): 32/700, tight. */
     val hero = inter(32, 38, FontWeight.Bold, -0.5)

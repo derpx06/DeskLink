@@ -166,7 +166,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="mpris_volume">Volume</string>
     <string name="mpris_notifications_explanation">The notifications permission is needed to show remote media in the notifications drawer</string>
     <string name="share_to">Share to…</string>
-    <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
+    <string name="unreachable_device_dynamic_shortcut">%s (unreachable)</string>
     <string name="unreachable_device_url_share_text">URLs shared to an unreachable device will be delivered to it once it becomes reachable.\n\n</string>
     <string name="unreachable_share_toast">The link will be shared the next time the computer is connected.</string>
     <string name="protocol_version">Connection version:</string>
@@ -434,7 +434,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_launcher_claude">Claude Code</string>
     <string name="terminal_launcher_codex">Codex</string>
     <string name="terminal_not_allowed_title">Terminal access is turned off</string>
-    <string name="terminal_not_allowed_message">Terminal access from this device is off on your computer. Turn on Terminal access for this device in DeskLink Settings on your computer.</string>
+    <string name="terminal_not_allowed_message">Terminal access is off for this device. Turn it on in DeskLink Settings on your computer.</string>
     <string name="terminal_locked_title">Locked</string>
     <string name="terminal_enter_password">Enter password</string>
     <string name="terminal_ended_by_computer">The computer ended this session</string>

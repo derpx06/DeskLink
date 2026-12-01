@@ -180,13 +180,5 @@ fun kindColors(kind: PreviewKind): Pair<androidx.compose.ui.graphics.Color, andr
 @Composable
 fun kindGlyphTint(kind: PreviewKind): androidx.compose.ui.graphics.Color {
     val t = org.desklink.mobile.ui.compose.tokens
-    return when (kind) {
-        PreviewKind.IMAGE -> t.hue.sky
-        PreviewKind.VIDEO -> t.hue.violet
-        PreviewKind.AUDIO -> t.hue.teal
-        PreviewKind.PDF -> t.hue.rose
-        PreviewKind.ARCHIVE -> t.hue.sand
-        PreviewKind.TEXT -> t.hue.leaf
-        PreviewKind.OTHER -> t.textDim
-    }
+    return t.textDim // one neutral ink for every kind: the glyph names the type
 }

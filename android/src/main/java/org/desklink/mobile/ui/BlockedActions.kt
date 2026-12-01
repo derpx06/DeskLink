@@ -16,7 +16,6 @@ object BlockedActions {
     val STRINGS: Map<String, String> = mapOf(
         "qr_not_a_pairing_code" to "the scanner it is shown over: scan again",
         "welcome_qr_1" to "the scanner on the same screen",
-        "guide_pair_how" to "the card's Pair button",
         "mouse_receiver_service_description" to "none needed: Android's own description of the service, not a blocked state",
         "home_clipboard_on_q" to "the Send clipboard button and tile",
         "settings_clipboard_auto_grant_oem" to "the row copies the adb command (Copy command)",
@@ -28,7 +27,6 @@ object BlockedActions {
         "accessibility_stopped_text" to "the notification opens the accessibility setup",
         "settings_glide_accessibility" to "the Allow row under it opens the accessibility setup",
         "glide_setup_title" to "the card's Open Accessibility settings and Open App info buttons",
-        "glide_setup_route_open" to "the step's Open Accessibility settings button",
         "glide_setup_route_restricted" to "the step's Open App info button",
         "glide_setup_status_restart" to "none needed: a live status line under the card's buttons",
         "widget_cd_open_app" to "is the action: opens DeskLink",

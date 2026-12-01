@@ -276,6 +276,7 @@ private fun SettingsList(
         onDispose { file.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     val entries = remember(name, pages, desk != null) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null) }
+    val missing = remember(waitingPermissions, name) { if (waitingPermissions > 0) missingPermissionTitles(context, name) else emptyList() }
     val results = remember(entries, query) { SettingsSearch.search(entries, query) }
     SettingsColumn(stringResource(R.string.settings), null) {
         if (desk != null) ComputerCard(desk, { onOpen(SettingsPage.DEVICE.route) }, onSwitchComputer)
@@ -296,13 +297,22 @@ private fun SettingsList(
         GroupCard {
             pages.forEach { page ->
                 val waiting = page == SettingsPage.ADVANCED && waitingPermissions > 0
+                // Accessibility's card lives on Screen and control: its row carries the dot too, so the way there is visible from the root.
+                val accessibilityTitle = stringResource(R.string.settings_perm_accessibility)
+                val controlWaiting = page == SettingsPage.CONTROL && accessibilityTitle in missing
                 PageRow(
                     page, roomy,
-                    when (page) {
-                        SettingsPage.UPDATES -> stringResource(updatesSummary(updatesConfigured, autoChecks), BuildConfig.VERSION_NAME.substringBefore('-'))
+                    when {
+                        controlWaiting -> stringResource(R.string.settings_permission_named, accessibilityTitle)
+                        // At the largest text the short count: the named line would break inside a word in the narrow list.
+                        waiting -> missing.firstOrNull()?.takeIf { roomy }?.let { first ->
+                            if (missing.size == 1) stringResource(R.string.settings_permission_named, first)
+                            else androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permission_named_more, missing.size - 1, first, missing.size - 1)
+                        } ?: androidx.compose.ui.res.pluralStringResource(R.plurals.settings_permissions_waiting, waitingPermissions, waitingPermissions)
+                        page == SettingsPage.UPDATES -> stringResource(updatesSummary(updatesConfigured, autoChecks), BuildConfig.VERSION_NAME.substringBefore('-'))
                         else -> stringResource(page.summary, name)
                     },
-                    needsOk = waiting,
+                    needsOk = waiting || controlWaiting,
                     selected = page == selected,
                     onClick = { onOpen(page.route) },
                 )
@@ -689,7 +699,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
         }
         if (dndSync && !org.desklink.mobile.plugins.battery.DndSync.canSet(context)) {
             AllowRow(stringResource(R.string.settings_dnd_access), stringResource(R.string.settings_dnd_access_summary, desk.name)) {
-                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             }
         }
         // Where the ring sound lives: the desk "rings" this phone through Notifications.
@@ -721,7 +731,8 @@ private fun AlwaysOnGroup() {
                 icon = R.drawable.sym_open_in_new,
                 subtitle = stringResource(R.string.setting_persistent_notification_description),
                 onClick = {
-                    context.startActivity(
+                    org.desklink.mobile.helpers.SystemSettingsOpener.open(
+                        context,
                         Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             .putExtra(Settings.EXTRA_CHANNEL_ID, NotificationHelper.Channels.PERSISTENT),
@@ -817,6 +828,10 @@ private fun CallsGroup(desk: DeskSettings?, actions: SettingsActions) {
 @Composable
 private fun SoundGroup(desk: DeskSettings?, actions: SettingsActions) {
     if (desk == null) return NoComputer()
+    val context = LocalContext.current
+    // Read again on every resume: access is granted on Android's page, away from here.
+    val tick = rememberResumeTick()
+    val listenerOn = remember(tick) { org.desklink.mobile.helpers.NotificationAccessRoute.enabled(context) }
     SettingsGroup {
         GroupRow(
             stringResource(R.string.settings_desk_sound, desk.name),
@@ -846,9 +861,13 @@ private fun SoundGroup(desk: DeskSettings?, actions: SettingsActions) {
         GroupRow(
             stringResource(R.string.settings_phone_media, desk.name),
             icon = R.drawable.sym_music_note,
-            subtitle = stringResource(R.string.settings_phone_media_summary),
+            subtitle = if (listenerOn) null else stringResource(R.string.settings_phone_media_summary),
             checked = desk.phoneMediaOn,
-            onClick = { actions.onPhoneMedia(!desk.phoneMediaOn) },
+            onClick = {
+                // Sound from this phone is read from its notifications: turned on without access, the guided setup opens.
+                if (!desk.phoneMediaOn && !listenerOn) org.desklink.mobile.helpers.NotificationAccessRoute.open(context)
+                actions.onPhoneMedia(!desk.phoneMediaOn)
+            },
         )
     }
 }
@@ -954,7 +973,7 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
     } else if (accessibilityOn) {
         SettingsGroup {
             AllowRow(stringResource(R.string.settings_a11y_payment_title), stringResource(R.string.settings_a11y_payment_note), label = stringResource(R.string.perm_open_settings)) {
-                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                org.desklink.mobile.helpers.SystemSettingsOpener.open(context, android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
     }
@@ -1063,7 +1082,10 @@ private fun FilesGroup(desk: DeskSettings?, actions: SettingsActions, prefs: and
             }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && !granted(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-            val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { changed() }
+            val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                org.desklink.mobile.helpers.PermissionRecovery.onResult(context, granted)
+                changed()
+            }
             AllowRow(stringResource(R.string.settings_perm_files), stringResource(R.string.settings_perm_files_summary, desk?.name ?: stringResource(R.string.settings_your_computer))) {
                 org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(context, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { request.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
             }
@@ -1126,7 +1148,7 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
         }
         val privacyUrl = stringResource(R.string.privacy_policy_url)
         GroupRow(stringResource(R.string.privacy_policy), icon = R.drawable.sym_open_in_new, subtitle = stringResource(R.string.privacy_policy_summary), onClick = {
-            openInBrowser(context, privacyUrl)
+            org.desklink.mobile.helpers.SystemSettingsOpener.openInBrowser(context, privacyUrl)
         })
     }
     // Unpair is the last row of Privacy & security, as on the computer, set apart in a group of its own.

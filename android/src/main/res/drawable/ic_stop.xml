@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Rounded "stop", weight 400, fill 1 (Apache-2.0). See docs/ASSETS.md. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-
-    <path
-        android:pathData="M0 0h24v24H0z" />
+    android:viewportWidth="960"
+    android:viewportHeight="960">
     <path
         android:fillColor="#000000"
-        android:pathData="M6 6h12v12H6z" />
+        android:pathData="M240,640L240,320Q240,287 263.5,263.5Q287,240 320,240L640,240Q673,240 696.5,263.5Q720,287 720,320L720,640Q720,673 696.5,696.5Q673,720 640,720L320,720Q287,720 263.5,696.5Q240,673 240,640Z" />
 </vector>

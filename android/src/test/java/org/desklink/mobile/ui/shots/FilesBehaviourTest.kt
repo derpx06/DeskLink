@@ -81,12 +81,11 @@ class FilesBehaviourTest {
         var sent = 0
         show(null, emptyList(), actions(send = { sent++ }))
         compose.onNodeWithText("No files yet").assertIsDisplayed()
-        // The header's round button (by its description) and the empty state's own (by its words): both send.
-        compose.onAllNodesWithContentDescription("Send files").assertCountEquals(1)
-        compose.onAllNodesWithContentDescription("Send files")[0].performClick()
+        // One Send files only (the header has none): the empty state's own button.
+        compose.onAllNodesWithContentDescription("Send files").assertCountEquals(0)
         compose.onAllNodesWithText("Send files").assertCountEquals(1)
         compose.onAllNodesWithText("Send files")[0].performClick()
-        assertEquals(2, sent)
+        assertEquals(1, sent)
     }
 
     @Test fun aChipShowsOnlyItsKind() {

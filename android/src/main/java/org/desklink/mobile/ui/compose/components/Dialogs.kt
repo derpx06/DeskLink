@@ -92,6 +92,7 @@ fun DeskDialog(
         if (protectTouches) {
             val view = androidx.compose.ui.platform.LocalView.current
             androidx.compose.runtime.SideEffect { view.filterTouchesWhenObscured = true }
+            ObscuredTouchHint((view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window, view.context)
         }
         DeskDialogCardWith(title, confirm, dismiss, extra, text, extra2)
     }
@@ -135,7 +136,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
             .clip(shape).background(t.surface2).background(t.glassStrong)
             .border(1.dp, if (t.isHighContrast) t.hairlineStrong else t.hairline, shape)
             .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         run {
             title?.let { Text(it, style = org.desklink.mobile.ui.compose.DeskLinkType.dialogTitle, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
@@ -153,7 +154,7 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
                 }
             }
             if (confirm != null || dismiss != null || extra != null || extra2 != null) {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     extra?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     extra2?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
                     dismiss?.let { org.desklink.mobile.ui.compose.DeskTextButton(it.label, it.onClick, enabled = it.enabled) }
@@ -235,5 +236,27 @@ private fun ScrollCue(top: Boolean, modifier: Modifier) {
             androidx.compose.ui.res.painterResource(if (top) org.desklink.mobile.R.drawable.sym_expand_less else org.desklink.mobile.R.drawable.sym_expand_more),
             contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/**
+ * A protected dialog drops taps while another app's overlay covers it, in silence. The window still sees the touch with
+ * FLAG_WINDOW_IS_OBSCURED before the view filters it, so say once per touch why nothing happened.
+ */
+@Composable
+internal fun ObscuredTouchHint(window: android.view.Window?, context: android.content.Context) {
+    androidx.compose.runtime.DisposableEffect(window) {
+        val original = window?.callback
+        if (window != null && original != null) {
+            window.callback = object : android.view.Window.Callback by original {
+                override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && event.flags and android.view.MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0) {
+                        DeskToast.system(context, org.desklink.mobile.R.string.touch_obscured_hint)
+                    }
+                    return original.dispatchTouchEvent(event)
+                }
+            }
+        }
+        onDispose { if (window != null && original != null) window.callback = original }
     }
 }

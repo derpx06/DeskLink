@@ -65,6 +65,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_category_connection">Connection</string>
     <string name="settings_category_notifications">Notifications</string>
     <string name="settings_category_help">Help and privacy</string>
+    <string name="settings_category_access">Access and Quick Settings</string>
     <string name="setting_dynamic_colors">Use wallpaper colours</string>
     <string name="setting_advanced_network">Helper servers</string>
     <string name="setting_advanced_network_summary">For experts. Leave as it is for home use</string>
@@ -217,7 +218,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_transfer_received">Received</string>
     <string name="home_transfer_failed">Failed</string>
     <string name="home_share_screen_title">Share your screen with %1$s</string>
-    <string name="home_share_screen_body">Start it on %1$s: choose Show phone screen in DeskLink there. This device then asks you to allow it, and Stop is always in the notification.</string>
+    <string name="home_share_screen_body">On %1$s, choose Show phone screen in DeskLink. Stop is always in the notification.</string>
     <string name="home_feature_off">That feature is turned off for this computer</string>
     <string name="home_looking_for">Looking for %1$s…</string>
     <string name="home_link_sent">Link sent to %1$s</string>
@@ -226,12 +227,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- UI v4: pairing -->
     <string name="welcome_title">Your devices,\nworking as one.</string>
-    <string name="welcome_body">Pair once with a computer, phone or tablet running DeskLink, then it is all one tap away.</string>
+    <string name="welcome_body">Pair once. Then it is all one tap away.</string>
     <string name="welcome_terminals">Terminals that follow you</string>
     <string name="welcome_screens">Screens in both directions</string>
     <string name="welcome_encrypted">No account, encrypted end to end</string>
     <string name="welcome_pair">Pair with a computer</string>
     <string name="scan_title">Scan the code</string>
+    <string name="scan_torch_on">Turn the flashlight on</string>
+    <string name="scan_torch_off">Turn the flashlight off</string>
     <string name="scan_again">Scan again</string>
     <string name="scan_hint">Point your camera at the QR code on your computer (DeskLink → Pair another device)</string>
     <string name="scan_camera_needed">The camera reads the code DeskLink shows on your computer</string>
@@ -296,19 +299,19 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_perm_accessibility">Accessibility</string>
     <string name="settings_perm_accessibility_summary">Let %1$s control this device</string>
     <string name="accessibility_setup_title">Turn on DeskLink in Accessibility</string>
-    <string name="accessibility_setup_step">A computer controls this device, types on it and locks it through DeskLink\'s accessibility service.\n\nOpen Accessibility settings → Installed apps (or Downloaded apps) → DeskLink, and turn it on.</string>
+    <string name="accessibility_setup_step">Open Accessibility settings → Installed apps (or Downloaded apps) → DeskLink, and turn it on.</string>
     <string name="accessibility_setup_restart">Accessibility settings have DeskLink on, but Android has not started it. Open them, turn DeskLink off and on again.</string>
     <string name="settings_a11y_keep_off">Keep accessibility off when not in use</string>
-    <string name="settings_a11y_keep_off_summary">On only while the computer controls this device, off after a minute idle</string>
+    <string name="settings_a11y_keep_off_summary">On only while the computer controls this device; off after a minute of no use</string>
     <string name="settings_a11y_payment_title">Accessibility is on</string>
-    <string name="settings_a11y_payment_note">Some banking apps refuse to run while it is on. Switch DeskLink off in Accessibility when idle.</string>
-    <string name="accessibility_setup_payment_note">Some payment and banking apps refuse to run while an accessibility service is on. When you are done, switch DeskLink off again in Accessibility settings.</string>
-    <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info → ⋮ (top right) → Allow restricted settings, confirm, then turn DeskLink on in Accessibility settings.</string>
+    <string name="settings_a11y_payment_note">Some banking apps refuse to run while accessibility is on. Switch DeskLink off when not in use.</string>
+    <string name="accessibility_setup_payment_note">Some banking apps refuse to run while accessibility is on. Switch DeskLink off when done.</string>
+    <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info and find Allow restricted settings (stock Android: the ⋮ menu at the top right; ColorOS and realme have no such menu: tap the greyed switch, then App info, and look on that page or under Permissions), confirm, then turn DeskLink on in Accessibility settings.</string>
     <string name="accessibility_setup_open">Accessibility settings</string>
     <string name="accessibility_setup_app_info">App info</string>
     <string name="accessibility_setup_done">DeskLink\'s accessibility service is on</string>
     <string name="accessibility_stopped_title">DeskLink\'s accessibility service is not running</string>
-    <string name="accessibility_stopped_text">Some phones turn it off after an update or a force stop. Tap to turn it on again, so your computer can control and type on this device.</string>
+    <string name="accessibility_stopped_text">Android turned it off. Tap to turn it on again.</string>
     <string name="settings_desk_notifications_summary">See and reply to them on the computer</string>
     <string name="settings_paired_key">Paired · key %1$s</string>
 
@@ -377,7 +380,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- UI v4: transfers -->
     <string name="transfers_speed">%1$s/s</string>
     <string name="transfers_empty_title">No files yet</string>
-    <string name="transfers_empty_body">Files you send or receive show up here. Share any file to DeskLink from another app, or tap Send files.</string>
+    <string name="transfers_empty_body">Send a file, or share one to DeskLink from any app.</string>
     <string name="transfers_item_received">%1$s, %2$s, received from %3$s %4$s</string>
     <string name="transfers_item_sent">%1$s, %2$s, sent to %3$s %4$s</string>
     <string name="transfers_missing">File moved or deleted</string>
@@ -491,9 +494,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="qr_progress_connecting">Connecting to the computer…</string>
     <string name="qr_progress_verifying">Verifying %1$s…</string>
     <string name="qr_progress_paired">Paired with %1$s</string>
-    <string name="qr_progress_timeout">The computer didn\'t accept the code. It may have expired: a code only lasts a few minutes. Show a new code on the computer and scan it again.</string>
+    <string name="qr_progress_timeout">The computer didn\'t accept the code. It may have expired: show a new one and scan again.</string>
     <string name="qr_error_expired">This code has expired. Ask the computer for a new one.</string>
-    <string name="qr_error_not_reached">Couldn\'t reach the computer. Check that this device and the computer are on the same Wi-Fi, then scan the code again.</string>
+    <string name="qr_error_not_reached">Couldn\'t reach the computer. Check you are on the same Wi-Fi, then scan again.</string>
     <string name="qr_error_already_paired">This device is already paired with %1$s.</string>
 
     <!-- Phase 2: tiles and the desk widget -->
@@ -514,7 +517,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_desk_preview_terminals">2 terminals</string>
     <string name="widget_desk_preview_media">Night Drive</string>
     <string name="widget_battery">Phone %1$d%%</string>
-    <string name="widget_battery_charging">Phone %1$d%% ⚡</string>
+    <string name="widget_battery_charging">Phone %1$d%%, charging</string>
     <string name="widget_last_seen">Offline · last seen %1$s</string>
     <string name="widget_no_terminals">No terminals</string>
     <string name="widget_terminal_attached">one is open on this device</string>
@@ -536,7 +539,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_status_label">Computer status</string>
     <string name="widget_status_description">Which computer you are linked to, whether it is reachable, and its battery.</string>
     <string name="widget_actions_label">Quick actions</string>
-    <string name="widget_actions_description">Screen, Files, Clipboard, Ring and Lock for your computer, one tap each. An action that cannot run now stays, dimmed, and a tap says why.</string>
+    <string name="widget_actions_description">Screen, Files, Clipboard, Ring and Lock, one tap each.</string>
     <string name="widget_notes_label">Notes</string>
     <string name="widget_notes_description">Your newest notes and a button for a new one. Titles stay hidden while the phone is locked.</string>
     <string name="widget_transfers_label">Transfers</string>
@@ -546,7 +549,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_cant_reach">Can\'t reach</string>
     <string name="widget_pc_preview_battery">84%</string>
     <string name="widget_pc_battery">%1$d%%</string>
-    <string name="widget_pc_battery_charging">%1$d%% ⚡</string>
+    <string name="widget_pc_battery_charging">%1$d%%, charging</string>
     <string name="widget_status_preview_detail">12 ms · 14:05</string>
     <string name="widget_status_updated">Updated %1$s</string>
     <string name="widget_status_last_seen">Last seen %1$s</string>
@@ -644,7 +647,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_select_title">Pick a snippet</string>
     <string name="clips_select_title">Pick a copied item</string>
     <string name="notes_select_list_body">Choose one from the list.</string>
-    <string name="notes_select_body">Open a note from the list to read or edit it here, or start a new one.</string>
+    <string name="notes_select_body">Open a note, or start a new one.</string>
     <string name="files_live_retry">Share again</string>
     <string name="files_live_dismiss">Dismiss</string>
     <string name="files_live_failed">Didn\'t finish</string>
@@ -676,7 +679,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="capture_denied_title">DeskLink can\'t use the camera</string>
     <string name="capture_denied_body">Camera access is off for DeskLink, so it can\'t scan, photograph or read a code for your computer.</string>
     <string name="capture_open_settings">Open settings</string>
-    <string name="notes_empty_body">Notes sync with your computer while it is connected. Use # for headings, **bold**, *italic*, - lists and - [ ] checkboxes.</string>
+    <string name="notes_empty_body">Notes sync with your computer while it is connected.</string>
     <string name="notes_pinned">pinned</string>
     <string name="notes_pin">Pin note</string>
     <string name="notes_unpin">Unpin note</string>
@@ -703,7 +706,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_tab_label">Snippet</string>
     <string name="snippets_pin_clipboard">Pin clipboard</string>
     <string name="snippets_empty_title">No snippets yet</string>
-    <string name="snippets_empty_body">Copy text you paste often, then Pin clipboard. Snippets sync with your computer; tap one to copy it.</string>
+    <string name="snippets_empty_body">Copy text, then Pin clipboard. Tap a snippet to copy it.</string>
     <string name="snippets_copied">Copied</string>
     <string name="snippets_delete">Delete snippet %1$s</string>
     <string name="snippets_pinned">Pinned as a snippet</string>
@@ -726,21 +729,21 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="session_live_glide">Controlled by %1$s</string>
     <string name="home_live_glide">its pointer is on this device</string>
     <string name="glide_setup_title">Turn on DeskLink in Accessibility so %1$s can control this device</string>
-    <string name="glide_setup_why">Android keeps this switch behind two screens. Follow the steps in order; this card goes away by itself when it works.</string>
+    <string name="glide_setup_why">Android hides this switch behind two screens. Follow the steps in order.</string>
     <string name="glide_setup_step_open">Turn DeskLink on in Accessibility</string>
-    <string name="glide_setup_route_open">Settings → Accessibility → Installed apps (or Downloaded apps) → DeskLink → On. On ColorOS and realme: Settings → Additional settings → Accessibility → Downloaded apps → DeskLink.</string>
+    <string name="glide_setup_route_open">Accessibility → Installed apps → DeskLink → On. ColorOS: Additional settings → Accessibility → Downloaded apps.</string>
     <string name="glide_setup_open_accessibility">Open Accessibility settings</string>
     <string name="glide_setup_step_restricted">DeskLink greyed out, or \"Restricted setting\"? Allow it first</string>
-    <string name="glide_setup_route_restricted">Settings → Apps → DeskLink (ColorOS: App management → DeskLink) → the three-dot menu at the top right → Allow restricted settings → confirm. Then do step 1 again.</string>
+    <string name="glide_setup_route_restricted">Settings → Apps → DeskLink (ColorOS: App management → DeskLink) → Allow restricted settings (stock Android: the ⋮ menu at the top right of App info; ColorOS: tap the greyed switch in Accessibility, then App info, and look on that page or under Permissions) → confirm. Then do step 1 again.</string>
     <string name="glide_setup_open_app_info">Open App info</string>
     <string name="glide_setup_status_waiting">Waiting for DeskLink to be turned on…</string>
     <string name="glide_setup_status_restart">It is on in Settings but Android has not started it: switch DeskLink off and on again.</string>
     <string name="settings_glide">Let %1$s control this device</string>
     <string name="settings_glide_title">Glide</string>
-    <string name="settings_glide_explain">Move %1$s\'s pointer past its screen edge and it carries on here.</string>
-    <string name="settings_glide_on">On. Move %1$s\'s pointer past its edge onto this device</string>
-    <string name="settings_glide_off">Off. Move %1$s\'s pointer past its edge onto this device</string>
-    <string name="settings_glide_accessibility">Tap to turn on the accessibility service so %1$s can point and type here</string>
+    <string name="settings_glide_explain">Move %1$s\'s mouse past its screen edge to carry on here.</string>
+    <string name="settings_glide_on">On here. Move %1$s\'s pointer past its screen edge onto this device</string>
+    <string name="settings_glide_off">Off. Move %1$s\'s pointer past its screen edge onto this device</string>
+    <string name="settings_glide_accessibility">Tap to turn on DeskLink\'s accessibility service so %1$s can point and type here</string>
     <!-- F8b: Bucket progress -->
     <string name="bucket_of_total" formatted="false">%1$s of %2$s</string>
     <string name="bucket_joined" formatted="false">%1$s · %2$s</string>
@@ -786,7 +789,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_add_folder" formatted="false">Folder</string>
     <string name="bucket_new_folder" formatted="false">New folder</string>
     <string name="bucket_create" formatted="false">Create</string>
-    <string name="bucket_new_folder_failed" formatted="false">That folder can\'t be made here: the name is taken, or folders only go two levels deep</string>
+    <string name="bucket_new_folder_failed" formatted="false">Can\'t make that folder here: name taken, or too deep</string>
     <string name="bucket_select" formatted="false">Select</string>
     <string name="bucket_select_all" formatted="false">Select all</string>
     <string name="bucket_selection_done" formatted="false">Done selecting</string>
@@ -842,8 +845,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_not_now">Not now</string>
     <string name="bucket_hero_title">One place for anything you want on %1$s</string>
     <string name="bucket_offered_title">%1$s turned on the Bucket</string>
-    <string name="bucket_hero_body">Photos, PDFs, notes and links you put in the Bucket appear on %1$s, and what it puts in appears here. Removing an item removes it on both.</string>
-    <string name="bucket_pick_hint">Android asks once for a folder: choose or create Documents/DeskLink Bucket. This computer gets its own folder inside it.</string>
+    <string name="bucket_used_of">%1$s of %2$s</string>
+    <string name="bucket_hero_body">One shared folder, the same here and on %1$s.</string>
+    <string name="bucket_pick_hint">Android asks once: pick Documents/DeskLink Bucket.</string>
     <string name="bucket_asking">Waiting for %1$s to set up its side…</string>
     <string name="bucket_folder_failed">Android did not let DeskLink keep access to that folder</string>
     <string name="bucket_add">Add</string>
@@ -858,9 +862,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_syncing">Syncing…</string>
     <string name="bucket_with">With %1$s</string>
     <string name="bucket_adding">Adding %1$d of %2$d…</string>
-    <string name="bucket_held_empty">The Bucket folder looks empty here. Nothing was deleted on %1$s. If you emptied it on purpose, confirm.</string>
+    <string name="bucket_held_empty">The Bucket folder looks empty. Nothing was deleted on %1$s. Confirm if you emptied it.</string>
     <string name="bucket_held_confirm">It\'s empty on purpose</string>
-    <string name="bucket_no_access">DeskLink can no longer open the Bucket folder. Nothing was deleted on %1$s. Choose the folder again to carry on.</string>
+    <string name="bucket_no_access">DeskLink can\'t open the Bucket folder. Nothing was deleted on %1$s. Choose it again.</string>
     <string name="bucket_fix">Fix</string>
     <string name="bucket_fix_other_folder">Choose the same folder as before to carry on</string>
     <string name="bucket_not_on_desk">The Bucket is not set up on %1$s: paused</string>
@@ -869,7 +873,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_large" formatted="false">The Bucket is %1$s of 10 GiB: new items stop at 10 GiB</string>
     <string name="bucket_empty_title">Drop anything here</string>
     <string name="bucket_empty_body">It shows up on %1$s too.</string>
-    <string name="bucket_ways_in">Share from any app to “DeskLink Bucket”, or tap Add for files, a photo or what you copied.</string>
+    <string name="bucket_ways_in">Share to DeskLink Bucket from any app, or tap Add.</string>
     <string name="bucket_rename">Rename</string>
     <string name="bucket_rename_failed">That name cannot be used, or it is taken</string>
     <string name="bucket_remove">Remove from both</string>
@@ -912,10 +916,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="capture_camera_denied">Camera access is off for DeskLink, so this can\'t be used.</string>
     <string name="files_received_notification">Received %1$s from %2$s</string>
     <string name="files_save_failed_notification">%1$s arrived but could not be saved. It is kept: open Files to try again.</string>
-    <string name="files_saved_in">Received files go to %1$s</string>
+    <string name="files_saved_in">Saved to %1$s</string>
     <string name="files_saved_in_downloads">Downloads</string>
     <string name="files_unsaved_title">%1$s couldn\'t be saved</string>
-    <string name="files_unsaved_body">It arrived whole and is kept on this device. Check there is room, then try again.</string>
+    <string name="files_unsaved_body">It arrived whole and is kept here. Free some space, then try again.</string>
     <string name="files_unsaved_retry">Try again</string>
     <string name="files_unsaved_discard">Delete</string>
     <string name="files_unsaved_done">Saved %1$s</string>
@@ -962,10 +966,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notes_tab_clipboard">Clipboard</string>
     <string name="notes_clipboard_sync">Clipboard sync</string>
     <string name="notes_clipboard_history_title">No clipboard history</string>
-    <string name="notes_clipboard_history_body">Android does not let an app read what was copied before, so DeskLink cannot list your clipboard history. What was shared is on the computer as it arrives. Pin a copy as a snippet to keep it.</string>
+    <string name="notes_clipboard_history_body">Android hides earlier copies. What is shared arrives here; pin one to keep it.</string>
     <string name="notes_clipboard_pin">Pin the clipboard as a snippet</string>
     <string name="terminals_subtitle_none">No terminals on %1$s yet</string>
-    <string name="terminals_unavailable">Terminals show here once %1$s is connected. The ones already open keep running there.</string>
+    <string name="terminals_unavailable">Terminals show once %1$s is connected. Open ones keep running.</string>
     <string name="terminals_gate_message">Confirm it is you to see the terminals on this computer.</string>
     <string name="terminals_unlock">Unlock</string>
     <string name="terminal_start_timeout">Could not start a terminal on %1$s. Try again.</string>
@@ -987,7 +991,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_saving_title">Saving %1$s</string>
     <string name="files_saving_text">From %1$s</string>
     <string name="files_fell_back">The folder you chose isn\'t available; saved in Downloads.</string>
-    <string name="files_save_failed_full">%1$s could not be saved: not enough space on this device. It is kept so you can try again.</string>
+    <string name="files_save_failed_full">%1$s not saved: no space left. It is kept for a retry.</string>
     <string name="files_storage_free_up">Free up about %1$s, then try again.</string>
     <string name="files_saving_label">Saving…</string>
     <string name="files_unsaved_body_full">There wasn\'t enough space on this device. Free some up, then try again.</string>
@@ -1014,7 +1018,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notification_private_hidden">Private notification</string>
     <string name="settings_private_notifications">Show private contents on %1$s</string>
     <string name="settings_private_notifications_summary">Private notifications are sent without their text unless on</string>
-    <string name="bucket_listing_failed">DeskLink could not read the Bucket folder reliably just now. It looks again shortly; nothing is deleted meanwhile.</string>
+    <string name="bucket_listing_failed">Couldn\'t read the Bucket folder. Trying again; nothing is deleted.</string>
     <string name="accessibility_disclosure_title">Let DeskLink use Accessibility?</string>
     <string name="accessibility_disclosure_body">DeskLink\'s accessibility service lets a computer you paired control this device: it moves a pointer, taps, swipes and types, and can lock the screen.\n\nTo do that the service can see what is on this device\'s screen (the windows and the text field you are typing into) while it is on. It acts only on what a paired computer asks for, and only for the features you turned on in DeskLink\'s Settings. DeskLink does not store what it sees or send it anywhere.\n\nYou can turn it off at any time in Android\'s Accessibility settings.</string>
     <string name="accessibility_disclosure_agree">Agree</string>
@@ -1033,10 +1037,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="screen_share_live_hearing">%1$s hears its sound</string>
     <string name="permission_blocked_hint">Android will not ask again. Open Permissions here and allow it.</string>
     <string name="settings_perm_calls">Calls</string>
-    <string name="settings_perm_calls_summary">Show, answer and dial calls on %1$s</string>
+    <string name="settings_perm_calls_summary">Show and answer calls on %1$s</string>
     <string name="settings_perm_contacts">Contacts</string>
-    <string name="settings_perm_contacts_summary">Share contacts and caller names with %1$s</string>
-    <string name="qr_error_generic">Pairing did not work. Check that this device and the computer are on the same Wi-Fi, then scan the code again.</string>
+    <string name="settings_perm_contacts_summary">Share contacts with %1$s</string>
+    <string name="qr_error_generic">Pairing did not work. Check you are on the same Wi-Fi, then scan again.</string>
     <string name="welcome_install_title">Install DeskLink on your computer</string>
     <string name="welcome_install_text">DeskLink needs its Linux app on your computer too: %1$s</string>
     <string name="welcome_install_copy">Copy link</string>
@@ -1141,9 +1145,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="other">Showing %1$d notifications from %2$s here</item>
     </plurals>
     <string name="welcome_qr_title">Where to find the QR code</string>
-    <string name="welcome_qr_1">On your computer, open DeskLink.</string>
+    <string name="welcome_qr_1">Open DeskLink on your computer.</string>
     <string name="welcome_qr_2">Choose Pair another device.</string>
-    <string name="welcome_qr_3">Scan the code it shows with this device.</string>
+    <string name="welcome_qr_3">Scan the code with this device.</string>
     <!-- Home, wave 2 -->
     <string name="home_greeting_morning">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon</string>
@@ -1212,12 +1216,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_show_code">Let another device pair by scanning a code</string>
     <string name="your_devices_title">Your devices</string>
     <string name="sum_your_devices">Every paired device, how it is connected and what it allows</string>
-    <string name="your_devices_empty">No paired devices yet.</string>
-    <string name="your_devices_allows">%1$d of %2$d features available</string>
+    <string name="your_devices_empty">No paired devices yet</string>
+    <string name="your_devices_allows">%1$d of %2$d features ready</string>
     <string name="your_devices_not_here">Not available on %1$s: %2$s</string>
     <string name="your_devices_offer">Offer to connect %1$s and %2$s</string>
     <string name="your_devices_offer_sent">Offered. %1$s and %2$s will each be asked.</string>
-    <string name="your_devices_offer_why">Both devices must be connected and share a network to be offered to each other.</string>
+    <string name="your_devices_offer_why">Both must be connected on one network.</string>
     <string name="your_devices_ms">%1$d ms</string>
     <string name="your_devices_introduce">Introduce two devices</string>
     <string name="your_devices_feat_screen">Screen</string>
@@ -1236,7 +1240,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="your_devices_feat_keepawake">Keep awake</string>
     <string name="scan_show_code">Show a pairing code instead</string>
     <string name="show_code_title">Show pairing code</string>
-    <string name="show_code_lead">On the phone, tablet or computer that should pair, choose Pair and scan this code. Both devices need to be on the same Wi-Fi.</string>
+    <string name="show_code_lead">On the device that should pair, choose Pair and scan this code. Same Wi-Fi.</string>
     <string name="show_code_description">Pairing code for %1$s. Scan it to pair.</string>
     <string name="show_code_pin">No camera there? Pick \u201c%1$s\u201d in the list of nearby devices there, and compare the six digits it shows.</string>
     <string name="show_code_new">New code</string>
@@ -1245,7 +1249,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="show_code_approve">Pair</string>
     <string name="qr_error_other_scanner">This code is for a different device.</string>
     <string name="introduce_title">Connect to %1$s?</string>
-    <string name="introduce_body">%1$s suggests that this device and %2$s connect. Nothing is shared until you both agree, and you will not need to compare a code.</string>
+    <string name="introduce_body">%1$s suggests that this device and %2$s connect. Nothing is shared until you both agree.</string>
     <string name="introduce_connect">Connect</string>
     <string name="introduce_decline">Decline</string>
     <string name="scan_type_address">Type the computer\'s address instead</string>
@@ -1256,32 +1260,32 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="perm_skip">Skip for now</string>
     <string name="perm_open_settings">Open settings</string>
     <string name="perm_camera">Camera</string>
-    <string name="perm_camera_summary">Scan the code your computer shows to pair</string>
+    <string name="perm_camera_summary">Scan the code to pair</string>
     <string name="perm_microphone">Microphone</string>
     <string name="perm_microphone_summary">Use this device as a microphone for %1$s</string>
     <string name="setup_kicker">Before you pair</string>
     <string name="setup_progress">%1$d of %2$d allowed</string>
     <string name="setup_title">Set up this device</string>
-    <string name="setup_body">Allow what DeskLink\'s features use, all at once or one by one. Nothing here is required: you can pair now and change any of it later.</string>
+    <string name="setup_body">Allow what features need. All optional; change any later.</string>
     <string name="setup_group_connect">To pair and stay connected</string>
     <string name="setup_group_features">For the features you use</string>
     <string name="setup_group_later">Asked when you use it</string>
     <string name="setup_later_screen">Screen sharing</string>
-    <string name="setup_later_screen_summary">When you show this device\'s screen or sound on your computer</string>
-    <string name="setup_later_accessibility_summary">When you first let your computer control this device</string>
+    <string name="setup_later_screen_summary">When you share this screen or sound</string>
+    <string name="setup_later_accessibility_summary">When you first let a computer control this device</string>
     <string name="setup_later_location">Location</string>
-    <string name="setup_later_location_summary">Only to read the Wi-Fi name, if you limit DeskLink to trusted networks</string>
+    <string name="setup_later_location_summary">Only to read the Wi-Fi name, for trusted networks</string>
     <string name="setup_later_dnd">Do Not Disturb access</string>
     <string name="setup_later_dnd_summary">Asked when Share Do Not Disturb is on</string>
     <string name="setup_allow_all">Allow all</string>
     <string name="setup_not_now">Not now</string>
     <string name="setup_step_notification_access">On the next screen, turn on DeskLink. Your computer then shows this device\'s notifications, and you can reply from it.</string>
-    <string name="setup_step_battery">Android will ask whether DeskLink may run in the background. Allow it, so your computer can reach this device while its screen is off.</string>
+    <string name="setup_step_battery">Allow background running so your computer can reach this device with the screen off.</string>
     <string name="perm_location_summary">Read the Wi-Fi name for trusted networks</string>
     <string name="home_setup_title">Finish setting up</string>
     <string name="home_turn_on">Turn on</string>
     <string name="terminals_disconnected_title">%1$s isn\'t connected</string>
-    <string name="terminals_disconnected_message">Terminals show here once it\'s connected. The ones already open keep running there.</string>
+    <string name="terminals_disconnected_message">Terminals show once it\'s connected. Open ones keep running.</string>
     <string name="terminal_input_not_sent">Not sent: %1$s isn\'t connected.</string>
     <string name="terminals_load_failed_title">Couldn\'t load terminals</string>
     <string name="terminals_load_failed_message">%1$s didn\'t answer. Try again.</string>

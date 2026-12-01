@@ -220,8 +220,8 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 // Not on the last page: nothing is left to skip.
                 TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
-                // 40 % of the height on a phone, but at least 160 dp so a short landscape phone still shows the words under it.
-                stage(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.40f).coerceIn(160f, SceneHeight.toFloat()).dp))
+                // 46 % of the height on a phone, but at least 160 dp so a short landscape phone still shows the words under it.
+                stage(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.46f).coerceIn(160f, SceneHeight.toFloat()).dp))
                 words(Modifier)
             }
         }
@@ -281,7 +281,7 @@ internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, o
 @Composable
 private fun RowScope.SegmentBar(index: Int, filled: Boolean, selected: Boolean, reduced: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val t = tokens
-    val grow by animateFloatAsState(if (selected) 1f else 0.4f, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "grow")
+    val grow by animateFloatAsState(1f, snap(), label = "grow") // equal slots: progress reads as a rail, not a jumping bar
     val fill by animateFloatAsState(if (filled) 1f else 0f, if (reduced) snap() else tween(300), label = "fill")
     val bright by animateFloatAsState(if (selected) 1f else 0.5f, if (reduced) snap() else tween(300), label = "bright")
     val go = stringResource(R.string.ob_go_to_page, index + 1)
