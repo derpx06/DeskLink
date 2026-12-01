@@ -140,6 +140,22 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
+thread_local! {
+    /// "Connect" buttons clicked a moment ago whose offer no error has answered yet.
+    static PENDING: std::cell::RefCell<Vec<glib::WeakRef<gtk::Button>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// An error came back: the offers sent just now are put back on their buttons to try again.
+pub(in crate::window) fn offers_failed() {
+    for button in PENDING.with(|pending| pending.take()) {
+        if let Some(button) = button.upgrade() {
+            button.set_label("Connect");
+            button.set_sensitive(true);
+        }
+    }
+}
+
 /// The "Your devices" group, or `None` with nobody paired.
 pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
     let devices = daemon.devices();
@@ -194,9 +210,25 @@ pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
         let daemon = daemon.clone();
         button.connect_clicked(move |button| {
             daemon.send(DaemonCommand::Introduce(a.clone(), b.clone()));
-            OFFERED.with(|offered| offered.borrow_mut().push((a.clone(), b.clone())));
-            button.set_label("Offered");
+            // "Offered" only once no error answered it; an error puts the button back.
+            button.set_label("Offering\u{2026}");
             button.set_sensitive(false);
+            let pair = (a.clone(), b.clone());
+            let weak = button.downgrade();
+            PENDING.with(|pending| pending.borrow_mut().push(weak.clone()));
+            glib::timeout_add_local_once(std::time::Duration::from_secs(4), move || {
+                let Some(button) = weak.upgrade() else { return };
+                let still_pending = PENDING.with(|pending| {
+                    let mut pending = pending.borrow_mut();
+                    let before = pending.len();
+                    pending.retain(|other| other != &weak);
+                    pending.len() != before
+                });
+                if still_pending {
+                    OFFERED.with(|offered| offered.borrow_mut().push(pair));
+                    button.set_label("Offered");
+                }
+            });
         });
         row.add_suffix(&button);
         group.add(&row);

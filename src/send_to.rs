@@ -669,8 +669,9 @@ fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
             // Folders go in whole (2 levels); what was left out is told
             // afterwards, when the copy is done.
             let count = paths.len();
-            crate::device_links::folders::import(&device, paths, "");
+            let queued = crate::device_links::folders::import(&device, paths, "");
             gio::Notification::new(&match count {
+                _ if !queued => "Folder sync is busy, try again".to_string(),
                 0 => "Nothing was added to the Bucket".to_string(),
                 1 => "Adding to the Bucket".to_string(),
                 count => format!("Adding {count} items to the Bucket"),

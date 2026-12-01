@@ -432,7 +432,9 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
     if asked {
         let later = ui_kit::button(ButtonKind::Text, "Not now", None);
         let id = device.id.clone();
-        later.connect_clicked(move |_| folders::decline(&id, BUCKET_ID));
+        later.connect_clicked(move |_| {
+            crate::window::folder_queued(folders::decline(&id, BUCKET_ID))
+        });
         buttons.append(&later);
     }
     let on = ui_kit::button(
@@ -441,7 +443,7 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
         Some("desklink-directory-sync-symbolic"),
     );
     let id = device.id.clone();
-    on.connect_clicked(move |_| folders::turn_on_bucket(&id));
+    on.connect_clicked(move |_| crate::window::folder_queued(folders::turn_on_bucket(&id)));
     buttons.append(&on);
     card.append(&buttons);
     card
@@ -461,7 +463,7 @@ fn waiting_card(view: &PairView, device: &DeviceView) -> gtk::Box {
     notice.root.add_css_class("files-notice");
     let cancel = ui_kit::button(ButtonKind::Text, "Cancel", None);
     let (id, pair) = (view.pair.device.clone(), view.pair.id.clone());
-    cancel.connect_clicked(move |_| folders::remove(&id, &pair));
+    cancel.connect_clicked(move |_| crate::window::folder_queued(folders::remove(&id, &pair)));
     notice.add_action(&cancel);
     notice.root
 }

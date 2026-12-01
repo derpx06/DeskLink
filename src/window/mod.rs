@@ -706,6 +706,19 @@ fn report_top_bar_menu(anchor: &gtk::Widget, result: Result<bool, String>) {
     }
 }
 
+/// Tells the person when a folder-sync request was not queued (the worker is not running or its
+/// queue is full), so a Bucket button never reads as doing nothing.
+pub(crate) fn folder_queued(queued: bool) {
+    if !queued {
+        if let Some(app) =
+            gio::Application::default().and_downcast::<crate::application::DesklinkApplication>()
+        {
+            app.main_window()
+                .show_feature_toast("Folder sync is busy, try again");
+        }
+    }
+}
+
 /// Shows a toast in the main window that holds `widget`.
 fn toast_from(widget: &impl IsA<gtk::Widget>, message: &str) {
     if let Some(window) = widget.root().and_downcast::<DesklinkWindow>() {

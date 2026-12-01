@@ -90,6 +90,8 @@ fn sync_live(device_id: &str) {
     });
 }
 
+pub(in crate::window) use your_devices::offers_failed;
+
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
     sync_live(&device.id);
     let imp = win.imp();

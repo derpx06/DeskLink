@@ -851,23 +851,27 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
     let daemon = window.daemon();
     match &need.fix {
         Fix::None => {}
-        Fix::StartAtLogin => {
-            if let Some(daemon) = daemon {
+        Fix::StartAtLogin => match daemon {
+            Some(daemon) => {
                 daemon.send(DaemonCommand::SetStartAtLogin(true));
+                window.show_feature_toast("Turning on start at login");
             }
-            window.show_feature_toast("Start at login turned on");
-        }
+            None => window.show_feature_toast("DeskLink is not ready yet, try again"),
+        },
         Fix::OpenSettings(index) => open_settings(&window, *index),
         Fix::AskGlide | Fix::AskGlideAgain => {
             crate::device_links::glide::ask_again();
-            window.show_feature_toast("Glide will ask for permission");
+            window.show_feature_toast("Asking for permission");
         }
         Fix::TurnOnExtension => super::turn_on_top_bar_menu(&window),
         Fix::LogOut => crate::shell_dbus::log_out(),
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {
-            crate::device_links::asks::ask_phone(id, key, true);
-            window.show_feature_toast("Asked. Tap Allow on the device");
+            if crate::device_links::asks::ask_phone(id, key, true) {
+                window.show_feature_toast("Asking the device. Tap Allow on it");
+            } else {
+                window.show_feature_toast("Already asked. Check the device");
+            }
         }
         Fix::AllowAsk(id, key) => {
             if let Some(app) = window
@@ -888,9 +892,12 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             window.show_feature_toast("Glide turned on. Choose where the device sits");
         }
         Fix::TurnOnBucket(id) => {
-            crate::device_links::folders::turn_on_bucket(id);
-            window.show_page("files");
-            window.show_feature_toast("Bucket turned on");
+            if crate::device_links::folders::turn_on_bucket(id) {
+                window.show_page("files");
+                window.show_feature_toast("Turning on the Bucket");
+            } else {
+                window.show_feature_toast("Could not turn on the Bucket");
+            }
         }
         Fix::Reconnect(id) => {
             if let Some(daemon) = daemon {
@@ -1011,7 +1018,7 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
                 .iter()
                 .any(|allow| !matches!(allow, Allow::Extension))
             {
-                window.show_feature_toast("Turned on");
+                window.show_feature_toast("Turning on");
             }
             window.refresh_soon();
             if allows.iter().any(|allow| matches!(allow, Allow::Extension)) {

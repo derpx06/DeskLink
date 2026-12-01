@@ -20,9 +20,12 @@ pub(super) fn bucket_row(device: &DeviceView) -> adw::SwitchRow {
     let id = device.id.clone();
     row.connect_active_notify(move |row| {
         if row.is_active() {
-            crate::device_links::folders::turn_on_bucket(&id);
+            crate::window::folder_queued(crate::device_links::folders::turn_on_bucket(&id));
         } else if crate::device_links::folders::bucket_on(&id) {
-            crate::device_links::folders::remove(&id, crate::device_links::folders::BUCKET_ID);
+            crate::window::folder_queued(crate::device_links::folders::remove(
+                &id,
+                crate::device_links::folders::BUCKET_ID,
+            ));
         }
     });
     row

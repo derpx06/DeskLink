@@ -14,7 +14,12 @@ thread_local! {
 /// Puts `paths` (files and folders) in the folder shown of `device`'s
 /// Bucket. What was left out is told when the copy is done.
 fn add_paths(device: &str, paths: Vec<PathBuf>, into: &str) -> bool {
-    !paths.is_empty() && folders::import(device, paths, into)
+    if paths.is_empty() {
+        return false;
+    }
+    let queued = folders::import(device, paths, into);
+    crate::window::folder_queued(queued);
+    queued
 }
 
 /// "Add Files…".
@@ -170,12 +175,16 @@ fn paste(win: &DesklinkWindow, device: &str) {
                     .and_then(|value| value.get::<gdk::FileList>().ok())
                     .map(|list| list.files().iter().filter_map(|file| file.path()).collect())
                     .unwrap_or_default();
+                if paths.is_empty() {
+                    anchor.show_feature_toast("Nothing to paste");
+                }
                 add_paths(&device, paths, &here);
             },
         );
     } else if formats.contains_type(gdk::Texture::static_type()) {
         clipboard.read_texture_async(gio::Cancellable::NONE, move |texture| {
             let Some(texture) = texture.ok().flatten() else {
+                anchor.show_feature_toast("Nothing to paste");
                 return;
             };
             // Encoding a big picture takes a while: not on this thread.
@@ -185,16 +194,19 @@ fn paste(win: &DesklinkWindow, device: &str) {
                 .map(|stamp| stamp.to_string())
                 .unwrap_or_default();
             let (device, here) = (device.clone(), here.clone());
-            std::thread::spawn(move || {
-                let png = texture.save_to_png_bytes();
-                let _ = folders::import_bytes(
-                    &device,
-                    &format!("Picture {stamp}.png"),
-                    png.to_vec(),
-                    &here,
-                );
+            let name = format!("Picture {stamp}.png");
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || {
+                    let png = texture.save_to_png_bytes().to_vec();
+                    folders::import_bytes(&device, &name, png, &here)
+                })
+                .await
+                .unwrap_or_else(|_| Err("The picture could not be pasted".to_string()));
+                match result {
+                    Ok(()) => anchor.show_feature_toast("Pasted into the Bucket"),
+                    Err(error) => anchor.show_feature_toast(&error),
+                }
             });
-            anchor.show_feature_toast("Pasted into the Bucket");
         });
     } else {
         clipboard.read_text_async(gio::Cancellable::NONE, move |text| {
@@ -203,6 +215,7 @@ fn paste(win: &DesklinkWindow, device: &str) {
                 return;
             };
             let Ok(now) = glib::DateTime::now_local() else {
+                anchor.show_feature_toast("Nothing to paste");
                 return;
             };
             let (name, bytes) = folders::pasted_text(&text, &now);

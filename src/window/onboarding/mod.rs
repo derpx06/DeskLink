@@ -804,13 +804,15 @@ impl Onboarding {
             Fix::TestNotification => {
                 let test = button(ButtonKind::Tonal, "Send a test", None);
                 test.connect_clicked(|button| {
-                    if let Some(app) = gio::Application::default() {
-                        let notification =
-                            gio::Notification::new("DeskLink can show notifications");
-                        notification
-                            .set_body(Some("Your device's notifications will appear like this."));
-                        app.send_notification(Some("onboarding-test"), &notification);
-                    }
+                    let Some(app) = gio::Application::default().filter(|app| app.is_registered())
+                    else {
+                        super::toast_from(button, "Could not send a test notification");
+                        return;
+                    };
+                    let notification = gio::Notification::new("DeskLink can show notifications");
+                    notification
+                        .set_body(Some("Your device's notifications will appear like this."));
+                    app.send_notification(Some("onboarding-test"), &notification);
                     super::toast_from(button, "Test notification sent");
                 });
                 test.upcast()

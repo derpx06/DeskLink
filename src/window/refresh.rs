@@ -322,9 +322,9 @@ impl DesklinkWindow {
                     caller,
                     number,
                 } => calls::missed(self, &device_id, &device_name, caller, number),
-                DaemonEvent::CallRefused { message } | DaemonEvent::LockRefused { message } => {
-                    self.show_feature_toast(&message)
-                }
+                DaemonEvent::CallRefused { message }
+                | DaemonEvent::LockRefused { message }
+                | DaemonEvent::DeskNotice { message } => self.show_feature_toast(&message),
                 DaemonEvent::PairingReplaced { name } => {
                     let text = format!(
                         "The earlier pairing of {name} was replaced. If that was a different phone, pair it again."
@@ -368,7 +368,15 @@ impl DesklinkWindow {
         let connected = devices
             .iter()
             .any(|device| matches!(device.status, DeviceStatus::Paired));
-        if let Some(error) = errors.last() {
+        // Each distinct message, not only the last: two different failures in one
+        // second must both be told (the newest 3 at most).
+        let mut distinct: Vec<&String> = Vec::new();
+        for error in &errors {
+            if !distinct.contains(&error) {
+                distinct.push(error);
+            }
+        }
+        for error in distinct.iter().skip(distinct.len().saturating_sub(3)) {
             self.report_error(error, connected);
         }
         {

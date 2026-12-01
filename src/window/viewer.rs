@@ -548,9 +548,13 @@ impl Viewer {
             Some(texture) => clipboard.set_texture(&texture),
             None => {
                 let files = gdk::FileList::from_array(&[gio::File::for_path(&file.path)]);
-                clipboard
+                if clipboard
                     .set_content(Some(&gdk::ContentProvider::for_value(&files.to_value())))
-                    .ok();
+                    .is_err()
+                {
+                    self.toast("Could not copy");
+                    return;
+                }
             }
         }
         self.toast("Copied");

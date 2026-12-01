@@ -1885,7 +1885,11 @@ impl Page {
             let open = inner.editor.open.borrow().clone();
             if let Some((id, _)) = open {
                 inner.editor.save();
-                let _ = notes::trash(&id);
+                if let Err(error) = notes::trash(&id) {
+                    // Kept open: nothing was moved.
+                    toast_from(button, &format!("Could not move it to the trash. {error}"));
+                    return;
+                }
                 toast_from(button, "Moved to trash");
             }
             inner.editor.load(None);
@@ -1898,7 +1902,10 @@ impl Page {
             let Some(inner) = w.upgrade() else { return };
             let open = inner.editor.open.borrow().clone();
             if let Some((id, _)) = open {
-                let _ = notes::restore(&id);
+                if let Err(error) = notes::restore(&id) {
+                    toast_from(button, &format!("Could not restore it. {error}"));
+                    return;
+                }
                 toast_from(button, "Restored");
                 if let Some(note) = notes::note(&id) {
                     inner.editor.load(Some(&note));
@@ -1920,7 +1927,13 @@ impl Page {
                 "_Delete",
                 move || {
                     if let Some(inner) = w.upgrade() {
-                        let _ = notes::delete_forever(&id);
+                        if let Err(error) = notes::delete_forever(&id) {
+                            toast_from(
+                                &inner.empty_trash,
+                                &format!("Could not delete it. {error}"),
+                            );
+                            return;
+                        }
                         inner.after_removal(&id);
                     }
                 },

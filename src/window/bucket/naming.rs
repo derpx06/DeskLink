@@ -323,7 +323,7 @@ fn confirm(device: &str, typed: &str, siblings: &[String], own: Option<&str>) {
     if let Decision::Commit(name) = &decision {
         match &edit.target {
             Target::Create(parent) => {
-                folders::new_folder(device, parent, name);
+                crate::window::folder_queued(folders::new_folder(device, parent, name));
             }
             Target::Rename(path) => {
                 if let Err(error) = rename_to(path, name) {

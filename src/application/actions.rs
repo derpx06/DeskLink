@@ -84,7 +84,9 @@ impl DesklinkApplication {
                     if !bucket_ask_pending(&crate::device_links::folders::offers(), &device) {
                         return;
                     }
-                    crate::device_links::folders::turn_on_bucket(&device);
+                    crate::window::folder_queued(crate::device_links::folders::turn_on_bucket(
+                        &device,
+                    ));
                     app.withdraw_notification(&format!("bucket-ask-{device}"));
                 }
             })

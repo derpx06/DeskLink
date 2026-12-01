@@ -427,6 +427,8 @@ impl DesklinkWindow {
             debug_log!("[UI] Offline report while a device is connected: {raw}");
             return;
         }
+        super::notifications::restore_unsent_reply();
+        super::prefs::offers_failed();
         if lasting {
             // An error takes the banner over; a standing problem returns to
             // it once the error's time is up.
@@ -445,7 +447,6 @@ impl DesklinkWindow {
         // click raised ("Asking X to ring") goes, and the answer is shown
         // again even if the same words were shown a few seconds ago (the
         // person pressed it again because nothing happened).
-        let unreachable = is_unreachable_message(&message);
         let clicked_since = {
             let toast = imp.last_feature_toast.borrow();
             let since_error = imp.last_error_toast.borrow().as_ref().map(|(_, at)| *at);
@@ -453,15 +454,14 @@ impl DesklinkWindow {
                 .as_ref()
                 .is_some_and(|(_, clicked)| since_error.is_none_or(|error| *clicked > error))
         };
-        if unreachable {
-            dismiss_optimistic(&imp.last_feature_toast, std::time::Instant::now());
-        }
+        // Any failure arriving soon after a click retracts what that click claimed.
+        dismiss_optimistic(&imp.last_feature_toast, std::time::Instant::now());
         let repeated = imp
             .last_error_toast
             .borrow()
             .as_ref()
             .is_some_and(|(shown, at)| {
-                suppress_repeat(shown, at.elapsed(), &message, unreachable && clicked_since)
+                suppress_repeat(shown, at.elapsed(), &message, clicked_since)
             });
         if repeated {
             return;
@@ -688,6 +688,7 @@ pub(super) fn dismiss_optimistic(
 }
 
 /// The answer to a click on a phone that does not answer ("Can't reach …").
+#[cfg(test)]
 pub(super) fn is_unreachable_message(message: &str) -> bool {
     message.starts_with("Can't reach ")
 }

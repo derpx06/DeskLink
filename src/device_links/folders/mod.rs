@@ -378,18 +378,18 @@ pub(crate) fn link(device_id: &str, ready: bool) {
 #[cfg(test)]
 static TEST_LINKS: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
 
-pub(crate) fn decline(device_id: &str, id: &str) {
+pub(crate) fn decline(device_id: &str, id: &str) -> bool {
     send_message(Message::Decline {
         device: device_id.to_string(),
         id: id.to_string(),
-    });
+    })
 }
 
 /// F8b: turns on `device_id`'s Bucket (the phone is asked to pick its side).
-pub(crate) fn turn_on_bucket(device_id: &str) {
+pub(crate) fn turn_on_bucket(device_id: &str) -> bool {
     send_message(Message::TurnOnBucket {
         device: device_id.to_string(),
-    });
+    })
 }
 
 /// F8c: copies `sources` (files and folders, within the depth limit) into
@@ -437,28 +437,28 @@ pub(crate) fn remove_items(device_id: &str, paths: Vec<String>) -> bool {
 }
 
 /// The user confirms a pair's folder is meant to be empty now.
-pub(crate) fn confirm_empty(device_id: &str, id: &str) {
+pub(crate) fn confirm_empty(device_id: &str, id: &str) -> bool {
     send_message(Message::ConfirmEmpty {
         device: device_id.to_string(),
         id: id.to_string(),
-    });
+    })
 }
 
 /// Stops syncing a pair (the Bucket too: its folder and files stay).
-pub(crate) fn remove(device_id: &str, id: &str) {
+pub(crate) fn remove(device_id: &str, id: &str) -> bool {
     send_message(Message::Remove {
         device: device_id.to_string(),
         id: id.to_string(),
-    });
+    })
 }
 
-pub(crate) fn resolve(device_id: &str, pair: &str, path: &str, how: Resolve) {
+pub(crate) fn resolve(device_id: &str, pair: &str, path: &str, how: Resolve) -> bool {
     send_message(Message::Resolve {
         device: device_id.to_string(),
         pair: pair.to_string(),
         path: path.to_string(),
         how,
-    });
+    })
 }
 
 /// Takes the request `key` if it is for exactly `sha256` and `size`; any
