@@ -244,7 +244,14 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                     Box(
                         Modifier.size(22.dp).background(if (checked) t.accent else t.accent.copy(alpha = 0f), CircleShape).border(2.dp, if (checked) t.accent else t.textDim, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { if (checked) Icon(painterResource(R.drawable.sym_check_circle), null, tint = t.onAccent, modifier = Modifier.size(22.dp)) }
+                    ) {
+                        // A drawn tick (two strokes, round caps), not a glyph: it keeps its weight at every size.
+                        if (checked) androidx.compose.foundation.Canvas(Modifier.size(22.dp)) {
+                            val w = size.width
+                            val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.27f, w * 0.52f); lineTo(w * 0.44f, w * 0.68f); lineTo(w * 0.74f, w * 0.34f) }
+                            drawPath(p, t.onAccent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        }
+                    }
                 }
             }
             is Toggle -> {

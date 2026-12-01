@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -52,7 +53,7 @@ fun MetaLine(modified: Long?, words: Int, chars: Int, modifier: Modifier = Modif
         add(pluralStringResource(R.plurals.ne_meta_words, words, words))
         add(pluralStringResource(R.plurals.ne_meta_chars, chars, chars))
     }
-    Text(parts.joinToString(" | "), style = DeskLinkType.metaSmall, color = tokens.textFaint, modifier = modifier)
+    Text(parts.joinToString(" \u00b7 "), style = DeskLinkType.metaSmall.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.mono, fontSize = 11.sp), color = tokens.textDim, modifier = modifier)
 }
 
 /** The note's #tags as small chips (a 48 dp target each); [onTagClick] gets the tag without the `#`. */
