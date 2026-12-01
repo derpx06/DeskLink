@@ -220,18 +220,22 @@ internal fun NotesUi.NotesListScreen(
                 LaunchedEffect(Unit) { delay(700); firstVisit.value = false }
                 val animateIn = remember { firstVisit.value }
                 val now = remember(rows) { System.currentTimeMillis() }
-                LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 96.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 112.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
                     rows.forEachIndexed { index, (s, hit) ->
                         if (anyPinned && (index == 0 || rows[index - 1].first.pinned != s.pinned)) {
                             item(key = "head-" + s.pinned) {
-                                org.desklink.mobile.ui.compose.components.GroupLabel(stringResource(if (s.pinned) R.string.notes_group_pinned else R.string.notes_group_earlier), top = if (index == 0) 18.dp else 14.dp)
+                                org.desklink.mobile.ui.compose.screen.tabs.MicroLabel(stringResource(if (s.pinned) R.string.notes_group_pinned else R.string.notes_group_earlier), Modifier.padding(top = if (index == 0) 16.dp else 20.dp, bottom = 8.dp, start = 4.dp))
                             }
                         }
                         item(key = s.id) {
                             val note = snap.notes[s.id] ?: return@item
                             // Notes slide into place when one is added, deleted or pinned (still with "Remove animations": animateItem follows the scale).
-                            Box(Modifier.animateItem().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier)) {
-                                val last = index == rows.lastIndex || (anyPinned && rows[index + 1].first.pinned != s.pinned)
+                            val last = index == rows.lastIndex || (anyPinned && rows[index + 1].first.pinned != s.pinned)
+                            val first = index == 0 || (anyPinned && rows[index - 1].first.pinned != s.pinned)
+                            // One grouped surface per run of notes: the first row rounds the top, the last the bottom (24 dp).
+                            val corner = 24.dp
+                            val groupShape = RoundedCornerShape(topStart = if (first) corner else 0.dp, topEnd = if (first) corner else 0.dp, bottomStart = if (last) corner else 0.dp, bottomEnd = if (last) corner else 0.dp)
+                            Box(Modifier.animateItem().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier).clip(groupShape).background(t.surface)) {
                                 val open = editing.value == s.id || state.cursor == s.id
                                 val checked = s.id in state.selected
                                 val onOpen = { if (state.selecting) state.toggle(s.id) else editing.value = s.id }
@@ -349,7 +353,7 @@ private fun NotesUi.NoteRow(
     val pinned = stringResource(R.string.notes_pinned)
     val big = LocalDensity.current.fontScale > 1.3f
     val whenText = org.desklink.mobile.ui.compose.ltrRun(noteWhen(note.modified))
-    val glass = t.glass
+    val glass = t.surface2
     val accent = t.accentText
     val title = remember(note.label, hit, accent) { highlighted(note.label, if (note.title.isNotBlank()) hit?.titleRanges.orEmpty() else emptyList(), accent) }
     val line = remember(note, hit, accent) {
@@ -357,49 +361,34 @@ private fun NotesUi.NoteRow(
     }
     val second: androidx.compose.ui.text.AnnotatedString = when {
         metaOverride != null -> androidx.compose.ui.text.AnnotatedString(metaOverride)
-        big -> androidx.compose.ui.text.AnnotatedString("$whenText\u00a0\u00b7 ${line.text}")
         else -> line
     }
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth()
-                .drawBehind { if (open) drawRoundRect(glass, topLeft = androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx())) }
+                
+                .drawBehind { if (open) drawRect(glass) }
                 .noteGestures(selecting, checked, onOpen, onMenu)
                 .semantics(mergeDescendants = true) { if (!selecting) selected = open }
-                .heightIn(min = 48.dp).padding(vertical = 15.dp),
+                .heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (selecting) SelectMark(checked)
-            Box(Modifier.size(50.dp, 64.dp).clip(RoundedCornerShape(12.dp))) { NoteThumb() }
             Column(Modifier.weight(1f)) {
-                Text(title, style = DeskLinkType.itemTitle, color = t.text, maxLines = if (big) 3 else 1, overflow = TextOverflow.Ellipsis)
-                Text(second, style = DeskLinkType.itemMeta, color = t.textDim, maxLines = if (big) 3 else if (metaOverride != null || hit != null) 2 else 1, overflow = TextOverflow.Ellipsis)
-                if (s.tags.isNotEmpty()) TagChips(s.tags, Modifier.padding(top = 4.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (s.hasAttachment) Icon(painterResource(R.drawable.sym_image), contentDescription = stringResource(R.string.notes_has_attachment), tint = t.textDim, modifier = Modifier.size(16.dp))
-                if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(16.dp))
-                if (!big && metaOverride == null) Text(whenText, style = DeskLinkType.itemMeta.copy(fontSize = 11.sp), color = t.textDim, maxLines = 1)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    Text(title, style = DeskLinkType.rowTitle.copy(fontWeight = FontWeight.SemiBold), color = t.text, maxLines = if (big) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (s.hasAttachment) Icon(painterResource(R.drawable.sym_image), contentDescription = stringResource(R.string.notes_has_attachment), tint = t.textDim, modifier = Modifier.size(14.dp))
+                        if (note.pinned) Icon(painterResource(R.drawable.sym_keep_filled), contentDescription = pinned, tint = t.accentText, modifier = Modifier.size(14.dp))
+                        if (metaOverride == null) org.desklink.mobile.ui.compose.screen.tabs.MonoWhen(whenText)
+                    }
+                }
+                Text(second, style = DeskLinkType.body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = t.textDim, maxLines = if (big) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                if (s.tags.isNotEmpty()) TagChips(s.tags, Modifier.padding(top = 6.dp))
             }
         }
         extra()
-        if (divider) Hairline()
-    }
-}
-
-/** `.ni2`: glass with a hairline, 10 x 8 inside, four 3 dp lines 5 apart: the first amber and 60 % wide, the third 70 %. */
-@Composable
-private fun NoteThumb() {
-    val t = tokens
-    Column(
-        Modifier.fillMaxSize().glass(RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        val line = RoundedCornerShape(2.dp)
-        Box(Modifier.fillMaxWidth(0.6f).height(3.dp).background(t.amber, line))
-        Box(Modifier.fillMaxWidth().height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
-        Box(Modifier.fillMaxWidth(0.7f).height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
-        Box(Modifier.fillMaxWidth().height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
+        if (divider) Hairline(Modifier.padding(horizontal = 18.dp))
     }
 }
 
@@ -411,7 +400,7 @@ private fun NotesUi.ChecklistRow(note: Note, openOnly: Boolean, selecting: Boole
     val items = if (openOnly) all.filter { !it.done } else all
     val ticked = all.count { it.done }
     val pinned = stringResource(R.string.notes_pinned)
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 8.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).noteGestures(selecting, checked, onOpen, onMenu)
                 .semantics(mergeDescendants = true) {}.padding(vertical = 8.dp),
