@@ -778,9 +778,11 @@ class BucketUi(
     @Composable
     private fun BucketInvite(desk: String, waiting: Boolean, offered: Boolean, onTurnOn: () -> Unit, onDecline: () -> Unit) {
         val t = tokens
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The same card as the Bucket row once it is on: a 24 dp glass card, 16 inside.
+        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                val tint = t.hueTint(IconHues.bucket)
+                IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = tint.tile, content = tint.glyph)
                 Text(
                     stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_turn_on_title, desk),
                     style = DeskLinkType.stateTitle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f).semantics { heading() },

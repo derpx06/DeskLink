@@ -178,10 +178,7 @@ fun FilesTab(
                 org.desklink.mobile.ui.compose.components.TabHeader(
                     stringResource(R.string.files_title),
                     if (savedIn.isNotEmpty()) stringResource(R.string.files_saved_in, savedIn) else null,
-                ) {
-                    // One tap away with the Bucket off, too.
-                    org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), actions.onSendFiles)
-                }
+                )
             }
             if (folds) item(key = "files-fold") {
                 // The name on its own line (a name without spaces is shortened in the middle, never broken), the state under it.
@@ -244,7 +241,7 @@ fun FilesTab(
         )
         // The same floating button as Notes' New note: sending is the screen's main action, one tap from anywhere in the list.
         // With no files the empty state has its own Send files button, so the floating one waits for the first.
-        if (pending == null && shownRecords.isNotEmpty()) org.desklink.mobile.ui.compose.DeskExtendedFab(
+        if (pending == null && (shownRecords.isNotEmpty() || live != null)) org.desklink.mobile.ui.compose.DeskExtendedFab(
             stringResource(R.string.home_send_files), R.drawable.sym_upload_file, actions.onSendFiles,
             Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
         )

@@ -377,7 +377,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- UI v4: transfers -->
     <string name="transfers_speed">%1$s/s</string>
     <string name="transfers_empty_title">No files yet</string>
-    <string name="transfers_empty_body">Files you send or receive show up here. Share any file to DeskLink from another app, or tap Send files.</string>
+    <string name="transfers_empty_body">Send a file, or share one to DeskLink from any app.</string>
     <string name="transfers_item_received">%1$s, %2$s, received from %3$s %4$s</string>
     <string name="transfers_item_sent">%1$s, %2$s, sent to %3$s %4$s</string>
     <string name="transfers_missing">File moved or deleted</string>
@@ -644,7 +644,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_select_title">Pick a snippet</string>
     <string name="clips_select_title">Pick a copied item</string>
     <string name="notes_select_list_body">Choose one from the list.</string>
-    <string name="notes_select_body">Open a note from the list to read or edit it here, or start a new one.</string>
+    <string name="notes_select_body">Open a note, or start a new one.</string>
     <string name="files_live_retry">Share again</string>
     <string name="files_live_dismiss">Dismiss</string>
     <string name="files_live_failed">Didn\'t finish</string>
@@ -676,7 +676,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="capture_denied_title">DeskLink can\'t use the camera</string>
     <string name="capture_denied_body">Camera access is off for DeskLink, so it can\'t scan, photograph or read a code for your computer.</string>
     <string name="capture_open_settings">Open settings</string>
-    <string name="notes_empty_body">Notes sync with your computer while it is connected. Use # for headings, **bold**, *italic*, - lists and - [ ] checkboxes.</string>
+    <string name="notes_empty_body">Notes sync with your computer while it is connected.</string>
     <string name="notes_pinned">pinned</string>
     <string name="notes_pin">Pin note</string>
     <string name="notes_unpin">Unpin note</string>
@@ -703,7 +703,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_tab_label">Snippet</string>
     <string name="snippets_pin_clipboard">Pin clipboard</string>
     <string name="snippets_empty_title">No snippets yet</string>
-    <string name="snippets_empty_body">Copy text you paste often, then Pin clipboard. Snippets sync with your computer; tap one to copy it.</string>
+    <string name="snippets_empty_body">Copy text, then Pin clipboard. Tap a snippet to copy it.</string>
     <string name="snippets_copied">Copied</string>
     <string name="snippets_delete">Delete snippet %1$s</string>
     <string name="snippets_pinned">Pinned as a snippet</string>
@@ -786,7 +786,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_add_folder" formatted="false">Folder</string>
     <string name="bucket_new_folder" formatted="false">New folder</string>
     <string name="bucket_create" formatted="false">Create</string>
-    <string name="bucket_new_folder_failed" formatted="false">That folder can\'t be made here: the name is taken, or folders only go two levels deep</string>
+    <string name="bucket_new_folder_failed" formatted="false">Can\'t make that folder here: name taken, or too deep</string>
     <string name="bucket_select" formatted="false">Select</string>
     <string name="bucket_select_all" formatted="false">Select all</string>
     <string name="bucket_selection_done" formatted="false">Done selecting</string>
@@ -842,8 +842,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_not_now">Not now</string>
     <string name="bucket_hero_title">One place for anything you want on %1$s</string>
     <string name="bucket_offered_title">%1$s turned on the Bucket</string>
-    <string name="bucket_hero_body">Photos, PDFs, notes and links you put in the Bucket appear on %1$s, and what it puts in appears here. Removing an item removes it on both.</string>
-    <string name="bucket_pick_hint">Android asks once for a folder: choose or create Documents/DeskLink Bucket. This computer gets its own folder inside it.</string>
+    <string name="bucket_hero_body">One shared folder, the same here and on %1$s.</string>
+    <string name="bucket_pick_hint">Android asks once: pick Documents/DeskLink Bucket.</string>
     <string name="bucket_asking">Waiting for %1$s to set up its side…</string>
     <string name="bucket_folder_failed">Android did not let DeskLink keep access to that folder</string>
     <string name="bucket_add">Add</string>
@@ -858,9 +858,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_syncing">Syncing…</string>
     <string name="bucket_with">With %1$s</string>
     <string name="bucket_adding">Adding %1$d of %2$d…</string>
-    <string name="bucket_held_empty">The Bucket folder looks empty here. Nothing was deleted on %1$s. If you emptied it on purpose, confirm.</string>
+    <string name="bucket_held_empty">The Bucket folder looks empty. Nothing was deleted on %1$s. Confirm if you emptied it.</string>
     <string name="bucket_held_confirm">It\'s empty on purpose</string>
-    <string name="bucket_no_access">DeskLink can no longer open the Bucket folder. Nothing was deleted on %1$s. Choose the folder again to carry on.</string>
+    <string name="bucket_no_access">DeskLink can\'t open the Bucket folder. Nothing was deleted on %1$s. Choose it again.</string>
     <string name="bucket_fix">Fix</string>
     <string name="bucket_fix_other_folder">Choose the same folder as before to carry on</string>
     <string name="bucket_not_on_desk">The Bucket is not set up on %1$s: paused</string>
@@ -869,7 +869,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_large" formatted="false">The Bucket is %1$s of 10 GiB: new items stop at 10 GiB</string>
     <string name="bucket_empty_title">Drop anything here</string>
     <string name="bucket_empty_body">It shows up on %1$s too.</string>
-    <string name="bucket_ways_in">Share from any app to “DeskLink Bucket”, or tap Add for files, a photo or what you copied.</string>
+    <string name="bucket_ways_in">Share to DeskLink Bucket from any app, or tap Add.</string>
     <string name="bucket_rename">Rename</string>
     <string name="bucket_rename_failed">That name cannot be used, or it is taken</string>
     <string name="bucket_remove">Remove from both</string>
@@ -912,10 +912,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="capture_camera_denied">Camera access is off for DeskLink, so this can\'t be used.</string>
     <string name="files_received_notification">Received %1$s from %2$s</string>
     <string name="files_save_failed_notification">%1$s arrived but could not be saved. It is kept: open Files to try again.</string>
-    <string name="files_saved_in">Received files go to %1$s</string>
+    <string name="files_saved_in">Saved to %1$s</string>
     <string name="files_saved_in_downloads">Downloads</string>
     <string name="files_unsaved_title">%1$s couldn\'t be saved</string>
-    <string name="files_unsaved_body">It arrived whole and is kept on this device. Check there is room, then try again.</string>
+    <string name="files_unsaved_body">It arrived whole and is kept here. Free some space, then try again.</string>
     <string name="files_unsaved_retry">Try again</string>
     <string name="files_unsaved_discard">Delete</string>
     <string name="files_unsaved_done">Saved %1$s</string>
@@ -962,10 +962,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notes_tab_clipboard">Clipboard</string>
     <string name="notes_clipboard_sync">Clipboard sync</string>
     <string name="notes_clipboard_history_title">No clipboard history</string>
-    <string name="notes_clipboard_history_body">Android does not let an app read what was copied before, so DeskLink cannot list your clipboard history. What was shared is on the computer as it arrives. Pin a copy as a snippet to keep it.</string>
+    <string name="notes_clipboard_history_body">Android hides what was copied earlier. Pin a copy as a snippet to keep it.</string>
     <string name="notes_clipboard_pin">Pin the clipboard as a snippet</string>
     <string name="terminals_subtitle_none">No terminals on %1$s yet</string>
-    <string name="terminals_unavailable">Terminals show here once %1$s is connected. The ones already open keep running there.</string>
+    <string name="terminals_unavailable">Terminals show once %1$s is connected. Open ones keep running.</string>
     <string name="terminals_gate_message">Confirm it is you to see the terminals on this computer.</string>
     <string name="terminals_unlock">Unlock</string>
     <string name="terminal_start_timeout">Could not start a terminal on %1$s. Try again.</string>
@@ -987,7 +987,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_saving_title">Saving %1$s</string>
     <string name="files_saving_text">From %1$s</string>
     <string name="files_fell_back">The folder you chose isn\'t available; saved in Downloads.</string>
-    <string name="files_save_failed_full">%1$s could not be saved: not enough space on this device. It is kept so you can try again.</string>
+    <string name="files_save_failed_full">%1$s not saved: no space left. It is kept for a retry.</string>
     <string name="files_storage_free_up">Free up about %1$s, then try again.</string>
     <string name="files_saving_label">Saving…</string>
     <string name="files_unsaved_body_full">There wasn\'t enough space on this device. Free some up, then try again.</string>
@@ -1014,7 +1014,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notification_private_hidden">Private notification</string>
     <string name="settings_private_notifications">Show private contents on %1$s</string>
     <string name="settings_private_notifications_summary">Notifications Android marks private are sent without their text unless this is on</string>
-    <string name="bucket_listing_failed">DeskLink could not read the Bucket folder reliably just now. It looks again shortly; nothing is deleted meanwhile.</string>
+    <string name="bucket_listing_failed">Couldn\'t read the Bucket folder. Trying again; nothing is deleted.</string>
     <string name="accessibility_disclosure_title">Let DeskLink use Accessibility?</string>
     <string name="accessibility_disclosure_body">DeskLink\'s accessibility service lets a computer you paired control this device: it moves a pointer, taps, swipes and types, and can lock the screen.\n\nTo do that the service can see what is on this device\'s screen (the windows and the text field you are typing into) while it is on. It acts only on what a paired computer asks for, and only for the features you turned on in DeskLink\'s Settings. DeskLink does not store what it sees or send it anywhere.\n\nYou can turn it off at any time in Android\'s Accessibility settings.</string>
     <string name="accessibility_disclosure_agree">Agree</string>
@@ -1281,7 +1281,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_setup_title">Finish setting up</string>
     <string name="home_turn_on">Turn on</string>
     <string name="terminals_disconnected_title">%1$s isn\'t connected</string>
-    <string name="terminals_disconnected_message">Terminals show here once it\'s connected. The ones already open keep running there.</string>
+    <string name="terminals_disconnected_message">Terminals show once it\'s connected. Open ones keep running.</string>
     <string name="terminal_input_not_sent">Not sent: %1$s isn\'t connected.</string>
     <string name="terminals_load_failed_title">Couldn\'t load terminals</string>
     <string name="terminals_load_failed_message">%1$s didn\'t answer. Try again.</string>
