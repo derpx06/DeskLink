@@ -12,6 +12,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,6 +92,11 @@ private enum class Tone { Accent, Mint }
 private fun Chip(@DrawableRes icon: Int, label: String, phase: () -> Float, offset: Float, modifier: Modifier, tone: Tone = Tone.Accent, mono: Boolean = false) {
     val t = tokens
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // A slow float, a few dp up and down, each chip on its own period; none under "Remove animations".
+    val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
+    val floatY by androidx.compose.animation.core.rememberInfiniteTransition(label = "float").animateFloat(
+        -1f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(2800 + (offset * 1500).toInt(), easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "y",
+    )
     val (bg, fg) = when (tone) {
         Tone.Accent -> t.accentContainer to t.onAccentContainer
         Tone.Mint -> t.mint.copy(alpha = 0.18f).compositeOver(t.surface) to t.mintText
@@ -97,7 +104,7 @@ private fun Chip(@DrawableRes icon: Int, label: String, phase: () -> Float, offs
     Row(
         modifier
             .parallax(22.dp)
-            .graphicsLayer { val k = part(phase(), offset); alpha = k; translationY = with(density) { 10.dp.toPx() } * (1 - k) }
+            .graphicsLayer { val k = part(phase(), offset); alpha = k; translationY = with(density) { 10.dp.toPx() } * (1 - k) + if (reduced) 0f else with(density) { 4.dp.toPx() } * floatY }
             .height(40.dp)
             .background(t.surface, CircleShape)
             .border(1.dp, t.hairline, CircleShape)
@@ -278,6 +285,15 @@ private fun BoxScope.SceneControl(phase: () -> Float) {
             }
         }
     }
+    // The dashed link between the two chips, its dashes marching along (still under "Remove animations").
+    val still = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
+    val march by androidx.compose.animation.core.rememberInfiniteTransition(label = "march").animateFloat(
+        0f, -24f, androidx.compose.animation.core.infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "dash",
+    )
+    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = part(phase(), 0.5f, 0.3f) }) {
+        val path = Path().apply { moveTo(size.width * 0.22f, size.height * 0.26f); cubicTo(size.width * 0.05f, size.height * 0.62f, size.width * 0.55f, size.height * 0.5f, size.width * 0.76f, size.height * 0.80f) }
+        drawPath(path, DarkTokens.accent.copy(alpha = 0.55f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 8.dp.toPx()), if (still) 0f else march.dp.toPx())))
+    }
     Chip(R.drawable.sym_public, stringResource(R.string.ob_chip_wifi), phase, 0.4f, Modifier.align(Alignment.TopStart).offset(10.dp, 70.dp), Tone.Mint)
     Chip(R.drawable.sym_touchpad_mouse, stringResource(R.string.ob_chip_touchpad), phase, 0.6f, Modifier.align(Alignment.BottomEnd).offset((-8).dp, (-56).dp))
 }
@@ -316,6 +332,15 @@ private fun BoxScope.SceneTerminals(phase: () -> Float, still: Boolean) {
                     Box(Modifier.fillMaxWidth(line.width).height(6.dp).background(line.tone.copy(alpha = 0.85f), RoundedCornerShape(3.dp)))
                 }
             }
+        }
+        // The cursor after the last line blinks; it stays lit under "Remove animations".
+        val reducedMotion = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
+        val blink by androidx.compose.animation.core.rememberInfiniteTransition(label = "blink").animateFloat(
+            1f, 0f, androidx.compose.animation.core.infiniteRepeatable(tween(530, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "b",
+        )
+        Row(Modifier.height(18.dp).graphicsLayer { alpha = (shown.value - 5.5f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("$", style = org.desklink.mobile.ui.compose.DeskLinkType.monoSmall, color = DarkTokens.textDim)
+            Box(Modifier.size(width = 7.dp, height = 12.dp).graphicsLayer { alpha = if (reducedMotion) 1f else blink }.background(DarkTokens.accent, RoundedCornerShape(1.dp)))
         }
         val keys = (shown.value - 5f).coerceIn(0f, 1f)
         Row(Modifier.padding(top = 12.dp).graphicsLayer { alpha = keys }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

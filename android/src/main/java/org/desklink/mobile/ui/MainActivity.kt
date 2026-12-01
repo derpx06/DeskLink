@@ -16,6 +16,7 @@ import org.desklink.mobile.extensions.getParcelableCompat
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.PackageManager
@@ -489,7 +490,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     /** The screens a pairing passes through: the first-run permissions step (a desk may start the pairing while it is open), scan and compare codes. */
-    private fun isPairingRoute(route: String) = route == SETUP || route == SCAN || route == SHOW_CODE || route.startsWith(PAIR_PREFIX)
+    private fun isPairingRoute(route: String) = route == SETUP || route == CHOOSE || route == SCAN || route == SHOW_CODE || route.startsWith(PAIR_PREFIX)
 
     /** A pairing completed: the scan and pair screens go, anything else stays (the checklist may already be up, whichever finished first). */
     private fun settleAfterPairing() {
@@ -535,8 +536,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             val id = fresh.first()
             select(id)
             qrFlow.succeeded(id) // a QR pairing that completed: leaving the scan screen must not take it back
-            if (stack.any(::isPairingRoute)) settleAfterPairing()
+            val pairedHere = stack.any(::isPairingRoute)
+            if (pairedHere) settleAfterPairing()
             val name = paired.first { it.deviceId == id }.name
+            // The connected screen, over Home, for a pairing the person just did (not for a quiet restore).
+            if (pairedHere && stack.size == 1 && stack.first() == HOME) push(CONNECTED_PREFIX + Uri.encode(name))
             showFix(getString(R.string.pair_paired_with, name), getString(R.string.guide_see_what)) { push(GUIDE) }
             // Queued, not pushed: a desk's prompt, the pairing screens or the first-share question may be in front right now.
             if (needsPermissionsChecklist(this, name)) FirstRun.setChecklistPending(defaultPrefs, true)
@@ -619,7 +623,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     /** "Pair with a computer": the permissions step first on a first run, then the scan screen. */
-    private fun startPairing(pairedCount: Int) = push(if (FirstRun.showSetup(setupDone, pairedCount)) SETUP else SCAN)
+    private fun startPairing(pairedCount: Int) = push(if (FirstRun.showSetup(setupDone, pairedCount)) SETUP else CHOOSE)
 
     private fun markOnboardingSeen() {
         FirstRun.markSeen(defaultPrefs)
@@ -658,8 +662,19 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 FirstRun.markSetupDone(defaultPrefs)
                 setupDone = true
                 pop()
-                push(SCAN)
+                push(CHOOSE)
             }
+            route == CHOOSE -> org.desklink.mobile.ui.compose.screen.pairing.PairChooseScreen(
+                onScan = { push(SCAN) },
+                onType = { startActivity(Intent(this, org.desklink.mobile.ui.CustomDevicesActivity::class.java)) },
+                onShowCode = { push(SHOW_CODE) },
+                onBack = ::pop,
+            )
+            route.startsWith(CONNECTED_PREFIX) -> org.desklink.mobile.ui.compose.screen.pairing.PairSuccessScreen(
+                Uri.decode(route.removePrefix(CONNECTED_PREFIX)),
+                onHome = { resetTo(HOME) },
+                onAnother = { pop(); push(CHOOSE) },
+            )
             route == SCAN -> ScanRoute()
             route == SHOW_CODE -> ShowCodeRoute()
             route == DEVICES -> YourDevicesRoute()
@@ -1246,7 +1261,14 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onDispose { if (!isChangingConfigurations) qrFlow.leave { id -> DeskLinkApplication.getInstance().getDevice(id)?.isPaired == true } }
         }
         val flowState = qrFlow.state
-        ScanScreen(
+        val cameraBlocked = !(camera || granted) && org.desklink.mobile.helpers.PermissionRecovery.blocked(this, listOf(Manifest.permission.CAMERA)).isNotEmpty()
+        // No camera yet and nobody to pair with on this network: one line of why, then the question (the scan screen needs the camera or a list).
+        if (!(camera || granted) && nearby.isEmpty() && flowState is QrScanFlow.State.Scanning) org.desklink.mobile.ui.compose.screen.pairing.CameraPrimerScreen(
+            onAllow = { org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.CAMERA)) { request.launch(Manifest.permission.CAMERA) } },
+            onType = { startActivity(Intent(this, org.desklink.mobile.ui.CustomDevicesActivity::class.java)) },
+            onBack = ::pop,
+            blocked = cameraBlocked,
+        ) else ScanScreen(
             nearby = nearby,
             camera = camera || granted,
             cameraBlocked = !(camera || granted) && org.desklink.mobile.helpers.PermissionRecovery.blocked(this, listOf(Manifest.permission.CAMERA)).isNotEmpty(),
@@ -1929,6 +1951,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         fun messageDue(now: Long, last: Long, every: Long): Boolean = now - last >= every
         private const val HOME = "home"
         private const val SCAN = "scan"
+        private const val CHOOSE = "pair_choose"
+        private const val CONNECTED_PREFIX = "connected/"
         private const val SHOW_CODE = "show-code"
         private const val DEVICES = "devices"
         private const val SETTINGS = "settings"

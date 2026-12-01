@@ -127,17 +127,9 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val words: @Composable (Modifier) -> Unit = { m ->
                 Column(m.padding(horizontal = 8.dp)) {
-                    // Two lines: the second in the accent, as the mockup has it.
+                    // Two lines: the second in italic and the accent, as the mockup has it.
                     val lines = stringResource(R.string.welcome_title).split("\n")
-                    Text(
-                        androidx.compose.ui.text.buildAnnotatedString {
-                            append(lines.first())
-                            lines.drop(1).forEach { append("\n"); withStyle(androidx.compose.ui.text.SpanStyle(color = t.accentText)) { append(it) } }
-                        },
-                        style = DeskLinkType.hero.copy(fontSize = 38.sp, lineHeight = 40.sp, letterSpacing = (-1).sp),
-                        color = t.text,
-                        modifier = Modifier.semantics { heading() },
-                    )
+                    org.desklink.mobile.ui.compose.screen.onboarding.SerifHeadline(lines.first() + "\n", lines.drop(1).joinToString("\n"), size = 46.sp)
                     Text(stringResource(R.string.welcome_body), style = DeskLinkType.lede, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
                     // Where the code is: the step people get stuck on. Numbered lines under one heading.
                     Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

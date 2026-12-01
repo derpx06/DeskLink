@@ -205,7 +205,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 val c = TourPages[p]
                 Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                     Text(stringResource(c.kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.reveal(0, after = 120))
-                    Text(stringResource(c.title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.reveal(1, after = 120).padding(top = 6.dp).semantics { heading() })
+                    SerifHeadline(stringResource(c.title), "", size = 38.sp, modifier = Modifier.reveal(1, after = 120).padding(top = 6.dp))
                     Text(stringResource(c.body), modifier = Modifier.reveal(2, after = 120).padding(top = 10.dp), style = org.desklink.mobile.ui.compose.DeskLinkType.lede, color = t.textDim)
                 }
             }

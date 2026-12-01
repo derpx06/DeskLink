@@ -1,6 +1,41 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.legacy
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import org.desklink.mobile.ui.compose.Atmosphere
+import org.desklink.mobile.ui.compose.PrimaryButton
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
+import org.desklink.mobile.ui.compose.screen.onboarding.GeistMonoFamily
+import org.desklink.mobile.ui.compose.screen.onboarding.SerifHeadline
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,7 +93,11 @@ fun checkHost(text: String, existing: List<String>, editingIndex: Int): HostChec
     return HostCheck.Ok(host)
 }
 
-/** "Custom device list": the addresses typed in by hand, one flat row each (tap edits, the bin removes with an Undo), and the add button. */
+/**
+ * "Type its address": a serif headline, one field with a focus ring (mono, 20 sp), the saved addresses as pills under it (tap one to
+ * edit it, the bin removes with an Undo) and a Connect pill. The checks are [checkHost]'s, as before: the words for a wrong address sit
+ * under the field and nothing is saved.
+ */
 @Composable
 fun CustomDevicesScreen(
     rows: List<CustomHostRow>,
@@ -67,40 +106,78 @@ fun CustomDevicesScreen(
     onSave: (editingIndex: Int, host: String) -> Unit,
     onDelete: (index: Int) -> Unit,
 ) {
-    // -2 = no dialog, -1 = adding, n = editing the n-th.
-    var dialog by rememberSaveable { mutableStateOf(-2) }
-    DeskScreenFrame(
-        title = stringResource(R.string.custom_devices_settings),
-        onBack = onBack,
-        overlay = {
-            DeskSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 88.dp))
-            DeskExtendedFab(stringResource(R.string.add_device_dialog_title), R.drawable.sym_add, { dialog = -1 }, Modifier.align(Alignment.BottomEnd).padding(16.dp))
-        },
-    ) {
-        if (rows.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.custom_device_list_help), color = tokens.textDim, fontSize = 16.sp, lineHeight = 24.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val t = tokens
+    // -1 = adding, n = editing the n-th saved address.
+    var editing by rememberSaveable { mutableStateOf(-1) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<Int?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    val existing = rows.map { it.address }
+    val connect = {
+        when (val check = checkHost(text, existing, editing)) {
+            is HostCheck.Ok -> { onSave(editing, check.host); text = ""; editing = -1; error = null }
+            HostCheck.Unchanged -> { text = ""; editing = -1; error = null }
+            is HostCheck.Bad -> error = check.message
+        }
+    }
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+        Atmosphere()
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize().screenTopPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).background(t.surface, CircleShape).border(1.dp, t.hairline, CircleShape)) {
+                Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.ob_back), tint = t.text)
             }
-        } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
-                itemsIndexed(rows, key = { _, r -> r.address }) { i, row ->
-                    GroupRow(
-                        title = row.address,
-                        subtitle = row.status,
-                        plain = true,
-                        onClick = { dialog = i },
-                        trailing = {
-                            IconButton(onClick = { onDelete(i) }, Modifier.size(48.dp)) {
-                                Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.remove_named, row.address), tint = tokens.textDim)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Spacer(Modifier.height(4.dp))
+                SerifHeadline(stringResource(R.string.type_address_title_a), stringResource(R.string.type_address_title_b), size = 48.sp)
+                Text(stringResource(R.string.type_address_body), style = DeskLinkType.lede, color = t.textDim)
+                // The field: a 2 dp accent ring and a soft halo while it has the keyboard.
+                val shape = RoundedCornerShape(24.dp)
+                Box(
+                    Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 68.dp)
+                        .then(if (focused) Modifier.border(6.dp, t.accent.copy(alpha = 0.14f), RoundedCornerShape(30.dp)).padding(6.dp) else Modifier.padding(6.dp))
+                        .background(t.surface, shape).border(if (focused) 2.dp else 1.dp, if (error != null) t.red else if (focused) t.accent else t.hairline, shape)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    val style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = t.text)
+                    val hint = stringResource(R.string.add_device_hint)
+                    BasicTextField(
+                        value = text, onValueChange = { text = it; error = null }, singleLine = true, textStyle = style,
+                        cursorBrush = SolidColor(t.accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { connect() }),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
+                        decorationBox = { inner ->
+                            Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.CenterStart) {
+                                if (text.isEmpty()) Text(hint, style = style.copy(color = t.textDim))
+                                inner()
                             }
                         },
                     )
                 }
+                error?.let { Text(stringResource(it), style = DeskLinkType.meta, color = t.red, modifier = Modifier.padding(horizontal = 4.dp)) }
+                // Saved addresses: tap to edit, the bin removes.
+                rows.forEachIndexed { i, row ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (i == editing) t.accentContainer else t.surface2, RoundedCornerShape(28.dp))
+                            .clickable(role = Role.Button) { editing = i; text = row.address; error = null }.padding(start = 20.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(row.address, style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 14.sp, color = t.text))
+                            Text(row.status, style = DeskLinkType.meta, color = t.textDim)
+                        }
+                        IconButton(onClick = { onDelete(i) }, Modifier.size(48.dp)) {
+                            Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.remove_named, row.address), tint = t.textDim)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                PrimaryButton(stringResource(R.string.type_address_connect), connect, Modifier.fillMaxWidth(), enabled = text.isNotBlank())
+                DeskSnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).offset(y = (-72).dp))
             }
         }
-    }
-    if (dialog != -2) {
-        AddressDialog(editing = dialog, rows = rows, onSave = { onSave(dialog, it); dialog = -2 }, onCancel = { dialog = -2 })
     }
 }
 

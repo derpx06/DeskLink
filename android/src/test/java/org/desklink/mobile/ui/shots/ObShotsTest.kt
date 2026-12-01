@@ -48,6 +48,13 @@ import org.robolectric.annotation.GraphicsMode
 abstract class ObShots : ShotTest() {
     private val state = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL)))
     @Test fun welcome() = shoot("ob-welcome") { WelcomeScreen(onPair = {}, onSettings = {}, onShowCode = {}) }
+    @Test fun choose() = shoot("ob-choose") { org.desklink.mobile.ui.compose.screen.pairing.PairChooseScreen({}, {}, {}, {}) }
+    @Test fun primer() = shoot("ob-primer") { org.desklink.mobile.ui.compose.screen.pairing.CameraPrimerScreen({}, {}, {}) }
+    @Test fun success() = shoot("ob-success") { org.desklink.mobile.ui.compose.screen.pairing.PairSuccessScreen("arch-desk", {}, {}) }
+    @Test fun typeAddress() = shoot("ob-type-address") { org.desklink.mobile.ui.compose.screen.legacy.CustomDevicesScreen(listOf(org.desklink.mobile.ui.compose.screen.legacy.CustomHostRow("192.168.1.20", "Pinged in 4 milliseconds")), androidx.compose.material3.SnackbarHostState(), {}, { _, _ -> }, {}) }
+    @Test fun accessGuide() = shoot("ob-access-guide") { org.desklink.mobile.ui.compose.screen.onboarding.AccessibilityGuideScreen(false, {}, {}, {}) }
+    @Test fun setupSheet() = shoot("ob-setup-sheet") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tokens.surface2)) { org.desklink.mobile.ui.compose.screen.onboarding.SetupStepsContentForShot(rows) } }
+    @Test fun devicesSheet() = shoot("ob-devices-sheet") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tokens.surface2)) { org.desklink.mobile.ui.compose.screen.devices.YourDevicesSheetContent(listOf(dev("a", "arch-desk", PeerKind.DESKTOP, DeviceConnection.LOCAL, 8, 12), dev("b", "Pixel 9", PeerKind.PHONE, DeviceConnection.OFFLINE, null, 0)), {}) } }
     @Test fun glance() = shoot("ob-glance") { GlanceScreen(onStart = {}, onSkip = {}) }
     @Test fun tour1() = shoot("ob-tour-1") { OnboardingScreen(0, {}, paired = false, onFinish = {}, onSkip = {}) }
     @Test fun tour3() = shoot("ob-tour-3") { OnboardingScreen(2, {}, paired = false, onFinish = {}, onSkip = {}) }
