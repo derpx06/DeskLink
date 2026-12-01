@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.shadow
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.LocalReducedMotion
@@ -135,7 +136,7 @@ fun EditorToolbar(tools: List<EditorTool>, modifier: Modifier = Modifier, frost:
     val shape = RoundedCornerShape(26.dp)
     CappedFontScale(1f) {
         Row(
-            modifier.fillMaxWidth().widthIn(max = 720.dp).height(56.dp).frosted(frost, shape)
+            modifier.fillMaxWidth().widthIn(max = 720.dp).height(56.dp).shadow(10.dp, shape, clip = false).frosted(frost, shape)
                 .horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

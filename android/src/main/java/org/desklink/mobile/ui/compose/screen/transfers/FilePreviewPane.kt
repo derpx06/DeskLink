@@ -5,6 +5,7 @@ import org.desklink.mobile.ui.compose.screenTopPadding
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,7 @@ fun FilePreviewPane(record: TransferRecord?, deskName: String, revision: Int, ac
     Box(modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
         androidx.compose.animation.Crossfade(record, animationSpec = androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.components.rememberReducedMotion()) 90 else 220), label = "file-pane") { r ->
             if (r == null) {
-                DetailPane(Modifier.fillMaxSize()) {
+                SurfaceDetail {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         EmptyState(R.drawable.sym_folder, stringResource(R.string.files_select_title), stringResource(R.string.files_select_body))
                     }
@@ -80,18 +81,20 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
     val desk = record.deviceName.ifBlank { deskName }
     val whenText = DateUtils.formatDateTime(LocalContext.current, record.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
     val unavailable = preview.missing || preview.notAllowed
-    DetailPane(Modifier.fillMaxSize()) {
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
+    SurfaceDetail {
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(record.name, style = DeskLinkType.paneTitle, color = t.text, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
-            Text(
+            // Size and date as one mono chip.
+            org.desklink.mobile.ui.compose.screen.tabs.MonoChip(
                 when {
                     preview.missing -> stringResource(R.string.transfers_missing)
                     preview.notAllowed -> stringResource(R.string.transfers_not_allowed)
-                    else -> stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size) + " \u00b7 " + whenText
+                    else -> whenText
                 },
-                style = DeskLinkType.paneMeta.copy(fontFeatureSettings = "tnum"), color = if (unavailable) t.red else t.textDim,
+                Modifier.align(Alignment.Start),
             )
+            if (!unavailable) Text(stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size), style = DeskLinkType.paneMeta, color = t.textDim)
         }
         // The pane can be put away: the list then has no file open, and a tap on a row opens one again.
         onClose?.let { close ->
@@ -114,14 +117,22 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
                 else -> Icon(painterResource(if (preview.missing) R.drawable.sym_broken_image else iconFor(kind)), contentDescription = null, tint = kindGlyphTint(kind), modifier = Modifier.size(64.dp))
             }
         }
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        // Open / Share / Open with / Remove: four tiles in a row.
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val each = Modifier.weight(1f)
             if (!unavailable) {
-                PaneButton(stringResource(R.string.files_preview_open), { actions.onOpen(record) }, kind = PaneButtonKind.INVERSE)
-                PaneButton(stringResource(R.string.transfers_share), { actions.onShare(record) })
-                PaneButton(stringResource(R.string.transfers_open_with), { actions.onOpenWith(record) }, kind = PaneButtonKind.TEXT)
+                org.desklink.mobile.ui.compose.screen.tabs.ActionTile(R.drawable.sym_open_in_new, stringResource(R.string.files_preview_open), { actions.onOpen(record) }, each)
+                org.desklink.mobile.ui.compose.screen.tabs.ActionTile(R.drawable.sym_share, stringResource(R.string.transfers_share), { actions.onShare(record) }, each)
+                org.desklink.mobile.ui.compose.screen.tabs.ActionTile(R.drawable.sym_download, stringResource(R.string.transfers_open_with), { actions.onOpenWith(record) }, each)
             }
-            PaneButton(stringResource(R.string.transfers_remove), { actions.onRemove(record) }, kind = PaneButtonKind.TEXT)
+            org.desklink.mobile.ui.compose.screen.tabs.ActionTile(R.drawable.sym_delete, stringResource(R.string.transfers_remove), { actions.onRemove(record) }, each, danger = true)
         }
     }
+}
+
+/** The preview's surface: a 24 dp surface with a hairline, 20 inside, 14 between its blocks (no glass). */
+@Composable
+private fun SurfaceDetail(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(Modifier.fillMaxSize().clip(shape).background(tokens.surface).border(1.dp, tokens.hairline, shape).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
 }

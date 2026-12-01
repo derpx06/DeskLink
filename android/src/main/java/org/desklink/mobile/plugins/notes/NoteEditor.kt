@@ -392,12 +392,12 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     ) { Text(look.icon, style = DeskLinkType.editorH2) }
                 }
                 Box(Modifier.weight(1f).padding(horizontal = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle, color = t.textDim)
+                    if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.serif), color = t.textDim)
                     BasicTextField(
                         value = title,
                         onValueChange = { title = it.replace("\n", "").take(Shelf.MAX_NOTE_TITLE_CHARS); dirty = true },
                         readOnly = readOnly,
-                        textStyle = look.style(DeskLinkType.editorTitle).copy(color = t.text),
+                        textStyle = look.style(DeskLinkType.editorTitle.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.serif)).copy(color = t.text),
                         cursorBrush = SolidColor(t.accent),
                         // Next goes on to the body instead of inserting a line break the title does not allow.
                         singleLine = true,

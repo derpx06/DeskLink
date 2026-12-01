@@ -137,7 +137,7 @@ internal fun chrome(): ChromeColors {
 }
 
 private val ButtonShape = RoundedCornerShape(12.dp)
-private val BarShape = RoundedCornerShape(16.dp)
+private val BarShape = RoundedCornerShape(24.dp)
 
 /**
  * The desk screen's flat bars over the picture: back, name and latency top left; End top right; the notice while the
@@ -255,7 +255,7 @@ fun DeskControls(
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
-                                Modifier.heightIn(min = 44.dp).background(c.endFill, ButtonShape).padding(horizontal = 16.dp),
+                                Modifier.heightIn(min = 44.dp).background(c.endFill, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -360,10 +360,10 @@ private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boo
         if (extend) ExtendTag()
         if (live && !extend) Text(stringResource(R.string.remote_live_badge), style = org.desklink.mobile.ui.compose.DeskLinkType.micro.copy(fontWeight = FontWeight.Bold), color = c.live, maxLines = 1, softWrap = false)
         // The name is never cut: it takes two lines where it must (a hyphenated name breaks at its hyphen).
-        Text(deviceName, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontFamily = org.desklink.mobile.ui.compose.MonoFamily, fontWeight = FontWeight.SemiBold), maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        Text(deviceName, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.serif, fontWeight = FontWeight.Normal, fontSize = 18.sp, lineHeight = 22.sp), maxLines = 2, modifier = Modifier.weight(1f, fill = false))
         if (!bigText) {
             rttMs?.let {
-                Text(ltrRun(stringResource(R.string.home_meta_rtt, it.toInt())), style = org.desklink.mobile.ui.compose.DeskLinkType.micro.copy(fontFamily = org.desklink.mobile.ui.compose.MonoFamily), color = c.dim, maxLines = 1, softWrap = false)
+                Text(ltrRun(stringResource(R.string.home_meta_rtt, it.toInt())), style = org.desklink.mobile.ui.compose.DeskLinkType.micro.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.mono, letterSpacing = 1.sp), color = c.dim, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -458,7 +458,7 @@ private fun ExtendTag() {
     }
 }
 
-private val SegmentShape = RoundedCornerShape(10.dp)
+private val SegmentShape = androidx.compose.foundation.shape.CircleShape
 
 /** A flat bar over the picture: the page colour at 90 % with a hairline, so it reads on any desktop. */
 @Composable
@@ -555,7 +555,7 @@ internal fun ToolChip(@DrawableRes icon: Int, description: String, enabled: Bool
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(36.dp).background(if (selected) c.selected else c.button, ButtonShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).background(if (selected) c.selected else c.button, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = null, tint = if (selected) c.onSelected else if (enabled) c.ink else c.off, modifier = Modifier.size(20.dp))
         }
     }
@@ -640,7 +640,7 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condens
             // Drawn 4 dp in from the 48 dp touch height, so the bar's rounded end does not cut its corner.
             .drawBehind {
                 val inset = 4.dp.toPx()
-                drawRoundRect(c.well, Offset(0f, inset), Size(size.width, size.height - 2 * inset), CornerRadius(12.dp.toPx()))
+                drawRoundRect(c.well, Offset(0f, inset), Size(size.width, size.height - 2 * inset), CornerRadius(20.dp.toPx()))
             }
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,

@@ -234,6 +234,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="welcome_show_code">Show my code</string>
     <string name="welcome_pair">Pair with a computer</string>
     <string name="home_screen_sub">See it and control it</string>
+    <string name="appearance_background">Background</string>
+    <string name="appearance_background_summary">Paper, midnight (dark only) or a hint of your accent.</string>
+    <string name="appearance_background_paper">Paper</string>
+    <string name="appearance_background_midnight">Midnight</string>
+    <string name="appearance_background_tinted">Tinted</string>
     <string name="scan_title">Scan the code</string>
     <string name="scan_torch_on">Turn the flashlight on</string>
     <string name="scan_torch_off">Turn the flashlight off</string>
@@ -848,6 +853,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_not_now">Not now</string>
     <string name="bucket_hero_title">One place for anything you want on %1$s</string>
     <string name="bucket_offered_title">%1$s turned on the Bucket</string>
+    <string name="bucket_recent">Recently used</string>
+    <string name="bucket_all">All files</string>
     <string name="bucket_used_of">%1$s of %2$s</string>
     <string name="bucket_hero_body">One shared folder, the same here and on %1$s.</string>
     <string name="bucket_pick_hint">Android asks once: pick Documents/DeskLink Bucket.</string>
@@ -1482,6 +1489,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ask_on_phone">Ask on phone</string>
     <string name="ask_on_computer">Ask on computer</string>
     <string name="trusted_allow_all_summary">Find computers on any network</string>
+    <string name="settings_needs_ok">Needs your OK</string>
+    <string name="settings_perm_hint">Allow only what you use.</string>
+    <string name="settings_allowed_count">%1$d allowed</string>
+    <string name="settings_desk_allows">%1$s allows it</string>
     <string name="ask_short">Ask</string>
     <string name="settings_control_desk">Control %1$s</string>
     <string name="ask_again">Ask again</string>
