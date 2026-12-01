@@ -41,6 +41,13 @@ abstract class BucketTilesShots : ShotTest() {
         BucketEngine.setViewsForTest(mapOf("d1" to BucketView("d1", "tree", Phase.UP_TO_DATE, items, emptyList(), System.currentTimeMillis() - 180_000, 1_300_000, false, false, null, null, false)))
         shoot("bucket-tiles") { BucketUi(compose.activity, isConnected = { true }, commands = commands).Screen("d1", onBack = {}) }
     }
+
+    /** Six or more tiles at the top level: the "Recently used" section (the three newest files) shows above "All files". */
+    @Test fun recentlyUsed() {
+        fun item(i: Int) = BucketItem("file-$i.pdf", 1_000_000L * i, 1_000L * i, null, BucketItem.State.SYNCED, null, path = "file-$i.pdf", dir = false)
+        BucketEngine.setViewsForTest(mapOf("d1" to BucketView("d1", "tree", Phase.UP_TO_DATE, (1..7).map(::item), emptyList(), System.currentTimeMillis() - 180_000, 28_000_000, false, false, null, null, false)))
+        shoot("bucket-recent") { BucketUi(compose.activity, isConnected = { true }, commands = commands).Screen("d1", onBack = {}) }
+    }
 }
 
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w412dp-h900dp-xxhdpi")

@@ -613,6 +613,24 @@ class BucketUi(
                     }
                 }
             }
+            // Recently used: the three newest files of the top level, once there are enough tiles for a list to need one.
+            val recent = if (path.isEmpty() && tiles.size >= 6) tiles.filter { !it.item.dir }.sortedByDescending { it.item.mtime }.take(3) else emptyList()
+            if (recent.isNotEmpty()) {
+                item(key = "recent-head", span = { GridItemSpan(maxLineSpan) }) {
+                    org.desklink.mobile.ui.compose.screen.tabs.MicroLabel(stringResource(R.string.bucket_recent), Modifier.padding(start = 4.dp, top = 8.dp))
+                }
+                items(recent, key = { "recent/" + it.item.path }) { tile ->
+                    Tile(
+                        tile, desk, deviceId, selected = tile.item.path in selected, selecting = selected.isNotEmpty(),
+                        onMenu = { menuFor = tile.item }, onResolve = { resolving = tile.item },
+                        onOpenFile = { tapFile(tile.item, scope, onPreview = { previewFor = it }, onNotYet = { notYet = it }) },
+                        onOpenFolder = { onOpen(tile.item.path) }, onToggle = { onSelect(tile.item.path) },
+                    )
+                }
+                item(key = "all-head", span = { GridItemSpan(maxLineSpan) }) {
+                    org.desklink.mobile.ui.compose.screen.tabs.MicroLabel(stringResource(R.string.bucket_all), Modifier.padding(start = 4.dp, top = 8.dp))
+                }
+            }
             items(tiles, key = { it.item.path }) { tile ->
                 Tile(
                     tile, desk, deviceId, selected = tile.item.path in selected, selecting = selected.isNotEmpty(),
