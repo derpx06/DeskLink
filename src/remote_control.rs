@@ -448,6 +448,7 @@ pub fn show_remote_control_dialog(
     let overlay = gtk::Overlay::builder().child(&picture).build();
     overlay.add_overlay(&loading);
     overlay.add_overlay(&keys_revealer);
+    let keys_pill = keys_revealer.downgrade();
     {
         let hover = Rc::new(Cell::new(false));
         let pill = gtk::EventControllerMotion::new();
@@ -631,6 +632,11 @@ pub fn show_remote_control_dialog(
                         link_ready.set(view.feature_transport_ready);
                         link_quiet.set(view.quiet);
                         title.set_title(&view.name);
+                        // Back, Home and Recents are a phone's own keys: a computer has none, and
+                        // its handover says so (it lacks the mobile halves, such as unlock approval).
+                        if let Some(keys) = keys_pill.upgrade() {
+                            keys.set_visible(!view.lacks("unlock.approve"));
+                        }
                         if let Some(kind) = kind.upgrade() {
                             kind.set_icon_name(Some(crate::window::device_type_icon(
                                 &view.device_type,
