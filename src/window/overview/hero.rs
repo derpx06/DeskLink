@@ -99,11 +99,8 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
         .build();
-    let name = gtk::Label::builder()
-        .label(&device.name)
-        .xalign(0.0)
-        .css_classes(["dl-band-name"])
-        .build();
+    // The page's one serif title: the device name, its last word in the accent.
+    let name = crate::window::ui_kit::serif_title(&device.name, "dl-band-name");
     info.append(&name);
     let pill = crate::window::ui_kit::status_pill(words.status, words.word);
     // The line above the grid already says "Connecting to ..., setting up a

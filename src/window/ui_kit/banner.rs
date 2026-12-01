@@ -291,13 +291,14 @@ pub(crate) fn empty_state_sized(
     state
 }
 
-/// The ONE action of an empty state: a filled pill under the words.
+/// The ONE action of an empty state: a tonal pill under the words (the
+/// page's filled button is the one in its header).
 pub(crate) fn empty_action(
     state: &EmptyState,
     label: &str,
     on_click: impl Fn(&gtk::Button) + 'static,
 ) -> gtk::Button {
-    let action = button(ButtonKind::Primary, label, None);
+    let action = button(ButtonKind::Tonal, label, None);
     action.set_halign(gtk::Align::Center);
     action.connect_clicked(move |b| on_click(b));
     state.root.append(&action);

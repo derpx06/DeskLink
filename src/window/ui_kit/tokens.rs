@@ -233,9 +233,9 @@ fn look() -> Theme {
 /// Neutral's own shell tokens (plain greys: no mango, no accent): the wash
 /// from a faintly lighter top left to the deepest corner, and the panel.
 pub(crate) const NEUTRAL: &[(&str, &str, &str)] = &[
-    ("dl_panel", "#ffffff", "#1c1d20"),
-    ("dl_window_tint", "#f3f3f4", "#1e1e21"),
-    ("dl_window_tint_2", "#e8e8ea", "#0e0e11"),
+    ("dl_panel", "#F7F5F2", "#121110"),
+    ("dl_window_tint", "#EFECE7", "#0D0C0B"),
+    ("dl_window_tint_2", "#EFECE7", "#0D0C0B"),
 ];
 
 /// Mango (`docs/DESIGN-TOKENS.md`): replaces the neutral value of a token
@@ -627,7 +627,15 @@ pub(crate) fn value_th(
     contrast: bool,
 ) -> Option<&'static str> {
     let matched = theme == Theme::System;
-    let choice = if matched { "system" } else { choice };
+    // Ultramarine wins unless "Match system look" is on: only then does
+    // "system" mean GNOME's accent.
+    let choice = if matched {
+        "system"
+    } else if choice == "system" {
+        "ultramarine"
+    } else {
+        choice
+    };
     if !contrast {
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
             let set = super::accent::tokens(choice, dark).or_else(|| {

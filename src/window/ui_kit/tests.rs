@@ -837,7 +837,7 @@ fn the_scales_are_the_designs() {
     assert_eq!(WEIGHTS, [400, 500, 600, 650, 700]);
     assert_eq!(
         FONT_PX,
-        [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0, 44.0]
+        [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0, 44.0, 56.0]
     );
     // The kit's buttons are pills (the owner asked for rounder buttons and
     // switches), tiles and banners 10, cards 14.

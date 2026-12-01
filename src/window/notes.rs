@@ -1663,11 +1663,7 @@ impl Page {
             "No notes yet",
             "Notes you write here also appear on your device, and the other way round.",
         );
-        let first = ui_kit::button(
-            ButtonKind::Primary,
-            "New note",
-            Some("desklink-add-symbolic"),
-        );
+        let first = ui_kit::button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
         first.set_halign(gtk::Align::Center);
         blank.root.append(&first);
 

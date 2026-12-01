@@ -438,7 +438,7 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
         buttons.append(&later);
     }
     let on = ui_kit::button(
-        ButtonKind::Primary,
+        ButtonKind::Tonal,
         "Turn on the Bucket",
         Some("desklink-directory-sync-symbolic"),
     );

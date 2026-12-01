@@ -20,6 +20,7 @@
 
 pub(crate) mod accent;
 pub(crate) mod banner;
+pub(crate) mod device_art;
 pub(crate) mod empty_scenes;
 pub(crate) mod file_row;
 pub(crate) mod grid;
@@ -689,11 +690,10 @@ pub(crate) fn card_header(title: &str, subtitle: &str, end: Option<&gtk::Widget>
     head
 }
 
-/// A serif page title with its last word in the accent, italic: the one
-/// Pango-markup title of a page (`DESKTOP-SPEC` 13.3). The accent is read from
-/// the tokens and re-read when the style changes. Roman text alone when the
-/// title is a single word that should not be italic is not offered: pass the
-/// whole title and the last word becomes the accent word.
+/// A serif page title. With two words or more the last one is the accent
+/// word, italic in `dl_accent_text`; one word stays roman (`DESKTOP-SPEC`
+/// 13.3, the canvas). The accent is read from the tokens and re-read when the
+/// style changes ([`set_serif_title`] changes the text later).
 pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
     let label = gtk::Label::builder()
         .xalign(0.0)
@@ -702,35 +702,37 @@ pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
         .accessible_role(gtk::AccessibleRole::Heading)
         .build();
     label.update_property(&[gtk::accessible::Property::Level(1)]);
-    let text = text.to_string();
-    let apply = {
-        let text = text.clone();
-        move |label: &gtk::Label| {
-            let manager = adw::StyleManager::default();
-            let accent = tokens::value(
-                "dl_accent_text",
-                manager.is_dark(),
-                manager.is_high_contrast(),
-            )
-            .unwrap_or("#3B47D1");
-            let (head, word) = match text.trim_end().rsplit_once(' ') {
-                Some((head, word)) => (format!("{} ", glib::markup_escape_text(head)), word),
-                None => (String::new(), text.trim_end()),
-            };
-            label.set_markup(&format!(
-                "{head}<i><span foreground=\"{accent}\">{}</span></i>",
-                glib::markup_escape_text(word)
-            ));
-        }
-    };
-    apply(&label);
+    set_serif_title(&label, text);
     let weak = label.downgrade();
     adw::StyleManager::default().connect_dark_notify(move |_| {
         if let Some(label) = weak.upgrade() {
-            apply(&label);
+            // The text is kept in the name so a restyle can redraw it.
+            let text = label.widget_name().to_string();
+            set_serif_title(&label, &text);
         }
     });
     label
+}
+
+/// Sets the text of a [`serif_title`] label (and keeps it for a restyle).
+pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
+    label.set_widget_name(text);
+    let manager = adw::StyleManager::default();
+    let accent = tokens::value(
+        "dl_accent_text",
+        manager.is_dark(),
+        manager.is_high_contrast(),
+    )
+    .unwrap_or("#3B47D1");
+    let text = text.trim_end();
+    match text.rsplit_once(' ') {
+        Some((head, word)) => label.set_markup(&format!(
+            "{} <i><span foreground=\"{accent}\">{}</span></i>",
+            glib::markup_escape_text(head),
+            glib::markup_escape_text(word)
+        )),
+        None => label.set_markup(&glib::markup_escape_text(text)),
+    }
 }
 
 /// A section header: 13/600 dim, a level 2 heading for screen readers.

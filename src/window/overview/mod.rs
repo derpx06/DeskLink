@@ -28,8 +28,7 @@ use super::{
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DesktopSession, DeviceStatus, DeviceView};
 use crate::device_links::packet::{
-    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS_REQUEST,
-    PACKET_TYPE_SHARE_REQUEST,
+    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_SHARE_REQUEST,
 };
 use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;

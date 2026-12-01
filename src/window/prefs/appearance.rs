@@ -813,7 +813,12 @@ fn open_picker(button: &gtk::CheckButton) {
 /// "Accent colour": the swatches, a note for high contrast and a Preview.
 pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     follow_style();
-    let current = accent::choice();
+    // "System" is the Match-system-look switch's job; the default pick is Ultramarine.
+    let current = match accent::choice().as_str() {
+        "system" => "ultramarine".to_string(),
+        other => other.to_string(),
+    };
+    let current = current.as_str();
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .build();
@@ -827,7 +832,7 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     swatches.set_margin_top(8);
     swatches.update_property(&[gtk::accessible::Property::Label("Accent colour")]);
     let mut first: Option<gtk::CheckButton> = None;
-    for swatch in accent::SWATCHES {
+    for swatch in accent::SWATCHES.iter().filter(|s| s.id != "system") {
         let id = swatch.id;
         let area = gtk::DrawingArea::builder()
             .content_width((DISC + 2.0 * RING) as i32)

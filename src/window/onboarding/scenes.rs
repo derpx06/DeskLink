@@ -18,7 +18,7 @@ pub(super) fn glance_page(
         .valign(gtk::Align::Center)
         .build();
     words.append(&label(GLANCE_KICKER, &["ob-kicker"]));
-    let heading = label(GLANCE_TITLE, &["ob-title"]);
+    let heading = crate::window::ui_kit::serif_title(GLANCE_TITLE, "ob-title");
     heading.set_accessible_role(gtk::AccessibleRole::Heading);
     heading.update_property(&[gtk::accessible::Property::Level(1)]);
     words.append(&heading);
@@ -165,7 +165,7 @@ pub(super) fn words_box(kicker: &str, title: &str, body: &str) -> gtk::Box {
         .spacing(8)
         .build();
     words.append(&label(kicker, &["ob-kicker"]));
-    let heading = label(title, &["ob-title"]);
+    let heading = crate::window::ui_kit::serif_title(title, "ob-title");
     heading.set_accessible_role(gtk::AccessibleRole::Heading);
     heading.update_property(&[gtk::accessible::Property::Level(1)]);
     words.append(&heading);

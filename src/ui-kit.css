@@ -643,11 +643,8 @@ popover.dl-player-pop > contents { border-radius: 24px; padding: 4px; }
   padding: 24px;
 }
 /* The phone's name uses the normal app font, only larger. */
-.dl-device-card .dl-band-name {
-  font-size: 2em;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
+.dl-device-card .dl-band-name { font-size: 2em; font-weight: 700; letter-spacing: -0.01em; }
+.dl-device-card .dl-band-name.dl-serif { font-size: 4em; font-weight: 400; line-height: 1; letter-spacing: -0.02em; }
 /* The percentage is the UI face, bold, 20 px. */
 .dl-device-card .battery-percent { font-size: 1.43em; font-weight: 700; }
 /* The music: a glass card. */
@@ -761,3 +758,10 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-now-playing button.play-button { background-color: @dl_inverse; color: @dl_on_inverse; }
 /* The About dialog's version pill: neutral, not an accent block. */
 .app-version { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
+
+/* ── The setup card: the "finish setting up" notice is a plain card with an
+ * accent square, not an amber banner (the warning colour is for failures). ── */
+.dl-banner.warn { background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-banner.warn .dl-banner-icon { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-banner.warn .dl-banner-detail { color: @dl_text_dim; }
+.dl-dialog-title { font-size: 2em; line-height: 1.1; }

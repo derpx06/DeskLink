@@ -501,8 +501,9 @@ impl Sidebar {
                 row.set_header(Some(&heading));
             });
         }
+        // Tonal: a page's one filled button is its own (`DESKTOP-SPEC`).
         let send = button(
-            ButtonKind::Primary,
+            ButtonKind::Tonal,
             "Send files",
             Some("desklink-upload-file-symbolic"),
         );
@@ -957,17 +958,14 @@ impl Sidebar {
         if words.status == super::ui_kit::Status::Err {
             glyph.add_css_class("off");
         }
-        glyph.append(
-            &gtk::Image::builder()
-                .icon_name(device_type_icon(&device.device_type))
-                .pixel_size(18)
-                .halign(gtk::Align::Center)
-                .valign(gtk::Align::Center)
-                .hexpand(true)
-                .vexpand(true)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
+        glyph.append(&{
+            let art = super::ui_kit::device_art::device_art(&device.device_type, 24);
+            art.set_halign(gtk::Align::Center);
+            art.set_valign(gtk::Align::Center);
+            art.set_hexpand(true);
+            art.set_vexpand(true);
+            art
+        });
         // The rail's battery ring around the tile.
         let battery = words::battery(device);
         let ring = gtk::DrawingArea::builder()

@@ -1009,6 +1009,10 @@ fn build_view(
     search_slot.set_widget_name("settings-overview-search");
     search.set_hexpand(true);
     search_slot.append(&search);
+    root_content.append(&crate::window::ui_kit::serif_title(
+        "Your settings",
+        "dl-page-title",
+    ));
     root_content.append(&search_slot);
     root_content.append(&stack);
     let root_page = adw::NavigationPage::builder()

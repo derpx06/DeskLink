@@ -620,11 +620,7 @@ progressbar.thin > trough { background-color: @surface_2; }
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.pair-title {
-  font-size: 2em;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
+.pair-title { font-size: 3.14em; line-height: 1.05; }
 .pair-subtitle { font-size: 1.07em; color: @dl_text_dim; }
 .pair-step-num {
   min-width: 24px;
@@ -779,7 +775,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .ob-bottom { padding: 12px 24px 18px 24px; }
 .ob-brand { font-weight: 600; }
 .ob-kicker { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
-.ob-title { font-size: 2em; font-weight: 600; letter-spacing: -0.01em; }
+.ob-title { font-size: 2.86em; line-height: 1.05; letter-spacing: -0.02em; }
 .ob-body { font-size: 1.07em; color: @dl_text_dim; }
 /* The glance: three lines of what it does, the three steps to start. */
 .ob-body.ob-glance-line { color: @dl_text; }

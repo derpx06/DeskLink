@@ -71,7 +71,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     let blocked = |feature| blocker(feature, &phone);
     // The dock: Send files, Clipboard, the phone's screen, Ring, Hand off, All.
     if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
-        let send = quick_tile("desklink-upload-file-symbolic", "Send files", "blue");
+        let send = quick_tile("desklink-upload-file-symbolic", "Send files", "grey");
         send.set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
         match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
             Some(need) => unavailable(&send, &need),
@@ -84,7 +84,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     }
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
     if desktop_sends(clipboard_type) {
-        let clip = quick_tile("desklink-content-paste-symbolic", "Clipboard", "pink");
+        let clip = quick_tile("desklink-content-paste-symbolic", "Clipboard", "grey");
         clip.set_tooltip_text(Some(&format!(
             "Send this computer's clipboard to {}",
             device.name
@@ -101,37 +101,11 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&clip);
     }
-    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
-        let need = blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST));
-        let screen = quick_tile(
-            "desklink-mobile-screen-share-symbolic",
-            &format!("{kind} screen"),
-            "blue",
-        );
-        describe(&screen, "See and control it");
-        screen.set_tooltip_text(Some(&format!("Show {kind} Screen")));
-        match &need {
-            Some(need) => unavailable(&screen, need),
-            None => {
-                let (screen_daemon, id) = (daemon.clone(), device.id.clone());
-                screen.connect_clicked(move |button| {
-                    if let Some(root) = button.root().and_downcast::<gtk::Window>() {
-                        crate::remote_control::show_remote_control_dialog(
-                            screen_daemon.clone(),
-                            id.clone(),
-                            &root,
-                        );
-                    }
-                });
-            }
-        }
-        add(&screen);
-    }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
         let ring = quick_tile(
             "desklink-ring-volume-symbolic",
             &format!("Ring {}", kind.to_lowercase()),
-            "amber",
+            "grey",
         );
         describe(&ring, "Find it");
         ring.set_tooltip_text(Some(&format!("Ring {kind}")));
@@ -147,28 +121,33 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&ring);
     }
-    // Walk away: lock here, carry on from the phone, in the newest terminal.
-    let hand_off = quick_tile("desklink-lock-symbolic", "Hand off", "purple");
-    describe(&hand_off, "Continue on phone");
-    hand_off.set_tooltip_text(Some(&format!(
-        "Lock this computer and open the newest terminal on {}",
-        device.name
-    )));
-    match blocked(Feature::HandOff) {
-        Some(need) => unavailable(&hand_off, &need),
-        // Drawn as usable with or without an open terminal: with none, the
-        // click offers to start one (no terminal is not a blocker).
-        None => {
-            let name = device.name.clone();
-            hand_off.connect_clicked(move |button| {
-                if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                    self::hand_off(&window, &name);
-                }
-            });
+    // Lock the phone. Hand off and the phone's screen are in All actions and
+    // the palette: the Quick panel is six icons at most.
+    let lock_type = crate::device_links::packet::PACKET_TYPE_LOCK_REQUEST;
+    if desktop_sends(lock_type) {
+        let lock = quick_tile("desklink-lock-symbolic", "Lock", "grey");
+        lock.set_tooltip_text(Some(&format!("Lock {}", device.name)));
+        match blocked(Feature::Send(lock_type)) {
+            Some(need) => unavailable(&lock, &need),
+            None => {
+                lock.connect_clicked(|button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        window.quick_action(QuickAction::Lock);
+                    }
+                });
+            }
+        }
+        add(&lock);
+    }
+    add(&all_actions_tile());
+    // Icon only: the tooltip (and the accessible name) carry the word.
+    let mut child = flow.first_child();
+    while let Some(cell) = child {
+        child = cell.next_sibling();
+        if let Some(button) = cell.first_child().and_downcast::<gtk::Button>() {
+            icon_only(&button);
         }
     }
-    add(&hand_off);
-    add(&all_actions_tile());
 
     flow
 }
@@ -244,4 +223,20 @@ pub(super) fn desktop_sends(packet: &str) -> bool {
         .outgoing_capabilities()
         .iter()
         .any(|capability| capability == packet)
+}
+
+/// Hides a quick tile's word (the kit builds icon plus label).
+fn icon_only(button: &gtk::Button) {
+    let mut stack = vec![button.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = stack.pop() {
+        if widget.has_css_class("dl-quick-label") {
+            widget.set_visible(false);
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    button.add_css_class("dl-quick-icon");
 }

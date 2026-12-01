@@ -134,15 +134,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
     art.set_content_height(96);
     art.set_widget_name("welcome-art");
     words.append(&art);
-    words.append(
-        &gtk::Label::builder()
-            .label(WELCOME_TITLE)
-            .wrap(true)
-            .xalign(0.0)
-            .css_classes(["pair-title"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build(),
-    );
+    words.append(&super::ui_kit::serif_title(WELCOME_TITLE, "pair-title"));
     // The steps say the sentence in three parts: one or the other shows
     // (`apply_layout`: the sentence when compact or large, so the code stays
     // in view).
@@ -370,9 +362,14 @@ impl DesklinkWindow {
                 .build();
             frame.append(&code);
             section.append(&frame);
+            // The dialog's one serif line, above the code.
+            let title = super::ui_kit::serif_title("Scan this with your device.", "dl-dialog-title");
+            title.set_halign(gtk::Align::Center);
+            title.set_justify(gtk::Justification::Center);
+            section.prepend(&title);
             section.append(
                 &gtk::Label::builder()
-                    .label("Scan with DeskLink on your device.")
+                    .label("Open DeskLink on your device and scan.")
                     .wrap(true)
                     .justify(gtk::Justification::Center)
                     .css_classes(["text-dim"])
@@ -1279,7 +1276,7 @@ mod welcome_tests {
                 .filter_map(|widget| {
                     widget
                         .downcast_ref::<gtk::Label>()
-                        .map(|label| label.label().to_string())
+                        .map(|label| label.text().to_string())
                         .or_else(|| {
                             widget
                                 .downcast_ref::<gtk::Button>()

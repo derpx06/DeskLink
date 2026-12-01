@@ -273,7 +273,7 @@ impl Page {
             "Start one here and pick it up on the device.",
         );
         empty.root.add_css_class("dl-term-empty");
-        let start = ui_kit::button(ButtonKind::Primary, "New terminal", None);
+        let start = ui_kit::button(ButtonKind::Tonal, "New terminal", None);
         start.set_halign(gtk::Align::Center);
         start.set_action_name(Some("win.new-terminal"));
         start.set_action_target_value(Some(&"shell".to_variant()));

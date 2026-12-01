@@ -63,6 +63,7 @@ pub struct DesklinkWindow {
     /// The header's title and the slot for the shown page's own actions
     /// (`build_header`, `set_page_actions`).
     pub header_title: RefCell<Option<gtk::Label>>,
+    pub page_title: RefCell<Option<gtk::Label>>,
     pub header_actions: RefCell<Option<gtk::Box>>,
     /// The window is phone-narrow: grids go one to a line.
     pub narrow: Cell<bool>,

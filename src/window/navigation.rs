@@ -380,6 +380,16 @@ impl DesklinkWindow {
         if let Some(label) = imp.header_title.borrow().as_ref() {
             label.set_label(if page == "notes" { "Notes" } else { &title });
         }
+        // The serif title: Home's hero and Settings carry their own.
+        if let Some(label) = imp.page_title.borrow().as_ref() {
+            let text = match page.as_str() {
+                "files" => "Your files".to_string(),
+                "notes" => "Notes".to_string(),
+                _ => title.clone(),
+            };
+            ui_kit::set_serif_title(label, &text);
+            label.set_visible(!matches!(page.as_str(), "home" | "settings"));
+        }
         // The All actions page has its own search (a toggle in the header
         // for the bar under it, put there when it draws); leaving it takes
         // the toggle away and closes the bar, which clears the filter.
@@ -437,6 +447,24 @@ impl DesklinkWindow {
         imp.header_actions.replace(Some(slot));
         imp.content_header
             .insert_child_after(&bar, Some(&imp.content_back.get()));
+        // One title per window: the serif line above the page. The header's
+        // own title stays empty (it only holds the page's actions).
+        if let Some(label) = imp.header_title.borrow().as_ref() {
+            label.set_visible(false);
+        }
+        let title = ui_kit::serif_title("", "dl-page-title");
+        title.set_margin_start(32);
+        title.set_margin_end(32);
+        title.set_margin_top(8);
+        title.set_margin_bottom(8);
+        title.set_visible(false);
+        if let Some(bin) = imp.page_stack.parent().and_downcast::<adw::BreakpointBin>() {
+            let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            bin.set_child(Some(&column));
+            column.append(&title);
+            column.append(&imp.page_stack.get());
+        }
+        imp.page_title.replace(Some(title));
         self.update_title();
     }
 
