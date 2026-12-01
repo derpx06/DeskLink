@@ -380,7 +380,11 @@ fn flow(column_spacing: u32) -> gtk::FlowBox {
         .column_spacing(column_spacing)
         .row_spacing(6)
         .max_children_per_line(12)
-        .halign(gtk::Align::Start)
+        // Filled, never Start: a FlowBox that is only as wide as it asks is measured for one line and
+        // drawn on several by GTK 4.14 (Ubuntu 24.04), so the rows below it were covered. The choices
+        // still sit at the start of the line.
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
         .css_classes(["dl-choices"])
         .build()
 }

@@ -1264,3 +1264,67 @@ fn the_session_password_dialog_says_when_the_two_differ() {
     );
     assert_eq!(password_problem(&"a".repeat(256), &"a".repeat(256)), None);
 }
+
+/// Appearance's rows of choices (Style, Accent, Theme) wrap inside the height their row measured:
+/// at the default window size the Style cards, the swatches and the Theme cards were drawn on top
+/// of each other (found in a real session). Every child of every choice row is inside its row.
+#[test]
+fn appearance_choice_rows_are_as_tall_as_their_wrapped_choices() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let window = super::super::DesklinkWindow::new(&app);
+        let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
+        window.set_daemon(daemon);
+        window.set_default_size(1100, 700);
+        let phone = super::super::debug_fake_device("paired", "Pixel 9");
+        let id = phone.id.clone();
+        window.imp().fake_devices.borrow_mut().push(phone);
+        window.select_device(&id);
+        window.present();
+        let context = glib::MainContext::default();
+        let spin = || {
+            for _ in 0..30 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        spin();
+        assert!(window.show_page("settings"));
+        spin();
+        super::debug_open("0.1", "");
+        spin();
+        fn flows(widget: &gtk::Widget, found: &mut Vec<gtk::FlowBox>) {
+            if let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() {
+                found.push(flow.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                flows(&next, found);
+                child = next.next_sibling();
+            }
+        }
+        let mut found = Vec::new();
+        flows(window.upcast_ref(), &mut found);
+        let found: Vec<_> = found.into_iter().filter(|flow| flow.is_mapped()).collect();
+        assert!(!found.is_empty(), "Appearance shows rows of choices");
+        for flow in found {
+            let mut child = flow.first_child();
+            while let Some(next) = child {
+                if let Some(bounds) = next.compute_bounds(&flow) {
+                    assert!(
+                        bounds.y() + bounds.height() <= flow.height() as f32 + 1.0,
+                        "a choice ends at {} below its row's {}",
+                        bounds.y() + bounds.height(),
+                        flow.height()
+                    );
+                }
+                child = next.next_sibling();
+            }
+        }
+    });
+}
