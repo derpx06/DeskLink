@@ -47,13 +47,15 @@ pub(crate) const MIN_HIT: i32 = 40;
 /// a progress bar, 999 a stadium.
 pub(crate) const RADII: [i32; 8] = [3, 6, 10, 12, 14, 18, 22, 999];
 
-/// The shape scale of the computer app (px): controls 6, rows and tiles 10,
-/// panels, groups and dialogs 14.
-pub(crate) const RADII_V2: [i32; 6] = [6, 10, 12, 14, 18, 22];
+/// The shape scale of the computer app (px): controls 8, rows and tiles 12,
+/// cards and groups 16, the hero and panels 24.
+pub(crate) const RADII_V2: [i32; 4] = [8, 12, 16, 24];
 
 /// The type scale (px at a 14 px window font; stylesheets write it in `em`
 /// of the window font, so 13 px is `0.93em`).
-pub(crate) const FONT_PX: [f64; 10] = [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0];
+pub(crate) const FONT_PX: [f64; 11] = [
+    12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0, 44.0,
+];
 
 /// The font weights (`normal` is 400).
 pub(crate) const WEIGHTS: [i32; 5] = [400, 500, 600, 650, 700];
@@ -685,6 +687,50 @@ pub(crate) fn card_header(title: &str, subtitle: &str, end: Option<&gtk::Widget>
         head.append(end);
     }
     head
+}
+
+/// A serif page title with its last word in the accent, italic: the one
+/// Pango-markup title of a page (`DESKTOP-SPEC` 13.3). The accent is read from
+/// the tokens and re-read when the style changes. Roman text alone when the
+/// title is a single word that should not be italic is not offered: pass the
+/// whole title and the last word becomes the accent word.
+pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
+    let label = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dl-serif", css_class])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    label.update_property(&[gtk::accessible::Property::Level(1)]);
+    let text = text.to_string();
+    let apply = {
+        let text = text.clone();
+        move |label: &gtk::Label| {
+            let manager = adw::StyleManager::default();
+            let accent = tokens::value(
+                "dl_accent_text",
+                manager.is_dark(),
+                manager.is_high_contrast(),
+            )
+            .unwrap_or("#3B47D1");
+            let (head, word) = match text.trim_end().rsplit_once(' ') {
+                Some((head, word)) => (format!("{} ", glib::markup_escape_text(head)), word),
+                None => (String::new(), text.trim_end()),
+            };
+            label.set_markup(&format!(
+                "{head}<i><span foreground=\"{accent}\">{}</span></i>",
+                glib::markup_escape_text(word)
+            ));
+        }
+    };
+    apply(&label);
+    let weak = label.downgrade();
+    adw::StyleManager::default().connect_dark_notify(move |_| {
+        if let Some(label) = weak.upgrade() {
+            apply(&label);
+        }
+    });
+    label
 }
 
 /// A section header: 13/600 dim, a level 2 heading for screen readers.

@@ -832,17 +832,17 @@ fn the_scales_are_the_designs() {
     // 12 (tiles) and 22 (the inset content panel) came with the approved
     // desktop prototype (home-proposal-approved / desklink-proto-approved).
     // 18 is the Home widgets' and the device card's (the bento design).
-    assert_eq!(RADII_V2, [6, 10, 12, 14, 18, 22]);
+    assert_eq!(RADII_V2, [8, 12, 16, 24]);
     // 650 is the device card's name (the bento design: 22 px at 650).
     assert_eq!(WEIGHTS, [400, 500, 600, 650, 700]);
     assert_eq!(
         FONT_PX,
-        [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0]
+        [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0, 44.0]
     );
     // The kit's buttons are pills (the owner asked for rounder buttons and
     // switches), tiles and banners 10, cards 14.
     let css = without_comments(KIT_CSS);
-    for (selector, radius) in [(".dl-btn {", 999), (".dl-tile {", 10), (".dl-banner {", 10)] {
+    for (selector, radius) in [(".dl-btn {", 999), (".dl-tile {", 12), (".dl-banner {", 12)] {
         let rule = &css[css.find(selector).unwrap()..];
         let rule = &rule[..rule.find('}').unwrap()];
         assert!(

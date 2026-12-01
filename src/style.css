@@ -9,7 +9,7 @@
 /* ── Type ──────────────────────────────────────────────────────────────── */
 /* Technical text: hostnames, paths, codes, sizes, terminal output. */
 .mono {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
   font-feature-settings: "tnum";
 }
 .text-dim { color: @text_dim; }
@@ -78,7 +78,7 @@ window.dl-shell navigation-split-view > widget,
 window.dl-shell navigation-split-view > widget > .sidebar-pane { background: none; box-shadow: none; border: none; }
 .dl-panel {
   margin: 10px 10px 10px 0;
-  border-radius: 22px;
+  border-radius: 24px;
   border: 1px solid @dl_hairline;
   background-color: @dl_panel;
   box-shadow: inset 1px 1px 0 @dl_panel_hi, 0 10px 30px -20px @dl_panel_shadow;
@@ -91,7 +91,7 @@ headerbar.dl-side-header { background: none; box-shadow: none; }
  * and link bars); the switcher opens from it. */
 menubutton.device-card > button {
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: alpha(@dl_text, 0.06);
   box-shadow: none;
   transition: box-shadow 180ms ease-out, background-image 100ms linear;
@@ -105,7 +105,7 @@ label.dl-label.card-status.ok { color: @dl_success_text; }
 .dl-card-glyph {
   min-width: 34px;
   min-height: 34px;
-  border-radius: 11px;
+  border-radius: 12px;
   background-color: alpha(@dl_text, 0.07);
   color: @dl_text_dim;
   transition: opacity 180ms ease-out;
@@ -147,7 +147,7 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
 .navigation-sidebar { padding: 0 12px; background: none; }
 /* The search pill's "Ctrl" and "K" as two small chips (11 px, off the kit's scale): the "+" between them loses its size. */
 .dl-search-field .dl-palette-keys { background: none; font-size: 0.78em; }
-.dl-search-field .dl-palette-keys > * { background-image: none; background-color: alpha(@dl_text, 0.07); box-shadow: none; border: none; border-radius: 6px; min-height: 0; min-width: 0; padding: 1px 6px; margin: 0; }
+.dl-search-field .dl-palette-keys > * { background-image: none; background-color: alpha(@dl_text, 0.07); box-shadow: none; border: none; border-radius: 8px; min-height: 0; min-width: 0; padding: 1px 6px; margin: 0; }
 .dl-search-field .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; margin: 0; background: none; }
 /* Group headings: PHONE, TOOLS. */
 .dl-side-heading {
@@ -161,9 +161,9 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
  * shadow, a 1 px edge). */
 .navigation-sidebar > row {
   min-height: 38px;
-  padding: 0 14px;
-  margin: 1px 0;
-  border-radius: 999px;
+  padding: 0 12px;
+  margin: 2px 0;
+  border-radius: 8px;
   color: @dl_text_dim;
   /* 13.5 px at the default size, and it grows with the text size. */
   font-size: 0.92em;
@@ -179,7 +179,7 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
 /* The rail (860-1000sp): icons and counts only, centred, no room for padding. */
 .navigation-sidebar.rail { padding: 0 12px; }
 .navigation-sidebar.rail > row { padding: 0; min-width: 0; min-height: 40px; }
-.navigation-sidebar.rail .count-badge { min-width: 14px; min-height: 14px; font-size: 0.7em; padding: 0 3px; border-radius: 7px; box-shadow: 0 0 0 2px @dl_window_tint; }
+.navigation-sidebar.rail .count-badge { min-width: 14px; min-height: 14px; font-size: 0.7em; padding: 0 3px; border-radius: 8px; box-shadow: 0 0 0 2px @dl_window_tint; }
 .navigation-sidebar.rail .dl-quiet-dot { box-shadow: 0 0 0 2px @dl_window_tint; }
 .dl-side-heading-box.rail { margin: 8px 8px 4px; border-top: 1px solid @dl_hairline; min-height: 0; }
 .dl-side-heading-box.first.rail { border-top: none; margin-top: 0; }
@@ -191,7 +191,7 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
   min-width: 18px;
   min-height: 18px;
   padding: 0 6px;
-  border-radius: 9px;
+  border-radius: 8px;
   background-color: alpha(@dl_text, 0.12);
   color: @dl_text;
   font-size: 0.78em;
@@ -221,18 +221,18 @@ popover.device-switcher > contents {
 .feature-card { padding: 16px 18px 18px 18px; }
 .feature-icon,
 .row-icon {
-  border-radius: 11px;
+  border-radius: 12px;
   background-color: @surface_2;
 }
-.row-icon { border-radius: 9px; }
+.row-icon { border-radius: 8px; }
 .row-icon.error { color: @error_color; }
 .status-icon {
-  border-radius: 18px;
+  border-radius: 16px;
   background-color: @surface_2;
   -gtk-icon-size: 30px;
 }
 .mono-subtitle .subtitle {
-  font-family: "JetBrains Mono", monospace;
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
   font-size: 0.86em;
 }
 
@@ -290,7 +290,7 @@ button.destructive-action:disabled, button.destructive:disabled { opacity: 0.5; 
 .dashed-button {
   min-height: 44px;
   border-radius: 12px;
-  border: 1.5px dashed @hairline_strong;
+  border: 2px dashed @hairline_strong;
   background: none;
   font-weight: 600;
   font-size: 0.93em;
@@ -364,7 +364,7 @@ image.dl-action-icon { color: @dl_text_dim; }
 }
 .round-action:hover .round-icon { background-color: alpha(currentColor, 0.1); }
 .round-icon {
-  border-radius: 20px;
+  border-radius: 16px;
   background-color: @surface_2;
 }
 .round-caption { font-size: 0.86em; font-weight: 600; color: @text_dim; }
@@ -379,7 +379,7 @@ image.dl-action-icon { color: @dl_text_dim; }
 /* ── Now playing ───────────────────────────────────────────────────────── */
 .now-playing { padding: 12px 16px 12px 12px; }
 .album-art {
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: alpha(@dl_text, 0.07);
   color: @dl_text_dim;
 }
@@ -401,18 +401,18 @@ scale.track:disabled { opacity: 0.5; }
 .live-banner,
 .state-banner {
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .state-banner.tall { padding: 12px 16px; }
 .live-icon {
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_tint_green;
   color: @dl_tint_green_fg;
 }
 .state-icon {
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface_2;
   color: @dl_text_dim;
 }
@@ -471,7 +471,7 @@ banner.dl-banner-host > revealer > widget button:focus-visible { outline: 2px so
 }
 /* A faint tint wash at a card's top-left (6-10%), one hue per feature:
  * Files blue, Bucket green, Notes amber, Terminals violet, links pink. */
-.files-bucket { padding: 16px 18px; border-radius: 14px; }
+.files-bucket { padding: 16px 18px; border-radius: 16px; }
 .files-strip-item { padding: 4px; border: none; border-radius: 12px; background: none; box-shadow: none; }
 .files-strip-item:hover { background-color: alpha(@dl_text, 0.06); }
 .files-strip-item:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 1px; }
@@ -501,7 +501,7 @@ box.files-cardbtn.missing { opacity: 0.75; background-color: @dl_surface_2; }
 .clip-box {
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @surface_2;
   box-shadow: none;
   font-size: 0.89em;
@@ -537,7 +537,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 /* The live terminal (VTE): its padding is painted terminal black. */
 .term-live { padding: 10px 14px; }
 .term-detail-lines {
-  padding: 16px 22px;
+  padding: 16px 24px;
   font-size: 0.93em;
   color: @terminal_fg;
 }
@@ -558,7 +558,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .reply-bar {
   min-height: 40px;
   padding: 0 4px 0 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @window_bg_color;
   box-shadow: inset 0 0 0 1px @hairline_strong;
 }
@@ -583,7 +583,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .play-badge {
   min-width: 40px;
   min-height: 40px;
-  border-radius: 20px;
+  border-radius: 16px;
   background-color: rgba(0, 0, 0, 0.55);
   color: white;
 }
@@ -591,7 +591,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .duration-chip {
   margin: 8px;
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: rgba(0, 0, 0, 0.6);
   color: white;
   font-size: 0.86em;
@@ -610,13 +610,13 @@ progressbar.thin > trough { background-color: @surface_2; }
 /* QR codes need their light quiet zone in dark mode too: a white square. */
 .qr-card {
   padding: 20px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: white;
 }
 /* The welcome page's code and the pairing questions: one panel (radius 14). */
 .pair-panel {
   padding: 24px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -641,7 +641,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 .pairing-code {
   margin: 4px 0;
   padding: 12px 24px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface_2;
   font-size: 2.2em;
   font-weight: 600;
@@ -651,7 +651,7 @@ progressbar.thin > trough { background-color: @surface_2; }
  * the words for it in the middle. Nothing in it takes the pointer. */
 .drop-hint {
   margin: 8px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: alpha(@dl_bg, 0.92);
   box-shadow: inset 0 0 0 2px @dl_accent_text;
   color: @dl_accent_text;
@@ -752,7 +752,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 
 /* ── Glide (F4): this screen and the phone slots around it ─────────────── */
 .glide-screen {
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @surface_2;
   box-shadow: inset 0 0 0 1px @hairline;
 }
@@ -802,7 +802,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 /* A stage: the picture's card, the flat surface like Home's cards. */
 .ob-stage {
   padding: 12px;
-  border-radius: 22px;
+  border-radius: 24px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }

@@ -714,14 +714,7 @@ fn build_view(
             });
         }
         content.append(&back);
-        let title = gtk::Label::builder()
-            .label(GROUPS[index])
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dl-title", "dl-settings-title"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build();
-        title.update_property(&[gtk::accessible::Property::Level(1)]);
+        let title = crate::window::ui_kit::serif_title(GROUPS[index], "dl-page-title");
         content.append(&title);
         // Rows about the one phone are told apart from the computer's own.
         let whose = match index {

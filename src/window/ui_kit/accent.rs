@@ -23,13 +23,18 @@ pub(crate) struct Swatch {
     pub(crate) hex: &'static str,
 }
 
-/// The ten choices, in the order Settings and the phone show them. The first
+/// The eleven choices, in the order Settings and the phone show them. The first
 /// is "system": no override.
 pub(crate) const SWATCHES: &[Swatch] = &[
     Swatch {
         id: "system",
         name: "System",
         hex: "",
+    },
+    Swatch {
+        id: "ultramarine",
+        name: "Ultramarine",
+        hex: "#3B47D1",
     },
     Swatch {
         id: "blue",

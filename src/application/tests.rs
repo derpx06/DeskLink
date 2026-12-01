@@ -91,10 +91,10 @@ fn the_accent_is_split_out_of_the_palette() {
     let palette = palette_css(false, true, false);
     let accent = accent_css(false, true, false);
     assert!(!palette.contains("accent_bg_color"), "{palette}");
-    assert!(accent.contains("@define-color accent_bg_color #1c71d8;"));
-    assert!(accent.contains("--accent-bg-color: #1c71d8;"));
+    assert!(accent.contains("@define-color accent_bg_color #3B47D1;"));
+    assert!(accent.contains("--accent-bg-color: #3B47D1;"));
     // Dark: the tonal Blue set (a lighter, softer accent), not the light blue.
-    let blue = crate::window::ui_kit::accent::derive("#3584e4", true);
+    let blue = crate::window::ui_kit::accent::derive("#3B47D1", true);
     assert!(accent_css(true, true, false).contains(&format!("--accent-bg-color: {};", blue[0])));
     assert!(
         accent_css(false, true, true).is_empty(),

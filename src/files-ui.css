@@ -38,7 +38,7 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 .files-thumb-clip { border-radius: 8px; }
 .dl-skeleton { background-color: @dl_surface_2; background-image: none; }
 .files-item.missing .files-name { color: @dl_text_dim; }
-.files-hover-action { background-color: @dl_bg; box-shadow: 0 0 0 1px @dl_hairline; border-radius: 6px; }
+.files-hover-action { background-color: @dl_bg; box-shadow: 0 0 0 1px @dl_hairline; border-radius: 8px; }
 .home-region-head .dl-section { font-size: 0.93em; }
 .files-conflict { color: @dl_warn_text; }
 
@@ -49,7 +49,7 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 .files-row .files-name { font-weight: 500; }
 
 /* Notices: flat, a tint and no edge (failed transfers, waiting, problems). */
-.files-notice { border-radius: 10px; }
+.files-notice { border-radius: 12px; }
 
 /* Turn on the Bucket?: a flat panel with a hairline edge. */
 .files-offer {
@@ -67,7 +67,7 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 button.files-crumb {
   min-height: 32px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-weight: 500;
   color: @dl_accent_text;
 }
@@ -80,7 +80,7 @@ button.files-crumb:focus-visible { outline: 2px solid @dl_accent_text; outline-o
   min-width: 18px;
   min-height: 18px;
   border-radius: 4px;
-  box-shadow: inset 0 0 0 1.5px @dl_outline;
+  box-shadow: inset 0 0 0 2px @dl_outline;
   color: transparent;
   -gtk-icon-size: 14px;
 }
@@ -179,7 +179,7 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
   background-color: @dl_stage_raised;
   color: @dl_on_stage_dim;
 }
-.viewer-shell .dl-btn-outline { color: @dl_stage_ring; box-shadow: inset 0 0 0 1.5px alpha(@dl_on_stage, 0.4); }
+.viewer-shell .dl-btn-outline { color: @dl_stage_ring; box-shadow: inset 0 0 0 2px alpha(@dl_on_stage, 0.4); }
 .viewer-shell .dl-btn-primary { background-color: @dl_stage_ring; color: @dl_stage; }
 .viewer-area .dl-empty-circle { background-color: @dl_stage_raised; color: @dl_on_stage_dim; }
 .viewer-area .dl-empty-body { color: @dl_on_stage_dim; }
@@ -230,7 +230,7 @@ button.bucket-sort-item { min-width: 180px; }
 .bucket-shelf { padding: 2px 2px 14px 2px; }
 .bucket-panel {
   padding: 0 8px 4px 8px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -239,7 +239,7 @@ button.bucket-col {
   min-height: 28px;
   padding: 0 4px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: none;
   box-shadow: none;
   color: @dl_text_dim;
@@ -250,16 +250,16 @@ button.bucket-col:hover, button.bucket-col.sorted { color: @dl_text; }
 button.bucket-col:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
 .bucket-panel .files-list.compact button.files-li { padding: 4px 8px; min-height: 44px; }
 .bucket-panel .files-list > .files-item + .files-item { border-top: 1px solid @dl_hairline; }
-.bucket-ico { border-radius: 9px; min-width: 28px; min-height: 28px; }
+.bucket-ico { border-radius: 8px; min-width: 28px; min-height: 28px; }
 .files-check.some { background-color: transparent; box-shadow: inset 0 0 0 2px @dl_accent; color: @dl_accent; }
 .files-check.on { box-shadow: none; }
 .files-item.missing .files-name,
 .files-item.missing .bucket-ico { opacity: 0.55; }
 button.bucket-remove-gone { min-height: 32px; margin: 0 8px; padding: 0 12px; }
 /* Tiles: Recently used, and the grid. */
-button.bucket-tile { padding: 8px; border-radius: 14px; }
+button.bucket-tile { padding: 8px; border-radius: 16px; }
 button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
-.bucket-tile-preview { border-radius: 10px; }
+.bucket-tile-preview { border-radius: 12px; }
 .bucket-tile-preview .files-thumb { background-color: transparent; }
 .bucket-tile-preview .files-glyph { color: inherit; }
 .bucket-tile-preview .type-label { font-size: 0; }
@@ -282,7 +282,7 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
   padding: 8px 12px;
   border-radius: 12px;
   background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1.5px @dl_accent_text;
+  box-shadow: inset 0 0 0 2px @dl_accent_text;
 }
 .bucket-bulk-count { font-weight: 600; }
 /* One accent family: a file's tile is the quiet surface with an accent glyph

@@ -14,12 +14,12 @@
 /// shadows or glows). The phone has its own Material 3 column.
 pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // bg (content), side, surface (groups, panels), raised (buttons, fills).
-    ("dl_bg", "#fafafa", "#161619"),
-    ("dl_sidebar", "#ebebeb", "#111114"),
-    ("dl_surface", "#ffffff", "#212124"),
-    ("dl_surface_2", "#f0f0f0", "#2c2c30"),
+    ("dl_bg", "#F7F5F2", "#121110"),
+    ("dl_sidebar", "#EFECE7", "#0D0C0B"),
+    ("dl_surface", "#FFFDFB", "#1A1816"),
+    ("dl_surface_2", "#EFECE7", "#232120"),
     // An inner split view's list (Notes): between the sidebar and the window.
-    ("dl_sidebar_2", "#f2f2f2", "#131316"),
+    ("dl_sidebar_2", "#F3F0EB", "#0F0E0D"),
     // line: the hairline, decorative. outline: fields, the switch's off
     // track (3:1).
     ("dl_hairline", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.07)"),
@@ -28,40 +28,40 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
         "rgba(0,0,0,0.18)",
         "rgba(255,255,255,0.13)",
     ),
-    ("dl_outline", "#8a8a8a", "#76767a"),
+    ("dl_outline", "#8C867D", "#77716A"),
     // text, text2, text3; text_faint is for glyphs only, never text.
-    ("dl_text", "#1c1c1c", "#e2e3e6"),
-    ("dl_text_dim", "#5a5a5a", "#a4a4a8"),
-    ("dl_hint", "#666666", "#98989b"),
+    ("dl_text", "#1C1A17", "#EDEAE5"),
+    ("dl_text_dim", "#55504A", "#B8B2A9"),
+    ("dl_hint", "#6B655C", "#8F897F"),
     ("dl_text_faint", "#8f8f97", "#747477"),
     // inverse / onInverse: the toast.
-    ("dl_inverse", "#323232", "#dddee1"),
-    ("dl_on_inverse", "#f2f2f2", "#161618"),
+    ("dl_inverse", "#2B2824", "#E9E5DF"),
+    ("dl_on_inverse", "#F4F1EC", "#1A1816"),
     // accent: the primary button (white text, 4.77:1); accent_text for text
     // and icons; accent_fill for the switch, selection ring and progress (a
     // shape: 3.8:1); the system accent colour replaces it where libadwaita
     // 1.6 reports one (see `set_system_accent`).
-    ("dl_accent", "#1c71d8", "#1c71d8"),
-    ("dl_on_accent", "#ffffff", "#ffffff"),
-    ("dl_accent_text", "#1a64c0", "#78aeed"),
-    ("dl_accent_fill", "#3584e4", "#3584e4"),
-    ("dl_accent_container", "#e4ecf7", "#2c353f"),
-    ("dl_on_accent_container", "#1a5fb4", "#78aeed"),
+    ("dl_accent", "#3B47D1", "#A9B4FF"),
+    ("dl_on_accent", "#FFFFFF", "#0F1659"),
+    ("dl_accent_text", "#3B47D1", "#A9B4FF"),
+    ("dl_accent_fill", "#3B47D1", "#7F8CF5"),
+    ("dl_accent_container", "#E4E6FA", "#262B6B"),
+    ("dl_on_accent_container", "#1B2270", "#DDE1FF"),
     // ok = connected, done.
-    ("dl_success", "#0a6b42", "#82cb9b"),
-    ("dl_success_text", "#0a6b42", "#82cb9b"),
+    ("dl_success", "#17784A", "#5CCB8E"),
+    ("dl_success_text", "#17784A", "#5CCB8E"),
     ("dl_success_container", "#e2eee9", "#1a2b20"),
     ("dl_on_success_container", "#0a6b42", "#82cb9b"),
     // warn = waiting on you.
-    ("dl_warn", "#7d5200", "#d8b260"),
-    ("dl_warn_text", "#7d5200", "#d8b260"),
+    ("dl_warn", "#8A5700", "#EDB64A"),
+    ("dl_warn_text", "#8A5700", "#EDB64A"),
     ("dl_warn_container", "#f2e9da", "#2e2513"),
     ("dl_on_warn_container", "#7d5200", "#d8b260"),
     // bad = failed, stop, unpair. error_fill: the solid button (white text).
-    ("dl_error", "#c01c28", "#f19e97"),
+    ("dl_error", "#B3261E", "#FF8A80"),
     ("dl_on_error", "#2b1412", "#2b1412"),
     ("dl_error_fill", "#e3928b", "#e3928b"),
-    ("dl_error_text", "#c01c28", "#f19e97"),
+    ("dl_error_text", "#B3261E", "#FF8A80"),
     ("dl_error_container", "#f5e6e7", "#34211f"),
     ("dl_on_error_container", "#c01c28", "#f19e97"),
     // live = the other device is using this one. Always with an End.
@@ -99,7 +99,7 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_av_text", "#ffffff", "#ffffff"),
     // The edge of cards, tiles and fields: the hairline, a solid line in
     // high contrast (see HIGH_CONTRAST below).
-    ("dl_edge", "rgba(0,0,0,0.10)", "rgba(255,255,255,0.07)"),
+    ("dl_edge", "#E4E0D9", "#312E2A"),
     // Text on a solid status fill (libadwaita's success/warning fills).
     ("dl_on_fill", "#ffffff", "#161618"),
     // Flat: a card has no shadow in either style.
@@ -634,11 +634,11 @@ pub(crate) fn value_th(
                 let system = system_accent()?;
                 (choice == "system").then(|| system[usize::from(dark)])
             });
-            // No GNOME accent reported: dark takes the Blue swatch's tonal
-            // set (the literal dark column is for the docs and high contrast).
+            // No GNOME accent reported: dark takes the Ultramarine swatch's
+            // tonal set (the literal dark column is for the docs and high contrast).
             let set = set.or_else(|| {
                 (dark && choice == "system")
-                    .then(|| super::accent::tokens("blue", true))
+                    .then(|| super::accent::tokens("ultramarine", true))
                     .flatten()
             });
             if let Some(set) = set {
@@ -1003,20 +1003,20 @@ mod tests {
         // Dark: the neutral "cinematic" palette (OKLCH, chroma <= 0.006 on
         // the ground; calm status tones at lightness ~0.78), and the accent
         // names follow the tonal Blue set (no GNOME accent reported here).
-        let blue = super::super::accent::derive("#3584e4", true);
+        let blue = super::super::accent::derive("#3B47D1", true);
         for (name, light, dark) in [
-            ("window_bg_color", "#fafafa", "#161619"),
-            ("sidebar_bg_color", "#ebebeb", "#111114"),
-            ("secondary_sidebar_bg_color", "#f2f2f2", "#131316"),
-            ("accent_bg_color", "#1c71d8", blue[0].as_str()),
-            ("accent_color", "#1a64c0", blue[2].as_str()),
-            ("error_color", "#c01c28", "#f19e97"),
-            ("warning_color", "#7d5200", "#d8b260"),
-            ("text_dim", "#5a5a5a", "#a4a4a8"),
-            ("text_faint", "#666666", "#98989b"),
-            ("mint", "#0a6b42", "#82cb9b"),
+            ("window_bg_color", "#F7F5F2", "#121110"),
+            ("sidebar_bg_color", "#EFECE7", "#0D0C0B"),
+            ("secondary_sidebar_bg_color", "#F3F0EB", "#0F0E0D"),
+            ("accent_bg_color", "#3B47D1", blue[0].as_str()),
+            ("accent_color", "#3B47D1", blue[2].as_str()),
+            ("error_color", "#B3261E", "#FF8A80"),
+            ("warning_color", "#8A5700", "#EDB64A"),
+            ("text_dim", "#55504A", "#B8B2A9"),
+            ("text_faint", "#6B655C", "#8F897F"),
+            ("mint", "#17784A", "#5CCB8E"),
             ("coral", "#a84300", "#eca56f"),
-            ("surface_2", "#f0f0f0", "#2c2c30"),
+            ("surface_2", "#EFECE7", "#232120"),
             ("terminal_bg", "#0e0f11", "#0e0f11"),
         ] {
             assert_eq!(resolve(name, false, false), Some(light), "{name}");
@@ -1029,7 +1029,7 @@ mod tests {
             "libadwaita keeps its own"
         );
         assert!(accent_css(false, true, true).is_empty());
-        assert!(accent_css(false, true, false).contains("--accent-bg-color: #1c71d8;"));
+        assert!(accent_css(false, true, false).contains("--accent-bg-color: #3B47D1;"));
         assert!(!css(false, true, false).contains("accent_bg_color"));
     }
 
@@ -1038,7 +1038,7 @@ mod tests {
     /// derived pairs keep their contrast.
     #[test]
     fn the_system_accent_maps_every_accent_token() {
-        assert_eq!(value("dl_accent_fill", false, false), Some("#3584e4"));
+        assert_eq!(value("dl_accent_fill", false, false), Some("#3B47D1"));
         assert!(!accent_css(false, true, false).is_empty());
         set_system_accent(Some("#e66100".into()));
         let orange = super::super::accent::derive("#e66100", false);
@@ -1059,7 +1059,7 @@ mod tests {
         // Dark without a system accent: the tonal Blue set, not the light brand blue.
         assert_eq!(
             value("dl_accent_fill", true, false),
-            Some(super::super::accent::derive("#3584e4", true)[3].as_str())
+            Some(super::super::accent::derive("#3B47D1", true)[3].as_str())
         );
     }
 
@@ -1120,10 +1120,10 @@ mod tests {
             assert!(light.contains(&format!("@define-color {name} ")), "{name}");
             assert!(light.contains(&format!("--{}:", name.replace('_', "-"))));
         }
-        assert!(light.contains("@define-color dl_accent #1c71d8;"));
+        assert!(light.contains("@define-color dl_accent #3B47D1;"));
         assert!(dark.contains(&format!(
             "@define-color dl_accent_text {};",
-            super::super::accent::derive("#3584e4", true)[2]
+            super::super::accent::derive("#3B47D1", true)[2]
         )));
         assert!(high.contains("@define-color dl_text #000000;"));
         assert!(high.contains(".dl-card"));

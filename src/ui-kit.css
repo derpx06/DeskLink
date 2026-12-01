@@ -5,8 +5,8 @@
  * works. Loaded by application/styles.rs above style.css; the builders that put
  * these classes on widgets are in window/ui_kit/mod.rs.
  *
- * Shape scale (px):  6 buttons/fields/segmented, 10 rows/tiles/banners/icon
- *                    squares, 14 panels/groups/cards/dialogs, 999 chips/pills
+ * Shape scale (px):  8 inputs/chips/sidebar rows, 12 rows/tiles/banners, 16 cards/groups/popovers,
+ *                    24 hero card/content panel, 999 buttons/pills
  *                    /dots.   (3 = progress bar; 1, 2 = marks)
  * Spacing scale:     4 8 12 16 24 32 48
  * Hit targets (desk, UI-REDESIGN 2.4): 40 x 40 minimum for buttons, rows,
@@ -20,13 +20,23 @@
  */
 
 /* ── Type ──────────────────────────────────────────────────────────────── */
+/* Geist is the interface face, Instrument Serif the page title. Both are
+ * registered at startup (application/styles.rs); the stacks are the fallback
+ * when registration fails. */
+window, popover { font-family: "Geist", system-ui, "Cantarell", sans-serif; }
+.dl-serif {
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, "DejaVu Serif", serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.dl-page-title { font-size: 3.143em; line-height: 1.0; color: @dl_text; }
 .dl-hero { font-size: 2em; font-weight: 600; letter-spacing: -0.02em; }
 .dl-title { font-size: 1.57em; font-weight: 600; }
 .dl-card-title { font-size: 1em; font-weight: 600; }
 .dl-secondary { font-size: 0.89em; color: @dl_text_dim; }
 .dl-label { font-size: 0.93em; font-weight: 600; }
 .dl-caption { font-size: 0.86em; font-weight: 500; color: @dl_hint; }
-.dl-mono { font-family: "JetBrains Mono", monospace; font-size: 0.86em; font-feature-settings: "tnum"; }
+.dl-mono { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; font-feature-settings: "tnum"; }
 .dl-section { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
 
 /* ── Focus, hover, pressed, disabled (shared) ──────────────────────────── */
@@ -72,7 +82,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-btn-outline {
   background-color: transparent;
   color: @dl_text;
-  box-shadow: inset 0 0 0 1.5px @dl_outline;
+  box-shadow: inset 0 0 0 2px @dl_outline;
 }
 .dl-btn-text {
   min-width: 40px;
@@ -147,7 +157,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
    you, triangle failed (an icon), square live. */
 .dl-dot { min-width: 8px; min-height: 8px; border-radius: 999px; }
 .dl-dot.ok { background-color: @dl_success; }
-.dl-dot.idle { box-shadow: inset 0 0 0 1.5px @dl_text_faint; }
+.dl-dot.idle { box-shadow: inset 0 0 0 2px @dl_text_faint; }
 .dl-dot.warn { background-color: @dl_warn; border-radius: 1px; transform: rotate(45deg); }
 .dl-dot.live { background-color: @dl_live; border-radius: 2px; }
 .dl-dot.err { min-width: 12px; min-height: 12px; background: none; color: @dl_error; }
@@ -173,14 +183,14 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
   min-height: 64px;
   padding: 12px;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface;
   color: @dl_text;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .dl-tile .dl-tile-title { font-size: 0.93em; font-weight: 500; }
 .dl-tile .dl-tile-hint { font-size: 0.86em; color: @dl_text_dim; }
-.dl-tile image.dl-tile-icon { -gtk-icon-size: 22px; }
+.dl-tile image.dl-tile-icon { -gtk-icon-size: 24px; }
 /* The one primary tile of a screen. */
 .dl-tile.primary { background-color: @dl_accent; color: @dl_on_accent; box-shadow: none; }
 .dl-tile.primary .dl-tile-hint { color: @dl_on_accent; opacity: 0.8; }
@@ -191,7 +201,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-icon-square {
   min-width: 40px;
   min-height: 40px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface_2;
   color: @dl_text_dim;
 }
@@ -203,7 +213,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-icon-square.live { background-color: @dl_live_container; color: @dl_on_live_container; }
 
 .dl-row-group {
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -221,7 +231,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
    look (style.css) until the last screen wave moves its users over. */
 .dl-card.dl-card-new {
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_surface;
   background-image: none;
   box-shadow: inset 0 0 0 1px @dl_edge;
@@ -230,7 +240,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 /* ── Banner and empty state (UI-REDESIGN 2.8.11, 2.8.15) ───────────────── */
 .dl-banner {
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
   color: @dl_text;
@@ -251,7 +261,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-banner .dl-banner-icon {
   min-width: 34px;
   min-height: 34px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface_2;
   color: @dl_text_dim;
 }
@@ -278,7 +288,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-palette > row {
   margin: 0 8px;
   padding: 4px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: none;
 }
 .dl-palette > row.dl-row { min-height: 52px; }
@@ -305,12 +315,12 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .alert .boxed-list {
   background-color: @dl_surface_2;
   box-shadow: inset 0 0 0 1px @dl_edge;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 .dl-field-error { color: @dl_error_text; font-size: 0.93em; font-weight: 600; }
 .dl-code-panel {
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_surface_2;
   box-shadow: inset 0 0 0 1px @dl_edge;
   font-size: 0.9em;
@@ -337,7 +347,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 /* ── Toast (the inverse snackbar; AdwToast inside `.dl-toasts` too) ─────── */
 .dl-toast, .dl-toasts toast {
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: @dl_inverse;
   color: @dl_on_inverse;
   font-size: 0.93em;
@@ -362,7 +372,7 @@ progressbar.dl-progress > trough > progress {
   background-color: @dl_accent;
 }
 progressbar.dl-progress.done > trough > progress { background-color: @dl_success; }
-.dl-progress-text { font-family: "JetBrains Mono", monospace; font-size: 0.86em; font-feature-settings: "tnum"; color: @dl_text_dim; }
+.dl-progress-text { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; font-feature-settings: "tnum"; color: @dl_text_dim; }
 
 /* ── The component sheet (developer gallery) ───────────────────────────── */
 .dl-sheet { background-color: @dl_bg; color: @dl_text; }
@@ -408,7 +418,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
   min-height: 40px;
   padding: 0 16px;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background-color: transparent;
   background-image: none;
   box-shadow: inset 0 0 0 1px @dl_edge;
@@ -420,7 +430,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-quick.on image.dl-quick-icon { color: @dl_on_accent_container; }
 .dl-band {
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -428,7 +438,7 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 .dl-band .dl-pill { background: none; padding: 0; min-height: 0; }
 .dl-band image.dl-band-glyph {
   padding: 12px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: @dl_accent_container;
   color: @dl_on_accent_container;
 }
@@ -508,7 +518,7 @@ entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_te
 /* ── Device card (Home): preview, words and the phone's music ──────────── */
 .dl-device-card {
   padding: 20px;
-  border-radius: 18px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -535,7 +545,7 @@ entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_te
 /* ── Home widgets: one card language (radius 18, a wash of the feature's tint) ── */
 .home-widget {
   padding: 16px;
-  border-radius: 18px;
+  border-radius: 16px;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
@@ -569,7 +579,7 @@ button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .home-files-summary { color: @dl_text_dim; font-size: 0.86em; }
 
 /* The Files widget's rows: one tile size, names at one x, the source at the end. */
-.home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 10px; padding: 0; }
+.home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 12px; padding: 0; }
 .home-card-files .bucket-recent .home-file-tile image { -gtk-icon-size: 18px; }
 
 /* Resizable dividers (ui_kit::split): a hairline at rest, an 8 px grab zone
@@ -599,18 +609,18 @@ entry#home-note-entry { border-radius: 12px; min-height: 36px; }
 .dl-np-expand image { -gtk-icon-size: 16px; }
 
 /* The expanded player (a popover on the strip): large cover, round primary. */
-popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
+popover.dl-player-pop > contents { border-radius: 24px; padding: 4px; }
 .dl-player { padding: 12px; }
-.dl-art-big { border-radius: 18px; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-art-big { border-radius: 16px; box-shadow: inset 0 0 0 1px @dl_edge; }
 .dl-art-big image { -gtk-icon-size: 48px; }
-.dl-now-playing .dl-art-big, .dl-player .dl-art-big { border-radius: 18px; }
+.dl-now-playing .dl-art-big, .dl-player .dl-art-big { border-radius: 16px; }
 .dl-player-title { font-size: 1.57em; font-weight: 600; }
 /* The player's own window: a roomy column, a larger cover with a soft lift, calm controls. */
 .dl-player-window .dl-player { padding: 8px 32px 28px; }
 .dl-player-window .dl-art-big { border-radius: 24px; box-shadow: 0 18px 40px alpha(black, 0.38), inset 0 0 0 1px @dl_edge; }
 .dl-player-window .dl-player-title { font-size: 1.4em; font-weight: 700; }
 .dl-player-window .dl-big button.circular { min-width: 52px; min-height: 52px; }
-.dl-player-window .dl-big button.circular image { -gtk-icon-size: 22px; }
+.dl-player-window .dl-big button.circular image { -gtk-icon-size: 24px; }
 .dl-player .dl-big button.circular { min-width: 44px; min-height: 44px; }
 .dl-player .dl-big button.circular image { -gtk-icon-size: 20px; }
 .dl-player .dl-big button.play-button { min-width: 64px; min-height: 64px; }
@@ -629,7 +639,7 @@ popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
   background-color: transparent;
   background-image: radial-gradient(ellipse at 14% 30%, @dl_card_glow, transparent 55%);
   box-shadow: none;
-  border-radius: 22px;
+  border-radius: 24px;
   padding: 24px;
 }
 /* The phone's name uses the normal app font, only larger. */
@@ -641,14 +651,14 @@ popover.dl-player-pop > contents { border-radius: 22px; padding: 4px; }
 /* The percentage is the UI face, bold, 20 px. */
 .dl-device-card .battery-percent { font-size: 1.43em; font-weight: 700; }
 /* The music: a glass card. */
-.dl-now-playing { background-color: alpha(@dl_text, 0.07); box-shadow: inset 0 0 0 1px alpha(@dl_text, 0.08); border-radius: 18px; }
+.dl-now-playing { background-color: alpha(@dl_text, 0.07); box-shadow: inset 0 0 0 1px alpha(@dl_text, 0.08); border-radius: 16px; }
 .dl-now-playing .album-art { border-radius: 12px; }
 
 /* The dock: six round buttons with their words under them. */
 .dl-quick-tile {
   min-height: 0;
   padding: 8px 4px;
-  border-radius: 14px;
+  border-radius: 16px;
   background-color: transparent;
   background-image: none;
   box-shadow: none;
@@ -668,7 +678,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
 .home-shelf-card {
   padding: 12px;
   border: none;
-  border-radius: 18px;
+  border-radius: 16px;
   background-color: @dl_surface;
   background-image: none;
   box-shadow: inset 0 0 0 1px @dl_edge;
@@ -690,7 +700,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
 /* Studio row one: the raised Notifications card; row two: files, notes, terminals. */
 .home-notif-card {
   padding: 12px 16px;
-  border-radius: 22px;
+  border-radius: 24px;
   background-color: transparent;
   background-image: linear-gradient(to bottom, alpha(@dl_surface, 0.7), alpha(@dl_surface, 0.25));
   box-shadow: none;
@@ -705,7 +715,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
   min-height: 0;
   padding: 8px 8px;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background: none;
   background-color: transparent;
   box-shadow: none;
@@ -715,7 +725,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
 .home-rows button.home-row + button.home-row { border-top: 1px solid alpha(@dl_text, 0.07); border-top-left-radius: 0; border-top-right-radius: 0; }
 .home-rows button.home-row:hover { background-color: alpha(@dl_text, 0.05); }
 .home-rows button.home-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-.home-row-thumb { border-radius: 10px; }
+.home-row-thumb { border-radius: 12px; }
 .home-row-thumb .files-thumb { background-color: alpha(@dl_text, 0.07); }
 .home-row-thumb .files-glyph { color: @dl_text_dim; }
 button.home-file-card {
