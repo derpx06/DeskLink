@@ -283,7 +283,7 @@ fn open_image(widget: &impl IsA<gtk::Widget>, path: &Path) {
     gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(
         window.as_ref(),
         gio::Cancellable::NONE,
-        |_| {},
+        crate::window::launched(window.clone(), "the picture"),
     );
 }
 

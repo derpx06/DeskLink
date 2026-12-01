@@ -873,7 +873,10 @@ pub(super) fn item_menu(
                 gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).open_containing_folder(
                     button.root().and_downcast_ref::<gtk::Window>(),
                     gio::Cancellable::NONE,
-                    |_| {},
+                    crate::window::launched(
+                        button.root().and_downcast::<gtk::Window>(),
+                        "the folder",
+                    ),
                 );
             }),
         );
@@ -1021,7 +1024,7 @@ pub(super) fn launch(widget: &impl IsA<gtk::Widget>, path: &Path) {
     gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(
         widget.root().and_downcast_ref::<gtk::Window>(),
         gio::Cancellable::NONE,
-        |_| {},
+        crate::window::launched(widget.root().and_downcast::<gtk::Window>(), "the file"),
     );
 }
 

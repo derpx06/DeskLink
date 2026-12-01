@@ -284,15 +284,32 @@ impl DesklinkApplication {
         let known = crate::device_links::transfer_log::recent()
             .iter()
             .any(|file| file.path == path);
-        if !known || !path.exists() {
+        if !known {
+            return;
+        }
+        let window = self.active_window();
+        // A file that was moved or deleted since the notification came: say so, do not do nothing.
+        if !path.exists() {
+            if let Some(window) =
+                window.and_then(|w| w.downcast::<crate::window::DesklinkWindow>().ok())
+            {
+                window.show_feature_toast("That file is no longer there");
+            }
             return;
         }
         let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
-        let window = self.active_window();
         if show_folder {
-            launcher.open_containing_folder(window.as_ref(), gio::Cancellable::NONE, |_| {});
+            launcher.open_containing_folder(
+                window.as_ref(),
+                gio::Cancellable::NONE,
+                crate::window::launched(window.clone(), "the folder"),
+            );
         } else {
-            launcher.launch(window.as_ref(), gio::Cancellable::NONE, |_| {});
+            launcher.launch(
+                window.as_ref(),
+                gio::Cancellable::NONE,
+                crate::window::launched(window.clone(), "the file"),
+            );
         }
     }
 
