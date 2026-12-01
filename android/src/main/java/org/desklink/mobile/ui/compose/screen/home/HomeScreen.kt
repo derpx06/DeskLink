@@ -321,7 +321,7 @@ private fun ComputerBlock(
             wide = two,
             trailing = {
                 // A labelled dropdown, not a bare monitor icon: "Computers" and a chevron say what it opens. At a large font only the chevron stays.
-                val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
                 Box(
                     Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = spoken, onClick = onSwitch)
                         .semantics(mergeDescendants = true) { contentDescription = spoken },

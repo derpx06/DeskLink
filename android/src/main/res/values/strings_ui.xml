@@ -517,7 +517,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_desk_preview_terminals">2 terminals</string>
     <string name="widget_desk_preview_media">Night Drive</string>
     <string name="widget_battery">Phone %1$d%%</string>
-    <string name="widget_battery_charging">Phone %1$d%% ⚡</string>
+    <string name="widget_battery_charging">Phone %1$d%%, charging</string>
     <string name="widget_last_seen">Offline · last seen %1$s</string>
     <string name="widget_no_terminals">No terminals</string>
     <string name="widget_terminal_attached">one is open on this device</string>
@@ -549,7 +549,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_cant_reach">Can\'t reach</string>
     <string name="widget_pc_preview_battery">84%</string>
     <string name="widget_pc_battery">%1$d%%</string>
-    <string name="widget_pc_battery_charging">%1$d%% ⚡</string>
+    <string name="widget_pc_battery_charging">%1$d%%, charging</string>
     <string name="widget_status_preview_detail">12 ms · 14:05</string>
     <string name="widget_status_updated">Updated %1$s</string>
     <string name="widget_status_last_seen">Last seen %1$s</string>
