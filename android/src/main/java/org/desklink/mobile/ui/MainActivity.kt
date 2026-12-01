@@ -630,7 +630,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         onboardingSeen = true
     }
 
-    /** The computer "Codes match" was tapped for, until its pairing settles. */
+    /** The computer "They match" was tapped for, until its pairing settles. */
     private var accepted: String? = null
 
     /** The last pairing failure per computer, for the pairing screen. */
@@ -725,7 +725,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // A tab or a Settings page: the guide goes, so what it opened is on screen.
         fun onTab(open: (HomeActions) -> Unit) = actions?.let { resetTo(HOME); open(it) } ?: startPairing(pairedCount)
         when (action) {
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.PAIR -> if (device == null) startPairing(pairedCount) else push(SCAN)
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.PAIR -> if (device == null) startPairing(pairedCount) else push(CHOOSE)
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.SEND_FILE -> actions?.onSendFiles?.invoke() ?: startPairing(pairedCount)
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.SEND_CLIPBOARD -> actions?.onSendClipboard?.invoke() ?: startPairing(pairedCount)
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.DESK_SCREEN -> actions?.onDeskScreen?.invoke() ?: startPairing(pairedCount)
@@ -883,13 +883,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val setupRows = inputs.setupRows
         val asker = inputs.asker
         val allowAll = rememberAllowAll(finishSetupRows(setupRows), asker)
-        var setupExpanded by androidx.compose.runtime.remember { mutableStateOf(!defaultPrefs.getBoolean(FirstRun.KEY_HOME_SETUP_COLLAPSED, true)) }
         val finishSetup: (@Composable () -> Unit)? = if (!hasChecklistWork(setupRows)) null else {
             {
-                FinishSetupCard(setupRows, setupExpanded, { open ->
-                    setupExpanded = open
-                    defaultPrefs.edit { putBoolean(FirstRun.KEY_HOME_SETUP_COLLAPSED, !open) }
-                }, allowAll)
+                // The card stays folded; a tap on it opens the steps as a sheet.
+                var setupSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                FinishSetupCard(setupRows, false, { setupSheet = true }, allowAll)
+                if (setupSheet) org.desklink.mobile.ui.compose.screen.onboarding.SetupStepsSheet(setupRows, onAllowAll = allowAll, onDismiss = { setupSheet = false })
             }
         }
         HomeScreen(state, actions, finishSetup)
@@ -1033,7 +1032,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         return HomeActions(
             onSelectComputer = ::select,
-            onPairAnother = { push(SCAN) },
+            onPairAnother = { push(CHOOSE) },
             onRetry = {
                 BackgroundService.ForceRefreshConnections(this)
                 // Every pull asks again, but the line is said once in a while, not queued up behind itself.
@@ -1742,7 +1741,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     }
                     tick++
                 },
-                onPairAnother = { push(SCAN) },
+                onPairAnother = { push(CHOOSE) },
                 onShowCode = { push(SHOW_CODE) },
                 onYourDevices = { push(DEVICES) },
                 onSendClipboard = { device?.let(::sendClipboard) },

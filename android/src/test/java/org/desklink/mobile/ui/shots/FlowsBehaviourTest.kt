@@ -91,7 +91,7 @@ class FlowsBehaviourTest {
         compose.onNodeWithText("Allow all").performClick()
         compose.onNodeWithText("Skip for now").performClick()
         assertEquals(listOf("all", "done"), log)
-        compose.onNodeWithText("0 of 1 allowed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 of 1 allowed").assertIsDisplayed()
     }
 
     @Test fun theChecklistAfterPairingIsTheSameControlsAndContinueWhenAllIsOn() {
@@ -127,7 +127,7 @@ class FlowsBehaviourTest {
         compose.onNodeWithText("Your devices,\nworking as one.").assertExists()
         assertEquals(1, compose.onAllNodes(hasText("Pair with a computer") and hasClickAction()).fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("Settings").performClick()
-        compose.onNodeWithText("Get started guide").performScrollTo().performClick()
+        compose.onNodeWithText("Get started guide").performClick()
         compose.onNodeWithText("Pair with a computer").performClick()
         assertEquals(listOf("settings", "guide", "pair"), log)
     }
@@ -161,8 +161,8 @@ class FlowsBehaviourTest {
     @Test fun theCodeScreenAsksThenMatchesOrCancels() {
         val log = mutableListOf<String>()
         show { PairCodeScreen(PairCodeState("arch-desk", "482913", PairStage.ASKED), onCancel = { log += "cancel" }, onMatch = { log += "match" }, onRequest = { log += "request" }) }
-        compose.onNodeWithText("Codes match").performClick()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("They match").performClick()
+        compose.onNodeWithText("They don't").performClick()
         assertEquals(listOf("match", "cancel"), log)
     }
 
@@ -173,7 +173,7 @@ class FlowsBehaviourTest {
         compose.onNodeWithText("Request pairing").performClick()
         stage = PairStage.WAITING
         compose.waitForIdle()
-        assertEquals(0, compose.onAllNodes(hasText("Request pairing") or hasText("Codes match")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Request pairing") or hasText("They match")).fetchSemanticsNodes().size)
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("request", "cancel"), log)
     }

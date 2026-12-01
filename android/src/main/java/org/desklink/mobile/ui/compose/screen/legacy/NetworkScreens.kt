@@ -33,7 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import org.desklink.mobile.ui.compose.Atmosphere
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.components.safeContentHorizontal
-import org.desklink.mobile.ui.compose.screen.onboarding.GeistMonoFamily
+import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.screen.onboarding.SerifHeadline
 import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.compose.foundation.layout.Box
@@ -139,7 +139,7 @@ fun CustomDevicesScreen(
                         .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    val style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = t.text)
+                    val style = TextStyle(fontFamily = MonoFamily, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = t.text)
                     val hint = stringResource(R.string.add_device_hint)
                     BasicTextField(
                         value = text, onValueChange = { text = it; error = null }, singleLine = true, textStyle = style,
@@ -164,7 +164,7 @@ fun CustomDevicesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                            Text(row.address, style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 14.sp, color = t.text))
+                            Text(row.address, style = TextStyle(fontFamily = MonoFamily, fontSize = 14.sp, color = t.text))
                             Text(row.status, style = DeskLinkType.meta, color = t.textDim)
                         }
                         IconButton(onClick = { onDelete(i) }, Modifier.size(48.dp)) {

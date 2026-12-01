@@ -771,53 +771,13 @@ private fun ComputersSheet(state: HomeState, onDismiss: () -> Unit, actions: Hom
  */
 @Composable
 internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: HomeActions) {
-    val t = tokens
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp, top = 6.dp)) {
-        Text(
-            stringResource(HomeDerive.deviceGroup(state).title),
-            style = DeskLinkType.stateTitle, color = t.text,
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).semantics { heading() },
-        )
-        state.computers.forEach { computer ->
-            val selected = computer.id == state.deviceId
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .clickable(role = Role.Button) { onDismiss(); actions.onSelectComputer(computer.id) }
-                    .semantics(mergeDescendants = true) { this.selected = selected }
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(if (selected) t.accentText else t.textDim) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(computer.name, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        stringResource(HomeDerive.kindWord(computer.kind)) + " · " + connectionShort(computer.connection, computer.path),
-                        style = DeskLinkType.rowSummary, color = t.textDim,
-                    )
-                    if (computer.allows > 0) {
-                        Text(pluralStringResource(R.plurals.home_computer_allows, computer.allows, computer.allows), style = DeskLinkType.rowSummary, color = t.textDim)
-                    }
-                }
-                if (selected) Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
-            }
-        }
-        FlatDivider(Modifier.padding(vertical = 4.dp), start = 24.dp)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button) { onDismiss(); actions.onPairAnother() }
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(painterResource(R.drawable.sym_add), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
-            Text(stringResource(R.string.home_pair_another), style = DeskLinkType.rowTitle, color = t.accentText)
-        }
-    }
+    org.desklink.mobile.ui.compose.screen.devices.ComputersSheetBody(
+        title = stringResource(HomeDerive.deviceGroup(state).title),
+        computers = state.computers,
+        selectedId = state.deviceId,
+        onSelect = { onDismiss(); actions.onSelectComputer(it) },
+        onPairAnother = { onDismiss(); actions.onPairAnother() },
+    )
 }
 
 /** A link to open on the computer: shared as `share.request` with `url`, like Android's share sheet. */
