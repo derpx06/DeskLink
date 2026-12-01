@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.viewinterop.AndroidView
@@ -152,19 +153,16 @@ class LegacyBehaviourTest {
         assertTrue(checkHost("my-pc.local", have, 0) is HostCheck.Bad)
     }
 
-    @Test fun addingAnAddressChecksItInTheDialogAndSavesOnlyAGoodOne() {
+    @Test fun addingAnAddressChecksItUnderTheFieldAndSavesOnlyAGoodOne() {
         val saved = mutableListOf<Pair<Int, String>>()
         inline { CustomDevicesScreen(emptyList(), SnackbarHostState(), {}, { i, h -> saved += i to h }, {}) }
-        compose.onNodeWithText("If your computer is not found on its own", substring = true).assertExists()
-        compose.onNodeWithText("Add device").performClick()
-        compose.onNodeWithText("Computer’s address").performTextInput("not an address!")
-        compose.onNodeWithText("OK").performClick()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("not an address!")
+        compose.onNodeWithText("Connect").performClick()
         compose.onNodeWithText("That address doesn’t look right. Use something like 192.168.1.20 or my-pc.local.").assertExists()
         assertTrue(saved.isEmpty())
-        compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithText("Add device").performClick()
-        compose.onNodeWithText("Computer’s address").performTextInput(" 192.168.1.9 ")
-        compose.onNodeWithText("OK").performClick()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextClearance()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput(" 192.168.1.9 ")
+        compose.onNodeWithText("Connect").performClick()
         assertEquals(listOf(-1 to "192.168.1.9"), saved)
     }
 
@@ -177,8 +175,8 @@ class LegacyBehaviourTest {
         compose.onNodeWithContentDescription("Remove my-pc.local").performClick()
         assertEquals(listOf(1), deleted)
         compose.onNodeWithText("my-pc.local").performClick()
-        compose.onAllNodesWithText("my-pc.local").assertCountEquals(2) // the row and the dialog's field
-        compose.onNodeWithText("OK").performClick() // unchanged: closes, saves nothing
+        compose.onAllNodesWithText("my-pc.local").assertCountEquals(2) // the row and the field
+        compose.onNodeWithText("Connect").performClick() // unchanged: saves nothing
         assertTrue(saved.isEmpty())
     }
 
@@ -202,7 +200,7 @@ class LegacyBehaviourTest {
 
     @Test fun anEmptyNetworkListSaysSo() {
         compose.setContent { DeskLinkTheme(compose.activity) { TrustedNetworksScreen(false, emptyList(), null, {}, {}, {}, {}) } }
-        compose.onNodeWithText("You haven't added any trusted network yet").assertExists()
+        compose.onNodeWithText("Add a Wi-Fi name to limit discovery to it").assertExists()
     }
 
     // ---- notification apps ---------------------------------------------------------------------

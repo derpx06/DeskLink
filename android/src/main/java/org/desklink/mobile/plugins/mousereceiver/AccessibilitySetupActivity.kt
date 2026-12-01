@@ -53,17 +53,12 @@ class AccessibilitySetupActivity : AppCompatActivity() {
                         onAgree = { acceptDisclosure(this@AccessibilitySetupActivity); choose() },
                         onDeny = { finish() },
                     )
-                    Step.STEPS -> DeskDialog(
-                        onDismissRequest = { finish() },
-                        // A stray tap outside must not end the setup; Back and Cancel still do.
-                        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
-                        title = stringResource(R.string.accessibility_setup_title),
-                        text = { Text(steps()) },
-                        confirm = DialogAction(stringResource(R.string.accessibility_setup_open)) { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        dismiss = DialogAction(stringResource(R.string.cancel)) { finish() },
-                        extra = DialogAction(stringResource(R.string.accessibility_setup_app_info)) {
-                            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-                        },
+                    Step.STEPS -> org.desklink.mobile.ui.compose.screen.onboarding.AccessibilityGuideScreen(
+                        restart = enabled(this@AccessibilitySetupActivity),
+                        onOpenSettings = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        onAppInfo = { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) },
+                        onClose = { finish() },
+                        restrictedHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                     )
                     Step.NONE -> Unit
                 }
@@ -98,11 +93,6 @@ class AccessibilitySetupActivity : AppCompatActivity() {
         step = if (!disclosureAccepted(this)) Step.DISCLOSURE else Step.STEPS
     }
 
-    private fun steps() = buildString {
-        append(getString(if (enabled(this@AccessibilitySetupActivity)) R.string.accessibility_setup_restart else R.string.accessibility_setup_step))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) append("\n\n").append(getString(R.string.accessibility_setup_restricted))
-        append("\n\n").append(getString(R.string.accessibility_setup_payment_note))
-    }
 
     private fun open(intent: Intent) {
         // Never closes the screen on failure: the person is told and sent to app info instead.

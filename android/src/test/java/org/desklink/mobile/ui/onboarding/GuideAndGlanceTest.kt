@@ -231,7 +231,7 @@ class GuideAndGlanceTest {
                 else PermissionsChecklistScreen("arch-desk", emptyList(), onSeeWhatYouCanDo = { opened++ }) {}
             }
         }
-        compose.onNodeWithText("Get started guide").performScrollTo().performClick()
+        compose.onNodeWithText("Get started guide").performClick()
         screen = 1
         compose.onNodeWithText("See what you can do").performScrollTo().performClick()
         assertEquals(2, opened)

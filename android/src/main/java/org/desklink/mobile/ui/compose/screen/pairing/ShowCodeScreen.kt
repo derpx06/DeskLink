@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -76,12 +77,12 @@ fun ShowCodeScreen(
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
             ) {
-                Text(stringResource(R.string.show_code_lead), style = DeskLinkType.lead, color = t.textDim, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.show_code_lead), style = DeskLinkType.lede, color = t.text, textAlign = TextAlign.Center)
                 if (code != null) QrBox(code, stringResource(R.string.show_code_description, deviceName))
-                Text(stringResource(R.string.show_code_pin, deviceName), style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
-                SecondaryButton(stringResource(R.string.show_code_new), onNewCode, Modifier.fillMaxWidth().widthIn(max = 320.dp))
+                Text(stringResource(R.string.show_code_pin, deviceName), style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
+                SecondaryButton(stringResource(R.string.show_code_new), onNewCode, Modifier.fillMaxWidth().widthIn(max = 320.dp), tonal = true)
             }
         }
     }
@@ -100,7 +101,7 @@ fun ShowCodeScreen(
 private fun QrBox(matrix: BitMatrix, description: String) {
     val border = 16.dp
     Box(
-        Modifier.widthIn(max = 320.dp).fillMaxWidth().background(Color.White, DeskLinkShape.card).padding(border)
+        Modifier.widthIn(max = 320.dp).fillMaxWidth().shadow(12.dp, DeskLinkShape.hero).background(Color.White, DeskLinkShape.hero).padding(border)
             .clearAndSetSemantics { contentDescription = description },
     ) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {

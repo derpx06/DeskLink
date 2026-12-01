@@ -54,7 +54,7 @@ class AccessibilityDisclosureTest {
         assertTrue(AccessibilitySetupActivity.disclosureAccepted(app))
         compose.onNodeWithText(app.getString(R.string.accessibility_setup_open)).assertIsDisplayed()
         // The payment-app sentence is part of the steps, in the owner's honest words.
-        compose.onNodeWithText("payment and banking apps refuse to run", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("banking apps refuse to run", substring = true).assertIsDisplayed()
     }
 
     @Test
