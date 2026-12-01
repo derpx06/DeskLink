@@ -167,7 +167,11 @@ class AccessibilitySetupActivity : AppCompatActivity() {
         private fun notify(context: Context, title: String, text: String) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) return
+            ) {
+                // The control-denied reason already told the desk; with notifications off the person cannot be told here.
+                android.util.Log.w("MouseReceiverService", "accessibility notice not shown: notifications are off")
+                return
+            }
             val open = Intent(context, AccessibilitySetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val tap = PendingIntent.getActivity(context, NOTIFICATION_ASK, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             NotificationManagerCompat.from(context).notify(
