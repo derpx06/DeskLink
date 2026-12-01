@@ -69,10 +69,10 @@ fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) 
 }
 
 /** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, then 0.7: both read as a wash; 0.4 is a faint mood). */
-internal const val GLOW_STRENGTH = 0.55f
+internal const val GLOW_STRENGTH = 0.32f
 
 /** The teal and violet glows sit softly beside the accent one: the page reads as one colour with a hint of depth, not three blobs. */
-internal const val GLOW_HINT = 0.22f
+internal const val GLOW_HINT = 0.1f
 
 /** [c] with its hue turned by [degrees]: the neighbours of an accent on the colour wheel, so a page's glows are one family. */
 internal fun hueShift(c: Color, degrees: Float): Color {

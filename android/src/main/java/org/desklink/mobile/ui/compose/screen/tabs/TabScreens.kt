@@ -175,12 +175,9 @@ fun FilesTab(
         // Everything above the list is part of it, in the design's order: the title, what needs you, the chips, then the Bucket.
         val head: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
             item(key = "files-header") {
-                org.desklink.mobile.ui.compose.components.TabHeader(
-                    stringResource(R.string.files_title),
-                    if (savedIn.isNotEmpty()) stringResource(R.string.files_saved_in, savedIn) else null,
-                ) {
-                    // One tap away with the Bucket off, too.
-                    org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_upload_file, stringResource(R.string.home_send_files), actions.onSendFiles)
+                Column {
+                    SerifTitle(stringResource(R.string.files_title), size = 36)
+                    if (savedIn.isNotEmpty()) Text(stringResource(R.string.files_saved_in, savedIn), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             if (folds) item(key = "files-fold") {
@@ -191,7 +188,7 @@ fun FilesTab(
                 ).joinToString(" \u00b7 ")
                 val action = stringResource(if (open) R.string.files_hide_details else R.string.files_show_details)
                 Row(
-                    Modifier.padding(top = gap).fillMaxWidth().clip(RoundedCornerShape(16.dp)).glass(RoundedCornerShape(16.dp))
+                    Modifier.padding(top = gap).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.surface)
                         .clickable(role = Role.Button, onClickLabel = action) { open = !open }
                         .heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -244,7 +241,7 @@ fun FilesTab(
         )
         // The same floating button as Notes' New note: sending is the screen's main action, one tap from anywhere in the list.
         // With no files the empty state has its own Send files button, so the floating one waits for the first.
-        if (pending == null && shownRecords.isNotEmpty()) org.desklink.mobile.ui.compose.DeskExtendedFab(
+        if (pending == null && (shownRecords.isNotEmpty() || live != null)) org.desklink.mobile.ui.compose.DeskExtendedFab(
             stringResource(R.string.home_send_files), R.drawable.sym_upload_file, actions.onSendFiles,
             Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
         )
@@ -392,17 +389,23 @@ fun NotesTab(
         val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).count { !it.isTrashed } }
         val synced by notes.rememberSynced()
         val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, deskName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
-        org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.notes_title), sub, Modifier.padding(top = 10.dp)) {
-            // The same height with or without the buttons, so the segments below do not jump when the view changes.
-            if (segment == 0) {
-                if (wide && editing != null) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_aspect_ratio, stringResource(R.string.notes_focus_enter), { list.focus = true })
-                org.desklink.mobile.plugins.notes.NotesSortButton(list)
-            } else Spacer(Modifier.height(48.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                SerifTitle(stringResource(R.string.notes_title))
+                Text(sub, style = DeskLinkType.tabSub, color = t.textDim, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The same height with or without the buttons, so the segments below do not jump when the view changes.
+                if (segment == 0) {
+                    if (wide && editing != null) org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_aspect_ratio, stringResource(R.string.notes_focus_enter), { list.focus = true })
+                    org.desklink.mobile.plugins.notes.NotesSortButton(list)
+                } else Spacer(Modifier.height(48.dp))
+            }
         }
         Spacer(Modifier.height(14.dp))
         val segments = listOf(stringResource(R.string.notes_tab_notes), stringResource(R.string.notes_tab_snippets), stringResource(R.string.notes_tab_clipboard))
         val search: @Composable (Modifier) -> Unit = { m ->
-            org.desklink.mobile.ui.compose.components.GlassSearchField(
+            PillSearchField(
                 query, { query = it }, stringResource(if (big) R.string.notes_search else R.string.notes_search_all), stringResource(R.string.palette_clear),
                 m.onFocusChanged { searchHasFocus = it.hasFocus }, focusRequester = searchFocus,
             )

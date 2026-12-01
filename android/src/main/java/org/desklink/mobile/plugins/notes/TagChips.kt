@@ -49,5 +49,5 @@ internal fun NotesViewChips(state: NotesListState, snap: NotesIndex.Snapshot?, m
     val labels = views.map { v ->
         if (v is NoteView.Tag) stringResource(R.string.notes_tag_chip, stringResource(R.string.notes_view_tag, v.name), counts[v.name] ?: 0) else stringResource(NotesViews.label(v))
     }
-    FilterChips(labels, views.indexOf(state.view).coerceAtLeast(0), { state.pick(views[it]) }, modifier)
+    org.desklink.mobile.ui.compose.screen.tabs.TonalChips(labels, views.indexOf(state.view).coerceAtLeast(0), { state.pick(views[it]) }, modifier)
 }

@@ -31,6 +31,14 @@ class TabNavTest {
     }
 
     @Test
+    fun settingsReopensOnItsListAfterLeavingIt() {
+        val nav = TabNav(AppTab.SETTINGS)
+        nav.push(AppTab.SETTINGS, "settings/privacy")
+        nav.select(AppTab.HOME)
+        assertNull(nav.top(AppTab.SETTINGS))
+    }
+
+    @Test
     fun pushingTheRouteAlreadyOnTopDoesNothing() {
         val nav = TabNav()
         nav.push(AppTab.SETTINGS, "a"); nav.push(AppTab.SETTINGS, "a")

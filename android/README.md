@@ -111,5 +111,8 @@ Bundled assets:
 - Inter (`src/main/res/font/inter_*.ttf`), copyright 2016 The Inter Project
   Authors, under the SIL Open Font License 1.1 (`LICENSES/OFL-1.1-Inter.txt`).
   The UI font.
-- Material Symbols icons (`src/main/res/drawable/sym_*.xml`, `ic_device_*_32dp.xml`)
-  by Google, under the Apache License 2.0 (`LICENSES/Apache-2.0.txt`).
+- Material Symbols Rounded icons (`src/main/res/drawable/sym_*.xml`, `ic_*.xml`)
+  by Google, under the Apache License 2.0 (`LICENSES/Apache-2.0.txt`). See `docs/ASSETS.md`.
+- Instrument Serif, Geist and Geist Mono (`src/main/res/font/instrument_serif_*.ttf`,
+  `geist_*.ttf`, `geist_mono_*.ttf`), under the SIL Open Font License 1.1
+  (`LICENSES/OFL-1.1-InstrumentSerif.txt`, `LICENSES/OFL-1.1-Geist.txt`).

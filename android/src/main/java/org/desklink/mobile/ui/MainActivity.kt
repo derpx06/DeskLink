@@ -759,6 +759,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 org.desklink.mobile.ui.surfaces.DeskSurfaces.clearFinished(this@MainActivity, id)
             }
         }
+        // Settings opens at its list: a sub-page is not kept while another tab is showing.
+        androidx.compose.runtime.LaunchedEffect(nav.selected) { if (nav.selected != AppTab.SETTINGS) nav.reset(AppTab.SETTINGS) }
         TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME)) { tab ->
             when (tab) {
                 AppTab.HOME -> HomeTab(device, paired)
@@ -1599,7 +1601,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 clipboardOn = it.isPluginEnabled(HomeModel.clipboardKey),
                 notificationsOn = it.isPluginEnabled(Plugin.getPluginKey(NotificationsPlugin::class.java)),
                 key = SslHelper.getCertificateHash(it.certificate).filter(Char::isLetterOrDigit).uppercase().take(8).chunked(2).joinToString(":"),
-                pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
+                // Mouse receiver and Lock device wait on the same one Accessibility switch as its own row: counted there, once.
+                pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) && p !is org.desklink.mobile.plugins.mousereceiver.MouseReceiverPlugin && p !is org.desklink.mobile.plugins.lockdevice.LockDevicePlugin }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
                     it.pluginsWithoutOptionalPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = true) } },
                 // The desk-only switches are a desk's alone: a phone's report has the generic parts only.
                 remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings?.takeIf { s -> s.fromDesk },
@@ -1759,17 +1762,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     private fun showEncryptionInfo(device: Device) {
-        legacyDialog = LegacyDialog.Encryption(
-            "${getString(R.string.my_device_fingerprint)}\n${SslHelper.getCertificateHash(SslHelper.certificate)}\n\n" +
-                "${getString(R.string.remote_device_fingerprint)}\n${SslHelper.getCertificateHash(device.certificate)}\n\n" +
-                "${getString(R.string.protocol_version)} ${device.protocolVersion}",
-        )
+        legacyDialog = LegacyDialog.Encryption(SslHelper.getCertificateHash(SslHelper.certificate), SslHelper.getCertificateHash(device.certificate), "${device.protocolVersion}")
     }
 
     /** The dialog on top of the screens now (consent, fingerprints, tile picker): one at a time, kept over a rotation by the activity's state. */
     private sealed interface LegacyDialog {
         class Contacts(val desk: String, val onShare: () -> Unit) : LegacyDialog
-        class Encryption(val text: String) : LegacyDialog
+        class Encryption(val mine: String, val theirs: String, val version: String) : LegacyDialog
         object Tiles : LegacyDialog
     }
 
@@ -1779,7 +1778,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun LegacyDialogHost(dialog: LegacyDialog, close: () -> Unit) {
         when (dialog) {
             is LegacyDialog.Contacts -> org.desklink.mobile.ui.compose.components.ShareContactsDialog(dialog.desk, onShare = { close(); dialog.onShare() }, onCancel = close)
-            is LegacyDialog.Encryption -> org.desklink.mobile.ui.compose.components.EncryptionDialog(dialog.text, close)
+            is LegacyDialog.Encryption -> org.desklink.mobile.ui.compose.screen.settings.EncryptionInfoDialog(dialog.mine, dialog.theirs, dialog.version, close)
             LegacyDialog.Tiles -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val tiles = tileChoices()
                 org.desklink.mobile.ui.compose.components.TilePickerDialog(tiles.map { getString(it.second) }, onPick = { close(); addTile(tiles[it]) }, onCancel = close)
@@ -1822,7 +1821,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             Box(Modifier.weight(1f)) {
                 AboutScreen(
                     aboutData = about,
-                    onOpenUrl = { url -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } },
+                    onOpenUrl = { url -> org.desklink.mobile.helpers.SystemSettingsOpener.openInBrowser(this@MainActivity, url) },
                     onCopyDetails = {
                         getSystemService(android.content.ClipboardManager::class.java)
                             ?.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.about_copy_details), aboutReportDetails(about)))

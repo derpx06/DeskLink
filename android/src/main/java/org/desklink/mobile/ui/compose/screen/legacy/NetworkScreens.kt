@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.DeskButtonStyle
 import org.desklink.mobile.ui.compose.DeskExtendedFab
 import org.desklink.mobile.ui.compose.StadiumButton
@@ -150,12 +151,12 @@ fun TrustedNetworksScreen(
 ) {
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     DeskScreenFrame(title = stringResource(R.string.trusted_networks), onBack = onBack) {
-        GroupRow(stringResource(R.string.allow_all_networks_text), plain = true, checked = allowAll, onClick = { onAllowAll(!allowAll) })
+        GroupRow(stringResource(R.string.allow_all_networks_text), subtitle = stringResource(R.string.trusted_allow_all_summary), plain = true, checked = allowAll, onClick = { onAllowAll(!allowAll) })
         if (!allowAll) {
             if (networks.isEmpty()) {
                 Text(
-                    stringResource(R.string.empty_trusted_networks_list_text), color = tokens.textDim, fontSize = 15.sp, lineHeight = 22.sp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+                    stringResource(R.string.empty_trusted_networks_list_text), color = tokens.textDim, style = DeskLinkType.rowSummary,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             LazyColumn(Modifier.weight(1f)) {

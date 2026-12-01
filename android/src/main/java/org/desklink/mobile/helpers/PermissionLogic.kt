@@ -101,11 +101,10 @@ object OemBackground {
     fun done(exempt: Boolean?, visited: Boolean): Boolean? = if (exempt == true && visited) true else null
 
     fun open(context: Context, manufacturer: String): Boolean {
-        val pm = context.packageManager
-        val intent = pick(candidates(manufacturer, context.packageName)) {
-            it.resolveActivity(pm) != null
-        } ?: return false
-        return SystemSettingsOpener.open(context, intent)
+        // Started in order, not pre-checked: resolveActivity is null for another app's page on API 30+ without <queries>.
+        val candidates = candidates(manufacturer, context.packageName)
+        if (candidates.any { SystemSettingsOpener.tryStart(context, it) }) return true
+        return SystemSettingsOpener.open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)))
     }
 }
 
