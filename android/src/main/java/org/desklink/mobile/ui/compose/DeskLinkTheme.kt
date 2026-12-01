@@ -444,6 +444,12 @@ val InterFamily = FontFamily(
 
 /** Every text size of the app, by use. Screens say `style = DeskLinkType.x`, never a bare sp. Sizes: 62 / 46 / 32 / 28 / 22 / 17 / 16 / 15 / 14 / 13 / 12 / 11. */
 object DeskLinkType {
+    /** Whether big titles are set in the serif ("Serif titles" in Appearance); read when the theme is built, so a change takes a recreate. */
+    @Volatile var serifTitles: Boolean = true
+
+    private fun serifOr(sans: TextStyle, size: Float, line: Float, tracking: Double): TextStyle =
+        if (serifTitles) TextStyle(fontFamily = SerifFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = FontWeight.Normal, letterSpacing = tracking.sp) else sans
+
     private fun inter(size: Int, line: Int, weight: FontWeight, tracking: Double = 0.0) =
         TextStyle(fontFamily = InterFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
@@ -454,6 +460,9 @@ object DeskLinkType {
     /** The computer's name on Home, the one serif line: Instrument Serif 57 (its suffix is set italic in the accent). Tablet: [homeNameWide], 72. */
     val homeName = TextStyle(fontFamily = SerifFamily, fontSize = 57.sp, lineHeight = 58.sp, fontWeight = FontWeight.Normal, letterSpacing = (-1.6).sp)
     val homeNameBold = homeName
+
+    /** The headline of a state card on Home ("Can't reach X."): the serif at 30 / 33. */
+    val stateSerif = TextStyle(fontFamily = SerifFamily, fontSize = 30.sp, lineHeight = 33.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.4).sp)
     val homeNameWide = TextStyle(fontFamily = SerifFamily, fontSize = 72.sp, lineHeight = 74.sp, fontWeight = FontWeight.Normal, letterSpacing = (-2.0).sp)
     val homeNameWideBold = homeNameWide
 
@@ -461,7 +470,7 @@ object DeskLinkType {
     val hero = inter(32, 38, FontWeight.Bold, -0.5)
 
     /** A tab's big title ("Files", "Notes"): 28 semibold. */
-    val screenTitle = inter(28, 34, FontWeight.SemiBold, -0.7)
+    val screenTitle get() = serifOr(inter(28, 34, FontWeight.SemiBold, -0.7), 36f, 40f, -0.8)
 
     /** The greeting on the splash: 26/32. */
     val splash = inter(26, 32, FontWeight.SemiBold, -0.6)
@@ -537,8 +546,8 @@ object DeskLinkType {
     val display = inter(32, 38, FontWeight.SemiBold, -0.8)
 
     /** A sheet's title (24/30) and a dialog's (20/26), both semibold. */
-    val sheetTitle = inter(24, 30, FontWeight.SemiBold, -0.3)
-    val dialogTitle = inter(20, 26, FontWeight.SemiBold)
+    val sheetTitle get() = serifOr(inter(24, 30, FontWeight.SemiBold, -0.3), 32f, 36f, -0.6)
+    val dialogTitle get() = serifOr(inter(20, 26, FontWeight.SemiBold), 28f, 32f, -0.4)
 
     /** The scan screen's bar title: 18/24 medium. */
     val barTitle = inter(18, 24, FontWeight.Medium)
@@ -709,6 +718,7 @@ fun DeskLinkFixedTheme(context: Context, dark: Boolean, content: @Composable () 
 @Composable
 fun DeskLinkAccentTheme(context: Context, dark: Boolean, accent: AccentTheme?, content: @Composable () -> Unit) {
     val stored = rememberAccentChoice(context).palette
+    DeskLinkType.serifTitles = SerifTitles.get(context)
     val base = if (dark) DarkTokens else LightTokens
     val dynamic = accent == null && dynamicColorsActive(context)
     val scheme = if (dynamic) deskLinkColorScheme(context, dark) else null

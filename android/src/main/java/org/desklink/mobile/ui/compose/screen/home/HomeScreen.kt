@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.layout
@@ -78,6 +79,7 @@ import org.desklink.mobile.ui.compose.AtmosphereTone
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.BentoHeroCard
+import org.desklink.mobile.ui.compose.components.hairlineInset
 import org.desklink.mobile.ui.compose.components.BentoSmallCard
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.IconHues
@@ -189,7 +191,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                         val setup: @Composable () -> Unit = {
                             if (state.serviceKeepsStopping) ServiceStoppingBanner(actions.onFixBackground, actions.onDismissBackground)
                             if (finishSetup != null) Box(Modifier.padding(horizontal = 4.dp)) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
-                            if (state.phone.glide.setupNeeded) GlideSetupCard(state.name, enabledInSettings = state.phone.glide.serviceListed)
+                            // One card for one permission: when the setup card is up its Accessibility row is the way in (the guided steps stay in Settings).
+                            if (state.phone.glide.setupNeeded && finishSetup == null) GlideSetupCard(state.name, enabledInSettings = state.phone.glide.serviceListed)
                         }
                         val computer: @Composable () -> Unit = {
                             ComputerBlock(state, quiet, two, gate, actions, onSwitch = { sheet = true }, cardArt) { playerOpen = true }
@@ -446,7 +449,15 @@ private fun longestWordDp(labels: List<String>, style: TextStyle, maxFontScale: 
 private fun OfflineNotice(state: HomeState, actions: HomeActions) {
     val t = tokens
     val body = stringResource(if (state.connection == DeviceConnection.UNAVAILABLE) R.string.home_unavailable_unreachable else R.string.home_offline_body, state.name)
-    Column(Modifier.fillMaxWidth().glass(Radius20).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val card = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(card).background(t.surface).hairlineInset(card).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(R.string.home_offline_title, state.name),
+            style = DeskLinkType.stateSerif, color = t.text,
+        )
         Text(body, style = DeskLinkType.body, color = t.textDim)
         PillButton(stringResource(R.string.device_try_again), actions.onRetry, Modifier.fillMaxWidth(), icon = R.drawable.sym_refresh)
     }

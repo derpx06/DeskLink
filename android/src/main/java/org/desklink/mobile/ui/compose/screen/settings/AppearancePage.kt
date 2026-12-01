@@ -154,6 +154,15 @@ internal fun AppearancePage(actions: SettingsActions) {
                         },
                     )
                 }
+                var serif by remember { mutableStateOf(org.desklink.mobile.ui.compose.SerifTitles.get(context)) }
+                GroupRow(
+                    stringResource(R.string.appearance_serif_titles), subtitle = stringResource(R.string.appearance_serif_titles_summary), checked = serif,
+                    onClick = {
+                        serif = !serif
+                        prefs.edit { putBoolean(org.desklink.mobile.ui.compose.SerifTitles.PREF_KEY, serif) }
+                        actions.onRecreate()
+                    },
+                )
                 GroupRow(
                     stringResource(R.string.appearance_reduce_motion), subtitle = stringResource(R.string.appearance_reduce_motion_summary), checked = reduce,
                     onClick = {
