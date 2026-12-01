@@ -1005,3 +1005,25 @@ fn the_share_row_needs_the_vp8_encoder_not_any_encoder() {
     probe.elements.insert("vah264enc".into());
     assert_eq!(level(&evaluate(&probe), "share"), Level::Missing);
 }
+
+#[test]
+fn a_wobbly_windows_extension_is_reported_as_hiding_a_dragged_window() {
+    let none = evaluate(&Probe {
+        desktop: "GNOME".into(),
+        session_type: Some("wayland".into()),
+        ..Probe::default()
+    });
+    assert!(none.iter().all(|row| row.id != "capture-effects"));
+    let some = evaluate(&Probe {
+        desktop: "GNOME".into(),
+        session_type: Some("wayland".into()),
+        capture_hiding_extensions: vec!["compiz-windows-effect@hermes83.github.com".into()],
+        ..Probe::default()
+    });
+    let row = some
+        .iter()
+        .find(|row| row.id == "capture-effects")
+        .expect("a row for the extension");
+    assert_eq!(row.level, Level::Limited);
+    assert!(row.tech.contains("compiz-windows-effect"));
+}

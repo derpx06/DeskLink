@@ -368,6 +368,24 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     // The clipboard is read through X11 (XWayland on Wayland): Wayland lets
     // only the focused window read it, and DeskLink is usually in the
     // background (`daemon/clipboard.rs`).
+    // A wobbly-windows extension: the compositor hands screen capture nothing for a window while it
+    // is dragged, so the shared picture loses it until it is let go (found on GNOME 51).
+    if !probe.capture_hiding_extensions.is_empty() {
+        rows.push(
+            check(
+                "capture-effects",
+                "Wobbly windows",
+                Level::Limited,
+                "A window you drag disappears from a shared screen until you let go. Turn the \
+                 wobbly-windows extension off while sharing (Extensions app).",
+                None,
+            )
+            .tech(format!(
+                "Enabled: {}. GNOME screen capture does not see a window the extension deforms.",
+                probe.capture_hiding_extensions.join(", ")
+            )),
+        );
+    }
     rows.push(if probe.x11_display || !wayland {
         // Wayland apps' copies (Plasma, sway, Hyprland, COSMIC) are read with `wl-paste`; GNOME's
         // Xwayland bridge needs nothing more.

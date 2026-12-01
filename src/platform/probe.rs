@@ -98,6 +98,23 @@ fn env_set(name: &str) -> bool {
 }
 
 /// Whether a program of that name is in a directory of `PATH`.
+/// The enabled GNOME Shell extensions that make a moving window invisible to screen capture.
+fn capture_hiding_extensions() -> Vec<String> {
+    const WOBBLY: [&str; 2] = ["compiz-windows-effect", "wobbly-windows"];
+    let Some(source) = gio::SettingsSchemaSource::default() else {
+        return Vec::new();
+    };
+    if source.lookup("org.gnome.shell", true).is_none() {
+        return Vec::new();
+    }
+    use gtk::prelude::SettingsExtManual;
+    gio::Settings::new("org.gnome.shell")
+        .get::<Vec<String>>("enabled-extensions")
+        .into_iter()
+        .filter(|id| WOBBLY.iter().any(|name| id.contains(name)))
+        .collect()
+}
+
 fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
@@ -210,6 +227,7 @@ impl Probe {
         }
         probe.terminals = crate::device_links::pty::desk::installed_terminals();
         probe.wl_clipboard_missing = !on_path("wl-paste");
+        probe.capture_hiding_extensions = capture_hiding_extensions();
         probe.config_writable = config_writable();
         probe.discovery_sharers = discovery_sharers();
         probe
