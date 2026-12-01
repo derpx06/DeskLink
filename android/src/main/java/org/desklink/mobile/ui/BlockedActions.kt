@@ -14,6 +14,9 @@ package org.desklink.mobile.ui
 object BlockedActions {
     /** String resource -> the action shown with it. */
     val STRINGS: Map<String, String> = mapOf(
+        "pair_choose_body" to "the connect choices directly under it",
+        "access_guide_step3" to "the guide's Open Accessibility settings button above it",
+        "access_guide_restart3" to "the guide's Open Accessibility settings button above it",
         "qr_not_a_pairing_code" to "the scanner it is shown over: scan again",
         "welcome_qr_1" to "the scanner on the same screen",
         "mouse_receiver_service_description" to "none needed: Android's own description of the service, not a blocked state",
