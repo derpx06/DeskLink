@@ -267,7 +267,25 @@ fn audio_sink_pad(webrtcbin: &gst::Element) -> Option<gst::Pad> {
         let mline = transceiver.property::<u32>("mlineindex");
         (transceiver.kind() == gst_webrtc::WebRTCKind::Audio && mline != u32::MAX).then_some(mline)
     })?;
-    webrtcbin.request_pad_simple(&format!("sink_{mline}"))
+    let name = format!("sink_{mline}");
+    // The pad is already there (a chain from an earlier share that never let go, or one made for the
+    // offer and still linked): asking for its name again is undefined in GStreamer and, on Ubuntu's
+    // 1.24, gave no pad at all, so a share began without sound ("This connection has no sound
+    // track"). It is taken over, as the screen's section pad is; never a video section's.
+    if let Some(pad) = webrtcbin.static_pad(&name) {
+        let kind = pad
+            .find_property("transceiver")
+            .and_then(|_| pad.property::<Option<gst_webrtc::WebRTCRTPTransceiver>>("transceiver"))
+            .map(|transceiver| transceiver.kind());
+        if kind == Some(gst_webrtc::WebRTCKind::Video) {
+            return None;
+        }
+        if let Some(peer) = pad.peer() {
+            let _ = peer.unlink(&pad);
+        }
+        return Some(pad);
+    }
+    webrtcbin.request_pad_simple(&name)
 }
 
 /// Whether this connection negotiated the audio section at all (an older
