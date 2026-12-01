@@ -643,7 +643,7 @@ object DeskLinkShape {
     val hero: Shape = RoundedCornerShape(28.dp)
 
     /** A bottom sheet's top corners. */
-    val sheet: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 }
 
 private val DeskLinkShapes = Shapes(
@@ -712,7 +712,8 @@ fun DeskLinkAccentTheme(context: Context, dark: Boolean, accent: AccentTheme?, c
     val base = if (dark) DarkTokens else LightTokens
     val dynamic = accent == null && dynamicColorsActive(context)
     val scheme = if (dynamic) deskLinkColorScheme(context, dark) else null
-    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent?.palette ?: stored)
+    val background = rememberBackgroundChoice(context)
+    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent?.palette ?: stored).withBackground(background)
     DeskLinkMaterialTheme(target, scheme, content)
 }
 

@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.composed
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.desklink.mobile.ui.compose.DeskLinkType
@@ -180,4 +182,26 @@ fun ProgressRingPill(text: String, done: Int, total: Int, onClick: () -> Unit, m
 @Composable
 fun MonoLabel(text: String, modifier: Modifier = Modifier, color: Color = tokens.textDim) {
     Text(text, modifier, style = DeskLinkType.monoLabel, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/**
+ * The head of a bottom sheet: a mono micro-label over a serif title (Display style), 24 dp from the sides. Use inside
+ * [DeskBottomSheet]; rows go in a [SheetGroup] under it.
+ */
+@Composable
+fun SheetHeader(title: String, modifier: Modifier = Modifier, micro: String? = null) {
+    val t = tokens
+    Column(modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (micro != null) MonoLabel(micro)
+        Text(title, style = DeskLinkType.homeName.copy(fontSize = androidx.compose.ui.unit.TextUnit(32f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(36f, androidx.compose.ui.unit.TextUnitType.Sp), letterSpacing = androidx.compose.ui.unit.TextUnit(-0.8f, androidx.compose.ui.unit.TextUnitType.Sp)), color = t.text,
+            modifier = Modifier.semantics { heading() })
+    }
+}
+
+/** A grouped surface for sheet rows: 24 dp corners, the surface tone, a 1 dp inset hairline, 16 dp from the sheet's sides. */
+@Composable
+fun SheetGroup(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val t = tokens
+    val shape = RoundedCornerShape(24.dp)
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(t.surface).hairlineInset(shape)) { content() }
 }

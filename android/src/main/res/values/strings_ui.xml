@@ -234,6 +234,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="welcome_show_code">Show my code</string>
     <string name="welcome_pair">Pair with a computer</string>
     <string name="home_screen_sub">See it and control it</string>
+    <string name="appearance_background">Background</string>
+    <string name="appearance_background_summary">Paper, midnight (dark only) or a hint of your accent.</string>
+    <string name="appearance_background_paper">Paper</string>
+    <string name="appearance_background_midnight">Midnight</string>
+    <string name="appearance_background_tinted">Tinted</string>
     <string name="scan_title">Scan the code</string>
     <string name="scan_torch_on">Turn the flashlight on</string>
     <string name="scan_torch_off">Turn the flashlight off</string>
