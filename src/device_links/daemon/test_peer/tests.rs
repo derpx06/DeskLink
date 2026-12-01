@@ -870,6 +870,40 @@ fn a_heartbeat_is_liveness_and_never_a_feature_packet() {
     assert_eq!(answered, 0, "and must never provoke a not-paired notice");
 }
 
+/// Two computers send no beats of their own, so a paired peer's beat is answered once, and an
+/// answer is never answered: the sender's LAN silence clock sees the link alive (the link was
+/// declared dead every 30 s between two desktops) and nothing ping-pongs.
+#[test]
+fn a_lan_heartbeat_is_answered_once_and_an_answer_never() {
+    use crate::device_links::packet::PACKET_TYPE_HEARTBEAT;
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let net = TestNetwork::new();
+    let (mut desktop, phone) = paired_pair(&net);
+    let replies = |net: &Arc<TestNetwork>| {
+        net.sent_by(0)
+            .into_iter()
+            .filter(|p| p.packet_type == PACKET_TYPE_HEARTBEAT && p.get_bool("reply") == Some(true))
+            .count()
+    };
+    let before = replies(&net);
+    phone
+        .binding
+        .link
+        .send_packet(&NetworkPacket::new(PACKET_TYPE_HEARTBEAT))
+        .expect("sends");
+    net.advance(0);
+    desktop.pump();
+    assert_eq!(replies(&net) - before, 1, "a beat is answered once");
+    let mut answer = NetworkPacket::new(PACKET_TYPE_HEARTBEAT);
+    answer.set("reply", true);
+    phone.binding.link.send_packet(&answer).expect("sends");
+    net.advance(0);
+    desktop.pump();
+    assert_eq!(replies(&net) - before, 1, "an answer is never answered");
+}
+
 /// An unpaired link's heartbeats are liveness and nothing more: a stranger
 /// alternating `dozing` true and false (as a real phone does on every
 /// screen off and on) must leave no recovery state, wake no ladder and
