@@ -127,7 +127,7 @@ fun GlanceScreen(onStart: () -> Unit, onSkip: () -> Unit, onPage: (Int) -> Unit 
                 }
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    stage(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(196.dp))
+                    stage(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(176.dp))
                     copy(Modifier, false)
                 }
             }

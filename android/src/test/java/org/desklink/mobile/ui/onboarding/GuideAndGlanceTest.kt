@@ -86,7 +86,7 @@ class GuideAndGlanceTest {
     @Test
     fun theGuideCardsAreTheDesksInTheSameOrder() {
         assertEquals("Get started", s(R.string.guide_title))
-        assertEquals("What DeskLink can do, and how to start each one.", s(R.string.guide_subtitle))
+        assertEquals("What you can do, and how.", s(R.string.guide_subtitle))
         assertEquals(
             listOf(
                 "Pair a computer", "Send a file", "Copy on one, paste on the other", "See your computer's screen on the phone",

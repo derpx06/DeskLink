@@ -165,15 +165,15 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
 private fun WelcomeHero() {
     val t = tokens
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { },
+        Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Row(Modifier.padding(vertical = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(44.dp))
+        Row(Modifier.padding(vertical = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.text, modifier = Modifier.size(56.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0.35f, 0.65f, 1f).forEach { a -> Box(Modifier.size(8.dp).background(t.accent.copy(alpha = a), CircleShape)) }
             }
-            Box(Modifier.size(34.dp, 60.dp).border(2.dp, t.text, RoundedCornerShape(9.dp)))
+            Box(Modifier.size(38.dp, 68.dp).border(3.dp, t.text, RoundedCornerShape(10.dp)))
         }
     }
 }

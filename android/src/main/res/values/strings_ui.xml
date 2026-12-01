@@ -226,7 +226,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- UI v4: pairing -->
     <string name="welcome_title">Your devices,\nworking as one.</string>
-    <string name="welcome_body">Pair once with a computer, phone or tablet running DeskLink, then it is all one tap away.</string>
+    <string name="welcome_body">Pair once. Then it is all one tap away.</string>
     <string name="welcome_terminals">Terminals that follow you</string>
     <string name="welcome_screens">Screens in both directions</string>
     <string name="welcome_encrypted">No account, encrypted end to end</string>
@@ -460,7 +460,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="settings_open">Open</string>
     <string name="settings_perm_oem">Keep DeskLink running</string>
-    <string name="settings_perm_oem_summary">This device stops apps in the background. Allow background activity and auto-launch so %1$s stays connected.</string>
+    <string name="settings_perm_oem_summary">Allow background activity and auto-launch so %1$s stays connected.</string>
 
     <string name="home_media_on">On %1$s</string>
     <string name="home_media_now_playing">Now playing on %1$s</string>
@@ -1033,9 +1033,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="screen_share_live_hearing">%1$s hears its sound</string>
     <string name="permission_blocked_hint">Android will not ask again. Open Permissions here and allow it.</string>
     <string name="settings_perm_calls">Calls</string>
-    <string name="settings_perm_calls_summary">Show, answer and dial calls on %1$s</string>
+    <string name="settings_perm_calls_summary">Show and answer calls on %1$s</string>
     <string name="settings_perm_contacts">Contacts</string>
-    <string name="settings_perm_contacts_summary">Share contacts and caller names with %1$s</string>
+    <string name="settings_perm_contacts_summary">Share contacts with %1$s</string>
     <string name="qr_error_generic">Pairing did not work. Check that this device and the computer are on the same Wi-Fi, then scan the code again.</string>
     <string name="welcome_install_title">Install DeskLink on your computer</string>
     <string name="welcome_install_text">DeskLink needs its Linux app on your computer too: %1$s</string>
@@ -1141,9 +1141,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="other">Showing %1$d notifications from %2$s here</item>
     </plurals>
     <string name="welcome_qr_title">Where to find the QR code</string>
-    <string name="welcome_qr_1">On your computer, open DeskLink.</string>
+    <string name="welcome_qr_1">Open DeskLink on your computer.</string>
     <string name="welcome_qr_2">Choose Pair another device.</string>
-    <string name="welcome_qr_3">Scan the code it shows with this device.</string>
+    <string name="welcome_qr_3">Scan the code with this device.</string>
     <!-- Home, wave 2 -->
     <string name="home_greeting_morning">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon</string>
@@ -1212,12 +1212,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_show_code">Let another phone, tablet or computer pair with this one by scanning a code</string>
     <string name="your_devices_title">Your devices</string>
     <string name="sum_your_devices">Every paired device, how it is connected and what it allows</string>
-    <string name="your_devices_empty">No paired devices yet.</string>
-    <string name="your_devices_allows">%1$d of %2$d features available</string>
+    <string name="your_devices_empty">No paired devices yet</string>
+    <string name="your_devices_allows">%1$d of %2$d features ready</string>
     <string name="your_devices_not_here">Not available on %1$s: %2$s</string>
     <string name="your_devices_offer">Offer to connect %1$s and %2$s</string>
     <string name="your_devices_offer_sent">Offered. %1$s and %2$s will each be asked.</string>
-    <string name="your_devices_offer_why">Both devices must be connected and share a network to be offered to each other.</string>
+    <string name="your_devices_offer_why">Both must be connected on one network.</string>
     <string name="your_devices_ms">%1$d ms</string>
     <string name="your_devices_introduce">Introduce two devices</string>
     <string name="your_devices_feat_screen">Screen</string>
@@ -1256,21 +1256,21 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="perm_skip">Skip for now</string>
     <string name="perm_open_settings">Open settings</string>
     <string name="perm_camera">Camera</string>
-    <string name="perm_camera_summary">Scan the code your computer shows to pair</string>
+    <string name="perm_camera_summary">Scan the code to pair</string>
     <string name="perm_microphone">Microphone</string>
     <string name="perm_microphone_summary">Use this device as a microphone for %1$s</string>
     <string name="setup_kicker">Before you pair</string>
     <string name="setup_progress">%1$d of %2$d allowed</string>
     <string name="setup_title">Set up this device</string>
-    <string name="setup_body">Allow what DeskLink\'s features use, all at once or one by one. Nothing here is required: you can pair now and change any of it later.</string>
+    <string name="setup_body">Allow what features need. All optional; change any later.</string>
     <string name="setup_group_connect">To pair and stay connected</string>
     <string name="setup_group_features">For the features you use</string>
     <string name="setup_group_later">Asked when you use it</string>
     <string name="setup_later_screen">Screen sharing</string>
-    <string name="setup_later_screen_summary">When you show this device\'s screen or sound on your computer</string>
-    <string name="setup_later_accessibility_summary">When you first let your computer control this device</string>
+    <string name="setup_later_screen_summary">When you share this screen or sound</string>
+    <string name="setup_later_accessibility_summary">When you first let a computer control this device</string>
     <string name="setup_later_location">Location</string>
-    <string name="setup_later_location_summary">Only to read the Wi-Fi name, if you limit DeskLink to trusted networks</string>
+    <string name="setup_later_location_summary">Only to read the Wi-Fi name, for trusted networks</string>
     <string name="setup_later_dnd">Do Not Disturb access</string>
     <string name="setup_later_dnd_summary">Asked when Share Do Not Disturb is on</string>
     <string name="setup_allow_all">Allow all</string>

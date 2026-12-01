@@ -6,6 +6,12 @@ package org.desklink.mobile.ui.compose.screen.devices
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,7 +88,10 @@ internal fun featureName(key: String): Int = when (key) {
 fun YourDevicesScreen(devices: List<YourDevice>, onBack: () -> Unit, onOffer: (OfferPair) -> Unit, offered: String? = null) {
     val t = tokens
     SettingsColumn(stringResource(R.string.your_devices_title), onBack) {
-        if (devices.isEmpty()) Text(stringResource(R.string.your_devices_empty), style = DeskLinkType.lead, color = t.textDim, modifier = Modifier.padding(16.dp))
+        if (devices.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(48.dp))
+            Text(stringResource(R.string.your_devices_empty), style = DeskLinkType.rowTitle, color = t.textDim, textAlign = TextAlign.Center)
+        }
         devices.forEach { d ->
             SectionLabel(d.name)
             RowGroup {
