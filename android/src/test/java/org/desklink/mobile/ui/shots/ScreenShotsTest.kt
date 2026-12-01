@@ -300,7 +300,7 @@ abstract class ScreenShots : ShotTest() {
         compose.waitForIdle()
     }
 
-    private fun texts(res: Int) = compose.onAllNodesWithText(compose.activity.getString(res), useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun texts(res: Int) = compose.onAllNodesWithText(compose.activity.getString(res), ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().size
 
     private val splits: Boolean
         get() = compose.activity.resources.configuration.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 400 }
