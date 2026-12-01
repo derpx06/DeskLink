@@ -373,6 +373,23 @@ fn open_blocking(id: &str) {
         }
     }
     eprintln!("[DeskLink] No terminal app found to show the shared session on the desktop");
+    crate::device_links::webrtc::capture::notify(
+        crate::device_links::daemon::DaemonEvent::DeskNotice {
+            message: "No terminal app found. Install one".into(),
+        },
+    );
+}
+
+/// Whether some terminal app is installed to show a session in (always `true` in a Flatpak,
+/// where the host's cannot be listed).
+pub(crate) fn terminal_app_available() -> bool {
+    if super::host::in_flatpak() {
+        return true;
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let found = |program: &str| std::env::split_paths(&path).any(|dir| dir.join(program).is_file());
+    TERMINALS.iter().any(|(program, _)| found(program))
+        || std::env::var("TERMINAL").is_ok_and(|program| !program.is_empty() && found(&program))
 }
 
 /// Terminal programs and how each is told to run a command: the arguments

@@ -922,7 +922,7 @@ pub(super) fn pair_idle_view(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
 
 /// A live pairing QR code from `pairing_qr`, and the flag that takes it
 /// off the air. A scanned or expired code is replaced by a fresh one.
-fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
+fn qr_code(daemon: &DaemonHandle) -> (gtk::Box, Rc<Cell<bool>>) {
     // Its size is kept while the code is being made, so the page does not
     // jump when it arrives (the picture is about 175 px).
     let picture = gtk::Picture::builder()
@@ -935,6 +935,49 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
         "Pairing QR code. Scan it with DeskLink on your device.",
     )]);
     daemon.send(DaemonCommand::StartQrPairing);
+    // A code that cannot be made says so here, with a way to try again, instead of a blank square.
+    let failed = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .width_request(175)
+        .height_request(175)
+        .visible(false)
+        .build();
+    failed.append(
+        &gtk::Label::builder()
+            .label("Couldn\u{2019}t make a code")
+            .wrap(true)
+            .css_classes(["text-dim"])
+            .vexpand(true)
+            .valign(gtk::Align::End)
+            .build(),
+    );
+    let retry = button(ButtonKind::Text, "Try again", None);
+    retry.set_valign(gtk::Align::Start);
+    retry.set_vexpand(true);
+    failed.append(&retry);
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    holder.append(&picture);
+    holder.append(&failed);
+    let waiting_ticks = Rc::new(Cell::new(0u32));
+    {
+        let (daemon, picture, failed, ticks) = (
+            daemon.clone(),
+            picture.downgrade(),
+            failed.downgrade(),
+            Rc::clone(&waiting_ticks),
+        );
+        retry.connect_clicked(move |_| {
+            if let (Some(picture), Some(failed)) = (picture.upgrade(), failed.upgrade()) {
+                failed.set_visible(false);
+                picture.set_visible(true);
+            }
+            ticks.set(0);
+            daemon.send(DaemonCommand::StartQrPairing);
+        });
+    }
     let shown = Rc::new(RefCell::new(None::<String>));
     // Set when the code is withdrawn, so a tick racing it can never start
     // a code nothing shows (it would stay live for 5 minutes).
@@ -943,6 +986,10 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
     // Not yet on screen counts as on screen: the code was just asked for.
     let paused = Cell::new(false);
     let weak_picture = picture.downgrade();
+    let weak_failed = failed.downgrade();
+    // The holder, not the picture, says whether the code is on screen: the picture is hidden while
+    // the failure shows.
+    let weak_holder = holder.downgrade();
     let poll_daemon = daemon.clone();
     let step = Rc::new(move || {
         let Some(picture) = weak_picture.upgrade() else {
@@ -953,7 +1000,10 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
         }
         // Off screen (the window closed to the background, another page
         // showing): no code stays live that nobody can see.
-        if !picture.is_mapped() {
+        if !weak_holder
+            .upgrade()
+            .is_some_and(|holder| holder.is_mapped())
+        {
             if !paused.replace(true) {
                 shown.borrow_mut().take();
                 poll_daemon.send(DaemonCommand::CancelQrPairing);
@@ -975,12 +1025,28 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
         }
         match crate::device_links::pairing_qr::current_uri() {
             Some(uri) if shown.borrow().as_deref() != Some(uri.as_str()) => {
-                if let Some(texture) = qr_texture(&uri) {
-                    picture.set_paintable(Some(&texture));
+                waiting_ticks.set(0);
+                match qr_texture(&uri) {
+                    Some(texture) => picture.set_paintable(Some(&texture)),
+                    None => {
+                        if let Some(failed) = weak_failed.upgrade() {
+                            picture.set_visible(false);
+                            failed.set_visible(true);
+                        }
+                    }
                 }
                 *shown.borrow_mut() = Some(uri);
             }
             Some(_) => {}
+            // No code ten seconds after asking for one: the daemon could not make it.
+            None if shown.borrow().is_none()
+                && waiting_ticks.replace(waiting_ticks.get() + 1) >= 40 =>
+            {
+                if let Some(failed) = weak_failed.upgrade() {
+                    picture.set_visible(false);
+                    failed.set_visible(true);
+                }
+            }
             None => {
                 // Used, expired or withdrawn by another view: a new one.
                 if shown.borrow_mut().take().is_some() {
@@ -1007,8 +1073,8 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Picture, Rc<Cell<bool>>) {
         });
     });
     start();
-    picture.connect_map(move |_| start());
-    (picture, stopped)
+    holder.connect_map(move |_| start());
+    (holder, stopped)
 }
 
 /// Rasterises a QR code about 170 px across. Its card's white padding

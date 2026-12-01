@@ -99,6 +99,25 @@ pub(super) fn by_app(
     groups
 }
 
+thread_local! {
+    /// The reply just sent (when, its field, its words): put back if an error follows at once.
+    static SENT_REPLY: std::cell::RefCell<Option<(std::time::Instant, glib::WeakRef<gtk::Entry>, String)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A failure came back: the reply sent a moment ago may be the cause, so its words return to the
+/// field (when it is still empty) instead of being lost.
+pub(super) fn restore_unsent_reply() {
+    let Some((at, field, message)) = SENT_REPLY.with(|sent| sent.take()) else {
+        return;
+    };
+    if at.elapsed() < std::time::Duration::from_secs(6) {
+        if let Some(entry) = field.upgrade().filter(|entry| entry.text().is_empty()) {
+            entry.set_text(&message);
+        }
+    }
+}
+
 /// What Clear all dismisses with `filter` on: what it shows, if the phone
 /// lets it be cleared.
 pub(super) fn to_clear(notifications: &[DeviceNotification], filter: Filter) -> Vec<String> {
@@ -240,6 +259,7 @@ impl Page {
                 return;
             };
             let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) else {
+                toast_from(button, "Select a device first");
                 return;
             };
             let Some(device) = window
@@ -247,13 +267,19 @@ impl Page {
                 .into_iter()
                 .find(|device| device.id == id)
             else {
+                toast_from(button, "Select a device first");
                 return;
             };
             // What the filter shows, not the ones it hides.
-            for id in to_clear(&device.notifications, shown.get()) {
+            let ids = to_clear(&device.notifications, shown.get());
+            if ids.is_empty() {
+                toast_from(button, "Nothing to clear");
+                return;
+            }
+            for id in ids {
                 daemon.send(DaemonCommand::DismissNotification(device.id.clone(), id));
             }
-            toast_from(button, "Notifications cleared");
+            toast_from(button, "Clearing notifications");
         });
         let window = win.downgrade();
         show.connect_clicked(move |_| {
@@ -1088,6 +1114,13 @@ fn build_card(
                     toast_from(&entry, "This notification can't be replied to any more");
                     return;
                 };
+                SENT_REPLY.with(|sent| {
+                    sent.replace(Some((
+                        std::time::Instant::now(),
+                        entry.downgrade(),
+                        message.clone(),
+                    )))
+                });
                 daemon.send(DaemonCommand::ReplyNotification(
                     device_id.clone(),
                     reply_id,

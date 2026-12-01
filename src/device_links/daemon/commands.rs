@@ -878,9 +878,18 @@ impl DaemonWorker {
     }
 
     fn send_clipboard(&self, device_id: &str) {
-        let text = arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.get_text())
-            .unwrap_or_default();
+        let text = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+            Ok(text) => text,
+            // Not text (a picture, or nothing) is the "no text" case below; anything else is a failure.
+            Err(arboard::Error::ContentNotAvailable) => String::new(),
+            Err(error) => {
+                push_error(
+                    &self.errors,
+                    format!("Could not read the clipboard: {error}"),
+                );
+                return;
+            }
+        };
         if text.is_empty() {
             push_error(
                 &self.errors,

@@ -123,7 +123,7 @@ pub(super) fn ask_remove(
     );
     let id = device.to_string();
     crate::window::confirm(anchor, &heading, &detail, "Remove", move || {
-        folders::remove_items(&id, paths.clone());
+        crate::window::folder_queued(folders::remove_items(&id, paths.clone()));
         clear_selection();
     });
 }
@@ -212,7 +212,7 @@ fn pick_folder_dialog(
         }
         let index = list.selected_row().map_or(0, |row| row.index()) as usize;
         if let Some(dest) = places.get(index) {
-            folders::move_items(&device, paths.clone(), dest);
+            crate::window::folder_queued(folders::move_items(&device, paths.clone(), dest));
             clear_selection();
         }
     });
@@ -309,7 +309,7 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
         retry.set_tooltip_text(Some("Try the files that failed again"));
         let id = device.id.clone();
         retry.connect_clicked(move |_| {
-            folders::retry_failed(&id);
+            crate::window::folder_queued(folders::retry_failed(&id));
         });
         state.append(&retry);
     }
@@ -606,7 +606,7 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
                 shown_path(&root)
             ),
             "Turn off",
-            move || folders::remove(&id, BUCKET_ID),
+            move || crate::window::folder_queued(folders::remove(&id, BUCKET_ID)),
         );
     });
     menu.append(&off);
@@ -736,7 +736,7 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
                 "Turn off the Bucket?",
                 "The device keeps its copy; nothing is deleted on either side.",
                 "Turn off",
-                move || folders::remove(&id, BUCKET_ID),
+                move || crate::window::folder_queued(folders::remove(&id, BUCKET_ID)),
             );
         });
         notice.add_action(&off);
@@ -752,7 +752,7 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
                 "Empty the Bucket on the device too?",
                 "Everything in it is removed from the device (to its trash).",
                 "Empty it",
-                move || folders::confirm_empty(&id, BUCKET_ID),
+                move || crate::window::folder_queued(folders::confirm_empty(&id, BUCKET_ID)),
             );
         });
         notice.add_action(&button);

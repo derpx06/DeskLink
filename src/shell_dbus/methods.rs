@@ -184,6 +184,11 @@ fn perform(app: &DesklinkApplication, device: Option<&ShellDevice>, action: &str
         ("new-terminal", _, _) => {
             if let Err(error) = crate::device_links::pty::desk::new_desk_session() {
                 eprintln!("[Shell] Could not start a terminal: {error}");
+                crate::device_links::webrtc::capture::notify(
+                    crate::device_links::daemon::DaemonEvent::DeskNotice {
+                        message: "Could not start a terminal".into(),
+                    },
+                );
             }
         }
         ("send-files", Some(id), Some(_)) => {

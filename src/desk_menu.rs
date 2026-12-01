@@ -684,6 +684,11 @@ pub(crate) fn run(app: &DesklinkApplication, action: &str) {
                 {
                     // No path: file names are personal data.
                     eprintln!("[DeskLink] Could not open a received file");
+                    crate::device_links::webrtc::capture::notify(
+                        crate::device_links::daemon::DaemonEvent::DeskNotice {
+                            message: "Could not open the file".into(),
+                        },
+                    );
                 }
             }
         }

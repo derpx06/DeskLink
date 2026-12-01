@@ -632,7 +632,7 @@ fn attach(
         ))]);
         let (id, rel) = (device.id.clone(), item.path.clone());
         remove.connect_clicked(move |_| {
-            folders::remove_items(&id, vec![rel.clone()]);
+            crate::window::folder_queued(folders::remove_items(&id, vec![rel.clone()]));
         });
         overlay.add_overlay(&remove);
         remove.upcast()
@@ -920,7 +920,12 @@ pub(super) fn item_menu(
                 add(
                     &label,
                     Box::new(move |_| {
-                        folders::resolve(&id, BUCKET_ID, &conflict.path, how);
+                        crate::window::folder_queued(folders::resolve(
+                            &id,
+                            BUCKET_ID,
+                            &conflict.path,
+                            how,
+                        ));
                     }),
                 );
             }

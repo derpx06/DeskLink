@@ -43,6 +43,9 @@ pub enum DaemonEvent {
     SoundNotice { device_id: String, message: String },
     /// Insert from the phone (F3): what came back or why it did not.
     CaptureNotice { device_id: String, message: String },
+    /// Something at this computer failed with no device involved (no terminal app to show a
+    /// session): told in a toast.
+    DeskNotice { message: String },
     /// Glide (W6): the phone did not accept the pointer.
     GlideNotice { device_id: String, message: String },
     /// A phone asks to open a link that is not a web page (mail, SMS, map,
@@ -274,7 +277,15 @@ impl DaemonHandle {
     }
 
     pub fn send(&self, command: DaemonCommand) {
-        let _ = self.command_tx.send(command);
+        // A stopped worker answers nothing: say so once instead of every click doing nothing.
+        static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if self.command_tx.send(command).is_err()
+            && !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: "DeskLink\u{2019}s background service stopped. Restart DeskLink".into(),
+            });
+        }
     }
 
     /// Every file transfer in progress, for a progress view.

@@ -506,6 +506,9 @@ impl DesklinkApplication {
     pub(crate) fn answer_ask(&self, device: &str, key: &str, allow: bool) {
         use crate::device_links::daemon::DaemonCommand;
         let Some(key) = crate::device_links::asks::take_incoming(device, key) else {
+            // Nothing is turned on for a request that is gone (the gate holds); the click says so.
+            self.main_window()
+                .show_feature_toast("That request has expired");
             return;
         };
         self.withdraw_notification(&crate::device_links::asks::notice_id(device, key));

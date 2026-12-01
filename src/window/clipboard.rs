@@ -364,8 +364,11 @@ pub(super) fn snippets_section() -> gtk::Box {
         ))]);
         let id = snippet.id.clone();
         remove.connect_clicked(move |button| {
-            crate::device_links::notes::delete_snippet(&id);
-            toast_from(button, "Snippet removed");
+            if crate::device_links::notes::delete_snippet(&id) {
+                toast_from(button, "Snippet removed");
+            } else {
+                toast_from(button, "Could not remove the snippet");
+            }
         });
         for button in [&copy, &remove] {
             button.set_valign(gtk::Align::Center);

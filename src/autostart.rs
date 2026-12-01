@@ -131,7 +131,7 @@ pub fn turned_off_elsewhere() -> bool {
 
 /// `org.freedesktop.portal.Background.RequestBackground`. Fire and forget:
 /// the portal may show its own dialog, and its answer arrives later as a
-/// signal nobody needs here.
+/// signal nobody needs here. A portal that is missing is an error.
 fn request_background(enabled: bool) -> Result<(), String> {
     let bus = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
         .map_err(|error| error.to_string())?;
@@ -146,7 +146,9 @@ fn request_background(enabled: bool) -> Result<(), String> {
         &vec!["desklink", "--gapplication-service"].to_variant(),
     );
     options.insert_value("dbus-activatable", &false.to_variant());
-    bus.call(
+    // Waits for the portal's reply (not for the person's answer to its dialog): this runs on the
+    // daemon's thread, and a missing portal must undo the setting, not read as done.
+    bus.call_sync(
         Some("org.freedesktop.portal.Desktop"),
         "/org/freedesktop/portal/desktop",
         "org.freedesktop.portal.Background",
@@ -154,16 +156,11 @@ fn request_background(enabled: bool) -> Result<(), String> {
         Some(&("", options.end()).to_variant()),
         None,
         gio::DBusCallFlags::NONE,
-        -1,
+        5000,
         None::<&gio::Cancellable>,
-        |reply| {
-            if let Err(error) = reply {
-                // No Background portal (no xdg-desktop-portal in this session).
-                eprintln!("[DeskLink] Start at login could not be set: {error}");
-            }
-        },
-    );
-    Ok(())
+    )
+    .map(|_| ())
+    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

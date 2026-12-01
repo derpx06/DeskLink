@@ -201,3 +201,8 @@ fn probe_screen_halves() -> ScreenHalves {
         view: found("vp8dec") && found("gtk4paintablesink"),
     }
 }
+
+/// See [`super::cancel_preauthorize`].
+pub(super) fn cancel_preauthorize() {
+    crate::device_links::webrtc::remote_desktop_portal::cancel_preauthorize();
+}

@@ -218,6 +218,11 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
         let Some(window) = weak.upgrade() else {
             return;
         };
+        // No terminal app: nothing would open here, so the computer is not locked.
+        if !crate::device_links::pty::desk::terminal_app_available() {
+            window.show_feature_toast("No terminal app found. Install one");
+            return;
+        }
         match crate::device_links::pty::desk::new_desk_session() {
             // Registered before this returns, so the hand-off finds it.
             Ok(_) => {

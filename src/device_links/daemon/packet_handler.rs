@@ -157,6 +157,9 @@ fn open_link_from_phone(
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<(), String> {
     if !openable_link(url) {
+        crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+            message: "DeskLink does not open that kind of link".into(),
+        });
         return Err("DeskLink refused a link it does not open from a device".to_string());
     }
     if opens_silently(url) {
@@ -277,6 +280,9 @@ pub(crate) fn open_link_now(url: &str) -> Result<(), String> {
             gtk::gio::AppInfo::launch_default_for_uri(&url, gtk::gio::AppLaunchContext::NONE)
         {
             eprintln!("[DeskLink] Could not open the device's link: {error}");
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: "Could not open the link".into(),
+            });
         }
     });
     Ok(())

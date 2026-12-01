@@ -18,9 +18,10 @@ pub(super) fn sound_group(daemon: &DaemonHandle, settings: &AppSettings) -> adw:
         .build();
     with_icon(&mic, "audio-input-microphone-symbolic");
     let sender = daemon.clone();
-    mic.connect_active_notify(move |row| {
+    toggled(&mic, move |row| {
         sender.send(DaemonCommand::SetDeskMicToPhone(row.is_active()))
     });
+    follow(&mic, |settings, _| settings.desk_mic_to_phone);
     // No PipeWire (or its GStreamer plugin): off, with the reason.
     if let Some(reason) = crate::platform::reason("sound") {
         mic.set_sensitive(false);
@@ -446,9 +447,10 @@ pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) 
         .build();
     with_icon(&row, "system-shutdown-symbolic");
     let daemon = daemon.clone();
-    row.connect_active_notify(move |row| {
+    toggled(&row, move |row| {
         daemon.send(DaemonCommand::SetStartAtLogin(row.is_active()))
     });
+    follow(&row, |settings, _| settings.start_at_login.unwrap_or(true));
     row
 }
 
@@ -676,25 +678,15 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
     row.add_suffix(&switch);
     row.set_activatable_widget(Some(&switch));
 
-    // Weak references: the controls live inside the row they update.
-    let (shown_row, shown_change) = (row.downgrade(), change.downgrade());
-    let show = move |set: bool| {
-        if let Some(row) = shown_row.upgrade() {
-            row.set_subtitle(password_subtitle(set));
-        }
-        if let Some(change) = shown_change.upgrade() {
-            change.set_visible(set);
-        }
-    };
-    let show = std::rc::Rc::new(show);
+    // Drawn from the saved setting on the next refresh (the key carries it),
+    // so a hash or save that fails never reads as On.
     {
-        let (daemon, show) = (daemon.clone(), show.clone());
+        let daemon = daemon.clone();
         change.connect_clicked(move |button| {
-            let (daemon, show) = (daemon.clone(), show.clone());
+            let daemon = daemon.clone();
             ask_for_password(button, move |password| {
                 if let Some(password) = password {
                     daemon.send(DaemonCommand::SetSessionPassword(Some(password)));
-                    show(true);
                 }
             });
         });
@@ -708,22 +700,19 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
                 .is_some()
             {
                 daemon.send(DaemonCommand::SetSessionPassword(None));
+                // Stays On until the setting is seen to be cleared.
+                return glib::Propagation::Stop;
             }
-            show(false);
             return glib::Propagation::Proceed;
         }
-        // On only once a password is chosen; cancelling leaves it off.
-        let (daemon, show, shown) = (daemon.clone(), show.clone(), switch.downgrade());
+        // On only once the password is saved; cancelling leaves it off.
+        let (daemon, shown) = (daemon.clone(), switch.downgrade());
         ask_for_password(switch, move |password| {
             let Some(switch) = shown.upgrade() else {
                 return;
             };
             match password {
-                Some(password) => {
-                    daemon.send(DaemonCommand::SetSessionPassword(Some(password)));
-                    switch.set_state(true);
-                    show(true);
-                }
+                Some(password) => daemon.send(DaemonCommand::SetSessionPassword(Some(password))),
                 None => {
                     switch.set_state(false);
                     switch.set_active(false);

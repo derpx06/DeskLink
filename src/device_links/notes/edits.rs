@@ -82,7 +82,7 @@ pub(super) fn add_in_shelf(shelf: &mut Shelf, text: &str) -> Result<String, Stri
     Ok(id)
 }
 
-pub(crate) fn delete_snippet(id: &str) {
+pub(crate) fn delete_snippet(id: &str) -> bool {
     let done = with_shelf(|shelf| match shelf.snippets.get_mut(id) {
         Some(snippet) if !snippet.deleted => {
             snippet.deleted = true;
@@ -96,6 +96,7 @@ pub(crate) fn delete_snippet(id: &str) {
     if done == Some(true) {
         push(Kind::Snippets, vec![id.to_string()]);
     }
+    done == Some(true)
 }
 
 /// Live notes that are not in the trash: pinned first, then newest first
