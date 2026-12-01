@@ -235,12 +235,15 @@ pub(super) fn terminal_access_row(daemon: &DaemonHandle, device: &DeviceView) ->
     with_icon(&row, "utilities-terminal-symbolic");
     row.update_property(&[gtk::accessible::Property::Description(&warning)]);
     let (daemon, id) = (daemon.clone(), device.id.clone());
-    row.connect_active_notify(move |row| {
+    toggled(&row, move |row| {
         debug_log!("[UI] Terminal access for {id} set to {}", row.is_active());
         daemon.send(DaemonCommand::SetTerminalAccess(
             id.clone(),
             row.is_active(),
         ));
+    });
+    follow(&row, |_, id| {
+        crate::device_links::config::terminal_access_allowed(id)
     });
     // The peer opens the terminal: it needs the terminal client, which a
     // computer does not have yet.
@@ -276,6 +279,9 @@ pub(in crate::window) fn approve_remote_control(window: &DesklinkWindow, id: &st
         match &outcome {
             Ok(true) => window.show_feature_toast("Approved"),
             Ok(false) => window.show_feature_toast(VIEW_ONLY),
+            Err(error) if error.contains("was cancelled") => {
+                window.show_feature_toast("Approval cancelled");
+            }
             Err(error) => {
                 eprintln!("[UI] Remote-control approval did not complete: {error}");
                 window.show_feature_toast("The approval did not complete");
@@ -309,11 +315,10 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
     with_icon(&row, "input-mouse-symbolic");
     let approve = gtk::Button::builder()
         .label(match (approving, approved) {
-            (true, _) => "Choose the screen…",
+            (true, _) => "Cancel",
             (false, true) => "Approve again…",
             (false, false) => "Approve…",
         })
-        .sensitive(!approving)
         .valign(gtk::Align::Center)
         .build();
     let forget = gtk::Button::builder()
@@ -336,6 +341,10 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
     }
     let id = device.id.clone();
     approve.connect_clicked(move |button| {
+        if approving {
+            crate::platform::cancel_preauthorize();
+            return;
+        }
         if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
             approve_remote_control(&window, &id);
         }

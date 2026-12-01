@@ -925,6 +925,14 @@ impl Drop for RemoteDesktopPortal {
     }
 }
 
+/// Set by the window's Cancel while [`preauthorize_remote_control`] waits for the dialog.
+static CANCEL_APPROVAL: AtomicBool = AtomicBool::new(false);
+
+/// Ends a pending [`preauthorize_remote_control`] wait.
+pub(crate) fn cancel_preauthorize() {
+    CANCEL_APPROVAL.store(true, Ordering::Release);
+}
+
 /// Asks at the desk, now, for the grant a phone will later resume silently —
 /// so the person holding only the phone never meets a dialog. Returns whether
 /// control (not just the picture) was granted; only then is it remembered.
@@ -939,8 +947,8 @@ pub(crate) fn preauthorize_remote_control(device_id: &str) -> Result<bool, Strin
         );
         return Ok(desk.can_control());
     }
-    let cancel = AtomicBool::new(false);
-    let (portal, source) = RemoteDesktopPortal::start("", &cancel, None)?;
+    CANCEL_APPROVAL.store(false, Ordering::Release);
+    let (portal, source) = RemoteDesktopPortal::start("", &CANCEL_APPROVAL, None)?;
     let token = source.token_to_remember();
     crate::device_links::config::set_remote_desktop_token(device_id, token);
     drop(portal);

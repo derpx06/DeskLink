@@ -20,6 +20,11 @@ use std::sync::{Arc, RwLock};
 use gtk::gio;
 use gtk::glib::{self, prelude::*};
 
+/// Ends a remote-control approval that is waiting for the desktop's dialog.
+pub(crate) fn cancel_preauthorize() {
+    linux::cancel_preauthorize();
+}
+
 #[cfg(test)]
 pub(crate) mod fake;
 mod linux;

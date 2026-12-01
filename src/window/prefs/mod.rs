@@ -138,7 +138,10 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         settings.forward_notifications,
         &settings.forward_apps,
         crate::device_links::desk_notifications::seen_apps(),
-        settings.desk_mic_to_phone,
+        (
+            settings.desk_mic_to_phone,
+            settings.session_password.is_some(),
+        ),
         // The per-device choices and the "Your devices" lines (no round
         // trip: it changes with every reading).
         (
