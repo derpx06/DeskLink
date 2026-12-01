@@ -66,9 +66,10 @@ class FoundationLogicTest {
         assertTrue(!LightTokens.isHighContrast && !DarkTokens.isHighContrast)
     }
 
-    @Test fun iconTintMixesTheHueWithTheText() {
+    @Test fun everyTileIsNeutralWithTheAccentGlyphWhateverItsHue() {
         val tint = DarkTokens.hueTint(IconHues.link)
-        assertEquals(0.11f, tint.tile.alpha, 0.01f)
-        assertTrue(tint.glyph != IconHues.link)
+        assertEquals(DarkTokens.fill, tint.tile)
+        assertEquals(DarkTokens.accentText, tint.glyph)
+        assertEquals(tint, DarkTokens.hueTint(IconHues.ring))
     }
 }

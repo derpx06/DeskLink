@@ -143,10 +143,10 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(R.string.welcome_no_desklink), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
-                DeskTextButton(stringResource(R.string.welcome_send_install_link), { installSheet = true }, Modifier.offset(x = (-12).dp))
+                Text(stringResource(R.string.welcome_no_desklink), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(end = 4.dp))
+                DeskTextButton(stringResource(R.string.welcome_send_install_link), { installSheet = true }, Modifier.offset(x = (-16).dp))
             }
-            DeskTextButton(stringResource(R.string.guide_open), onGuide, Modifier.offset(x = (-12).dp), icon = R.drawable.sym_info)
+            DeskTextButton(stringResource(R.string.guide_open), onGuide, Modifier.offset(x = (-16).dp), icon = R.drawable.sym_info)
             Spacer(Modifier.height(16.dp))
         }
         PrimaryButton(
@@ -165,15 +165,15 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
 private fun WelcomeHero() {
     val t = tokens
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 120.dp).clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { },
+        Modifier.fillMaxWidth().heightIn(min = 148.dp).clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        Row(Modifier.padding(vertical = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(44.dp))
+        Row(Modifier.padding(vertical = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.text, modifier = Modifier.size(56.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0.35f, 0.65f, 1f).forEach { a -> Box(Modifier.size(8.dp).background(t.accent.copy(alpha = a), CircleShape)) }
             }
-            Box(Modifier.size(34.dp, 60.dp).border(2.dp, t.text, RoundedCornerShape(9.dp)))
+            Box(Modifier.size(38.dp, 68.dp).border(3.dp, t.text, RoundedCornerShape(10.dp)))
         }
     }
 }
@@ -244,8 +244,11 @@ fun ScanScreen(
     onShowCode: (() -> Unit)? = null,
 ) {
     DarkSystemBars()
+    // The flashlight: only on a device that has one, and off again with every new attempt.
+    val hasFlash = androidx.compose.ui.platform.LocalContext.current.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH)
+    var torch by androidx.compose.runtime.saveable.rememberSaveable(attempt) { androidx.compose.runtime.mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(DarkTokens.bg)) {
-        if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, onCode = onCode) }
+        if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, torch = torch, onCode = onCode) }
         // Scrims over the live picture: under the title row and behind the hint, so neither is lost on a white wall.
         Box(Modifier.fillMaxWidth().height(120.dp).background(org.desklink.mobile.ui.compose.scanScrimBrush()))
         // The page keeps out of a notch and the system bars on every side (landscape, folds).
@@ -254,7 +257,17 @@ fun ScanScreen(
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.sym_close), contentDescription = stringResource(R.string.qr_close), tint = ScanText)
                 }
-                Text(stringResource(R.string.scan_title), style = org.desklink.mobile.ui.compose.DeskLinkType.barTitle, color = ScanText, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.scan_title), style = org.desklink.mobile.ui.compose.DeskLinkType.barTitle, color = ScanText, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                if (camera && scanning && hasFlash) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { torch = !torch }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.sym_flashlight),
+                            contentDescription = stringResource(if (torch) R.string.scan_torch_off else R.string.scan_torch_on),
+                            tint = if (torch) ScanLink else ScanText,
+                        )
+                    }
+                }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 // A short, wide window (landscape, a small floating window): the camera frame on the left, the panel on the right.
@@ -333,12 +346,12 @@ private fun Brackets(
         if (stopped != null) {
             // Camera off on purpose: said why, and scanning resumes only when asked.
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(20.dp)) {
-                SecondaryButton(stringResource(R.string.scan_again), onRescan, tonal = true, height = 40.dp)
+                SecondaryButton(stringResource(R.string.scan_again), onRescan, tonal = true, height = 48.dp)
             }
         } else if (!camera) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
                 Text(stringResource(R.string.scan_camera_needed), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = ScanText.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-                SecondaryButton(stringResource(if (cameraBlocked) R.string.perm_open_settings else R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 40.dp)
+                SecondaryButton(stringResource(if (cameraBlocked) R.string.perm_open_settings else R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 48.dp)
             }
         }
     }
@@ -414,7 +427,7 @@ private class VisualAppContext(base: android.content.Context) : android.content.
 
 /** zxing's camera view, decoding QR codes until one is read; paused with the screen. */
 @Composable
-internal fun QrCamera(onError: (() -> Unit)? = null, onCode: (String) -> Unit) {
+internal fun QrCamera(onError: (() -> Unit)? = null, torch: Boolean = false, onCode: (String) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val callback by rememberUpdatedState(onCode)
     val failed by rememberUpdatedState(onError)
@@ -443,6 +456,7 @@ internal fun QrCamera(onError: (() -> Unit)? = null, onCode: (String) -> Unit) {
                 }
             },
         )
+        androidx.compose.runtime.LaunchedEffect(torch) { view.forEach { it.setTorch(torch) } }
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {

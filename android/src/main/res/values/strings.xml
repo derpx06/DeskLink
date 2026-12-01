@@ -166,7 +166,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="mpris_volume">Volume</string>
     <string name="mpris_notifications_explanation">The notifications permission is needed to show remote media in the notifications drawer</string>
     <string name="share_to">Share to…</string>
-    <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
+    <string name="unreachable_device_dynamic_shortcut">%s (unreachable)</string>
     <string name="unreachable_device_url_share_text">URLs shared to an unreachable device will be delivered to it once it becomes reachable.\n\n</string>
     <string name="unreachable_share_toast">The link will be shared the next time the computer is connected.</string>
     <string name="protocol_version">Connection version:</string>
@@ -178,7 +178,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="custom_device_list">Add a computer by address</string>
     <string name="custom_device_deleted">Custom device deleted</string>
     <string name="remove_named">Remove %1$s</string>
-    <string name="custom_device_list_help">If your computer is not found on its own, add its address (for example 192.168.1.20 or my-pc.local) with the button below.</string>
+    <string name="custom_device_list_help">If your computer isn\'t found, add its address, such as 192.168.1.20 or my-pc.local.</string>
     <string name="custom_device_fab_hint">Add a device</string>
     <string name="undo">Undo</string>
     <string name="notes_group_pinned">Pinned</string>
@@ -241,7 +241,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_export_logs_text">Saves a file you can attach to a bug report.</string>
 
     <string name="setting_persistent_notification_oreo">Always-on notification</string>
-    <string name="setting_persistent_notification_description">DeskLink shows it to keep working in the background. Tap to hide or show it</string>
+    <string name="setting_persistent_notification_description">Keeps DeskLink running. Tap to hide or show it</string>
 
     <string name="extra_options">Extra options</string>
     <string name="privacy_options">Privacy options</string>
@@ -254,9 +254,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="no_app_for_opening">No suitable app found to open this file</string>
 
     <string name="trusted_networks">Trusted networks</string>
-    <string name="trusted_networks_desc">Look for computers only on networks you choose</string>
+    <string name="trusted_networks_desc">Find computers only on networks you choose</string>
     <string name="add_trusted_network">Add %1s</string>
-    <string name="empty_trusted_networks_list_text">You haven\'t added any trusted network yet</string>
+    <string name="empty_trusted_networks_list_text">Add a Wi-Fi name to limit discovery to it</string>
     <string name="allow_all_networks_text">Allow all</string>
     <string name="trusted_network_remove_title">Remove %1$s?</string>
     <string name="trusted_network_remove">Remove</string>
@@ -405,7 +405,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <string name="setting_webrtc_transport">Connection</string>
     <string name="setting_webrtc_stun_servers">Helper servers</string>
-    <string name="setting_webrtc_stun_servers_description">For experts. Addresses of servers that help your devices find each other across networks, separated by commas. Leave empty to use your own network only.</string>
+    <string name="setting_webrtc_stun_servers_description">For experts. Comma-separated. Empty uses your own network only</string>
 
     <string name="receive_notifications_permission_explanation">Notifications need to be allowed to receive them from your computer</string>
     <string name="findmyphone_notifications_explanation">The notifications permission is needed so the phone can ring when the app is in the background</string>
@@ -496,7 +496,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="crash_report_text">Tap to share the crash report. It stays on this device unless you share it.</string>
     <string name="crash_report_share">Share crash report</string>
     <string name="privacy_policy">Privacy policy</string>
-    <string name="privacy_policy_summary">What DeskLink accesses and what it shares</string>
+    <string name="privacy_policy_summary">What DeskLink accesses and shares</string>
     <string name="privacy_policy_url" translatable="false">https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md</string>
     <string name="mouse_receiver_service_description">Lets your paired computer control this device while you share its screen: taps, swipes, typing, and back, home, recents and lock, and, when you turn on \"Let your computer control this device\", its pointer and keyboard. DeskLink acts only on input you send from your own computer, and does not collect or share data through this service.</string>
 </resources>

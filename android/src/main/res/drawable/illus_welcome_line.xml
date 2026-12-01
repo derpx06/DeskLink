@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Illustration "welcome", line layer (2 dp round strokes, tint text-3). Drawn for DeskLink; stack over illus_welcome_fill. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="120dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="160"
+    android:viewportHeight="120">
+    <path android:pathData="M70,76H31A7,7 0 0 1 24,69V33A7,7 0 0 1 31,26H95A7,7 0 0 1 102,33V44" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M92,46H108A8,8 0 0 1 116,54V92A8,8 0 0 1 108,100H92A8,8 0 0 1 84,92V54A8,8 0 0 1 92,46Z" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M96,90H104" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M44,92H76" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M118,22H138" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M111,22a3,3 0 1,0 6,0a3,3 0 1,0 -6,0Z" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M139,22a3,3 0 1,0 6,0a3,3 0 1,0 -6,0Z" android:strokeColor="@android:color/white" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

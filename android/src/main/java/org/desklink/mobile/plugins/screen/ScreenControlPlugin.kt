@@ -474,6 +474,18 @@ class ScreenControlPlugin : Plugin() {
     }
 
     private fun postAsk(route: AskRoute, withControl: Boolean = false) {
+        // Notifications off: nobody can see the ask, so the desk is told now, not after its own minute.
+        if (org.desklink.mobile.helpers.RequestReach.check(context, org.desklink.mobile.helpers.NotificationHelper.Channels.REQUESTS) ==
+            org.desklink.mobile.helpers.RequestReach.Verdict.NOTIFICATIONS_OFF
+        ) {
+            Log.w(TAG, "The screen-sharing ask was not shown: notifications are off")
+            promptedAt = null
+            val id = device.deviceId
+            org.desklink.mobile.helpers.ThreadHelper.execute {
+                runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().reportWebRtcScreenCaptureFailure(id, REASON_NOTIFICATIONS_OFF) }
+            }
+            return
+        }
         @android.annotation.SuppressLint("MissingPermission")
         fun post() = androidx.core.app.NotificationManagerCompat.from(context).notify(
             askTag(device.deviceId), PROMPT_NOTIFICATION_ID,
@@ -540,6 +552,7 @@ class ScreenControlPlugin : Plugin() {
 
         /** `reason` of the `screen-error` sent for "Not now" (the desk says "Not allowed on <phone>"). */
         const val REASON_DECLINED = "declined"
+        const val REASON_NOTIFICATIONS_OFF = "notifications_off"
 
         const val ACTION_NOT_NOW = "org.desklink.mobile.screen.NOT_NOW"
         const val EXTRA_DEVICE = "deviceId"
