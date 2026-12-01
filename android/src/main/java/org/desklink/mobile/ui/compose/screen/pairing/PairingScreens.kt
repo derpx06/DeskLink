@@ -244,8 +244,11 @@ fun ScanScreen(
     onShowCode: (() -> Unit)? = null,
 ) {
     DarkSystemBars()
+    // The flashlight: only on a device that has one, and off again with every new attempt.
+    val hasFlash = androidx.compose.ui.platform.LocalContext.current.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH)
+    var torch by androidx.compose.runtime.saveable.rememberSaveable(attempt) { androidx.compose.runtime.mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(DarkTokens.bg)) {
-        if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, onCode = onCode) }
+        if (camera && scanning) androidx.compose.runtime.key(attempt) { QrCamera(onError = onCameraError, torch = torch, onCode = onCode) }
         // Scrims over the live picture: under the title row and behind the hint, so neither is lost on a white wall.
         Box(Modifier.fillMaxWidth().height(120.dp).background(org.desklink.mobile.ui.compose.scanScrimBrush()))
         // The page keeps out of a notch and the system bars on every side (landscape, folds).
@@ -254,7 +257,17 @@ fun ScanScreen(
                 IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.sym_close), contentDescription = stringResource(R.string.qr_close), tint = ScanText)
                 }
-                Text(stringResource(R.string.scan_title), style = org.desklink.mobile.ui.compose.DeskLinkType.barTitle, color = ScanText, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.scan_title), style = org.desklink.mobile.ui.compose.DeskLinkType.barTitle, color = ScanText, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                if (camera && scanning && hasFlash) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { torch = !torch }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.sym_flashlight),
+                            contentDescription = stringResource(if (torch) R.string.scan_torch_off else R.string.scan_torch_on),
+                            tint = if (torch) ScanLink else ScanText,
+                        )
+                    }
+                }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 // A short, wide window (landscape, a small floating window): the camera frame on the left, the panel on the right.
@@ -414,7 +427,7 @@ private class VisualAppContext(base: android.content.Context) : android.content.
 
 /** zxing's camera view, decoding QR codes until one is read; paused with the screen. */
 @Composable
-internal fun QrCamera(onError: (() -> Unit)? = null, onCode: (String) -> Unit) {
+internal fun QrCamera(onError: (() -> Unit)? = null, torch: Boolean = false, onCode: (String) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val callback by rememberUpdatedState(onCode)
     val failed by rememberUpdatedState(onError)
@@ -443,6 +456,7 @@ internal fun QrCamera(onError: (() -> Unit)? = null, onCode: (String) -> Unit) {
                 }
             },
         )
+        androidx.compose.runtime.LaunchedEffect(torch) { view.forEach { it.setTorch(torch) } }
         DisposableEffect(lifecycle) {
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {

@@ -123,10 +123,10 @@ val MaxContentWidth = 840.dp
 /** The three list-and-detail tabs (Files, Notes, Terminals) use this much: two panes need more than one column. */
 val MaxTwoPaneWidth = 1280.dp
 
-/** The floating bar itself: 68 dp tall, 26 dp corners, 12 dp from each side and from the bottom (plus the system navigation inset). */
-val FloatingBarHeight = 68.dp
-val FloatingBarRadius = 26.dp
-val FloatingBarMargin = 12.dp
+/** The docked bar: 64 dp tall, 20 dp top corners, full width, flush with the bottom edge (the glass also covers the system navigation inset). */
+val FloatingBarHeight = 64.dp
+val FloatingBarRadius = 20.dp
+val FloatingBarMargin = 0.dp
 
 /** What the bar takes from the bottom of the screen (bar and its gap; the system navigation inset is extra). */
 val TabBarPillHeight = FloatingBarHeight + FloatingBarMargin
@@ -251,10 +251,6 @@ fun TabsShell(
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 6.dp)
                         .background(Brush.verticalGradient(listOf(tokens.bg.copy(alpha = 0.94f), tokens.bg.copy(alpha = 0.94f), Color.Transparent), startY = 0f)),
                 )
-                if (navInset > 0.dp && !wide) Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, tokens.bg.copy(alpha = 0.94f)))),
-                )
             }
         }
     }
@@ -274,7 +270,7 @@ fun TabsShell(
             )
             FloatingBar(
                 nav.selected, badges, onSelect, onQuick, source,
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = FloatingBarMargin, end = FloatingBarMargin, bottom = FloatingBarMargin),
+                Modifier.align(Alignment.BottomCenter),
             )
         }
     }
@@ -297,7 +293,7 @@ private val PillHeight = 32.dp
 private val BarTopPad = 8.dp
 
 /**
- * The floating frosted bar: all five tabs labelled, the current one on a pill that slides with a spring. On Android 12+ what is
+ * The docked frosted bar: all five tabs labelled, the current one on a pill that slides with a spring. On Android 12+ what is
  * behind it (the page, from [backdrop]) is blurred through a RenderEffect; below that it is a translucent surface.
  */
 @Composable
@@ -311,15 +307,15 @@ private fun FloatingBar(
 ) {
     val t = tokens
     val tabs = AppTab.entries
-    val shape = RoundedCornerShape(FloatingBarRadius)
+    val shape = RoundedCornerShape(topStart = FloatingBarRadius, topEnd = FloatingBarRadius)
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val reduced = rememberReducedMotion()
     val direction = LocalLayoutDirection.current
     val density = LocalDensity.current
-    BoxWithConstraints(
-        modifier.fillMaxWidth().widthIn(max = 560.dp).height(FloatingBarHeight)
-            .frosted(source, shape),
-    ) {
-        val slot = maxWidth / tabs.size
+    // Docked: the glass runs to the screen's bottom edge (under the gesture area); the tabs sit above that inset.
+    BoxWithConstraints(modifier.fillMaxWidth().height(FloatingBarHeight + navInset).frosted(source, shape)) {
+        val barWidth = minOf(maxWidth, 560.dp)
+        val slot = barWidth / tabs.size
         val slotPx = with(density) { slot.toPx() }
         val pillPx = with(density) { PillWidth.toPx() }
         val target = visualSlot(selected.ordinal, tabs.size, direction) * slotPx + (slotPx - pillPx) / 2
@@ -327,14 +323,16 @@ private fun FloatingBar(
         LaunchedEffect(target, reduced) {
             if (reduced) x.snapTo(target) else x.animateTo(target, DeskLinkMotion.pill())
         }
-        PillShape(Modifier.padding(top = BarTopPad).size(PillWidth, PillHeight).graphicsLayer { translationX = x.value })
-        Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.Top) {
-            CappedFontScale(if (slot < 72.dp) 1f else 1.2f) {
-                tabs.forEach { tab ->
-                    TabItem(
-                        tab, tab == selected, badges, Modifier.width(slot).fillMaxHeight(), vertical = false,
-                        onClick = { onSelect(tab) }, onLongClick = tab.quickAction()?.let { a -> { onQuick(a) } },
-                    )
+        Box(Modifier.align(Alignment.TopCenter).width(barWidth).height(FloatingBarHeight)) {
+            PillShape(Modifier.padding(top = BarTopPad).size(PillWidth, PillHeight).graphicsLayer { translationX = x.value })
+            Row(Modifier.fillMaxSize().selectableGroup(), verticalAlignment = Alignment.Top) {
+                CappedFontScale(if (slot < 72.dp) 1f else 1.2f) {
+                    tabs.forEach { tab ->
+                        TabItem(
+                            tab, tab == selected, badges, Modifier.width(slot).fillMaxHeight(), vertical = false,
+                            onClick = { onSelect(tab) }, onLongClick = tab.quickAction()?.let { a -> { onQuick(a) } },
+                        )
+                    }
                 }
             }
         }
