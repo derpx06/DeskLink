@@ -571,9 +571,12 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
         )
         // Where the computer has it too (Connection): ask it to stay awake while this phone is connected, if it allows that.
         if (desk != null) {
+            val keepAwakeHere = org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE)
+            // Off at the computer and it can be asked: one row with the state and an Ask button, not a dimmed switch and a second row.
+            if (keepAwakeHere && !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport) && deskAskable(desk, "keepAwakeAllowed")) {
+                AskRow(desk, "keepAwakeAllowed", stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_turn_on_at, desk.name))
+            } else
             DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport), notAvailable = !org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
-            if (org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
-                org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "keepAwakeAllowed")
         }
     }
     RowGroup {
@@ -685,17 +688,20 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
         )
         // W14: the switch lives at the computer; the phone shows it, and asks for Do Not Disturb access only once it is on.
         val dndSync = desk.remote?.dndSync == true
-        val dndSubtitle = stringResource(if (!desk.ready || desk.remote == null) R.string.settings_waiting_for else if (dndSync) R.string.settings_dnd_share_on else R.string.settings_turn_on_at, desk.name)
-        val dndWhy = stringResource(R.string.settings_dnd_share, desk.name) + ": " + dndSubtitle
-        GroupRow(
-            stringResource(R.string.settings_dnd_share, desk.name),
-            icon = R.drawable.sym_notifications,
-            subtitle = dndSubtitle,
-            checked = dndSync,
-            enabled = false,
-            onDisabledClick = { actions.onMessage(dndWhy) },
-        )
-        org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "dndSync")
+        if (!dndSync && deskAskable(desk, "dndSync")) {
+            AskRow(desk, "dndSync", stringResource(R.string.settings_dnd_share, desk.name), R.drawable.sym_notifications, stringResource(R.string.settings_turn_on_at, desk.name))
+        } else {
+            val dndSubtitle = stringResource(if (!desk.ready || desk.remote == null) R.string.settings_waiting_for else if (dndSync) R.string.settings_dnd_share_on else R.string.settings_turn_on_at, desk.name)
+            val dndWhy = stringResource(R.string.settings_dnd_share, desk.name) + ": " + dndSubtitle
+            GroupRow(
+                stringResource(R.string.settings_dnd_share, desk.name),
+                icon = R.drawable.sym_notifications,
+                subtitle = dndSubtitle,
+                checked = dndSync,
+                enabled = false,
+                onDisabledClick = { actions.onMessage(dndWhy) },
+            )
+        }
         if (dndSync && !org.desklink.mobile.plugins.battery.DndSync.canSet(context)) {
             AllowRow(stringResource(R.string.settings_dnd_access), stringResource(R.string.settings_dnd_access_summary, desk.name)) {
                 runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
@@ -764,7 +770,7 @@ private fun ClipboardGroup(desk: DeskSettings?, actions: SettingsActions, prefs:
                 onClick = { offer = !offer; org.desklink.mobile.plugins.clipboard.ClipboardOffer.setEnabled(context, desk.id, offer) },
             )
             GroupRow(clipboardStatus(desk), icon = R.drawable.sym_info)
-            ClipboardAutoSyncRows(desk.name, prefs, actions.onMessage, changed, plain = true)
+            ClipboardAutoSyncRows(desk.name, prefs, actions.onMessage, changed)
         }
         DeskSwitch(desk, actions, DeskSettingsPlugin.CLIPBOARD, stringResource(R.string.settings_desk_clipboard, desk.name), R.drawable.sym_content_paste, stringResource(R.string.settings_desk_clipboard_summary, desk.name), desk.remote?.clipboard == true)
         if (desk.clipboardOn) {
@@ -879,7 +885,7 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
     // Glide is a computer's: with a phone or tablet the row stays, greyed, and says why.
     val glideHere = desk.kind == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP
     RowGroup {
-        GroupRow(
+        if (glideHere && desk.glideOn && deskAskable(desk, "glide")) AskRow(desk, "glide", stringResource(R.string.settings_glide, desk.name), R.drawable.sym_mouse, stringResource(R.string.settings_turn_on_at, desk.name)) else GroupRow(
             stringResource(R.string.settings_glide, desk.name),
             icon = R.drawable.sym_mouse,
             subtitle = when {
@@ -901,7 +907,6 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
                 }
             },
         )
-        if (desk.glideOn && glideHere) org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "glide")
     }
     // Below the row, so the row itself stays where people look for it; the card goes when the service runs (this page re-reads every second).
     if (glideHere && desk.glideOn && !desk.accessibilityOn) {
@@ -911,7 +916,7 @@ private fun ControlGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
     SectionLabel(stringResource(R.string.sg_control_desk_screen, desk.name))
     RowGroup {
         // Control of the computer's screen from this phone needs the computer's approval (its portal): asked from here.
-        org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "control")
+        if (deskAskable(desk, "control")) AskRow(desk, "control", stringResource(R.string.settings_control_desk, desk.name), R.drawable.sym_desktop_windows, stringResource(R.string.settings_turn_on_at, desk.name))
         GroupRow(
             stringResource(R.string.mousepad_sensitivity_settings_title),
             icon = R.drawable.sym_mouse,
@@ -992,7 +997,7 @@ private fun GalleryRows(desk: DeskSettings, changed: () -> Unit) {
         if (uri != null && !org.desklink.mobile.plugins.gallery.GalleryWatcher.setFolder(context, desk.id, false, uri)) DeskToast.show(context, R.string.bucket_folder_failed)
         changed()
     }
-    GroupRow(
+    if (!on && !accepted && deskAskable(desk, "galleryAccepted")) AskRow(desk, "galleryAccepted", stringResource(R.string.settings_gallery_send, desk.name), R.drawable.sym_photo_library, stringResource(R.string.settings_turn_on_at, desk.name)) else GroupRow(
         stringResource(R.string.settings_gallery_send, desk.name),
         icon = R.drawable.sym_photo_library,
         subtitle = when {
@@ -1004,7 +1009,6 @@ private fun GalleryRows(desk: DeskSettings, changed: () -> Unit) {
         enabled = accepted || on, // turning it off is always possible
         onClick = { org.desklink.mobile.plugins.gallery.GalleryWatcher.setOn(context, desk.id, !on); changed() },
     )
-    org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "galleryAccepted")
     if (on) {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
         val none = stringResource(R.string.settings_gallery_folder_none)
@@ -1113,8 +1117,10 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
             },
         )
         if (desk != null) {
-            // Read-only: set at the desk.
-            GroupRow(
+            // Read-only: set at the desk. Off there and askable: one row with an Ask button.
+            if (live && remote?.unlockNearby != true && deskAskable(desk, "unlockNearby")) {
+                AskRow(desk, "unlockNearby", stringResource(R.string.settings_unlock_nearby), R.drawable.sym_lock_open, stringResource(R.string.settings_unlock_nearby_off, desk.name))
+            } else GroupRow(
                 stringResource(R.string.settings_unlock_nearby),
                 icon = R.drawable.sym_lock_open,
                 subtitle = when {
@@ -1124,7 +1130,6 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
                 },
                 enabled = live,
             )
-            org.desklink.mobile.ui.compose.components.AskOnComputer(desk.asker, desk.name, "unlockNearby")
             GroupRow(
                 stringResource(R.string.device_encryption),
                 icon = R.drawable.sym_lock,
@@ -1134,7 +1139,7 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
         }
         val privacyUrl = stringResource(R.string.privacy_policy_url)
         GroupRow(stringResource(R.string.privacy_policy), icon = R.drawable.sym_open_in_new, subtitle = stringResource(R.string.privacy_policy_summary), onClick = {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, privacyUrl.toUri())) }
+            openInBrowser(context, privacyUrl)
         })
     }
     // Unpair is the last row of Privacy & security, as on the computer, set apart in a group of its own.
@@ -1243,7 +1248,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
             onClick = { customDevices.launch(Intent(context, CustomDevicesActivity::class.java)) },
         )
     }
-    SectionLabel(stringResource(R.string.settings_permissions))
+    // No heading: it would only repeat the row's own title.
     RowGroup {
         GroupRow(
             stringResource(R.string.settings_permissions),
