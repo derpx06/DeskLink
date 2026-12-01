@@ -4,6 +4,14 @@ package org.desklink.mobile.ui.compose.screen.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.border
@@ -261,4 +269,32 @@ internal fun PageTitle(title: String, modifier: Modifier = Modifier) {
         text, color = t.text, modifier = modifier.semantics { heading() },
         style = TextStyle(fontFamily = SerifFamily, fontSize = size, lineHeight = size * 1.06f, letterSpacing = (-0.8).sp),
     )
+}
+
+/**
+ * A pushed settings-style screen: the page background and glow, a back button, the serif title, then [content]. Like the shared
+ * screen frame, with the title drawn as the other settings pages draw it.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun SettingsFrame(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Box(modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.TopCenter) {
+        org.desklink.mobile.ui.compose.Atmosphere()
+        Column(
+            Modifier.widthIn(max = if (org.desklink.mobile.ui.compose.components.rememberWidthClass() == org.desklink.mobile.ui.compose.components.WidthClass.Expanded) 840.dp else 720.dp)
+                .fillMaxSize().then(Modifier.screenTopPadding()).navigationBarsPadding()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)).imePadding(),
+        ) {
+            org.desklink.mobile.ui.compose.components.ScreenHeader(onBack, actions = actions)
+            PageTitle(title, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Box(Modifier.padding(top = 12.dp))
+            content()
+        }
+    }
 }

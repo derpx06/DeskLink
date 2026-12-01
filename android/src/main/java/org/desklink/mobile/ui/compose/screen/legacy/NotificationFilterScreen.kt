@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +70,7 @@ fun NotificationFilterScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var privacyFor by rememberSaveable { mutableStateOf<String?>(null) }
-    DeskScreenFrame(title = stringResource(R.string.title_activity_notification_filter), onBack = onBack) {
+    org.desklink.mobile.ui.compose.screen.settings.SettingsFrame(title = stringResource(R.string.title_activity_notification_filter), onBack = onBack) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             org.desklink.mobile.ui.compose.screen.settings.SettingsGroup { GroupRow(stringResource(R.string.show_notification_if_screen_off), checked = screenOffOnly, onClick = { onScreenOffOnly(!screenOffOnly) }) }
         }
@@ -84,32 +87,48 @@ fun NotificationFilterScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
                 )
             }
-            LazyColumn(Modifier.fillMaxSize().dismissKeyboardOnScroll()) {
-                item { GroupRow(stringResource(R.string.all), plain = true, checked = allEnabled, onClick = { onAll(!allEnabled) }) }
-                items(shown, key = { it.pkg }) { app ->
+            // One rounded surface for "All" and the apps: the first row rounds the top, the last the bottom, a hairline between rows.
+            val count = shown.size + 1
+            fun rowShape(i: Int) = androidx.compose.foundation.shape.RoundedCornerShape(
+                topStart = if (i == 0) 24.dp else 0.dp, topEnd = if (i == 0) 24.dp else 0.dp,
+                bottomStart = if (i == count - 1) 24.dp else 0.dp, bottomEnd = if (i == count - 1) 24.dp else 0.dp,
+            )
+            @Composable fun Rule(i: Int) { if (i < count - 1) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(tokens.hairline)) }
+            LazyColumn(Modifier.fillMaxSize().dismissKeyboardOnScroll(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
+                item {
+                    Column(Modifier.fillMaxWidth().clip(rowShape(0)).background(tokens.surface)) {
+                        GroupRow(stringResource(R.string.all), plain = true, checked = allEnabled, onClick = { onAll(!allEnabled) })
+                        Rule(0)
+                    }
+                }
+                itemsIndexed(shown, key = { _, a -> a.pkg }) { index, app ->
+                    val i = index + 1
                     val label = stringResource(R.string.privacy_options)
                     val tuneLabel = stringResource(R.string.privacy_options_for, app.name)
                     val priv = remember(app.pkg, privacyFor) { privacyOf(app.pkg) }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f).heightIn(min = 56.dp)
-                                .combinedClickable(role = Role.Checkbox, onLongClickLabel = label, onLongClick = { privacyFor = app.pkg }) { onApp(app.pkg, !app.enabled) }
-                                .semantics(mergeDescendants = true) { toggleableState = androidx.compose.ui.state.ToggleableState(app.enabled) }
-                                .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            app.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) } ?: Box(Modifier.size(40.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(app.name, fontSize = 16.sp, lineHeight = 22.sp, color = tokens.text)
-                                if (priv.blockContents || priv.blockImages) Text(stringResource(R.string.filter_private_chip), fontSize = 12.sp, color = tokens.accentText)
+                    Column(Modifier.fillMaxWidth().clip(rowShape(i)).background(tokens.surface)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.weight(1f).heightIn(min = 56.dp)
+                                    .combinedClickable(role = Role.Checkbox, onLongClickLabel = label, onLongClick = { privacyFor = app.pkg }) { onApp(app.pkg, !app.enabled) }
+                                    .semantics(mergeDescendants = true) { toggleableState = androidx.compose.ui.state.ToggleableState(app.enabled) }
+                                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                app.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) } ?: Box(Modifier.size(40.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(app.name, fontSize = 16.sp, lineHeight = 22.sp, color = tokens.text)
+                                    if (priv.blockContents || priv.blockImages) Text(stringResource(R.string.filter_private_chip), fontSize = 12.sp, color = tokens.accentText)
+                                }
+                                androidx.compose.material3.Switch(checked = app.enabled, onCheckedChange = null, colors = org.desklink.mobile.ui.compose.components.deskSwitchColors())
                             }
-                            androidx.compose.material3.Switch(checked = app.enabled, onCheckedChange = null, colors = org.desklink.mobile.ui.compose.components.deskSwitchColors())
+                            // The privacy options were a long press only: a visible 48 dp button as well.
+                            androidx.compose.material3.IconButton(onClick = { privacyFor = app.pkg }, modifier = Modifier.size(48.dp)) {
+                                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sym_tune), contentDescription = tuneLabel, tint = tokens.textDim)
+                            }
                         }
-                        // The privacy options were a long press only: a visible 48 dp button as well.
-                        androidx.compose.material3.IconButton(onClick = { privacyFor = app.pkg }, modifier = Modifier.size(48.dp)) {
-                            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.sym_tune), contentDescription = tuneLabel, tint = tokens.textDim)
-                        }
+                        Rule(i)
                     }
                 }
             }
