@@ -258,7 +258,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pair_code_with">Pairing with\u0020</string>
     <string name="pair_code_mismatch">If the codes don\'t match, cancel.</string>
     <string name="pair_code_waiting">Waiting for %1$s to accept…</string>
-    <string name="pair_codes_match">Codes match</string>
+    <string name="pair_codes_match">They match</string>
+    <string name="pair_codes_no_match">They don\'t</string>
 
     <!-- Appearance page -->
     <string name="settings_theme_title">Theme</string>
@@ -1491,6 +1492,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ask_on_phone">Ask on phone</string>
     <string name="ask_on_computer">Ask on computer</string>
     <string name="trusted_allow_all_summary">Find computers on any network</string>
+    <string name="settings_needs_ok">Needs your OK</string>
+    <string name="settings_perm_hint">Allow only what you use.</string>
+    <string name="settings_allowed_count">%1$d allowed</string>
+    <string name="settings_desk_allows">%1$s allows it</string>
     <string name="ask_short">Ask</string>
     <string name="settings_control_desk">Control %1$s</string>
     <string name="ask_again">Ask again</string>

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.Atmosphere
 import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
@@ -83,7 +84,7 @@ fun AccessibilityGuideScreen(restart: Boolean, onOpenSettings: () -> Unit, onApp
                     steps.forEachIndexed { i, s ->
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box(Modifier.size(34.dp).background(if (i == 0) t.accent else t.accentContainer, CircleShape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-                                Text("${i + 1}", style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium), color = if (i == 0) t.onAccent else t.onAccentContainer)
+                                Text("${i + 1}", style = TextStyle(fontFamily = MonoFamily, fontSize = 13.sp, fontWeight = FontWeight.Medium), color = if (i == 0) t.onAccent else t.onAccentContainer)
                             }
                             Text(stringResource(s), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.weight(1f))
                         }

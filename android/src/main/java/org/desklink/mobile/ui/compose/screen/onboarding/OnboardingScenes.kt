@@ -116,6 +116,13 @@ private fun Chip(@DrawableRes icon: Int, label: String, phase: () -> Float, offs
             Icon(painterResource(icon), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
         }
         Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.label, color = t.text, maxLines = 1, fontFamily = if (mono) MonoFamily else null)
+        // The text chip ("git push") has a caret that blinks; it stays lit under "Remove animations".
+        if (mono) {
+            val caret by androidx.compose.animation.core.rememberInfiniteTransition(label = "caret").animateFloat(
+                1f, 0f, androidx.compose.animation.core.infiniteRepeatable(tween(530, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "c",
+            )
+            Box(Modifier.size(width = 2.dp, height = 14.dp).graphicsLayer { alpha = if (reduced) 1f else caret }.background(t.accent))
+        }
     }
 }
 

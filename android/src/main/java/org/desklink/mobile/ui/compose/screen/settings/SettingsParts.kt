@@ -1,7 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -87,12 +101,164 @@ internal fun EncryptionInfoDialog(mine: String, theirs: String, version: String,
     )
 }
 
-/** Opens [url] in the browser, not in whichever app has claimed the address (github.com opened the GitHub app). */
-internal fun openInBrowser(context: android.content.Context, url: String) {
-    val uri = android.net.Uri.parse(url)
-    val browser = android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_BROWSER)
-        .setData(uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { context.startActivity(browser) }.onFailure {
-        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+// ---- grouped list pieces (local until the shared tokens and rows land) ---------------------------------------------------------
+
+/** Rows on one surface: 24 dp corners, a 1 dp hairline outline; the caller puts an [InsetDivider] between rows. */
+@Composable
+internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val t = tokens
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape),
+        content = content,
+    )
+}
+
+/** A 1 dp hairline starting [start] in (under the icon tile, so the line aligns with the words). */
+@Composable
+internal fun InsetDivider(start: androidx.compose.ui.unit.Dp = 68.dp) {
+    Box(Modifier.fillMaxWidth().padding(start = start, end = 0.dp).height(1.dp).background(tokens.hairline))
+}
+
+/** A neutral rounded tile with one monochrome glyph; [done] tints it with the accent. 38 dp, 11 dp corners (40 / 13 when [size] is 40). */
+@Composable
+internal fun SettingsTile(@androidx.annotation.DrawableRes icon: Int, done: Boolean = false, size: androidx.compose.ui.unit.Dp = 38.dp) {
+    val t = tokens
+    Box(
+        Modifier.size(size).clip(androidx.compose.foundation.shape.RoundedCornerShape(if (size >= 40.dp) 13.dp else 11.dp))
+            .background(if (done) t.accentContainer else t.surface2),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (done) t.accentText else t.text, modifier = Modifier.size(20.dp))
     }
+}
+
+/** The one "Needs your OK" mark: a small accent-tonal chip. */
+@Composable
+internal fun NeedsChip() {
+    val t = tokens
+    androidx.compose.material3.Text(
+        stringResource(R.string.settings_needs_ok),
+        style = DeskLinkType.metaSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+        color = t.onAccentContainer,
+        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.accentContainer).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+/** A progress ring with "done/total" inside. */
+@Composable
+internal fun SetupRing(done: Int, total: Int, modifier: Modifier = Modifier) {
+    val t = tokens
+    val track = t.hairlineStrong
+    val accent = t.accent
+    val label = "$done/$total"
+    Box(modifier.size(64.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.size(64.dp)) {
+            val stroke = 3.5.dp.toPx()
+            val inset = stroke / 2 + 6.dp.toPx()
+            val arc = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(track, 0f, 360f, false, topLeft, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            if (total > 0 && done > 0) drawArc(accent, -90f, 360f * done / total, false, topLeft, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        androidx.compose.material3.Text(label, style = DeskLinkType.metaSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.text, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
+/**
+ * Rows on one rounded surface (24 dp corners, hairline outline) with a 1 dp hairline between every two rows, drawn here so callers
+ * only list rows. A row is whatever the content emits as its own layout (a [GroupRow], a button row).
+ */
+@Composable
+internal fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val t = tokens
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    val line = t.hairline
+    val lines = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Int>>(emptyList()) }
+    androidx.compose.ui.layout.Layout(
+        content = content,
+        modifier = modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape)
+            .drawBehind { lines.value.forEach { y -> drawRect(line, androidx.compose.ui.geometry.Offset(16.dp.toPx(), y.toFloat()), androidx.compose.ui.geometry.Size(size.width - 16.dp.toPx(), 1.dp.toPx())) } },
+    ) { measurables, constraints ->
+        val rule = 1.dp.roundToPx()
+        val loose = constraints.copy(minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val height = placeables.sumOf { it.height } + rule * (placeables.size - 1).coerceAtLeast(0)
+        val ys = mutableListOf<Int>()
+        var y = 0
+        placeables.forEachIndexed { i, p ->
+            if (i > 0) { ys += y; y += rule }
+            y += p.height
+        }
+        if (lines.value != ys) lines.value = ys
+        layout(constraints.maxWidth, height) {
+            var top = 0
+            placeables.forEachIndexed { i, p ->
+                if (i > 0) top += rule
+                p.placeRelative(0, top)
+                top += p.height
+            }
+        }
+    }
+}
+
+/** A section name in small spaced Geist Mono capitals. */
+@Composable
+internal fun SettingsSection(text: String, modifier: Modifier = Modifier, trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    androidx.compose.foundation.layout.Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text(
+            text.uppercase(),
+            style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp),
+            color = tokens.textDim,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        trailing()
+    }
+}
+
+/** The destructive action as one wide pill: error tint, the verb and the thing it ends. */
+@Composable
+internal fun DangerPill(text: String, onClick: () -> Unit) {
+    val t = tokens
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.red.copy(alpha = 0.12f))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Text(text, style = DeskLinkType.rowTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.red, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+internal val SerifFamily = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.instrument_serif_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.instrument_serif_italic, androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+)
+
+internal val GeistMonoFamily = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.geist_mono_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.geist_mono_medium, androidx.compose.ui.text.font.FontWeight.Medium),
+)
+
+/**
+ * A page title in the serif at 40 sp, the last word of a longer title in the accent italic. The size stops growing with the system
+ * text size at 1.3x, so the largest settings wrap by words instead of breaking one.
+ */
+@Composable
+internal fun PageTitle(title: String, modifier: Modifier = Modifier) {
+    val t = tokens
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val size = (40f * minOf(scale, 1.3f) / scale).sp
+    val words = title.split(' ')
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        if (words.size < 2) append(title) else {
+            append(words.dropLast(1).joinToString(" ") + " ")
+            pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = t.accentText))
+            append(words.last())
+            pop()
+        }
+    }
+    androidx.compose.material3.Text(
+        text, color = t.text, modifier = modifier.semantics { heading() },
+        style = TextStyle(fontFamily = SerifFamily, fontSize = size, lineHeight = size * 1.06f, letterSpacing = (-0.8).sp),
+    )
 }
