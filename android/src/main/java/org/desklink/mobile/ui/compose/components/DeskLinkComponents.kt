@@ -276,12 +276,18 @@ fun EmptyState(
     ) {
         // A rounded-square tile in the accent's tone that drifts up and down by 6 dp every 4 s (still under reduced motion), then a serif title.
         val t = tokens
+        // The three states of the empty-states board: files in the accent, notes in the sand, terminals in the mint.
+        val (tile, ink) = when (icon) {
+            R.drawable.sym_terminal -> t.mint.copy(alpha = if (t.isDark) 0.18f else 0.14f) to t.mintText
+            R.drawable.sym_edit_note, R.drawable.sym_content_paste -> t.amber.copy(alpha = if (t.isDark) 0.18f else 0.14f) to t.amber
+            else -> t.accentContainer to t.accentText
+        }
         val reduced = rememberReducedMotion()
         val drift = if (reduced) 0f else rememberInfiniteTransition(label = "empty-float").animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "f").value
         Box(
-            Modifier.size(84.dp).graphicsLayer { translationY = -6.dp.toPx() * drift }.background(t.accentContainer, RoundedCornerShape(28.dp)),
+            Modifier.size(84.dp).graphicsLayer { translationY = -6.dp.toPx() * drift }.background(tile, RoundedCornerShape(28.dp)),
             contentAlignment = Alignment.Center,
-        ) { Icon(painterResource(icon), contentDescription = null, tint = t.accentText, modifier = Modifier.size(38.dp)) }
+        ) { Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(38.dp)) }
         Spacer(Modifier.height(20.dp))
         Text(title, style = DeskLinkType.stateTitle.copy(fontFamily = org.desklink.mobile.ui.compose.SerifFamily, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.5).sp), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
