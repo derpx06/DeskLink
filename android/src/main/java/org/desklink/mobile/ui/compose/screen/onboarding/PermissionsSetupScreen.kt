@@ -228,12 +228,12 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     // The number is the rows listed, so it never reads "5 left" over 6 rows.
     val left = missing.size
     // The same glass card and 20 dp corner as the other Home banners ("Background keeps stopping"), so stacked they read as one family.
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val shape = if (expanded) androidx.compose.foundation.shape.RoundedCornerShape(28.dp) else androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
     // At a large font the title and its sentence need the whole width: the Open button goes under them.
     val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
     // A quiet card: a hairline, amber only on the glyph. It names the first permission missing, as the desktop's Settings dot does.
-    Column(Modifier.fillMaxWidth().clip(shape).glass(shape)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(t.accentContainer)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -244,9 +244,18 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(painterResource(R.drawable.sym_tune), contentDescription = null, tint = t.amber, modifier = Modifier.size(22.dp))
+            // A small progress ring: what is allowed so far of everything the checklist lists.
+            val all = checklistRows(rows).size.coerceAtLeast(1)
+            val frac = ((all - left).toFloat() / all).coerceIn(0f, 1f)
+            androidx.compose.foundation.Canvas(Modifier.size(34.dp)) {
+                val w = 4.dp.toPx()
+                val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                val at = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+                drawArc(t.accent.copy(alpha = 0.25f), 0f, 360f, false, at, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                drawArc(t.accent, -90f, (frac * 360f).coerceAtLeast(40f), false, at, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.home_setup_title), style = org.desklink.mobile.ui.compose.DeskLinkType.cardTitle, color = t.text, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.home_setup_title), style = org.desklink.mobile.ui.compose.DeskLinkType.cardTitle, color = t.accentText, modifier = Modifier.semantics { heading() })
                 Text(
                     pluralStringResource(R.plurals.home_setup_names, left, left, missing.first().title, left - 1),
                     style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim,

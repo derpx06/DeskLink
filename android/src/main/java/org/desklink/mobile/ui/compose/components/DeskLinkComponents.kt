@@ -54,6 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -260,10 +263,16 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val tint = tokens.hueTint(org.desklink.mobile.ui.compose.IconHues.more)
-        IconTile(icon, size = 72.dp, radius = 36.dp, container = tint.tile, content = tint.glyph)
+        // A rounded-square tile in the accent's tone that drifts up and down by 6 dp every 4 s (still under reduced motion), then a serif title.
+        val t = tokens
+        val reduced = rememberReducedMotion()
+        val drift = if (reduced) 0f else rememberInfiniteTransition(label = "empty-float").animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "f").value
+        Box(
+            Modifier.size(84.dp).graphicsLayer { translationY = -6.dp.toPx() * drift }.background(t.accentContainer, RoundedCornerShape(28.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(icon), contentDescription = null, tint = t.accentText, modifier = Modifier.size(38.dp)) }
         Spacer(Modifier.height(20.dp))
-        Text(title, style = DeskLinkType.stateTitle, textAlign = TextAlign.Center)
+        Text(title, style = DeskLinkType.stateTitle.copy(fontFamily = org.desklink.mobile.ui.compose.SerifFamily, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.5).sp), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = tokens.textDim, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
