@@ -220,7 +220,7 @@ internal fun NotesUi.NotesListScreen(
                 LaunchedEffect(Unit) { delay(700); firstVisit.value = false }
                 val animateIn = remember { firstVisit.value }
                 val now = remember(rows) { System.currentTimeMillis() }
-                LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 96.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 104.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
                     rows.forEachIndexed { index, (s, hit) ->
                         if (anyPinned && (index == 0 || rows[index - 1].first.pinned != s.pinned)) {
                             item(key = "head-" + s.pinned) {
@@ -366,11 +366,11 @@ private fun NotesUi.NoteRow(
                 .drawBehind { if (open) drawRoundRect(glass, topLeft = androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx())) }
                 .noteGestures(selecting, checked, onOpen, onMenu)
                 .semantics(mergeDescendants = true) { if (!selecting) selected = open }
-                .heightIn(min = 48.dp).padding(vertical = 15.dp),
+                .heightIn(min = 48.dp).padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (selecting) SelectMark(checked)
-            Box(Modifier.size(50.dp, 64.dp).clip(RoundedCornerShape(12.dp))) { NoteThumb() }
+            Box(Modifier.size(50.dp, 64.dp).clip(RoundedCornerShape(8.dp))) { NoteThumb() }
             Column(Modifier.weight(1f)) {
                 Text(title, style = DeskLinkType.itemTitle, color = t.text, maxLines = if (big) 3 else 1, overflow = TextOverflow.Ellipsis)
                 Text(second, style = DeskLinkType.itemMeta, color = t.textDim, maxLines = if (big) 3 else if (metaOverride != null || hit != null) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -392,11 +392,11 @@ private fun NotesUi.NoteRow(
 private fun NoteThumb() {
     val t = tokens
     Column(
-        Modifier.fillMaxSize().glass(RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().background(t.surface2, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         val line = RoundedCornerShape(2.dp)
-        Box(Modifier.fillMaxWidth(0.6f).height(3.dp).background(t.amber, line))
+        Box(Modifier.fillMaxWidth(0.6f).height(3.dp).background(t.textDim.copy(alpha = 0.7f), line))
         Box(Modifier.fillMaxWidth().height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
         Box(Modifier.fillMaxWidth(0.7f).height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
         Box(Modifier.fillMaxWidth().height(3.dp).background(t.textFaint.copy(alpha = 0.6f), line))
