@@ -418,27 +418,28 @@ private fun schemeOf(t: DeskLinkColors): ColorScheme {
 
 /** JetBrains Mono (OFL-1.1, bundled) for anything technical: paths, codes, sizes, terminal text. */
 val MonoFamily = FontFamily(
-    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
-    Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
+    Font(R.font.geist_mono_regular, FontWeight.Normal),
+    Font(R.font.geist_mono_medium, FontWeight.Medium),
+    Font(R.font.geist_mono_medium, FontWeight.Bold),
 )
 
-/**
- * Fraunces (OFL-1.1, the desktop app's face, one variable file): hero and large titles only, soft (SOFT 50), no wonk. Below Android 8 the
- * variable axes are ignored and the file's default instance shows.
- */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-val FrauncesFamily = FontFamily(
-    Font(R.font.fraunces, FontWeight.Medium, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(500), androidx.compose.ui.text.font.FontVariation.Setting("SOFT", 50f), androidx.compose.ui.text.font.FontVariation.Setting("WONK", 0f))),
-    Font(R.font.fraunces, FontWeight.SemiBold, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(650), androidx.compose.ui.text.font.FontVariation.Setting("SOFT", 50f), androidx.compose.ui.text.font.FontVariation.Setting("WONK", 0f))),
+/** Instrument Serif (OFL-1.1, bundled): the big names and titles only, regular and italic. */
+val SerifFamily = FontFamily(
+    Font(R.font.instrument_serif_regular, FontWeight.Normal),
+    Font(R.font.instrument_serif_regular, FontWeight.Medium),
+    Font(R.font.instrument_serif_regular, FontWeight.SemiBold),
+    Font(R.font.instrument_serif_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+    Font(R.font.instrument_serif_italic, FontWeight.Medium, androidx.compose.ui.text.font.FontStyle.Italic),
+    Font(R.font.instrument_serif_italic, FontWeight.SemiBold, androidx.compose.ui.text.font.FontStyle.Italic),
 )
 
 /** Inter (OFL-1.1, bundled): the UI font. Light for the big Home name only comes from [FontWeight.Light], which Inter's regular cut stands in for. */
 val InterFamily = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Light),
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.geist_regular, FontWeight.Light),
+    Font(R.font.geist_regular, FontWeight.Normal),
+    Font(R.font.geist_medium, FontWeight.Medium),
+    Font(R.font.geist_semibold, FontWeight.SemiBold),
+    Font(R.font.geist_semibold, FontWeight.Bold),
 )
 
 /** Every text size of the app, by use. Screens say `style = DeskLinkType.x`, never a bare sp. Sizes: 62 / 46 / 32 / 28 / 22 / 17 / 16 / 15 / 14 / 13 / 12 / 11. */
@@ -450,11 +451,11 @@ object DeskLinkType {
     private fun interF(size: Float, line: Float, weight: FontWeight, tracking: Double = 0.0) =
         TextStyle(fontFamily = InterFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = tracking.sp)
 
-    /** The computer's name on Home, the one Fraunces line: 44 medium (its suffix is [homeNameBold], semibold). Tablet: [homeNameWide], 58. */
-    val homeName = TextStyle(fontFamily = FrauncesFamily, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.9).sp)
-    val homeNameBold = homeName.copy(fontWeight = FontWeight.SemiBold)
-    val homeNameWide = TextStyle(fontFamily = FrauncesFamily, fontSize = 58.sp, lineHeight = 64.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.2).sp)
-    val homeNameWideBold = homeNameWide.copy(fontWeight = FontWeight.SemiBold)
+    /** The computer's name on Home, the one serif line: Instrument Serif 57 (its suffix is set italic in the accent). Tablet: [homeNameWide], 72. */
+    val homeName = TextStyle(fontFamily = SerifFamily, fontSize = 57.sp, lineHeight = 58.sp, fontWeight = FontWeight.Normal, letterSpacing = (-1.6).sp)
+    val homeNameBold = homeName
+    val homeNameWide = TextStyle(fontFamily = SerifFamily, fontSize = 72.sp, lineHeight = 74.sp, fontWeight = FontWeight.Normal, letterSpacing = (-2.0).sp)
+    val homeNameWideBold = homeNameWide
 
     /** The device name where 46 would not fit (a header on a detail page): 32/700, tight. */
     val hero = inter(32, 38, FontWeight.Bold, -0.5)
@@ -472,6 +473,9 @@ object DeskLinkType {
     /** Home's connection line: the status word 12/600 (+0.01em) and what follows it 12/500. */
     val statusWord = interF(12f, 17f, FontWeight.SemiBold, 0.12)
     val statusRest = interF(12f, 17f, FontWeight.Medium)
+
+    /** A micro-label in mono: 11 / 16, wide tracking (the mockups' CONNECTED · WI-FI · 12 MS, dates). Case is the caller's. */
+    val monoLabel = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.8.sp)
 
     /** The three Home buttons' label 12/600; a shortcut's label 12/500; a section action 12/600. */
     val actionLabel = interF(12f, 14.4f, FontWeight.SemiBold)
@@ -639,7 +643,7 @@ object DeskLinkShape {
     val hero: Shape = RoundedCornerShape(28.dp)
 
     /** A bottom sheet's top corners. */
-    val sheet: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 }
 
 private val DeskLinkShapes = Shapes(
@@ -708,7 +712,8 @@ fun DeskLinkAccentTheme(context: Context, dark: Boolean, accent: AccentTheme?, c
     val base = if (dark) DarkTokens else LightTokens
     val dynamic = accent == null && dynamicColorsActive(context)
     val scheme = if (dynamic) deskLinkColorScheme(context, dark) else null
-    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent?.palette ?: stored)
+    val background = rememberBackgroundChoice(context)
+    val target = if (scheme != null) base.withDynamic(scheme) else base.withAccent(accent?.palette ?: stored).withBackground(background)
     DeskLinkMaterialTheme(target, scheme, content)
 }
 

@@ -69,10 +69,10 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private var screen: TerminalScreen? = null
     private var textSizePx = 0
 
-    /** JetBrains Mono (bundled, OFL-1.1); the system monospace if it cannot be loaded. */
+    /** Geist Mono (bundled, OFL-1.1; medium is its bold); the system monospace if it cannot be loaded. */
     private val painter = TerminalPainter(
-        androidx.core.content.res.ResourcesCompat.getFont(context, R.font.jetbrains_mono_regular) ?: Typeface.MONOSPACE,
-        androidx.core.content.res.ResourcesCompat.getFont(context, R.font.jetbrains_mono_bold) ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD),
+        androidx.core.content.res.ResourcesCompat.getFont(context, R.font.geist_mono_regular) ?: Typeface.MONOSPACE,
+        androidx.core.content.res.ResourcesCompat.getFont(context, R.font.geist_mono_medium) ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD),
     )
 
     // Cell size in whole pixels (the painter's), and the viewport onto the screen's grid.

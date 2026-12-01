@@ -68,7 +68,9 @@ fun NotificationFilterScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var privacyFor by rememberSaveable { mutableStateOf<String?>(null) }
     DeskScreenFrame(title = stringResource(R.string.title_activity_notification_filter), onBack = onBack) {
-        GroupRow(stringResource(R.string.show_notification_if_screen_off), plain = true, checked = screenOffOnly, onClick = { onScreenOffOnly(!screenOffOnly) })
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            org.desklink.mobile.ui.compose.screen.settings.SettingsGroup { GroupRow(stringResource(R.string.show_notification_if_screen_off), checked = screenOffOnly, onClick = { onScreenOffOnly(!screenOffOnly) }) }
+        }
         Text(stringResource(R.string.filter_apps_info), color = tokens.textDim, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         DeskSearchField(query, { query = it }, stringResource(android.R.string.search_go), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         if (apps == null) {

@@ -243,7 +243,7 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
                 // Held by a lost link: a still bar at where it stopped, not a moving one.
                 live.state == LiveState.PAUSED -> DeskProgressBar(live.progress ?: 0f, Modifier.height(4.dp), track = t.fill)
                 live.progress == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = t.accent, trackColor = t.fill, gapSize = 0.dp)
-                else -> DeskProgressBar(live.progress, Modifier.height(4.dp), track = t.fill)
+                else -> org.desklink.mobile.ui.compose.screen.tabs.ShimmerProgress(live.progress)
             }
         } else Spacer(Modifier.height(6.dp))
     }

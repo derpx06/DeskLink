@@ -376,9 +376,11 @@ class BucketUi(
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
             // Off, the invitation is the title.
             // The content tabs' title block: light title, the status as dim meta ("Up to date · Last synced 3 minutes ago · 1.3 MiB").
-            if (!embedded && on && !selecting) org.desklink.mobile.ui.compose.components.TabHeader(
-                path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }, status(view!!, desk), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            if (!embedded && on && !selecting) Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                val name = path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }
+                org.desklink.mobile.ui.compose.screen.tabs.SerifTitle(name, italic = name.takeIf { path.isEmpty() }, size = 36)
+                Text(status(view!!, desk), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
+            }
             if (!embedded && !on && path.isEmpty()) LargeTitle(stringResource(R.string.bucket_title), subtitle = null)
             view?.summary?.takeIf { on }?.let { Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { SyncHeader(it, view.userPaused, desk) } }
             Box(Modifier.weight(1f)) {
@@ -609,6 +611,24 @@ class BucketUi(
                         Text(stringResource(R.string.bucket_empty_body, desk), style = DeskLinkType.body, color = t.textDim, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.bucket_ways_in), style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
                     }
+                }
+            }
+            // Recently used: the three newest files of the top level, once there are enough tiles for a list to need one.
+            val recent = if (path.isEmpty() && tiles.size >= 6) tiles.filter { !it.item.dir }.sortedByDescending { it.item.mtime }.take(3) else emptyList()
+            if (recent.isNotEmpty()) {
+                item(key = "recent-head", span = { GridItemSpan(maxLineSpan) }) {
+                    org.desklink.mobile.ui.compose.screen.tabs.MicroLabel(stringResource(R.string.bucket_recent), Modifier.padding(start = 4.dp, top = 8.dp))
+                }
+                items(recent, key = { "recent/" + it.item.path }) { tile ->
+                    Tile(
+                        tile, desk, deviceId, selected = tile.item.path in selected, selecting = selected.isNotEmpty(),
+                        onMenu = { menuFor = tile.item }, onResolve = { resolving = tile.item },
+                        onOpenFile = { tapFile(tile.item, scope, onPreview = { previewFor = it }, onNotYet = { notYet = it }) },
+                        onOpenFolder = { onOpen(tile.item.path) }, onToggle = { onSelect(tile.item.path) },
+                    )
+                }
+                item(key = "all-head", span = { GridItemSpan(maxLineSpan) }) {
+                    org.desklink.mobile.ui.compose.screen.tabs.MicroLabel(stringResource(R.string.bucket_all), Modifier.padding(start = 4.dp, top = 8.dp))
                 }
             }
             items(tiles, key = { it.item.path }) { tile ->
@@ -928,7 +948,7 @@ class BucketUi(
                 },
         ) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(20.dp)).background(t.fill).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 1.dp, if (outline == Color.Transparent) t.hairline else outline, RoundedCornerShape(20.dp)),
+                Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(16.dp)).background(t.fill).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 1.dp, if (outline == Color.Transparent) t.hairline else outline, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 val kind = previewKind(null, item.name)

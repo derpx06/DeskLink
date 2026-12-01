@@ -47,6 +47,8 @@ import androidx.preference.PreferenceManager
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.ThemeUtil
 import org.desklink.mobile.ui.compose.AccentChoice
+import org.desklink.mobile.ui.compose.BackgroundChoice
+import org.desklink.mobile.ui.compose.rememberBackgroundChoice
 import org.desklink.mobile.ui.compose.AccentTheme
 import org.desklink.mobile.ui.compose.accentHex
 import org.desklink.mobile.ui.compose.rainbowSweepBrush
@@ -131,6 +133,15 @@ internal fun AppearancePage(actions: SettingsActions) {
                     style = DeskLinkType.rowSummary, color = tokens.textDim,
                 )
                 Swatches(accent, enabled = !dynamicOn && !tokens.isHighContrast, Modifier.padding(top = 8.dp), onCustom = { picking = true }) { AccentChoice.set(context, AccentChoice(it, accent.custom)) }
+            }
+            Card {
+                val background = rememberBackgroundChoice(context)
+                Text(stringResource(R.string.appearance_background), style = DeskLinkType.rowTitle, color = tokens.text)
+                Text(stringResource(R.string.appearance_background_summary), style = DeskLinkType.rowSummary, color = tokens.textDim)
+                Segmented(
+                    listOf(stringResource(R.string.appearance_background_paper), stringResource(R.string.appearance_background_midnight), stringResource(R.string.appearance_background_tinted)),
+                    background.ordinal, Modifier.padding(top = 12.dp),
+                ) { i -> BackgroundChoice.set(context, BackgroundChoice.entries[i]) }
             }
             RowGroup {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

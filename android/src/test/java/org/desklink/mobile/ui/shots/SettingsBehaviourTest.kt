@@ -63,7 +63,7 @@ class SettingsBehaviourTest {
         compose.waitForIdle()
     }
 
-    private fun top(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)[0].fetchSemanticsNode().positionInRoot.y
+    private fun top(text: String) = compose.onAllNodesWithText(text, ignoreCase = true, useUnmergedTree = true)[0].fetchSemanticsNode().positionInRoot.y
 
     @Test fun theListShowsTheSixSectionsInTheComputersOrderAndEachOpens() {
         show(null)
@@ -84,8 +84,8 @@ class SettingsBehaviourTest {
 
     @Test fun advancedCarriesTheCountOfPermissionsThatWait() {
         show(null, waiting = 3)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("need your OK", substring = true))
-        compose.onNode(hasText("need your OK", substring = true) and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Needs your OK", substring = true))
+        compose.onNode(hasText("Needs your OK", substring = true) and hasClickAction()).assertIsDisplayed()
     }
 
     @Test fun aLinkToAPartOfSharingLandsOnThatPart() {
@@ -128,7 +128,7 @@ class SettingsBehaviourTest {
         compose.onNode(hasSetTextAction()).performTextInput("clip")
         compose.waitForIdle()
         // "Sharing" is the label of the results; the section's own entry would repeat it as a row.
-        val sharing = compose.onAllNodesWithText("Sharing", useUnmergedTree = true).fetchSemanticsNodes().size
+        val sharing = compose.onAllNodesWithText("Sharing", ignoreCase = true, useUnmergedTree = true).fetchSemanticsNodes().size
         assertEquals(1, sharing)
     }
 
@@ -150,7 +150,7 @@ class SettingsBehaviourTest {
         compose.onNode(hasSetTextAction()).performTextInput("computer")
         compose.waitForIdle()
         // The section is the label of its matching rows ("Pair another device" ...).
-        compose.onNodeWithText("This device").assertIsDisplayed()
+        compose.onNodeWithText("This device", ignoreCase = true).assertIsDisplayed()
         compose.onNodeWithText("Pair another device").assertIsDisplayed()
     }
 
@@ -194,7 +194,7 @@ class SettingsBehaviourTest {
         show(null)
         compose.onNode(hasSetTextAction()).performTextInput("bucket")
         compose.waitForIdle()
-        compose.onNodeWithText("Sharing", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Sharing", ignoreCase = true, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Bucket with $desk").performClick()
         assertEquals("sharing#files", opened.last())
     }

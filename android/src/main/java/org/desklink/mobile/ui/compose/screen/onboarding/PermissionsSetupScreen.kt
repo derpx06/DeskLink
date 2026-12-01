@@ -11,6 +11,8 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -171,25 +173,21 @@ internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () ->
     org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-                Text(stringResource(R.string.setup_kicker), style = DeskLinkType.section, color = t.accentText)
-                Text(
-                    stringResource(R.string.setup_title),
-                    style = DeskLinkType.screenTitle,
-                    color = t.text,
-                    modifier = Modifier.padding(top = 6.dp).semantics { heading() },
-                )
-                Text(stringResource(R.string.setup_body), style = org.desklink.mobile.ui.compose.DeskLinkType.lead, color = t.textDim, modifier = Modifier.padding(top = 8.dp))
-                // How far along: said in words and drawn once; a screen reader hears the words, not the bar.
-                if (counted.isNotEmpty()) {
-                    Text(stringResource(R.string.setup_progress, granted, counted.size), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.text, modifier = Modifier.padding(top = 16.dp))
-                    DeskProgressBar(granted.toFloat() / counted.size, Modifier.padding(top = 8.dp).clearAndSetSemantics { })
+            Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (counted.isNotEmpty()) ProgressRing(granted, counted.size)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.setup_kicker), style = DeskLinkType.section, color = t.accentText)
+                    Text(stringResource(R.string.setup_title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 2.dp).semantics { heading() })
                 }
             }
-            Column(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
-                SetupGroup(stringResource(R.string.setup_group_connect), connect)
-                SetupGroup(stringResource(R.string.setup_group_features), features)
-                SectionLabel(stringResource(R.string.setup_group_later), Modifier.padding(start = 8.dp, top = 12.dp))
+            Text(stringResource(R.string.setup_body), style = DeskLinkType.lead, color = t.textDim, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp))
+            // One grouped surface for every row, as on the mockup; the "asked later" lines are quiet text under it.
+            Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 16.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).border(1.dp, t.hairline, RoundedCornerShape(24.dp)).padding(vertical = 4.dp)) {
+                    SetupGroup(stringResource(R.string.setup_group_connect), connect)
+                    SetupGroup(stringResource(R.string.setup_group_features), features)
+                }
+                SectionLabel(stringResource(R.string.setup_group_later), Modifier.padding(start = 8.dp, top = 20.dp))
                 SetupLater.forEachIndexed { i, item ->
                     GroupRow(stringResource(item.title), icon = item.icon, subtitle = stringResource(item.summary), plain = true, wide = true)
                     if (i < SetupLater.lastIndex) FlatDivider(start = 56.dp)
@@ -260,6 +258,8 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
             Icon(painterResource(if (expanded) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
         }
         if (expanded) {
+            val counted = checklistCounted(rows)
+            if (counted.isNotEmpty()) ProgressSummary(counted.count { it.granted }, counted.size, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Column(modifier = Modifier.padding(top = 2.dp)) {
                 missing.forEachIndexed { i, row ->
                     ChecklistRow(
@@ -294,5 +294,33 @@ private fun SetupGroup(label: String, rows: List<PermissionRow>) {
             onClick = if (row.granted) null else row.allow,
             last = i == rows.lastIndex,
         )
+    }
+}
+
+/** "2 of 6 allowed" with its bar: one line of words over a thin rail, the same on the setup screen and on Home's card. */
+@Composable
+internal fun ProgressSummary(granted: Int, total: Int, modifier: Modifier = Modifier) {
+    val t = tokens
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.setup_progress, granted, total), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.text)
+        DeskProgressBar(granted.toFloat() / total, Modifier.clearAndSetSemantics { })
+    }
+}
+
+/** "2/6" inside a ring drawn from the accent over a quiet track: how far along, at a glance. The words ("2 of 6 allowed") are for a screen reader. */
+@Composable
+internal fun ProgressRing(granted: Int, total: Int, modifier: Modifier = Modifier) {
+    val t = tokens
+    val words = stringResource(R.string.setup_progress, granted, total)
+    Box(modifier.size(64.dp).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = 3.5.dp.toPx()
+            val inset = w / 2
+            val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+            val at = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(t.hairlineStrong, 0f, 360f, false, at, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+            drawArc(t.accent, -90f, 360f * granted / total.coerceAtLeast(1), false, at, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        Text("$granted/$total", style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontFamily = org.desklink.mobile.ui.compose.MonoFamily, fontWeight = FontWeight.Medium), color = t.text)
     }
 }

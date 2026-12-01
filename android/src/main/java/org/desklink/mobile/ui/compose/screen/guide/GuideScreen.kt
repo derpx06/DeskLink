@@ -207,7 +207,7 @@ private fun CardView(
     val badge = androidx.compose.ui.platform.LocalDensity.current.fontScale <= TextScale.LARGE
     Column(modifier.fillMaxWidth().glass(shape).clip(shape).semantics(mergeDescendants = false) { if (done) stateDescription = doneLabel }) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (badge) StepBadge(number, done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
+            if (badge) StepBadge(card.icon, done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
                 val how = if (card.action == GuideAction.PAIR && state != null) stringResource(R.string.guide_pair_how_paired, name) else stringResource(card.how, *peer)
@@ -248,16 +248,16 @@ private fun CardView(
     }
 }
 
-/** The step's number on a round chip; once [done] the chip is the check, drawn on. [warn]: the step cannot run yet (amber ring). */
+/** The step's glyph on a 44 dp rounded tile (the radius of the other tiles); once [done] it is the check, drawn on. [warn]: the step cannot run yet (amber ring). */
 @Composable
-private fun StepBadge(number: Int, done: Boolean, warn: Boolean) {
+private fun StepBadge(@DrawableRes icon: Int, done: Boolean, warn: Boolean) {
     val t = tokens
     Box(
-        Modifier.size(32.dp).then(if (done) Modifier else Modifier.background(t.accentContainer, CircleShape).border(1.dp, if (warn) t.amber else t.hairline, CircleShape)).clearAndSetSemantics { },
+        Modifier.size(44.dp).background(if (done) t.mint.copy(alpha = 0.18f) else t.accentContainer, DeskLinkShape.card).then(if (warn) Modifier.border(1.dp, t.amber, DeskLinkShape.card) else Modifier).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        if (!done) Text(number.toString(), style = DeskLinkType.rowSummary.copy(fontWeight = FontWeight.SemiBold), color = t.onAccentContainer)
-        AnimatedCheck(done, size = 32.dp)
+        if (!done) Icon(painterResource(icon), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(24.dp))
+        AnimatedCheck(done, size = 28.dp)
     }
 }
 
