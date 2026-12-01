@@ -928,7 +928,7 @@ class BucketUi(
                 },
         ) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(20.dp)).background(t.fill).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 1.dp, if (outline == Color.Transparent) t.hairline else outline, RoundedCornerShape(20.dp)),
+                Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(16.dp)).background(t.fill).border(if (selected || tile.state == BucketItem.State.CONFLICT) 2.dp else 1.dp, if (outline == Color.Transparent) t.hairline else outline, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 val kind = previewKind(null, item.name)
