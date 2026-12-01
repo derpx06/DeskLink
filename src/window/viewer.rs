@@ -593,11 +593,7 @@ impl Viewer {
 fn launch(widget: &impl IsA<gtk::Widget>, path: &std::path::Path, in_folder: bool) {
     let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
     let window = widget.root().and_downcast::<gtk::Window>();
-    let done = |result: Result<(), glib::Error>| {
-        if let Err(error) = result {
-            eprintln!("[UI] Could not open the file: {error}");
-        }
-    };
+    let done = crate::window::launched(window.clone(), "the file");
     if in_folder {
         launcher.open_containing_folder(window.as_ref(), gio::Cancellable::NONE, done);
     } else {

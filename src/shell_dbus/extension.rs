@@ -432,10 +432,29 @@ pub fn turn_off_extension() -> Result<(), String> {
 /// (on Wayland: log out and back in) before it shows; activation is seen by
 /// [`track_extension`].
 pub fn turn_on_extension() -> Result<bool, String> {
+    turn_on(false)
+}
+
+/// As [`turn_on_extension`] after the person agreed to replace a copy they had changed: that copy is
+/// kept in `~/.cache/desklink/extension-backup-<time>/`.
+pub fn turn_on_extension_replacing() -> Result<bool, String> {
+    turn_on(true)
+}
+
+fn turn_on(replace: bool) -> Result<bool, String> {
     if !extension_possible() {
         return Err("The top-bar menu needs GNOME".into());
     }
-    let written = install_extension_files(&user_extension_dir())?;
+    let backup = replace.then(|| {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs())
+            .unwrap_or_default();
+        glib::user_cache_dir()
+            .join("desklink")
+            .join(format!("extension-backup-{at}"))
+    });
+    let written = install_extension_files_with(&user_extension_dir(), backup.as_deref())?;
     let settings = gio::Settings::new("org.gnome.shell");
     settings
         .set_boolean("disable-user-extensions", false)

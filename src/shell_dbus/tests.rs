@@ -357,6 +357,21 @@ fn the_extension_is_written_once_and_enabled_once() {
         std::fs::read_to_string(dir.join("extension.js")).unwrap(),
         "// my tweaks"
     );
+    // The refusal is the one the person may overrule ("Replace"): their copy is kept aside first.
+    let error = install_extension_files(&dir).unwrap_err();
+    assert!(is_changed_copy(&error), "{error}");
+    let backup = dir.join("kept");
+    assert!(install_extension_files_with(&dir, Some(&backup)).unwrap());
+    assert_eq!(
+        std::fs::read_to_string(backup.join("extension.js")).unwrap(),
+        "// my tweaks",
+        "their copy is kept"
+    );
+    assert_ne!(
+        std::fs::read_to_string(dir.join("extension.js")).unwrap(),
+        "// my tweaks",
+        "DeskLink's own is written"
+    );
     let metadata = std::fs::read_to_string(dir.join("metadata.json")).unwrap();
     assert!(metadata.contains(EXTENSION_UUID) && metadata.contains("unlock-dialog"));
     let _ = std::fs::remove_dir_all(&dir);

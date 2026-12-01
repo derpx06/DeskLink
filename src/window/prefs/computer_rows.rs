@@ -221,11 +221,10 @@ pub(super) fn downloads_row() -> adw::ActionRow {
         gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
             row.root().and_downcast_ref::<gtk::Window>(),
             gio::Cancellable::NONE,
-            |result| {
-                if let Err(error) = result {
-                    eprintln!("[UI] Could not open Downloads: {error}");
-                }
-            },
+            crate::window::launched(
+                row.root().and_downcast::<gtk::Window>(),
+                "the Downloads folder",
+            ),
         );
     });
     row
@@ -587,30 +586,7 @@ pub(super) fn add_top_bar_rows(
                 .valign(gtk::Align::Center)
                 .build();
             button.update_property(&[gtk::accessible::Property::Label("Turn on the top-bar menu")]);
-            button.connect_clicked(|button| match crate::shell_dbus::turn_on_extension() {
-                Ok(true) => {
-                    let dialog = crate::window::ui_kit::alert(
-                        Some("Top bar menu installed"),
-                        Some(crate::shell_dbus::RELOGIN_NOTE),
-                    );
-                    dialog.add_response("later", "_Later");
-                    dialog.add_response("log-out", "_Log out now…");
-                    dialog.set_response_appearance("log-out", adw::ResponseAppearance::Suggested);
-                    dialog.set_close_response("later");
-                    dialog.connect_response(Some("log-out"), |_, _| crate::shell_dbus::log_out());
-                    dialog.present(Some(button));
-                }
-                Ok(false) => crate::window::toast_from(button, "Top-bar menu turned on"),
-                Err(error) => {
-                    eprintln!("[UI] Could not turn on the top-bar menu: {error}");
-                    let dialog = crate::window::ui_kit::alert(
-                        Some("Could not turn on the top bar menu"),
-                        Some(&error),
-                    );
-                    dialog.add_response("ok", "OK");
-                    dialog.present(Some(button));
-                }
-            });
+            button.connect_clicked(crate::window::turn_on_top_bar_menu);
             menu.add_suffix(&button);
         }
     }

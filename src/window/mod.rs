@@ -628,6 +628,84 @@ fn unavailable_reason(device: &DeviceView) -> Option<String> {
     }
 }
 
+/// What a file or folder launcher reports: a failure is told ("Could not open the PDF"), not only
+/// logged (it used to read as a button that does nothing). A person closing the chooser is not a
+/// failure.
+pub(crate) fn launched(
+    window: Option<gtk::Window>,
+    what: &'static str,
+) -> impl FnOnce(Result<(), glib::Error>) {
+    move |result| {
+        let Err(error) = result else { return };
+        if error.matches(gtk::DialogError::Dismissed) {
+            return;
+        }
+        eprintln!("[UI] Could not open {what}: {error}");
+        if let Some(window) = window.and_then(|window| window.downcast::<DesklinkWindow>().ok()) {
+            window.show_feature_toast(&format!("Could not open {what}"));
+        }
+    }
+}
+
+/// Turns the top-bar menu on and says what happened, every time: installed (and when GNOME shows
+/// it), on, a copy someone changed (replace it, the old one is kept) or why it could not be done.
+/// Every button that turns it on comes here, so none of them can look like it did nothing.
+pub(crate) fn turn_on_top_bar_menu(anchor: &impl IsA<gtk::Widget>) {
+    report_top_bar_menu(anchor.upcast_ref(), crate::shell_dbus::turn_on_extension());
+}
+
+fn report_top_bar_menu(anchor: &gtk::Widget, result: Result<bool, String>) {
+    match result {
+        Ok(installed) if installed || !crate::shell_dbus::extension_active() => {
+            let dialog = ui_kit::alert(
+                Some(if installed {
+                    "Top bar menu installed"
+                } else {
+                    "Top bar menu turned on"
+                }),
+                Some(crate::shell_dbus::RELOGIN_NOTE),
+            );
+            dialog.add_response("later", "_Later");
+            dialog.add_response("log-out", "_Log out now…");
+            dialog.set_response_appearance("log-out", adw::ResponseAppearance::Suggested);
+            dialog.set_close_response("later");
+            dialog.connect_response(Some("log-out"), |_, _| crate::shell_dbus::log_out());
+            dialog.present(Some(anchor));
+        }
+        Ok(_) => toast_from(anchor, "Top bar menu is on"),
+        Err(error) if crate::shell_dbus::is_changed_copy(&error) => {
+            let dialog = ui_kit::alert(
+                Some("The top bar menu was changed"),
+                Some(
+                    "A copy of the DeskLink extension that is not DeskLink's own is installed. \
+                     Replace it with DeskLink's? Your copy is kept in the DeskLink folder of your \
+                     cache.",
+                ),
+            );
+            dialog.add_response("cancel", "Cancel");
+            dialog.add_response("replace", "Replace");
+            dialog.set_response_appearance("replace", adw::ResponseAppearance::Suggested);
+            dialog.set_close_response("cancel");
+            let anchor_weak = anchor.downgrade();
+            dialog.connect_response(Some("replace"), move |_, _| {
+                if let Some(anchor) = anchor_weak.upgrade() {
+                    report_top_bar_menu(&anchor, crate::shell_dbus::turn_on_extension_replacing());
+                }
+            });
+            dialog.present(Some(anchor));
+        }
+        Err(error) => {
+            eprintln!("[UI] Could not turn on the top-bar menu: {error}");
+            let dialog = ui_kit::alert(
+                Some("Could not turn on the top bar menu"),
+                Some(&format!("DeskLink could not turn it on{}", because(&error))),
+            );
+            dialog.add_response("ok", "OK");
+            dialog.present(Some(anchor));
+        }
+    }
+}
+
 /// Shows a toast in the main window that holds `widget`.
 fn toast_from(widget: &impl IsA<gtk::Widget>, message: &str) {
     if let Some(window) = widget.root().and_downcast::<DesklinkWindow>() {

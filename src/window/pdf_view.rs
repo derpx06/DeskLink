@@ -493,11 +493,11 @@ fn page_words(index: usize, count: usize) -> String {
 fn open_in_default_app(widget: &impl IsA<gtk::Widget>, path: &Path) {
     let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(path)));
     let window = widget.root().and_downcast::<gtk::Window>();
-    launcher.launch(window.as_ref(), gtk::gio::Cancellable::NONE, |result| {
-        if let Err(error) = result {
-            eprintln!("[UI] Could not open the PDF: {error}");
-        }
-    });
+    launcher.launch(
+        window.as_ref(),
+        gtk::gio::Cancellable::NONE,
+        crate::window::launched(window.clone(), "the PDF"),
+    );
 }
 
 #[cfg(test)]

@@ -431,11 +431,10 @@ impl ObjectImpl for DesklinkWindow {
                             .open_containing_folder(
                                 Some(window),
                                 gio::Cancellable::NONE,
-                                |result| {
-                                    if let Err(error) = result {
-                                        eprintln!("[UI] Could not show the download: {error}");
-                                    }
-                                },
+                                super::launched(
+                                    Some(window.clone().upcast()),
+                                    "the folder of the download",
+                                ),
                             );
                     }
                 })

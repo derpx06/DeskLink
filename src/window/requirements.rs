@@ -862,14 +862,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             crate::device_links::glide::ask_again();
             window.show_feature_toast("Glide will ask for permission");
         }
-        Fix::TurnOnExtension => match crate::shell_dbus::turn_on_extension() {
-            Ok(true) => window.show_feature_toast("Top bar menu installed. Log out to see it"),
-            Ok(false) => window.show_feature_toast("Top bar menu turned on"),
-            Err(error) => window.show_feature_toast(&format!(
-                "Could not turn on the top bar menu{}",
-                super::because(&error)
-            )),
-        },
+        Fix::TurnOnExtension => super::turn_on_top_bar_menu(&window),
         Fix::LogOut => crate::shell_dbus::log_out(),
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {
@@ -1003,11 +996,9 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
                     daemon.send(DaemonCommand::SetTerminalAccess(id.clone(), true))
                 }
                 Allow::Unlock(id) => daemon.send(DaemonCommand::SetUnlockNearby(id.clone(), true)),
-                Allow::Extension => {
-                    if let Err(error) = crate::shell_dbus::turn_on_extension() {
-                        eprintln!("[UI] Could not turn on the top-bar menu: {error}");
-                    }
-                }
+                // Told by its own message below: it can need a log out, or a yes to replace a
+                // copy someone changed, and it must never be reported as done when it was not.
+                Allow::Extension => {}
                 Allow::AskGlide => crate::device_links::glide::ask_again(),
             }
         }
@@ -1016,8 +1007,16 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
             .and_then(|anchor| anchor.root())
             .and_downcast::<super::DesklinkWindow>()
         {
-            window.show_feature_toast("Turned on");
+            if allows
+                .iter()
+                .any(|allow| !matches!(allow, Allow::Extension))
+            {
+                window.show_feature_toast("Turned on");
+            }
             window.refresh_soon();
+            if allows.iter().any(|allow| matches!(allow, Allow::Extension)) {
+                super::turn_on_top_bar_menu(&window);
+            }
         }
     });
     dialog.present(Some(anchor));

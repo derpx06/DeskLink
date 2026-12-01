@@ -819,13 +819,7 @@ impl Onboarding {
                 let on = button(ButtonKind::Tonal, "Turn on", None);
                 on.update_property(&[gtk::accessible::Property::Label("Turn on the top bar menu")]);
                 on.connect_clicked(move |button| {
-                    match crate::shell_dbus::turn_on_extension() {
-                        Ok(_) => super::toast_from(button, "Top bar menu turned on"),
-                        Err(error) => super::toast_from(
-                            button,
-                            &format!("Could not turn on the top bar menu: {error}"),
-                        ),
-                    }
+                    crate::window::turn_on_top_bar_menu(button);
                     redraw();
                 });
                 on.upcast()

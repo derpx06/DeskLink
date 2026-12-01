@@ -165,6 +165,23 @@ fn write_atomically(path: &std::path::Path, content: &str) -> Result<(), String>
 /// when missing or an older copy of ours. Whether anything was written. A
 /// copy someone changed is left alone, with an error saying so.
 pub(super) fn install_extension_files(dir: &std::path::Path) -> Result<bool, String> {
+    install_extension_files_with(dir, None)
+}
+
+/// The start of the error for a copy someone changed ([`is_changed_copy`]).
+pub(crate) const CHANGED_COPY: &str = "A changed copy of the DeskLink extension";
+
+/// Whether `error` is the refusal to overwrite a changed copy: the one the person may overrule.
+pub(crate) fn is_changed_copy(error: &str) -> bool {
+    error.starts_with(CHANGED_COPY)
+}
+
+/// As [`install_extension_files`]; with `keep_changed_in` a changed copy is moved there first
+/// (never deleted) and DeskLink's own is written, which is what "Replace" asks for.
+pub(super) fn install_extension_files_with(
+    dir: &std::path::Path,
+    keep_changed_in: Option<&std::path::Path>,
+) -> Result<bool, String> {
     let present: Vec<(&str, Option<String>)> = EXTENSION_FILES
         .iter()
         .map(|(name, _)| (*name, std::fs::read_to_string(dir.join(name)).ok()))
@@ -186,10 +203,18 @@ pub(super) fn install_extension_files(dir: &std::path::Path) -> Result<bool, Str
         return Ok(false);
     }
     if present.iter().any(|(_, have)| have.is_some()) && !ours(&current, stamped, &KNOWN_BUILDS) {
-        return Err(format!(
-            "A changed copy of the DeskLink extension is in {}; it was left as it is",
-            dir.display()
-        ));
+        let Some(backup) = keep_changed_in else {
+            return Err(format!(
+                "{CHANGED_COPY} is in {}; it was left as it is",
+                dir.display()
+            ));
+        };
+        std::fs::create_dir_all(backup).map_err(|error| error.to_string())?;
+        for (name, have) in &present {
+            if let Some(text) = have {
+                std::fs::write(backup.join(name), text).map_err(|error| error.to_string())?;
+            }
+        }
     }
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     for (name, content) in EXTENSION_FILES {

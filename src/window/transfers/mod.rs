@@ -612,11 +612,10 @@ fn open_downloads_folder(button: &gtk::Button) {
     gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
         button.root().and_downcast_ref::<gtk::Window>(),
         gio::Cancellable::NONE,
-        |result| {
-            if let Err(error) = result {
-                eprintln!("[UI] Could not open received files: {error}");
-            }
-        },
+        crate::window::launched(
+            button.root().and_downcast::<gtk::Window>(),
+            "the received files",
+        ),
     );
 }
 
