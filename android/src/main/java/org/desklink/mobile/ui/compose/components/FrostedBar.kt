@@ -100,7 +100,7 @@ fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadiu
                     translate(source.origin.x - origin.x + pad, source.origin.y - origin.y + pad) { drawLayer(source.layer) }
                 }
                 translate(-pad, -pad) { drawLayer(blurLayer) }
-                drawRect(tint.copy(alpha = 0.72f))
+                drawRect(tint.copy(alpha = 0.9f))
                 // Explicit end: the sheen fades out exactly at the half, never leaves a hard edge across the bar.
                 drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(t.glassStrong, t.glassStrong.copy(alpha = 0f)), startY = 0f, endY = size.height * 0.5f), size = size.copy(height = size.height * 0.5f))
             } else {
