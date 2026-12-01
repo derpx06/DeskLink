@@ -142,7 +142,19 @@ pub(super) fn install_brand_styles() {
 pub(super) fn register_bundled_fonts() {
     // JetBrains Mono for `.mono`; Fraunces (the display serif of Home's device
     // name, SIL OFL 1.1 as well) for the name only.
-    for file in ["JetBrainsMono.ttf", "Fraunces.ttf"] {
+    // Geist (UI), Geist Mono (labels) and Instrument Serif (page titles) are the
+    // theme fonts; if one fails to register, the CSS stacks fall back.
+    for file in [
+        "JetBrainsMono.ttf",
+        "Fraunces.ttf",
+        "Geist-Regular.ttf",
+        "Geist-Medium.ttf",
+        "Geist-SemiBold.ttf",
+        "GeistMono-Regular.ttf",
+        "GeistMono-Medium.ttf",
+        "InstrumentSerif-Regular.ttf",
+        "InstrumentSerif-Italic.ttf",
+    ] {
         register_font(file);
     }
 }

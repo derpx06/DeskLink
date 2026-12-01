@@ -11,6 +11,15 @@
     <file>fonts/JetBrainsMono-OFL.txt</file>
     <file>fonts/Fraunces.ttf</file>
     <file>fonts/Fraunces-OFL.txt</file>
+    <file>fonts/Geist-Regular.ttf</file>
+    <file>fonts/Geist-Medium.ttf</file>
+    <file>fonts/Geist-SemiBold.ttf</file>
+    <file>fonts/GeistMono-Regular.ttf</file>
+    <file>fonts/GeistMono-Medium.ttf</file>
+    <file>fonts/InstrumentSerif-Regular.ttf</file>
+    <file>fonts/InstrumentSerif-Italic.ttf</file>
+    <file>fonts/Geist-OFL.txt</file>
+    <file>fonts/InstrumentSerif-OFL.txt</file>
     <!-- The app's own icon, found even when it is not installed (a binary run
          from where it was built, an AppImage). -->
     <file alias="icons/scalable/apps/derx06.desklink.com.svg">../data/icons/hicolor/scalable/apps/derx06.desklink.com.svg</file>

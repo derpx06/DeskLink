@@ -84,6 +84,14 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         Some("The terminal font. SIL Open Font License, version 1.1: https://openfontlicense.org"),
     );
     about.add_legal_section(
+        "Geist, Geist Mono and Instrument Serif",
+        Some("© Vercel; © Instrument"),
+        gtk::License::Custom,
+        Some(
+            "The interface fonts. SIL Open Font License, version 1.1: https://openfontlicense.org",
+        ),
+    );
+    about.add_legal_section(
         "Material Symbols",
         Some("© Google LLC"),
         gtk::License::Apache20,
