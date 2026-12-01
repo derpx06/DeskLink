@@ -74,7 +74,7 @@ pub(super) fn files_digest<'a>(files: impl Iterator<Item = (&'a str, Option<&'a 
 /// lacked counts as empty). The test `a_copy_is_ours_when_stamped_or_a_shipped_build`
 /// prints the digest to add. A copy installed by hand, with no stamp, is
 /// still ours and safe to update.
-pub(super) const KNOWN_BUILDS: [&str; 33] = [
+pub(super) const KNOWN_BUILDS: [&str; 34] = [
     // The music row sits directly under the header.
     "39661bd37e429dd1a177b0b7f73b96c14ddeaf8d7fd19f4cbefefe3ca42cc3ec",
     // The plain header gets the device's tinted glyph tile.
@@ -144,6 +144,8 @@ pub(super) const KNOWN_BUILDS: [&str; 33] = [
     "cff05ba7d6f7e20074ae6fa7406177e58ac4bf8901d07faace5f131f07da8878",
     // 1f8c0a4, 2026-10-20.
     "1fedcbddc921c5b1a5ebe46fd73127d6a732c0f67d74e78f24fa06402abbafe9",
+    // GNOME Shell 51: vertical boxes by orientation (the `vertical` property is gone).
+    "4654705330354872bb844d2822f77b153d11faaecb06d6a1e3f0593e809b937b",
 ];
 
 /// Whether an installed copy (by digest) is DeskLink's own and may be
