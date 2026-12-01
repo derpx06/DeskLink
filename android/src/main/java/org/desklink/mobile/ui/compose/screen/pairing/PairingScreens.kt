@@ -143,10 +143,10 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
                 Modifier.padding(top = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(R.string.welcome_no_desklink), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
-                DeskTextButton(stringResource(R.string.welcome_send_install_link), { installSheet = true }, Modifier.offset(x = (-12).dp))
+                Text(stringResource(R.string.welcome_no_desklink), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(end = 4.dp))
+                DeskTextButton(stringResource(R.string.welcome_send_install_link), { installSheet = true }, Modifier.offset(x = (-16).dp))
             }
-            DeskTextButton(stringResource(R.string.guide_open), onGuide, Modifier.offset(x = (-12).dp), icon = R.drawable.sym_info)
+            DeskTextButton(stringResource(R.string.guide_open), onGuide, Modifier.offset(x = (-16).dp), icon = R.drawable.sym_info)
             Spacer(Modifier.height(16.dp))
         }
         PrimaryButton(
@@ -333,12 +333,12 @@ private fun Brackets(
         if (stopped != null) {
             // Camera off on purpose: said why, and scanning resumes only when asked.
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(20.dp)) {
-                SecondaryButton(stringResource(R.string.scan_again), onRescan, tonal = true, height = 40.dp)
+                SecondaryButton(stringResource(R.string.scan_again), onRescan, tonal = true, height = 48.dp)
             }
         } else if (!camera) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(24.dp)) {
                 Text(stringResource(R.string.scan_camera_needed), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = ScanText.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-                SecondaryButton(stringResource(if (cameraBlocked) R.string.perm_open_settings else R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 40.dp)
+                SecondaryButton(stringResource(if (cameraBlocked) R.string.perm_open_settings else R.string.scan_allow_camera), onAllowCamera, tonal = true, height = 48.dp)
             }
         }
     }
