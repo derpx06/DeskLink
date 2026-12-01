@@ -14,6 +14,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -203,7 +205,7 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 val c = TourPages[p]
                 Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                     Text(stringResource(c.kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.reveal(0, after = 120))
-                    Text(stringResource(c.title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.reveal(1, after = 120).padding(top = 6.dp).semantics { heading() })
+                    SerifHeadline(stringResource(c.title), "", size = 38.sp, modifier = Modifier.reveal(1, after = 120).padding(top = 6.dp))
                     Text(stringResource(c.body), modifier = Modifier.reveal(2, after = 120).padding(top = 10.dp), style = org.desklink.mobile.ui.compose.DeskLinkType.lede, color = t.textDim)
                 }
             }
@@ -217,11 +219,11 @@ fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            // The stage takes whatever height the words leave (never under 160 dp), so there is no dead space at any font or height.
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = availableHeight).padding(horizontal = 16.dp)) {
                 // Not on the last page: nothing is left to skip.
                 TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
-                // 46 % of the height on a phone, but at least 160 dp so a short landscape phone still shows the words under it.
-                stage(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.46f).coerceIn(160f, SceneHeight.toFloat()).dp))
+                stage(Modifier.weight(1f).fillMaxWidth().heightIn(min = 160.dp, max = SceneHeight.dp * 1.3f))
                 words(Modifier)
             }
         }
@@ -258,7 +260,7 @@ internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, o
     val stacked = stackSkip || LocalDensity.current.fontScale > 1.3f
     val bars: @Composable (Modifier) -> Unit = { m ->
         Row(m.semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.weight(1f).widthIn(min = 48.dp)) { onPage(i) } }
+            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.width(48.dp)) { onPage(i) } }
         }
     }
     if (stacked) {
@@ -281,16 +283,13 @@ internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, o
 @Composable
 private fun RowScope.SegmentBar(index: Int, filled: Boolean, selected: Boolean, reduced: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val t = tokens
-    val grow by animateFloatAsState(1f, snap(), label = "grow") // equal slots: progress reads as a rail, not a jumping bar
-    val fill by animateFloatAsState(if (filled) 1f else 0f, if (reduced) snap() else tween(300), label = "fill")
-    val bright by animateFloatAsState(if (selected) 1f else 0.5f, if (reduced) snap() else tween(300), label = "bright")
+    // The pager dots of the mockup: a long accent pill for the current page, small dots for the others (passed ones a shade stronger).
+    val width by animateDpAsState(if (selected) 22.dp else 6.dp, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "dot")
     val go = stringResource(R.string.ob_go_to_page, index + 1)
     Box(
         modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = go; this.selected = selected },
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.padding(top = 16.dp).fillMaxWidth(grow).height(4.dp).clip(RoundedCornerShape(2.dp)).background(t.hairlineStrong)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fill).graphicsLayer { alpha = bright }.background(t.accent))
-        }
+        Box(Modifier.width(width).height(6.dp).clip(CircleShape).background(if (selected) t.accent else if (filled) t.accent.copy(alpha = 0.45f) else t.hairlineStrong))
     }
 }

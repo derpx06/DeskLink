@@ -6,6 +6,21 @@ package org.desklink.mobile.ui.compose.screen.devices
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import org.desklink.mobile.ui.compose.DeskLinkShape
+import org.desklink.mobile.ui.compose.components.glass
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -92,19 +107,7 @@ fun YourDevicesScreen(devices: List<YourDevice>, onBack: () -> Unit, onOffer: (O
             Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(48.dp))
             Text(stringResource(R.string.your_devices_empty), style = DeskLinkType.rowTitle, color = t.textDim, textAlign = TextAlign.Center)
         }
-        devices.forEach { d ->
-            SectionLabel(d.name)
-            RowGroup {
-                // State and latency chip: "Wi-Fi · 8 ms".
-                val state = connectionShort(d.connection) + (d.rttMs?.let { " · " + stringResource(R.string.your_devices_ms, it) } ?: "")
-                GroupRow(state, subtitle = stringResource(R.string.your_devices_allows, d.available, d.total))
-                if (d.notHere.isNotEmpty()) {
-                    // Greyed, with the reason (docs/ANY-TO-ANY.md 8): not hidden.
-                    val names = d.notHere.map { stringResource(featureName(it)) }.joinToString(", ")
-                    GroupRow(stringResource(R.string.your_devices_not_here, d.name, names), enabled = false)
-                }
-            }
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { devices.forEach { d -> DeviceCard(d) } }
         val pairs = YourDevices.offers(devices)
         if (pairs.isNotEmpty()) {
             SectionLabel(stringResource(R.string.your_devices_introduce))
@@ -120,5 +123,79 @@ fun YourDevicesScreen(devices: List<YourDevice>, onBack: () -> Unit, onOffer: (O
             }
         }
         offered?.let { Text(it, style = DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(16.dp)) }
+    }
+}
+
+/** One paired device: a tile with its kind, the name, a state chip ("Wi-Fi · 8 ms") and how many features are ready; what it can never do sits greyed underneath, with the reason. */
+@Composable
+private fun DeviceCard(d: YourDevice) {
+    val t = tokens
+    val shape = DeskLinkShape.group
+    val live = d.connection != DeviceConnection.OFFLINE && d.connection != DeviceConnection.UNAVAILABLE
+    val state = connectionShort(d.connection) + (d.rttMs?.let { " \u00b7 " + stringResource(R.string.your_devices_ms, it) } ?: "")
+    Column(Modifier.padding(horizontal = 4.dp).fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(48.dp).background(if (live) t.accentContainer else t.fill, DeskLinkShape.card).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                Icon(painterResource(if (d.kind == PeerKind.DESKTOP) R.drawable.ic_device_laptop_32dp else R.drawable.ic_device_phone_32dp), contentDescription = null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(26.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(d.name, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2)
+                Row(Modifier.background(if (live) t.mint.copy(alpha = 0.16f) else t.fill, DeskLinkShape.stadium).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(8.dp).background(if (live) t.mint else t.textFaint, CircleShape))
+                    Text(state, style = DeskLinkType.meta, color = if (live) t.mintText else t.textDim)
+                }
+                Text(stringResource(R.string.your_devices_allows, d.available, d.total), style = DeskLinkType.meta, color = t.textDim)
+            }
+        }
+        if (d.notHere.isNotEmpty()) {
+            // Greyed, with the reason (docs/ANY-TO-ANY.md 8): not hidden.
+            val names = d.notHere.map { stringResource(featureName(it)) }.joinToString(", ")
+            Row(Modifier.fillMaxWidth().background(t.surface2).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(painterResource(R.drawable.sym_info), contentDescription = null, tint = t.textDim, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.your_devices_not_here, d.name, names), style = DeskLinkType.meta, color = t.textDim, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** The device switcher as a bottom sheet: a serif title with a mono "3 PAIRED", one row per device (tonal tile, name, features line, state chip) and a pill to pair another. */
+@Composable
+fun YourDevicesSheet(devices: List<YourDevice>, onPairAnother: () -> Unit, onDismiss: () -> Unit) {
+    org.desklink.mobile.ui.compose.components.DeskBottomSheet(onDismiss) { YourDevicesSheetContent(devices, onPairAnother) }
+}
+
+@Composable
+internal fun YourDevicesSheetContent(devices: List<YourDevice>, onPairAnother: () -> Unit) {
+    val t = tokens
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            org.desklink.mobile.ui.compose.screen.onboarding.SerifHeadline(stringResource(R.string.your_devices_title), "", size = 30.sp)
+            org.desklink.mobile.ui.compose.screen.onboarding.Eyebrow(stringResource(R.string.your_devices_paired, devices.size), Modifier.padding(bottom = 6.dp))
+        }
+        if (devices.isEmpty()) Text(stringResource(R.string.your_devices_empty), style = DeskLinkType.rowSummary, color = t.textDim, modifier = Modifier.padding(vertical = 16.dp))
+        else {
+            val shape = RoundedCornerShape(24.dp)
+            Column(Modifier.fillMaxWidth().background(t.bg, shape).border(1.dp, t.hairline, shape)) {
+                devices.forEachIndexed { i, d ->
+                    val live = d.connection != DeviceConnection.OFFLINE && d.connection != DeviceConnection.UNAVAILABLE
+                    Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(44.dp).background(if (live) t.accentContainer else t.fill, RoundedCornerShape(15.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                            Icon(painterResource(if (d.kind == PeerKind.DESKTOP) R.drawable.ic_device_laptop_32dp else R.drawable.ic_device_phone_32dp), null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(22.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(d.name, style = DeskLinkType.rowTitle, color = t.text)
+                            Text(stringResource(R.string.your_devices_allows, d.available, d.total), style = DeskLinkType.meta, color = t.textDim)
+                            // The state chip under the words (trailing, it squeezed the name at a large font).
+                            Row(Modifier.background(if (live) t.mint.copy(alpha = 0.16f) else t.fill, DeskLinkShape.stadium).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(8.dp).background(if (live) t.mint else t.textFaint, CircleShape))
+                                Text(connectionShort(d.connection), style = DeskLinkType.meta, color = if (live) t.mintText else t.textDim)
+                            }
+                        }
+                    }
+                    if (i < devices.lastIndex) Box(Modifier.padding(start = 74.dp).fillMaxWidth().height(1.dp).background(t.hairline))
+                }
+            }
+        }
+        org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.home_pair_another), onPairAnother, Modifier.fillMaxWidth(), icon = R.drawable.sym_add)
     }
 }
