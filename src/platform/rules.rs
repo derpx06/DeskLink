@@ -369,13 +369,27 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     // only the focused window read it, and DeskLink is usually in the
     // background (`daemon/clipboard.rs`).
     rows.push(if probe.x11_display || !wayland {
-        check(
-            "clipboard",
-            "Shared clipboard",
-            Level::Ok,
-            "What you copy here can reach the device.",
-            None,
-        )
+        // Wayland apps' copies (Plasma, sway, Hyprland, COSMIC) are read with `wl-paste`; GNOME's
+        // Xwayland bridge needs nothing more.
+        if wayland && probe.wl_clipboard_missing && !matches!(family, Family::Gnome) {
+            check(
+                "clipboard",
+                "Shared clipboard",
+                Level::Limited,
+                "Copies made in Wayland apps do not reach the device until wl-clipboard is \
+                 installed; the device's copies still arrive.",
+                Some(Packages::same("wl-clipboard")),
+            )
+            .tech("No wl-paste on PATH: only the X11 selection (Xwayland apps) is read here.")
+        } else {
+            check(
+                "clipboard",
+                "Shared clipboard",
+                Level::Ok,
+                "What you copy here can reach the device.",
+                None,
+            )
+        }
     } else {
         check(
             "clipboard",

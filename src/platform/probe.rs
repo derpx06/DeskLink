@@ -97,6 +97,12 @@ fn env_set(name: &str) -> bool {
     std::env::var_os(name).is_some_and(|value| !value.is_empty())
 }
 
+/// Whether a program of that name is in a directory of `PATH`.
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+}
+
 fn socket(path: std::path::PathBuf) -> bool {
     use std::os::unix::fs::FileTypeExt;
     path.metadata()
@@ -203,6 +209,7 @@ impl Probe {
                 .collect();
         }
         probe.terminals = crate::device_links::pty::desk::installed_terminals();
+        probe.wl_clipboard_missing = !on_path("wl-paste");
         probe.config_writable = config_writable();
         probe.discovery_sharers = discovery_sharers();
         probe

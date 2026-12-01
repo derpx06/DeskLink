@@ -369,6 +369,26 @@ fn a_wayland_session_without_xwayland_says_copies_here_do_not_reach_the_phone() 
 }
 
 #[test]
+fn wayland_copies_on_a_non_gnome_desktop_need_wl_clipboard_and_say_so() {
+    let kde = |missing: bool| Probe {
+        desktop: "KDE".into(),
+        wl_clipboard_missing: missing,
+        ..full()
+    };
+    let rows = evaluate(&kde(true));
+    let clipboard = row(&rows, "clipboard");
+    assert_eq!(clipboard.level, Level::Limited);
+    assert!(clipboard.detail.contains("wl-clipboard"));
+    assert_eq!(level(&evaluate(&kde(false)), "clipboard"), Level::Ok);
+    // GNOME reads Wayland copies through Xwayland: nothing to install.
+    let gnome = Probe {
+        wl_clipboard_missing: true,
+        ..full()
+    };
+    assert_eq!(level(&evaluate(&gnome), "clipboard"), Level::Ok);
+}
+
+#[test]
 fn another_listener_on_the_discovery_port_is_named_and_kept_in_view() {
     assert_eq!(level(&evaluate(&full()), "discovery"), Level::Ok);
     let rows = evaluate(&Probe {

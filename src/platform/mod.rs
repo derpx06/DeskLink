@@ -212,6 +212,9 @@ pub struct Probe {
     /// Other programs listening for phones on DeskLink's IPv4 discovery port
     /// ([`discovery_sharers`]).
     pub discovery_sharers: Vec<String>,
+    /// `wl-paste` is not on `PATH`. Only ever true on a real machine that was asked; an empty
+    /// machine does not claim it, so the facts of a test stay unchanged.
+    pub wl_clipboard_missing: bool,
 }
 
 /// The report as plain text (the `--check` output and Copy Report), with the
