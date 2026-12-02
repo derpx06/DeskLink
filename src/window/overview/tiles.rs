@@ -188,6 +188,46 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         }
         chips.append(&lock);
     }
+    // Glide is off until someone turns it on: this is where, one click. Shown
+    // when this computer can glide and the phone takes the pointer; why it
+    // cannot is told in the phone's Settings page.
+    {
+        use crate::device_links::glide::{status, Availability, Edge};
+        if !device.lacks("glide.receive") && status().availability == Availability::Available {
+            let current = crate::device_links::config::app_settings()
+                .glide
+                .filter(|glide| glide.device == device.id)
+                .map(|glide| glide.edge);
+            let glide = chip("input-mouse-symbolic", "Glide");
+            glide.set_tooltip_text(Some(&format!(
+                "Move this computer's pointer onto {} and back by crossing the screen edge",
+                device.name
+            )));
+            let pressed = |button: &gtk::Button, on: bool| {
+                if on {
+                    button.add_css_class("on");
+                } else {
+                    button.remove_css_class("on");
+                }
+                button.update_property(&[gtk::accessible::Property::Description(if on {
+                    "On. Press to turn Glide off."
+                } else {
+                    "Off. Press to turn Glide on."
+                })]);
+            };
+            pressed(&glide, current.is_some());
+            let (daemon, id) = (daemon.clone(), device.id.clone());
+            glide.connect_clicked(move |button| {
+                let on = !button.has_css_class("on");
+                pressed(button, on);
+                daemon.send(DaemonCommand::SetGlide(
+                    id.clone(),
+                    on.then_some(current.unwrap_or(Edge::Right)),
+                ));
+            });
+            chips.append(&glide);
+        }
+    }
     chips.set_visible(chips.first_child().is_some());
     root.append(&chips);
     root

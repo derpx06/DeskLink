@@ -1032,3 +1032,34 @@ fn every_stylesheet_stays_on_the_type_scale() {
         }
     }
 }
+
+/// No window has square corners: a rule on a `window` that sets `border-radius: 0`
+/// is only for the states where the system draws it square (maximised, full
+/// screen, tiled) or the collapsed panel.
+#[test]
+fn no_window_is_given_square_corners() {
+    let sheets = [
+        ("style.css", include_str!("../../style.css")),
+        ("ui-kit.css", KIT_CSS),
+        ("wave-c.css", include_str!("../../wave-c.css")),
+        ("files-ui.css", include_str!("../../files-ui.css")),
+        ("home.css", include_str!("../../home.css")),
+    ];
+    for (name, css) in sheets {
+        for (selectors, body) in rules(css) {
+            let square = declarations(&body)
+                .into_iter()
+                .any(|(property, value)| property == "border-radius" && value == "0");
+            let window = selectors
+                .split(',')
+                .any(|s| s.trim_start().starts_with("window"));
+            let by_state = ["maximized", "fullscreen", "tiled", "dl-collapsed"]
+                .iter()
+                .any(|state| selectors.contains(state));
+            assert!(
+                !(square && window && !by_state),
+                "{name}: {selectors} gives a window square corners"
+            );
+        }
+    }
+}

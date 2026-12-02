@@ -96,6 +96,8 @@ pub(super) fn open_window(
         .content(&overlay)
         .css_classes(["dl-player-window"])
         .build();
+    // Round corners, with the contents clipped to them.
+    window.set_overflow(gtk::Overflow::Hidden);
     if let Some(app) = anchor
         .root()
         .and_downcast::<gtk::Window>()

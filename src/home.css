@@ -110,6 +110,7 @@ button.home-q.lead .home-q-label { font-size: 1em; color: @dl_accent_text; }
   background-color: @dl_accent; color: @dl_on_accent; font-size: 0.93em; font-weight: 600;
 }
 button.home-q.dl-unavailable { opacity: 0.55; }
+button.home-q.on { background-color: @dl_accent_container; color: @dl_accent_text; }
 
 /* The two cards. */
 .home-widget, .home-notif-card { padding: 6px 0; border-radius: 24px; }
