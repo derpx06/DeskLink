@@ -16,7 +16,7 @@
 .text-faint { color: @text_faint; }
 .body-small { font-size: 0.93em; }
 .caption-strong { font-size: 0.93em; }
-.card-title { font-size: 1.07em; font-weight: 700; }
+.card-title { font-size: 1em; font-weight: 600; }
 .card-subtitle { font-size: 0.93em; color: @text_dim; }
 .card-note { font-size: 0.93em; color: @text_faint; }
 .column-heading { font-size: 0.93em; font-weight: 600; color: @text_dim; }
@@ -24,7 +24,7 @@
 preferencesgroup > box > box > .heading,
 preferencesgroup .heading {
   font-size: 1em;
-  font-weight: 700;
+  font-weight: 600;
   color: @window_fg_color;
 }
 
@@ -90,7 +90,7 @@ headerbar.dl-side-header { background: none; box-shadow: none; }
 /* The device card: a mini card on the wash (the glyph tile, name, status dot
  * and link bars); the switcher opens from it. */
 menubutton.device-card > button {
-  padding: 10px 12px;
+  padding: 10px;
   border-radius: 16px;
   background-color: alpha(@dl_text, 0.06);
   box-shadow: none;
@@ -99,8 +99,8 @@ menubutton.device-card > button {
 .card-status.ok { color: @dl_success_text; }
 menubutton.device-card > button:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 menubutton.device-card > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.device-name { font-size: 0.92em; font-weight: 600; }
-label.dl-label.card-status { font-size: 0.82em; font-weight: 500; color: @dl_text_dim; }
+.device-name { font-size: 0.93em; font-weight: 600; }
+label.dl-label.card-status { font-size: 0.86em; font-weight: 500; color: @dl_text_dim; }
 label.dl-label.card-status.ok { color: @dl_success_text; }
 .dl-card-glyph {
   min-width: 34px;
@@ -121,7 +121,7 @@ label.dl-label.card-status.ok { color: @dl_success_text; }
   border-radius: 999px;
   background-color: alpha(@dl_text, 0.07);
   color: @dl_text_dim;
-  font-size: 0.75em;
+  font-size: 0.8em;
   font-weight: 600;
 }
 .dl-batt.low { color: @dl_warn_text; background-color: @dl_warn_container; }
@@ -143,18 +143,17 @@ button.dl-side-status {
 button.dl-side-status:hover { background-color: alpha(@dl_text, 0.12); }
 button.dl-side-status:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 button.dl-side-status.rail { padding: 0; min-width: 0; }
-.dl-side-status-percent { color: @dl_text_dim; font-size: 0.82em; }
+.dl-side-status-percent { color: @dl_text_dim; font-size: 0.86em; }
 .navigation-sidebar { padding: 0 12px; background: none; }
-/* The search pill's "Ctrl" and "K" as two small chips (11 px, off the kit's scale): the "+" between them loses its size. */
-.dl-search-field .dl-palette-keys { background: none; font-size: 0.78em; }
-.dl-search-field .dl-palette-keys > * { background-image: none; background-color: alpha(@dl_text, 0.07); box-shadow: none; border: none; border-radius: 8px; min-height: 0; min-width: 0; padding: 1px 6px; margin: 0; }
-.dl-search-field .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; margin: 0; background: none; }
+/* The search pill's "Ctrl K": one small chip (the sidebar's label; the palette's rows keep their shortcut labels). */
+.dl-search-field .dl-palette-keys { background: none; font-size: 0.8em; }
+.dl-search-field label.dl-palette-keys { background-color: alpha(@dl_text, 0.07); border-radius: 8px; padding: 1px 6px; color: @dl_text_dim; }
 /* Group headings: PHONE, TOOLS. */
 .dl-side-heading {
   padding: 14px 14px 4px;
-  font-size: 0.75em;
+  font-size: 0.8em;
   font-weight: 600;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.08em;
   color: @dl_text_dim;
 }
 /* Rows are fully rounded pills; the selected one is raised (surface, a soft
@@ -166,7 +165,7 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
   border-radius: 8px;
   color: @dl_text_dim;
   /* 13.5 px at the default size, and it grows with the text size. */
-  font-size: 0.92em;
+  font-size: 0.93em;
   font-weight: 500;
 }
 .navigation-sidebar > row:hover { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
@@ -194,7 +193,7 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
   border-radius: 8px;
   background-color: alpha(@dl_text, 0.12);
   color: @dl_text;
-  font-size: 0.78em;
+  font-size: 0.8em;
   font-weight: 600;
 }
 popover.device-switcher > contents {
@@ -295,7 +294,7 @@ button.destructive-action:disabled, button.destructive:disabled { opacity: 0.5; 
   font-weight: 600;
   font-size: 0.93em;
 }
-.dashed-button.quiet { color: @text_dim; font-weight: normal; }
+.dashed-button.quiet { color: @text_dim; font-weight: 400; }
 .danger-soft {
   min-height: 36px;
   border-radius: 8px;
@@ -357,7 +356,7 @@ image.dl-action-icon { color: @dl_text_dim; }
 }
 
 /* ── Device band ───────────────────────────────────────────────────────── */
-.battery-percent { font-size: 0.87em; font-weight: 600; }
+.battery-percent { font-size: 0.93em; font-weight: 600; }
 /* A reading from before the link was lost: shown, but not as live. */
 .dl-stale { opacity: 0.45; }
 .round-action {
@@ -377,7 +376,7 @@ image.dl-action-icon { color: @dl_text_dim; }
 .round-more { margin-top: 4px; min-width: 40px; min-height: 40px; }
 /* A card showing what the phone last said, while it is away. */
 .dl-card.stale { opacity: 0.75; }
-.install-address { font-size: 0.87em; }
+.install-address { font-size: 0.93em; }
 
 /* ── Now playing ───────────────────────────────────────────────────────── */
 .now-playing { padding: 12px 16px 12px 12px; }
@@ -486,7 +485,7 @@ button.files-cardbtn, box.files-cardbtn {
   background-color: @dl_surface;
   background-image: none;
   box-shadow: inset 0 0 0 1px @dl_edge;
-  font-weight: normal;
+  font-weight: 400;
 }
 button.files-cardbtn:hover { background-color: mix(@dl_surface, @dl_text, 0.05); }
 button.files-cardbtn:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
@@ -508,9 +507,9 @@ box.files-cardbtn.missing { opacity: 0.75; background-color: @dl_surface_2; }
   border-radius: 12px;
   background-color: @surface_2;
   box-shadow: none;
-  font-size: 0.89em;
+  font-size: 0.93em;
 }
-.clip-box > label { font-weight: normal; }
+.clip-box > label { font-weight: 400; }
 .clip-box.off { opacity: 0.6; }
 .avatar-circle {
   border-radius: 999px;
@@ -527,7 +526,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 /* ── Terminals ─────────────────────────────────────────────────────────── */
 /* The ended state over the live terminal (always terminal-dark). */
 .terminal-title { font-weight: 600; color: @terminal_fg; }
-.tile-meta { font-size: 0.86em; color: @terminal_dim; font-weight: normal; }
+.tile-meta { font-size: 0.86em; color: @terminal_dim; font-weight: 400; }
 .dark-chip {
   border-radius: 8px;
   background-color: alpha(white, 0.08);
@@ -630,17 +629,17 @@ progressbar.thin > trough { background-color: @surface_2; }
 .pair-left { padding: 28px 24px; min-width: 260px; background-image: linear-gradient(160deg, @dl_bg, @dl_accent_container); }
 .pair-right { padding: 30px 30px 26px 30px; }
 .pair-address-box { padding: 14px 16px; border-radius: 24px; background-color: @dl_bg; box-shadow: inset 0 0 0 1px @dl_edge; }
-.pair-address { font-size: 1.14em; font-weight: 500; }
+.pair-address { font-size: 1em; font-weight: 500; }
 /* Mono micro-labels: 11 px, capitals, spaced. */
-.dl-micro { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; letter-spacing: 0.1em; color: @dl_text_dim; }
-.pair-subtitle { font-size: 1.07em; color: @dl_text_dim; }
+.dl-micro { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; letter-spacing: 0.08em; color: @dl_text_dim; }
+.pair-subtitle { font-size: 1em; color: @dl_text_dim; }
 .pair-step-num {
   min-width: 24px;
   min-height: 24px;
   border-radius: 999px;
   background-color: @dl_accent_container;
   color: @dl_on_accent_container;
-  font-size: 0.87em;
+  font-size: 0.93em;
   font-weight: 600;
 }
 .pair-step-title { font-weight: 500; }
@@ -651,9 +650,9 @@ progressbar.thin > trough { background-color: @surface_2; }
   padding: 12px 24px;
   border-radius: 12px;
   background-color: @dl_surface_2;
-  font-size: 2.2em;
+  font-size: 2em;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
 }
 /* A file dragged over the window: a scrim over all of it, an accent edge and
  * the words for it in the middle. Nothing in it takes the pointer. */
@@ -786,14 +785,14 @@ progressbar.thin > trough { background-color: @surface_2; }
 .ob-page { margin: 16px 24px 24px 24px; }
 .ob-bottom { padding: 12px 24px 18px 24px; }
 .ob-brand { font-weight: 600; }
-.ob-kicker { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
-.ob-title { font-size: 2.86em; line-height: 1.05; letter-spacing: -0.02em; }
-.ob-body { font-size: 1.07em; color: @dl_text_dim; }
+.ob-kicker { font-size: 0.93em; font-weight: 600; color: @dl_text_dim; }
+.ob-title { font-size: 3.14em; line-height: 1.05; letter-spacing: -0.02em; }
+.ob-body { font-size: 1em; color: @dl_text_dim; }
 /* The glance: three lines of what it does, the three steps to start. */
 .ob-body.ob-glance-line { color: @dl_text; }
 .ob-steps { padding: 28px; }
-.ob-steps-title { font-size: 1.07em; font-weight: 600; }
-.ob-step { font-size: 1.07em; }
+.ob-steps-title { font-size: 1em; font-weight: 600; }
+.ob-step { font-size: 1em; }
 .ob-step-num {
   min-width: 32px;
   min-height: 32px;
@@ -806,7 +805,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 /* The welcome (the board's "2 Welcome"): a 64 px serif line, two 52 px
    buttons, three page dots, and two floating cards of device art. */
 .ob-hero { font-size: 4em; line-height: 1; letter-spacing: -0.03em; }
-.dl-btn.ob-big { min-height: 52px; padding: 0 30px; border-radius: 24px; font-size: 1.07em; font-weight: 600; }
+.dl-btn.ob-big { min-height: 52px; padding: 0 30px; border-radius: 24px; font-size: 1em; font-weight: 600; }
 .ob-dot-button { min-height: 24px; min-width: 0; padding: 0 2px; border: none; background: none; box-shadow: none; border-radius: 8px; }
 .ob-dot { min-width: 6px; min-height: 6px; border-radius: 3px; background-color: @dl_outline; }
 .ob-dot.on { min-width: 22px; background-color: @dl_accent; }
@@ -892,7 +891,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 :not(row).dl-unavailable > *, row.dl-unavailable .title, row.dl-unavailable .dl-icon-square { opacity: 0.45; }
 row.dl-unavailable .subtitle { opacity: 1; color: @dl_text_dim; }
 /* The note under the update controls: smaller than a row's own line. */
-row.dl-update-note .subtitle { font-size: 0.87em; }
+row.dl-update-note .subtitle { font-size: 0.93em; }
 /* A filled or tonal button dims as a whole: dimming only its words left the
    accent fill reading as ready. */
 .dl-btn.dl-unavailable { opacity: 0.45; }
@@ -906,14 +905,14 @@ row.dl-update-note .subtitle { font-size: 0.87em; }
 /* The starting screen. */
 .dl-splash { background-color: @dl_bg; opacity: 1; transition: opacity 300ms ease; }
 .dl-splash.gone { opacity: 0; }
-.dl-splash-name { font-size: 4.57em; line-height: 1; letter-spacing: -0.02em; }
-.dl-splash-line { color: @dl_text_dim; letter-spacing: 0.06em; }
+.dl-splash-name { font-size: 4em; line-height: 1; letter-spacing: -0.02em; }
+.dl-splash-line { color: @dl_text_dim; letter-spacing: 0.08em; }
 @keyframes splash-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 .dl-splash-mark { animation: splash-pulse 900ms ease-in-out infinite alternate; }
 
 /* ── Phone screen window (canvas 19): serif name, mono line, Sound pill ─── */
-.remote-window .stage-name { font-size: 1.57em; line-height: 1; letter-spacing: -0.01em; }
-.remote-window .stage-line { font-size: 0.86em; letter-spacing: 1px; color: @dl_on_stage_dim; }
+.remote-window .stage-name { font-size: 1.43em; line-height: 1; letter-spacing: -0.02em; }
+.remote-window .stage-line { font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_on_stage_dim; }
 .remote-window headerbar button.stage-sound { border-radius: 999px; min-width: 0; padding: 0 12px; font-size: 0.86em; font-weight: 600; background-color: alpha(@dl_on_stage, 0.08); }
 .remote-window .phone-screen { background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.10), transparent 70%); }
 .remote-window .floating-toolbar { padding: 6px 12px; border-radius: 28px; }
@@ -926,7 +925,7 @@ row.dl-update-note .subtitle { font-size: 0.87em; }
 .sc-list > row:first-child { border-top: none; }
 .sc-row { padding: 11px 16px; }
 .sc-title { font-weight: 600; }
-.sc-sub { font-size: 0.9em; }
+.sc-sub { font-size: 0.93em; }
 .sc-dot { min-width: 8px; min-height: 8px; border-radius: 3px; }
 .sc-dot.ok { background-color: @dl_accent; }
 .sc-dot.limited { background-color: @dl_outline; }

@@ -209,8 +209,9 @@
                                               </object>
                                             </child>
                                             <child>
-                                              <object class="GtkShortcutLabel">
-                                                <property name="accelerator">&lt;control&gt;k</property>
+                                              <object class="GtkLabel">
+                                                <!-- One chip: "Ctrl K" (a shortcut label draws two). -->
+                                                <property name="label">Ctrl K</property>
                                                 <property name="valign">center</property>
                                                 <property name="accessible-role">presentation</property>
                                                 <style>

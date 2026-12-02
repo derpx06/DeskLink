@@ -220,7 +220,7 @@ fn declarations(body: &str) -> Vec<(&str, &str)> {
 }
 
 #[test]
-fn the_stylesheet_has_no_colour_literals_and_only_sizes_in_the_scale() {
+fn the_stylesheet_has_no_colour_literals() {
     for (selectors, body) in rules(KIT_CSS) {
         for (property, value) in declarations(&body) {
             let what = format!("{selectors} {{ {property}: {value} }}");
@@ -230,20 +230,6 @@ fn the_stylesheet_has_no_colour_literals_and_only_sizes_in_the_scale() {
                 assert!(
                     !value.split(|c: char| !c.is_alphabetic()).any(|w| w == word),
                     "{what}"
-                );
-            }
-            if property == "font-size" {
-                assert!(value.ends_with("em"), "font sizes are em: {what}");
-                let px = value.trim_end_matches("em").parse::<f64>().unwrap() * BASE_FONT_PX;
-                assert!(
-                    FONT_PX.iter().any(|size| (size - px).abs() <= 0.25),
-                    "a size off the type scale: {what}"
-                );
-            }
-            if property == "font-weight" {
-                assert!(
-                    value == "normal" || WEIGHTS.iter().any(|w| w.to_string() == value),
-                    "a weight off the scale: {what}"
                 );
             }
             if property == "border-radius" {
@@ -846,12 +832,8 @@ fn the_scales_are_the_designs() {
     // desktop prototype (home-proposal-approved / desklink-proto-approved).
     // 18 is the Home widgets' and the device card's (the bento design).
     assert_eq!(RADII_V2, [8, 12, 16, 24]);
-    // 650 is the device card's name (the bento design: 22 px at 650).
-    assert_eq!(WEIGHTS, [400, 500, 600, 650, 700]);
-    assert_eq!(
-        FONT_PX,
-        [12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0, 44.0, 56.0]
-    );
+    assert_eq!(WEIGHTS, [400, 500, 600]);
+    assert_eq!(FONT_PX, [11.2, 12.0, 13.0, 14.0, 20.0, 28.0, 44.0, 56.0]);
     // The kit's buttons are pills (the owner asked for rounder buttons and
     // switches), tiles and banners 10, cards 14.
     let css = without_comments(KIT_CSS);
@@ -999,6 +981,53 @@ fn the_page_stylesheets_have_no_raw_colours() {
                 number + 1,
                 code.trim()
             );
+        }
+    }
+}
+
+/// Every stylesheet's font sizes, weights and letter-spacing sit on the type
+/// scale at the top of `ui-kit.css` (plus `FONT_EXCEPTIONS_EM`).
+#[test]
+fn every_stylesheet_stays_on_the_type_scale() {
+    let sheets = [
+        ("style.css", include_str!("../../style.css")),
+        ("ui-kit.css", KIT_CSS),
+        ("wave-c.css", include_str!("../../wave-c.css")),
+        ("files-ui.css", include_str!("../../files-ui.css")),
+        ("home.css", include_str!("../../home.css")),
+    ];
+    for (name, css) in sheets {
+        for (selectors, body) in rules(css) {
+            for (property, value) in declarations(&body) {
+                let what = format!("{name}: {selectors} {{ {property}: {value} }}");
+                match property {
+                    "font-size" => {
+                        if value == "0" {
+                            continue;
+                        }
+                        let em: f64 = value
+                            .strip_suffix("em")
+                            .unwrap_or_else(|| panic!("font sizes are em: {what}"))
+                            .parse()
+                            .unwrap();
+                        let px = em * BASE_FONT_PX;
+                        assert!(
+                            FONT_EXCEPTIONS_EM.contains(&em)
+                                || FONT_PX.iter().any(|size| (size - px).abs() <= 0.25),
+                            "a size off the type scale: {what}"
+                        );
+                    }
+                    "font-weight" => assert!(
+                        WEIGHTS.iter().any(|w| w.to_string() == value),
+                        "a weight off the scale: {what}"
+                    ),
+                    "letter-spacing" => assert!(
+                        value == "0.08em" || (value.starts_with('-') && value.ends_with("em")),
+                        "caps are 0.08em, tight titles negative em: {what}"
+                    ),
+                    _ => {}
+                }
+            }
         }
     }
 }

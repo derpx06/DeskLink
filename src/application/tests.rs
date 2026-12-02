@@ -168,6 +168,30 @@ fn every_text_colour_meets_4_5_to_1_on_its_surfaces() {
     }
 }
 
+/// Row descriptions and a group's line under its title: the dim and hint
+/// text read at 4.5:1 on the Settings ground and on a row, light and dark,
+/// and the stylesheet never fades them (libadwaita's `.dim-label` and
+/// `label.subtitle` carry `opacity: var(--dim-opacity)`).
+#[test]
+fn descriptions_read_at_4_5_to_1_and_are_not_faded() {
+    for dark in [false, true] {
+        let solid = |name: &str| parse(colour(name, dark)).0;
+        for fg in ["text_dim", "text_faint"] {
+            for bg in ["window_bg_color", "card_bg_color"] {
+                let ratio = contrast(solid(fg), solid(bg));
+                assert!(ratio >= 4.5, "{fg} on {bg} dark={dark}: {ratio:.2}:1");
+            }
+        }
+    }
+    let css = include_str!("../wave-c.css");
+    for selector in [
+        "label.subtitle { color: @dl_text_dim; opacity: 1; }",
+        "box.labels > label:not(.heading) { color: @dl_text_dim; opacity: 1;",
+    ] {
+        assert!(css.contains(selector), "{selector}");
+    }
+}
+
 /// An Insert waiting on the phone shows in the indicator too, so the tray
 /// and the notification offer to end it.
 #[test]
