@@ -1,23 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch splash's icon: the real launcher icon in full colour on a rounded square (the same in both themes).
-     108 units wide like an adaptive icon's layer: the square (56, corner 16) stays inside the middle two thirds,
-     the circle the splash screen keeps (192 of its 288 dp). -->
+<!-- The launch splash's icon: the glyph alone, centred in the 108-unit layer (inside the circle the splash screen keeps); the system draws its own icon background on Android 12+. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group>
-        <clip-path android:pathData="M42 26H66A16 16 0 0 1 82 42V66A16 16 0 0 1 66 82H42A16 16 0 0 1 26 66V42A16 16 0 0 1 42 26Z" />
-        <group android:scaleX="0.9" android:scaleY="0.9" android:translateX="5.4" android:translateY="5.4">
-    <path
-        android:pathData="M0 0H108V108H0Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="18" android:endX="0" android:endY="90"
-                android:startColor="#FFFFFF" android:endColor="#EDF1FA" />
-        </aapt:attr>
-    </path>
-
+    <group android:translateX="1.2" android:translateY="-1.2">
     <path
         android:pathData="M36.6 34.28H62.12A6.96 6.96 0 0 1 69.08 41.24V52.84A6.96 6.96 0 0 1 62.12 59.8H36.6A6.96 6.96 0 0 1 29.64 52.84V41.24A6.96 6.96 0 0 1 36.6 34.28Z">
         <aapt:attr name="android:fillColor">
@@ -46,6 +34,5 @@
                 android:startColor="#FF9A5A" android:endColor="#FF6A55" />
         </aapt:attr>
     </path>
-        </group>
     </group>
 </vector>

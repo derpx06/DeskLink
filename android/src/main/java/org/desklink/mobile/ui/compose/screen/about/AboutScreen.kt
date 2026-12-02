@@ -314,7 +314,7 @@ private fun RowScope.OpenIcon() {
 private fun AboutScreenPreview() {
     val sample = AboutData(
         name = "DeskLink",
-        icon = R.drawable.app_icon_color_round,
+        icon = R.drawable.app_icon_mark_color,
         versionName = "0.3.0",
         build = "20300 · debug",
         developer = "derpx06",

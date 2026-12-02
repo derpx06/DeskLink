@@ -95,11 +95,10 @@ fun accentGradient(): Brush = tokens.let { Brush.linearGradient(listOf(it.accent
 /** The real DeskLink mark (monitor + phone) on a white tile. Appears once per screen: in the greeting on a phone, at the top of the rail on a tablet. */
 @Composable
 fun AppMark(modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    // The real launcher icon in full colour on a rounded square, never tinted.
-    val shape = RoundedCornerShape(size * 0.3f)
+    // The launcher icon's glyph alone in full colour: no tile, no clip, no hairline, transparent over the page.
     androidx.compose.foundation.Image(
-        painterResource(R.drawable.app_icon_color), contentDescription = stringResource(R.string.app_mark_description),
-        modifier = modifier.size(size).clip(shape).border(1.dp, tokens.hairline, shape),
+        painterResource(R.drawable.app_icon_mark_color), contentDescription = stringResource(R.string.app_mark_description),
+        modifier = modifier.size(size),
     )
 }
 

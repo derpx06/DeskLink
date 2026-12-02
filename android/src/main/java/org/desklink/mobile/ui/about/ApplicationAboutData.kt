@@ -14,7 +14,7 @@ import org.desklink.mobile.R
 
 fun getApplicationAboutData(context: Context): AboutData = AboutData(
     name = context.getString(R.string.app_name),
-    icon = R.drawable.app_icon_color_round,
+    icon = R.drawable.app_icon_mark_color,
     versionName = BuildConfig.VERSION_NAME.removeSuffix("-debug"),
     build = "${BuildConfig.VERSION_CODE} · ${BuildConfig.BUILD_TYPE}",
     developer = context.getString(R.string.about_developer),

@@ -27,7 +27,6 @@ import org.desklink.mobile.ui.compose.tokens
 /** The app mark on its navy tile (the same tile in both themes: the mark is drawn for it). */
 @Composable
 fun LogoTile(size: Dp, modifier: Modifier = Modifier, corner: Dp = size * 0.29f, mark: Dp = size * 0.6f) {
-    val shape = RoundedCornerShape(corner)
-    // The real launcher icon in full colour (the mark size is kept for callers that pass it).
-    Image(painterResource(R.drawable.app_icon_color), contentDescription = null, modifier = modifier.size(size).clip(shape).border(1.dp, tokens.hairline, shape))
+    // The glyph alone in full colour, no tile behind it (corner and mark size are kept for callers that pass them).
+    Image(painterResource(R.drawable.app_icon_mark_color), contentDescription = null, modifier = modifier.size(size))
 }
