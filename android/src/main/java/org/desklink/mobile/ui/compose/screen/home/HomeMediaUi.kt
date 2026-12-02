@@ -690,10 +690,12 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                     else minOf(360.dp, maxWidth * 0.6f, maxHeight * 0.4f)
                     // Full size while it plays, gently smaller when paused.
                     val artScale by animateFloatAsState(if (shown.playing) 1f else 0.92f, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "artScale")
+                    // The box (and its glow) takes the cover's own shape; a near-square cover stays square.
+                    val coverRatio = shown.art?.let { it.width.toFloat() / it.height.coerceAtLeast(1) }?.takeUnless { it in 0.85f..1.18f }?.coerceIn(0.5f, 2.2f) ?: 1f
                     val art: @Composable () -> Unit = {
                         Box(
                             Modifier
-                                .size(artSize.coerceAtLeast(96.dp))
+                                .size(artSize.coerceAtLeast(96.dp).let { side -> if (coverRatio >= 1f) side else side * coverRatio }, artSize.coerceAtLeast(96.dp).let { side -> if (coverRatio >= 1f) side / coverRatio else side })
                                 .onGloballyPositioned { artTarget = it.boundsInRoot() }
                                 .graphicsLayer {
                                     val scale = lerp(1f, artScale, progress.value)

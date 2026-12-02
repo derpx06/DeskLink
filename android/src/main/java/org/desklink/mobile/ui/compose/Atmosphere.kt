@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
 
 /** What the page glow says about the link: blue (calm), amber (connecting), red (can't reach). */
 enum class AtmosphereTone { CALM, CONNECTING, UNREACHABLE }
@@ -68,11 +69,11 @@ fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) 
     }
 }
 
-/** How much of each glow colour's own strength reaches the page: the glow sets the mood and does not dominate (was 1.0, then 0.7: both read as a wash; 0.4 is a faint mood). */
-internal const val GLOW_STRENGTH = 0.32f
+/** How much of each glow colour's own strength reaches the page. At 0.32 the glow was about 8% and could not be seen at all; the canvas draws it at 42%, a visible accent ground. */
+internal const val GLOW_STRENGTH = 0.9f
 
 /** The teal and violet glows sit softly beside the accent one: the page reads as one colour with a hint of depth, not three blobs. */
-internal const val GLOW_HINT = 0.1f
+internal const val GLOW_HINT = 0.35f
 
 /** [c] with its hue turned by [degrees]: the neighbours of an accent on the colour wheel, so a page's glows are one family. */
 internal fun hueShift(c: Color, degrees: Float): Color {
@@ -141,6 +142,14 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         }
         // The whole page leans very slightly to the accent, so the glows sit in a tinted ground and not on grey-black.
         drawRect(blue.copy(alpha = if (t.isDark) 0.012f else 0.02f))
+        // The canvas's accent wash: the top of the page leans to the accent and settles into the page colour by about 560 dp.
+        drawRect(
+            Brush.verticalGradient(
+                0f to blue.copy(alpha = blue.alpha * 1.2f), 0.48f to blue.copy(alpha = blue.alpha * 0.4f), 1f to Color.Transparent,
+                startY = dy, endY = dy + 560.dp.toPx(),
+            ),
+            topLeft = Offset(0f, 0f), size = size,
+        )
         val reach = maxOf(w, size.height * 0.62f)
         // Connecting (amber) and can't reach (red) are one clear glow: the neighbours of an amber go brown on a dark page.
         val calm = tone == AtmosphereTone.CALM
