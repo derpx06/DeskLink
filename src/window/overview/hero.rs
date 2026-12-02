@@ -147,7 +147,7 @@ fn status_row(device: &DeviceView) -> gtk::Box {
                 charging,
                 battery
                     .charge_time_remaining
-                    .map(|ms| (ms + 59_999) / 60_000),
+                    .map(|ms| ms.saturating_add(59_999) / 60_000),
             )));
         } else {
             chip.add_css_class("dl-stale");

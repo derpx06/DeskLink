@@ -308,6 +308,12 @@ fn state_notice(seen: Seen) -> Option<Notice> {
                 .is_some_and(|why| why == "declined" || why.contains("not granted"))
             {
                 say(format!("Not allowed on {phone}"))
+            } else if seen.ended == Some("notifications_off") {
+                // The phone could not show its ask: nobody could tap Allow.
+                say(crate::device_links::asks::words(
+                    crate::device_links::asks::AskState::Blocked,
+                    phone,
+                ))
             } else {
                 say(format!("{phone} stopped sharing its screen"))
             }

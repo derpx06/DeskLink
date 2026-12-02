@@ -224,7 +224,12 @@ impl FeatureTransport {
             },
         );
         if !left.is_empty() {
-            let _ = self.sessions.requeue_front(&self.snapshot.binding, left);
+            let count = left.len();
+            if let Err(error) = self.sessions.requeue_front(&self.snapshot.binding, left) {
+                eprintln!(
+                    "[DeskLink] {count} queued feature(s) lost, the session is gone: {error:?}"
+                );
+            }
         }
     }
 
@@ -731,6 +736,32 @@ mod tests {
             .collect();
         assert_eq!(numbers, vec![1, 2], "the requeued one stays in front");
         assert_eq!(drained[0].0, early, "its first queueing time is kept");
+    }
+
+    /// A flush whose binding was replaced while it sent still gives back what
+    /// it could not send: the queue is the session's, not the generation's.
+    #[test]
+    fn requeue_survives_a_replaced_binding() {
+        let sessions = Arc::new(DeviceManager::new());
+        let register = || {
+            sessions
+                .register_link(
+                    "phone-1".into(),
+                    SessionLink::test_placeholder("phone-1"),
+                    true,
+                )
+                .unwrap()
+        };
+        register();
+        let stale = sessions.current_binding("phone-1").unwrap();
+        register();
+        let fresh = sessions.current_binding("phone-1").unwrap();
+        let mut packet = NetworkPacket::new(PACKET_TYPE_PING);
+        packet.set("n", 1_i64);
+        sessions
+            .requeue_front(&stale, vec![(std::time::Instant::now(), packet)])
+            .unwrap();
+        assert_eq!(sessions.take_pending_features(&fresh).len(), 1);
     }
 
     /// The quiet queue is the handover queue: bounded to 64 (oldest out),

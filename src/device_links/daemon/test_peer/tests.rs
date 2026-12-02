@@ -833,6 +833,44 @@ fn an_unpaired_link_idle_for_a_minute_is_closed() {
         .is_empty());
 }
 
+/// A stranger's session is forgotten once its link is gone and it has been
+/// quiet a while; a live link and a trusted phone are kept.
+#[test]
+fn a_disconnected_strangers_session_is_reaped() {
+    let net = TestNetwork::new();
+    let (desktop, _phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let id = desktop.binding.device_id.clone();
+    let max = std::time::Duration::from_secs(300);
+    let later = std::time::Instant::now() + max;
+    assert_eq!(
+        desktop.sessions.reap_stale_sessions(later, max, |_| false),
+        0,
+        "link is live"
+    );
+    desktop
+        .sessions
+        .disconnect_if_current(&desktop.binding, "gone".to_string());
+    assert_eq!(
+        desktop
+            .sessions
+            .reap_stale_sessions(std::time::Instant::now(), max, |_| false),
+        0,
+        "too recent"
+    );
+    assert_eq!(
+        desktop
+            .sessions
+            .reap_stale_sessions(later, max, |c| c == id),
+        0,
+        "trusted"
+    );
+    assert_eq!(
+        desktop.sessions.reap_stale_sessions(later, max, |_| false),
+        1
+    );
+    assert!(desktop.sessions.current_binding(&id).is_none());
+}
+
 /// A heartbeat is consumed as liveness and never dispatched as a feature.
 ///
 /// It arrives on an **unpaired** session here on purpose. Anything reaching

@@ -229,7 +229,15 @@ impl DeviceManager {
         binding: &SessionBinding,
         entries: Vec<(Instant, crate::device_links::packet::NetworkPacket)>,
     ) -> Result<(), SessionError> {
-        self.with_session(binding, |session| {
+        // The queue belongs to the session, not a generation (a rebuild keeps
+        // it), so a binding replaced since the flush took these must not lose
+        // them: only a gone or terminated session does.
+        let mut sessions = self.sessions.lock().map_err(|_| SessionError::Poisoned)?;
+        let session = sessions
+            .get_mut(&binding.device_id)
+            .filter(|session| session.state != SessionState::Terminated)
+            .ok_or(SessionError::UnknownSession)?;
+        {
             for entry in entries.into_iter().rev() {
                 session.pending_features.push_front(entry);
                 if session.pending_features.len()
@@ -239,7 +247,8 @@ impl DeviceManager {
                     session.pending_features.pop_back();
                 }
             }
-        })
+        }
+        Ok(())
     }
 
     /// Whether anything is queued for this session (a send that finds a queue

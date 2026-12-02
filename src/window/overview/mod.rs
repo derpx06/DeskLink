@@ -110,6 +110,12 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             .iter()
             .any(|info| info.exit_status.is_none()),
         &steady,
+        // The phone's cover is not serialised with the status: its id keeps
+        // Now playing from staying a placeholder when the art arrives later.
+        device
+            .media_status
+            .as_ref()
+            .and_then(|media| media.album_art.as_ref().map(|art| art.id.clone())),
         &since,
         &activity_ids,
         &terminals,
