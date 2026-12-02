@@ -71,10 +71,10 @@ private fun frostEffect(radiusPx: Float): androidx.compose.ui.graphics.RenderEff
 }
 
 /** The blur radius of a frosted bar. */
-val FrostRadius = 44.dp
+val FrostRadius = 24.dp
 
 /**
- * A frosted bar: what [source] holds behind it is blurred (44 dp, a little more saturated) and washed with the bar tint, with a
+ * A frosted bar: what [source] holds behind it is blurred (24 dp, a little more saturated) and washed with the bar tint, with a
  * hairline edge and a soft fade at the top. High contrast: a solid surface. No source: a more opaque tint, no blur.
  */
 @Composable
@@ -99,6 +99,8 @@ fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadiu
                 blurLayer.record(size = IntSize(w, h)) {
                     translate(source.origin.x - origin.x + pad, source.origin.y - origin.y + pad) { drawLayer(source.layer) }
                 }
+                // Opaque page colour first: the recorded page is transparent where it has no background of its own, and the crisp page under the bar would show through the blur.
+                drawRect(t.bg)
                 translate(-pad, -pad) { drawLayer(blurLayer) }
                 drawRect(tint.copy(alpha = if (t.isDark) 0.42f else 0.5f))
                 // Explicit end: the sheen fades out exactly at the half, never leaves a hard edge across the bar.

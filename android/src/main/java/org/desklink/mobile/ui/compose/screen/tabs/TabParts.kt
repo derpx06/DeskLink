@@ -69,7 +69,7 @@ object TabFonts {
 
 /** The tab's title: a 40 sp serif, 500, tight tracking. */
 @Composable
-fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, italic: String? = null) {
+fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, italic: String? = null, mark: Boolean = false) {
     val shown = androidx.compose.ui.text.buildAnnotatedString {
         val at = if (italic.isNullOrEmpty()) -1 else text.indexOf(italic)
         if (at < 0) append(text) else {
@@ -78,10 +78,19 @@ fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, ital
             append(text.substring(at + italic!!.length))
         }
     }
-    Text(
-        shown, style = TextStyle(fontFamily = TabFonts.serif, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = (size + 4).sp, letterSpacing = (-0.03 * size).sp),
-        color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier.semantics { heading() },
-    )
+    val style = TextStyle(fontFamily = TabFonts.serif, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = (size + 4).sp, letterSpacing = (-0.03 * size).sp)
+    // A tab's own header carries the app's mark, 32 dp at the start, as Home's greeting does; in a narrow pane or at a huge font the title keeps the room.
+    if (mark) {
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+            val room = maxWidth >= 300.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+            if (room) androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                org.desklink.mobile.ui.compose.components.AppMark(size = 32.dp)
+                Text(shown, style = style, color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+            } else Text(shown, style = style, color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+        }
+        return
+    }
+    Text(shown, style = style, color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier.semantics { heading() })
 }
 
 /** "THIS WEEK": a mono 11 sp label, 1.2 sp apart, faint. */

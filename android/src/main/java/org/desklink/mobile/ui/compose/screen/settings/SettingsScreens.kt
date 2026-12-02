@@ -252,7 +252,11 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
             when {
                 // A tab's first page: the shared 36 light title, as Files, Notes and Terminals have.
                 onBack == null && !inPane -> Column(Modifier.padding(top = 10.dp)) {
-                    PageTitle(title)
+                    // The tab's first page carries the app's mark at the start, like the other tabs.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        org.desklink.mobile.ui.compose.components.AppMark(size = 32.dp)
+                        PageTitle(title)
+                    }
                     if (subtitle != null) Text(subtitle, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim)
                 }
                 // The glass pane's own heading: as the file pane's name.

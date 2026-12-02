@@ -429,7 +429,7 @@ fun TerminalsContent(
         val own = big || maxWidth < 190.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f) + 112.dp
         Column {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            SerifTitle(stringResource(R.string.terminal_section), Modifier.weight(1f))
+            SerifTitle(stringResource(R.string.terminal_section), Modifier.weight(1f), mark = true)
             if (!own) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { controls() }
         }
         Text(

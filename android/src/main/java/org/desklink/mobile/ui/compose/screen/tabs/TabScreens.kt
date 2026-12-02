@@ -176,7 +176,7 @@ fun FilesTab(
         val head: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
             item(key = "files-header") {
                 Column {
-                    SerifTitle(stringResource(R.string.files_title), size = 36)
+                    SerifTitle(stringResource(R.string.files_title), size = 36, mark = true)
                     if (savedIn.isNotEmpty()) Text(stringResource(R.string.files_saved_in, savedIn), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
                 }
             }
@@ -391,7 +391,7 @@ fun NotesTab(
         val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, deskName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                SerifTitle(stringResource(R.string.notes_title))
+                SerifTitle(stringResource(R.string.notes_title), mark = true)
                 Text(sub, style = DeskLinkType.tabSub, color = t.textDim, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
