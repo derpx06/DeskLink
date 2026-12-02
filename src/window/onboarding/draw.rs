@@ -25,7 +25,6 @@ pub(in crate::window) enum Kind {
     Screens,
     Share,
     Terminals,
-    Pair,
     Notifications,
     Files,
     Notes,
@@ -52,14 +51,9 @@ pub(in crate::window) fn kind_of(step: Step) -> Option<Kind> {
 
 /// The canvas each scene is drawn on, in canvas units (the stage scales it).
 pub(super) const CANVAS: (f64, f64) = (480.0, 300.0);
-/// The pairing page's header strip.
-pub(in crate::window) const PAIR_CANVAS: (f64, f64) = (480.0, 120.0);
 
-pub(super) fn canvas(kind: Kind) -> (f64, f64) {
-    match kind {
-        Kind::Pair => PAIR_CANVAS,
-        _ => CANVAS,
-    }
+pub(super) fn canvas(_kind: Kind) -> (f64, f64) {
+    CANVAS
 }
 
 fn scene_of(kind: Kind) -> Scene {
@@ -68,7 +62,6 @@ fn scene_of(kind: Kind) -> Scene {
         Kind::Screens => screens,
         Kind::Share => share,
         Kind::Terminals => terminals,
-        Kind::Pair => pair,
         Kind::Notifications => notifications,
         Kind::Files => files,
         Kind::Notes => notes,
@@ -100,7 +93,6 @@ pub(super) fn extents(kind: Kind) -> &'static [Rect4] {
         Kind::Screens => &[(24.0, 36.0, 420.0, 224.0)],
         Kind::Share => &[(24.0, 36.0, 430.0, 224.0)],
         Kind::Terminals => &[(24.0, 40.0, 424.0, 220.0)],
-        Kind::Pair => &[(100.0, 12.0, 280.0, 96.0)],
         Kind::Notifications => &[(28.0, 40.0, 424.0, 196.0)],
         Kind::Files => &[(24.0, 36.0, 436.0, 236.0)],
         Kind::Notes => &[(46.0, 48.0, 400.0, 192.0)],
@@ -397,17 +389,6 @@ fn terminals(cr: &Context, p: &Pal, m: Motion) {
     }
     // ONE pulse between the two: it is the same terminal.
     link(cr, p, (326.0, 142.0), (346.0, 142.0), m, e(3));
-}
-
-fn pair(cr: &Context, p: &Pal, m: Motion) {
-    let e = |i| m.enter(i);
-    let a = e(0);
-    let d = laptop(cr, p, (112.0, 18.0, 112.0, 70.0), a);
-    bar(cr, p, (d.0 + 10.0, d.1 + 12.0), 46.0, a);
-    bar(cr, p, (d.0 + 10.0, d.1 + 24.0), 32.0, a);
-    phone(cr, p, (300.0, 12.0, 48.0, 90.0), e(1));
-    link(cr, p, (240.0, 56.0), (286.0, 56.0), m, e(2));
-    badge(cr, p, (263.0, 56.0), 10.0, e(3));
 }
 
 /// A dotted line without a pulse: a link that is only drawn, not alive.
@@ -790,12 +771,11 @@ mod tests {
     use crate::window::onboarding::steps::ORDER;
     use crate::window::ui_kit::illustration::STILL_T;
 
-    const KINDS: [Kind; 10] = [
+    const KINDS: [Kind; 9] = [
         Kind::Welcome,
         Kind::Screens,
         Kind::Share,
         Kind::Terminals,
-        Kind::Pair,
         Kind::Notifications,
         Kind::Files,
         Kind::Notes,

@@ -26,54 +26,23 @@ pub(super) const PAIR_CODE_TITLE: &str = "Pair with a code";
 /// A phone this computer asked that did not accept (refused, or let it lapse).
 pub(super) const NOT_ACCEPTED: &str = "Not accepted on the device";
 
-/// What the welcome page says to do.
-pub(super) const WELCOME_HELP: &str = "Open DeskLink on your device and scan this code.";
 /// Where to get the phone app (J16).
 pub(super) const INSTALL_ADDRESS: &str = "github.com/derpx06/DeskLink/releases";
 
-/// The three steps beside the code: what to do, in the phone's words
-/// (its scan screen is "Scan the code"), and what happens after: nothing to
-/// type or compare (`pairing_qr`).
-pub(super) const WELCOME_STEPS: [(&str, &str); 3] = [
-    (
-        "Open DeskLink on your device",
-        "On the same Wi-Fi as this computer.",
-    ),
-    ("Scan this code", "Point the device's camera at it."),
-    ("Pairing finishes by itself", "Nothing to type or compare."),
+/// The three steps beside the code, as the board has them. The phone's
+/// scan screen is "Scan the code"; pairing by code needs nothing typed or
+/// compared (`pairing_qr`), so step 3 says what really happens.
+pub(super) const PAIR_STEPS: [&str; 3] = [
+    "Open DeskLink on your phone",
+    "Tap Pair, then Scan the code",
+    "Pairing finishes by itself",
 ];
 
-/// The welcome page's heading (the header bar says "Pair a device").
-pub(super) const WELCOME_TITLE: &str = "Pair your first device.";
-
-/// Lays the welcome page out: side by side on a wide window, and when
-/// `stacked` (compact or large text) the code first, then the words, the
-/// sentence instead of the steps: the code is what the page is for and must
-/// be in view without a scroll.
-pub(super) fn arrange_welcome(widget: &gtk::Widget, stacked: bool) {
-    match widget.widget_name().as_str() {
-        "welcome-steps" => widget.set_visible(!stacked),
-        "welcome-help" => widget.set_visible(stacked),
-        // The drawn header gives way, like the steps: the code comes first.
-        "welcome-art" => widget.set_visible(!stacked),
-        "welcome-layout" => {
-            let Some(layout) = widget.downcast_ref::<gtk::FlowBox>() else {
-                return;
-            };
-            let first_is_side = layout
-                .child_at_index(0)
-                .and_then(|child| child.child())
-                .is_some_and(|inner| inner.widget_name() == "welcome-side");
-            if first_is_side != stacked {
-                if let Some(first) = layout.child_at_index(0) {
-                    layout.remove(&first);
-                    layout.append(&first);
-                }
-            }
-        }
-        _ => {}
-    }
-}
+/// The first page's heading (the board's "3 Pair your first device").
+pub(super) const WELCOME_TITLE: &str = "Pair your |first device.";
+pub(super) const WELCOME_BODY: &str =
+    "Open DeskLink on your phone, then scan the code. It takes about ten seconds.";
+pub(super) const WELCOME_SEARCHING: &str = "LOOKING FOR NEARBY DEVICES\u{2026}";
 
 /// A line of words that wraps, never cut, at large text.
 fn wrapped(words: &str, classes: &[&str]) -> gtk::Label {
@@ -85,155 +54,77 @@ fn wrapped(words: &str, classes: &[&str]) -> gtk::Label {
         .build()
 }
 
-/// One of the welcome page's numbered steps.
-fn welcome_step(number: usize, title: &str, detail: &str) -> gtk::Box {
-    let row = gtk::Box::builder()
-        .spacing(12)
-        .accessible_role(gtk::AccessibleRole::ListItem)
-        .build();
-    row.append(
-        &gtk::Label::builder()
-            .label(number.to_string())
-            .valign(gtk::Align::Start)
-            .css_classes(["pair-step-num"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .build();
-    words.append(&wrapped(title, &["pair-step-title"]));
-    words.append(&wrapped(detail, &["dl-secondary"]));
-    row.append(&words);
-    row.update_property(&[gtk::accessible::Property::Label(&format!(
-        "Step {number}: {title}. {detail}"
-    ))]);
-    row
-}
-
-/// The welcome page: what to do (left), a pairing QR code in its panel
-/// with the wait and pairing by code instead (right; under it when the
-/// window is compact or the text large), and the name phones see.
+/// The first page, with no phone paired (the board's "3 Pair your first
+/// device"): the two devices, the serif line, one sentence and two buttons
+/// ("Show pairing code" opens the pairing dialog; "Get the phone app" says
+/// where to install it), and what DeskLink is doing meanwhile.
 /// Returns the flag that stops its code ([`stop_welcome`]).
 pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Cell<bool>> {
     let body = win.imp().welcome_body.get();
     while let Some(child) = body.first_child() {
         body.remove(&child);
     }
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    // A friendly drawn header (decoration, still: nothing moves near the
-    // code, and it is hidden from assistive technology).
-    let art = super::onboarding::picture(super::onboarding::Kind::Pair, true);
-    art.set_content_height(96);
-    art.set_widget_name("welcome-art");
-    words.append(&art);
-    words.append(&super::ui_kit::serif_title(WELCOME_TITLE, "pair-title"));
-    // The steps say the sentence in three parts: one or the other shows
-    // (`apply_layout`: the sentence when compact or large, so the code stays
-    // in view).
-    let help = gtk::Label::builder()
-        .label(WELCOME_HELP)
-        .wrap(true)
-        .xalign(0.0)
-        .css_classes(["pair-subtitle"])
-        .build();
-    help.set_widget_name("welcome-help");
-    words.append(&help);
-    let steps = gtk::Box::builder()
+    let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)
-        .margin_top(4)
-        .accessible_role(gtk::AccessibleRole::List)
-        .build();
-    steps.set_widget_name("welcome-steps");
-    for (index, (title, detail)) in WELCOME_STEPS.iter().enumerate() {
-        steps.append(&welcome_step(index + 1, title, detail));
-    }
-    words.append(&steps);
-    words.append(&install_line());
-
-    let (code, stopped) = qr_code(daemon);
-    let panel = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
-        .css_classes(["pair-panel"])
+        .margin_top(24)
+        .margin_bottom(24)
+        .margin_start(24)
+        .margin_end(24)
         .build();
-    let frame = gtk::Box::builder()
+    // The laptop and the phone, joined by a soft glow (decoration).
+    let art = gtk::Box::builder()
+        .spacing(0)
         .halign(gtk::Align::Center)
-        .css_classes(["qr-card"])
-        .build();
-    frame.append(&code);
-    panel.append(&frame);
-    let waiting = gtk::Box::builder()
-        .spacing(8)
-        .halign(gtk::Align::Center)
-        .build();
-    let dots = gtk::Box::builder()
-        .spacing(4)
-        .valign(gtk::Align::Center)
+        .margin_bottom(8)
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    for delay in ["one", "two", "three"] {
-        dots.append(
-            &gtk::Box::builder()
-                .valign(gtk::Align::Center)
-                .css_classes(["dot", "pulse", delay])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-    }
-    waiting.append(&dots);
-    waiting.append(&text("Waiting for a device…", &["dl-secondary"]));
-    panel.append(&waiting);
-    let side = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+    art.set_widget_name("welcome-art");
+    art.append(&super::ui_kit::device_art::device_art("laptop", 104));
+    art.append(&super::ui_kit::device_art::device_art("phone", 104));
+    column.append(&art);
+    let title = super::ui_kit::serif_title(WELCOME_TITLE, "ob-hero");
+    title.set_halign(gtk::Align::Center);
+    title.set_justify(gtk::Justification::Center);
+    title.set_xalign(0.5);
+    column.append(&title);
+    let help = wrapped(WELCOME_BODY, &["pair-subtitle"]);
+    help.set_justify(gtk::Justification::Center);
+    help.set_xalign(0.5);
+    help.set_max_width_chars(46);
+    help.set_halign(gtk::Align::Center);
+    column.append(&help);
+    let buttons = gtk::Box::builder()
+        .spacing(10)
         .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
+        .margin_top(8)
         .build();
-    side.append(&panel);
-    let codes = button(ButtonKind::Text, "Show pairing code", None);
-    codes.set_halign(gtk::Align::Center);
+    let codes = button(ButtonKind::Primary, "Show pairing code", None);
+    let app = button(ButtonKind::Tonal, "Get the phone app", None);
+    for b in [&codes, &app] {
+        b.add_css_class("ob-big");
+    }
     let window = win.downgrade();
     codes.connect_clicked(move |_| {
         if let Some(window) = window.upgrade() {
-            window.show_discovery_dialog(false);
+            window.show_discovery_dialog(true);
         }
     });
-    side.append(&codes);
-    side.set_widget_name("welcome-side");
-
-    // Side by side while both fit, one over the other when not (a narrow
-    // window, large text): a flow box wraps by its own width, so its
-    // minimum is the wider of the two and the window can still be made
-    // narrow (a row of boxes held the window wide, and so never "compact").
-    let layout = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(false)
-        .min_children_per_line(1)
-        .max_children_per_line(2)
-        .column_spacing(48)
-        .row_spacing(24)
-        .margin_top(16)
-        .margin_bottom(16)
-        .margin_start(24)
-        .margin_end(24)
-        .vexpand(true)
-        .valign(gtk::Align::Center)
+    app.connect_clicked(present_app_dialog);
+    buttons.append(&codes);
+    buttons.append(&app);
+    column.append(&buttons);
+    let looking = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::Center)
+        .margin_top(10)
+        .accessible_role(gtk::AccessibleRole::Status)
         .build();
-    layout.set_widget_name("welcome-layout");
-    super::transfers::add_card(&layout, &words);
-    super::transfers::add_card(&layout, &side);
-    // Scrolls, rather than clipping, in a short window.
+    looking.append(&super::ui_kit::status_dot(super::ui_kit::Status::Idle));
+    looking.append(&text(WELCOME_SEARCHING, &["dl-micro"]));
+    column.append(&looking);
     body.append(
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -241,63 +132,53 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
             .propagate_natural_height(false)
             .child(
                 &adw::Clamp::builder()
-                    .maximum_size(880)
-                    .tightening_threshold(600)
-                    .child(&layout)
+                    .maximum_size(600)
+                    .tightening_threshold(480)
+                    .vexpand(true)
+                    .child(&column)
                     .build(),
             )
             .build(),
     );
-
-    let footer = gtk::Box::builder()
-        .spacing(6)
-        .halign(gtk::Align::Center)
-        .css_classes(["pair-footer"])
-        .build();
-    footer.append(&text("Visible as", &["dl-secondary"]));
-    // Cut in the middle (whole on hover) rather than pushing a narrow
-    // window with large text wider than the screen.
-    let host = super::ellipsized(&host_name(), &["mono", "dl-secondary"]);
-    host.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    footer.append(&host);
-    body.append(&footer);
-    stopped
+    // The code is made only when the pairing dialog is shown.
+    let _ = daemon;
+    Rc::new(Cell::new(false))
 }
 
-/// "No app yet?" and the release address, selectable, with a copy button.
-fn install_line() -> gtk::Box {
-    let line = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .halign(gtk::Align::Start)
-        .build();
-    line.append(&wrapped(
-        "No app yet? Get DeskLink for Android at",
-        &["dl-secondary"],
-    ));
-    let address = gtk::Box::builder()
-        .spacing(4)
-        .halign(gtk::Align::Start)
-        .build();
-    address.append(
-        &gtk::Label::builder()
-            .label(INSTALL_ADDRESS)
-            .valign(gtk::Align::Center)
-            // Large text in a narrow window: cut in the middle (Copy has it
-            // whole) rather than pushing the page past the window's edge.
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
-            .tooltip_text(INSTALL_ADDRESS)
-            .css_classes(["dl-mono", "install-address"])
-            .build(),
+/// "Get the phone app": where to install DeskLink for Android (the release
+/// page), to open or copy.
+fn present_app_dialog(anchor: &gtk::Button) {
+    let dialog = super::ui_kit::alert(
+        Some("Get the phone app"),
+        Some(&format!(
+            "Install DeskLink for Android from the release page:\n{INSTALL_ADDRESS}"
+        )),
     );
-    let copy = icon_button("desklink-content-copy-symbolic", "Copy the address");
-    copy.connect_clicked(|copy| {
-        copy.display().clipboard().set_text(INSTALL_ADDRESS);
-        super::toast_from(copy, "Address copied");
+    dialog.add_responses(&[
+        ("close", "_Close"),
+        ("copy", "_Copy address"),
+        ("open", "_Open page"),
+    ]);
+    dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("open"));
+    dialog.set_close_response("close");
+    let anchor_weak = anchor.downgrade();
+    dialog.connect_response(None, move |_, response| match response {
+        "copy" => {
+            if let Some(anchor) = anchor_weak.upgrade() {
+                anchor.display().clipboard().set_text(INSTALL_ADDRESS);
+                super::toast_from(&anchor, "Address copied");
+            }
+        }
+        "open" => {
+            let _ = gtk::gio::AppInfo::launch_default_for_uri(
+                &format!("https://{INSTALL_ADDRESS}"),
+                gtk::gio::AppLaunchContext::NONE,
+            );
+        }
+        _ => {}
     });
-    address.append(&copy);
-    line.append(&address);
-    line
+    dialog.present(Some(anchor));
 }
 
 /// Takes the welcome page's code off the air.
@@ -306,16 +187,10 @@ pub(super) fn stop_welcome(daemon: &DaemonHandle, stopped: &Cell<bool>) {
     daemon.send(DaemonCommand::CancelQrPairing);
 }
 
-/// This computer's name as phones see it.
-fn host_name() -> String {
-    hostname::get()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "this computer".to_string())
-}
-
 impl DesklinkWindow {
-    /// "Pair another device": the phones found nearby, to pair with by code,
-    /// and with `with_qr` a QR code to scan first.
+    /// With `with_qr` the pairing dialog (the board's "4 Pair a device"): a
+    /// QR code to scan, the three steps and this computer's address. Without,
+    /// "Pair with a code": the phones found nearby, to pair by code.
     pub(super) fn show_discovery_dialog(&self, with_qr: bool) {
         let Some(daemon) = self.daemon() else {
             return;
@@ -325,15 +200,15 @@ impl DesklinkWindow {
             return;
         }
         daemon.send(DaemonCommand::Discover);
+        if with_qr {
+            self.show_pair_dialog(&daemon);
+            return;
+        }
 
         let dialog = adw::Dialog::builder()
-            .title(match with_qr {
-                false => PAIR_CODE_TITLE,
-                true if daemon.devices().iter().any(|device| device.trusted) => PAIR_TITLE,
-                true => PAIR_FIRST_TITLE,
-            })
+            .title(PAIR_CODE_TITLE)
             .content_width(520)
-            .content_height(if with_qr { 760 } else { 440 })
+            .content_height(440)
             .build();
         let toolbar = adw::ToolbarView::new();
         let header = adw::HeaderBar::new();
@@ -349,53 +224,6 @@ impl DesklinkWindow {
             .margin_start(12)
             .margin_end(12)
             .build();
-        if with_qr {
-            let (code, stopped) = qr_code(&daemon);
-            let section = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(12)
-                .halign(gtk::Align::Center)
-                .build();
-            let frame = gtk::Box::builder()
-                .halign(gtk::Align::Center)
-                .css_classes(["qr-card"])
-                .build();
-            frame.append(&code);
-            section.append(&frame);
-            // The dialog's one serif line, above the code.
-            let title =
-                super::ui_kit::serif_title("Scan this with |your device.", "dl-dialog-title");
-            title.set_halign(gtk::Align::Center);
-            title.set_justify(gtk::Justification::Center);
-            section.prepend(&title);
-            // The two devices that are about to be joined, in the device art.
-            let pair = gtk::Box::builder()
-                .spacing(12)
-                .halign(gtk::Align::Center)
-                .build();
-            pair.append(&super::ui_kit::device_art::device_art("laptop", 56));
-            pair.append(
-                &gtk::Label::builder()
-                    .label("· · ·")
-                    .css_classes(["dl-secondary"])
-                    .build(),
-            );
-            pair.append(&super::ui_kit::device_art::device_art("phone", 56));
-            section.prepend(&pair);
-            section.append(
-                &gtk::Label::builder()
-                    .label("Scan with DeskLink on your device. The code is good for 5 minutes.")
-                    .wrap(true)
-                    .justify(gtk::Justification::Center)
-                    .css_classes(["text-dim"])
-                    .build(),
-            );
-            content.append(&section);
-            // Closing withdraws the code, so none outlives what showed it.
-            let daemon = daemon.clone();
-            dialog.connect_closed(move |_| stop_welcome(&daemon, &stopped));
-        }
-
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["dl-row-group"])
@@ -460,6 +288,198 @@ impl DesklinkWindow {
             glib::ControlFlow::Continue
         });
 
+        dialog.present(Some(self));
+    }
+}
+
+impl DesklinkWindow {
+    /// The pairing dialog: the code on a tinted panel, the words and this
+    /// computer's address beside it (under it when the window is narrow).
+    fn show_pair_dialog(&self, daemon: &DaemonHandle) {
+        let first = !daemon.devices().iter().any(|device| device.trusted);
+        let title = if first { PAIR_FIRST_TITLE } else { PAIR_TITLE };
+        let dialog = adw::Dialog::builder()
+            .title(title)
+            .content_width(700)
+            .follows_content_size(false)
+            .build();
+
+        // Left: the code, how long it lasts, and a new one.
+        let (code, stopped) = qr_code(daemon);
+        let left = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(14)
+            .halign(gtk::Align::Fill)
+            .css_classes(["pair-left"])
+            .build();
+        let frame = gtk::Box::builder()
+            .halign(gtk::Align::Center)
+            .css_classes(["qr-card"])
+            .build();
+        frame.append(&code);
+        left.append(&frame);
+        // No source for a countdown: what the code is good for, stated.
+        let expiry = text("EXPIRES IN 5 MINUTES", &["dl-micro"]);
+        expiry.set_halign(gtk::Align::Center);
+        left.append(&expiry);
+        let fresh = button(ButtonKind::Outline, "New code", None);
+        fresh.set_halign(gtk::Align::Center);
+        fresh.connect_clicked({
+            let daemon = daemon.clone();
+            move |_| daemon.send(DaemonCommand::StartQrPairing)
+        });
+        left.append(&fresh);
+
+        // Right: the words.
+        let right = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(14)
+            .hexpand(true)
+            .css_classes(["pair-right"])
+            .build();
+        right.append(&text(&title.to_uppercase(), &["dl-micro"]));
+        let heading = super::ui_kit::serif_title("Scan this with |your phone.", "pair-title");
+        // Wraps at the width the column has, never held wide by one line.
+        heading.set_max_width_chars(14);
+        right.append(&heading);
+        let steps = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(10)
+            .margin_top(4)
+            .accessible_role(gtk::AccessibleRole::List)
+            .build();
+        for (index, step) in PAIR_STEPS.iter().enumerate() {
+            let row = gtk::Box::builder()
+                .spacing(12)
+                .accessible_role(gtk::AccessibleRole::ListItem)
+                .build();
+            row.append(
+                &gtk::Label::builder()
+                    .label((index + 1).to_string())
+                    .valign(gtk::Align::Center)
+                    .css_classes(["pair-step-num"])
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            row.append(&wrapped(step, &["pair-step-title"]));
+            row.update_property(&[gtk::accessible::Property::Label(&format!(
+                "Step {}: {step}",
+                index + 1
+            ))]);
+            steps.append(&row);
+        }
+        right.append(&steps);
+        // This computer's address, from the code itself, for a phone that
+        // takes one typed in.
+        let address = gtk::Label::builder()
+            .label("\u{2026}")
+            .xalign(0.0)
+            .selectable(true)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .css_classes(["dl-mono", "pair-address"])
+            .build();
+        address.set_direction(gtk::TextDirection::Ltr);
+        let copy = button(ButtonKind::Outline, "Copy", None);
+        copy.set_valign(gtk::Align::Center);
+        copy.connect_clicked({
+            let address = address.clone();
+            move |copy| {
+                copy.display().clipboard().set_text(&address.text());
+                super::toast_from(copy, "Address copied");
+            }
+        });
+        let lines = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .hexpand(true)
+            .build();
+        lines.append(&text(
+            "Or type its address",
+            &["dl-secondary", "dl-caption"],
+        ));
+        lines.append(&address);
+        let address_box = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["pair-address-box"])
+            .build();
+        address_box.append(&lines);
+        address_box.append(&copy);
+        right.append(&address_box);
+        let nearby = button(ButtonKind::Text, "Pair with a nearby phone instead", None);
+        nearby.set_halign(gtk::Align::Start);
+        nearby.connect_clicked({
+            let (dialog, window) = (dialog.clone(), self.downgrade());
+            move |_| {
+                dialog.close();
+                if let Some(window) = window.upgrade() {
+                    window.show_discovery_dialog(false);
+                }
+            }
+        });
+        right.append(&nearby);
+        right.append(&gtk::Box::builder().vexpand(true).build());
+        let foot = gtk::Box::builder().spacing(12).build();
+        let note = wrapped(
+            "Same Wi-Fi. Nothing leaves your network.",
+            &["dl-secondary", "dl-caption"],
+        );
+        note.set_hexpand(true);
+        note.set_valign(gtk::Align::Center);
+        foot.append(&note);
+        let close = button(ButtonKind::Outline, "Close", None);
+        close.connect_clicked({
+            let dialog = dialog.clone();
+            move |_| {
+                dialog.close();
+            }
+        });
+        foot.append(&close);
+        right.append(&foot);
+
+        let layout = gtk::Box::builder().build();
+        layout.append(&left);
+        layout.append(&right);
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            620.0,
+            adw::LengthUnit::Px,
+        ));
+        narrow.add_setter(
+            &layout,
+            "orientation",
+            Some(&gtk::Orientation::Vertical.to_value()),
+        );
+        let bin = adw::BreakpointBin::builder()
+            .width_request(320)
+            .height_request(280)
+            .child(&layout)
+            .build();
+        bin.add_breakpoint(narrow);
+        dialog.set_child(Some(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .child(&bin)
+                .build(),
+        ));
+
+        // The address follows the code (it comes from the daemon a moment
+        // after the dialog opens).
+        let weak = address.downgrade();
+        glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            let Some(address) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let host = crate::device_links::pairing_qr::current_uri()
+                .and_then(|uri| crate::device_links::pairing_qr::parse_payload(&uri).ok())
+                .and_then(|payload| payload.host);
+            if let Some(host) = host {
+                address.set_label(&host);
+            }
+            glib::ControlFlow::Continue
+        });
+        // Closing withdraws the code, so none outlives what showed it.
+        let daemon = daemon.clone();
+        dialog.connect_closed(move |_| stop_welcome(&daemon, &stopped));
         dialog.present(Some(self));
     }
 }
@@ -1225,7 +1245,7 @@ mod welcome_tests {
     #[test]
     fn the_welcome_says_where_to_get_the_phone_app() {
         assert_eq!(INSTALL_ADDRESS, "github.com/derpx06/DeskLink/releases");
-        assert!(WELCOME_HELP.contains("scan this code"));
+        assert!(WELCOME_BODY.contains("scan the code"));
     }
 
     /// A nearby phone's line says what it is and, once a request went
@@ -1250,31 +1270,28 @@ mod welcome_tests {
     }
 
     /// The steps beside the code say only what the phone and the QR flow
-    /// do (the phone's scan screen; "nothing to type or compare" is
-    /// `pairing_qr`'s own contract).
+    /// do (the phone's scan screen; "finishes by itself" is `pairing_qr`'s
+    /// own contract: nothing to type or compare).
     #[test]
-    fn the_welcome_steps_are_the_three_plain_ones() {
+    fn the_pairing_steps_are_the_three_plain_ones() {
         assert_eq!(
-            WELCOME_STEPS,
+            PAIR_STEPS,
             [
-                (
-                    "Open DeskLink on your device",
-                    "On the same Wi-Fi as this computer."
-                ),
-                ("Scan this code", "Point the device's camera at it."),
-                ("Pairing finishes by itself", "Nothing to type or compare."),
+                "Open DeskLink on your phone",
+                "Tap Pair, then Scan the code",
+                "Pairing finishes by itself",
             ]
         );
-        for (title, detail) in WELCOME_STEPS {
-            super::super::onboarding::assert_plain(&format!("{title} {detail}"));
+        for step in PAIR_STEPS {
+            super::super::onboarding::assert_plain(step);
         }
     }
 
-    /// The page a person with no phone sees: header title, steps, the code
-    /// in its panel with the wait, the install line with its copy button,
-    /// pairing by code, and the name phones see. The steps go when compact.
+    /// The first page (the board's "3 Pair your first device"): the serif
+    /// line, the sentence, the two buttons and what DeskLink is doing. No
+    /// code is made until the pairing dialog is shown.
     #[test]
-    fn the_welcome_page_has_its_parts() {
+    fn the_first_page_has_its_parts() {
         crate::test_display::run(|| {
             let resources = crate::load_resources().expect("the bundled resources");
             gtk::gio::resources_register(&resources);
@@ -1282,7 +1299,7 @@ mod welcome_tests {
                 .application_id("derx06.desklink.com.test")
                 .build();
             let window = DesklinkWindow::new(&app);
-            let (daemon, _commands) = DaemonHandle::detached();
+            let (daemon, commands) = DaemonHandle::detached();
             let stopped = welcome_page(&window, &daemon);
             let body = window.imp().welcome_body.get();
             let all = super::super::named_widgets(body.upcast_ref(), "");
@@ -1301,31 +1318,31 @@ mod welcome_tests {
                 })
                 .collect();
             for expected in [
-                WELCOME_TITLE,
-                WELCOME_HELP,
-                "Scan this code",
-                "Waiting for a device…",
-                INSTALL_ADDRESS,
+                "Pair your first device.",
+                WELCOME_BODY,
                 "Show pairing code",
-                "Visible as",
+                "Get the phone app",
+                "LOOKING FOR NEARBY DEVICES\u{2026}",
             ] {
                 assert!(
                     texts.iter().any(|text| text == expected),
                     "{expected}: {texts:?}"
                 );
             }
-            assert_eq!(
-                super::super::named_widgets(body.upcast_ref(), "welcome-steps").len(),
-                1
-            );
-            let panel = all
+            let filled = all
                 .iter()
-                .find(|widget| widget.has_css_class("pair-panel"))
-                .expect("the code's panel");
-            assert!(panel.has_css_class("pair-panel") && !panel.has_css_class("qr-card"));
+                .filter(|widget| widget.has_css_class("dl-btn-primary"))
+                .count();
+            assert_eq!(filled, 1, "one filled button");
             assert!(
-                all.iter().any(|widget| widget.has_css_class("qr-card")),
-                "the code's white square"
+                !all.iter().any(|widget| widget.has_css_class("qr-card")),
+                "the code is in the dialog, not on the page"
+            );
+            assert!(
+                !commands
+                    .try_iter()
+                    .any(|command| matches!(command, DaemonCommand::StartQrPairing)),
+                "no code is made until the dialog is shown"
             );
             stop_welcome(&daemon, &stopped);
             assert!(stopped.get());
@@ -1342,66 +1359,6 @@ mod welcome_tests {
             assert_eq!(label.direction(), gtk::TextDirection::Ltr);
             assert_eq!(label.label(), "482 913");
             assert!(label.has_css_class("pairing-code"));
-        });
-    }
-
-    /// The code is what the welcome page is for: when compact or at large
-    /// text the steps give way to the sentence and the code comes first;
-    /// side by side the steps show, the words first. (Applied by
-    /// `apply_layout`, also after the page is built.)
-    #[test]
-    fn the_welcome_keeps_the_code_in_view_when_compact_or_large() {
-        crate::test_display::run(|| {
-            let resources = crate::load_resources().expect("the bundled resources");
-            gtk::gio::resources_register(&resources);
-            let app = adw::Application::builder()
-                .application_id("derx06.desklink.com.test")
-                .build();
-            let window = DesklinkWindow::new(&app);
-            let (daemon, _commands) = DaemonHandle::detached();
-            let _stopped = welcome_page(&window, &daemon);
-            let body = window.imp().welcome_body.get();
-            let find = |name: &str| {
-                super::super::named_widgets(body.upcast_ref(), name)
-                    .into_iter()
-                    .next()
-                    .unwrap_or_else(|| panic!("{name}"))
-            };
-            let code_first = || {
-                find("welcome-layout")
-                    .downcast::<gtk::FlowBox>()
-                    .unwrap()
-                    .child_at_index(0)
-                    .and_then(|child| child.child())
-                    .is_some_and(|inner| inner.widget_name() == "welcome-side")
-            };
-            let settings = gtk::Settings::default().expect("settings");
-            let before = settings.gtk_font_name();
-            settings.set_gtk_font_name(Some("Sans 10"));
-            window.imp().narrow.set(false);
-            window.imp().compact.set(false);
-            window.apply_layout();
-            assert!(find("welcome-steps").get_visible() && !find("welcome-help").get_visible());
-            assert!(!code_first(), "side by side: the words first");
-
-            window.imp().compact.set(true);
-            window.apply_layout();
-            assert!(
-                !find("welcome-steps").get_visible(),
-                "no steps when compact"
-            );
-            assert!(find("welcome-help").get_visible());
-            assert!(code_first(), "the code first when stacked");
-
-            window.imp().compact.set(false);
-            settings.set_gtk_font_name(Some("Sans 28"));
-            window.apply_layout();
-            let steps_visible = find("welcome-steps").get_visible();
-            let code_at_large = code_first();
-            settings.set_gtk_font_name(before.as_deref());
-            assert!(!steps_visible, "no steps at large text");
-            assert!(code_at_large, "the code first at large text");
-            window.close();
         });
     }
 }

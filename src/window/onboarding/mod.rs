@@ -19,27 +19,28 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
-use super::ui_kit::{button, icon_square, status_pill, ButtonKind, Status, Tone};
+use super::ui_kit::{button, icon_square, ButtonKind, Status, Tone};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::platform::{Check, Distro, Level};
 use crate::shell_dbus::ExtensionStatus;
 
 mod draw;
 mod scenes;
+mod setup;
 mod steps;
 use scenes::*;
+pub(super) use setup::{show_dialog as show_setup_dialog, SetupView};
+#[cfg(test)]
+pub(super) use steps::SETUP_TITLE;
 
 // What the rest of the module's parent uses (everything else stays inside).
-pub(super) use draw::{picture, Kind};
-#[cfg(test)]
-pub(super) use steps::GLANCE_START;
+pub(super) use draw::picture;
 pub(super) use steps::{
     go, key_nav, next_label, segment_count, setup_rows, show_on_start, step_title, DeskPage, Fix,
     Nav, SetupFacts, SetupRow, Step, ALL_SET_AROUND, ALL_SET_BODY, ALL_SET_KICKER, ALL_SET_PAIR,
-    ALL_SET_REPLAY, ALL_SET_SETTINGS, ALL_SET_TITLE, DESKTOP_KEYS, DESKTOP_TOUR, GLANCE_FOOTER,
-    GLANCE_KICKER, GLANCE_LINES, GLANCE_STEPS, GLANCE_STEPS_TITLE, GLANCE_TITLE, LAST, LOOK_BODY,
-    LOOK_KICKER, LOOK_TITLE, ORDER, PRIVACY_BODY, PRIVACY_KICKER, PRIVACY_TITLE, SETUP, SETUP_BODY,
-    SETUP_KICKER, SETUP_TITLE, TOUR,
+    ALL_SET_REPLAY, ALL_SET_SETTINGS, ALL_SET_TITLE, DESKTOP_KEYS, DESKTOP_TOUR, GLANCE_BODY,
+    GLANCE_PAIR, GLANCE_START, GLANCE_TITLE, LAST, LOOK_BODY, LOOK_KICKER, LOOK_TITLE, ORDER,
+    PRIVACY_BODY, PRIVACY_KICKER, PRIVACY_TITLE, SETUP, TOUR,
 };
 
 /// How the tour was left: by Done or Skip, or by one of the three buttons of
@@ -109,8 +110,7 @@ pub(super) struct Onboarding {
     brand_name: gtk::Label,
     /// The window is under [`TIGHT_WIDTH`]: the name in the header gives way.
     tight: Cell<bool>,
-    setup_body: gtk::Box,
-    daemon: DaemonHandle,
+    pub(super) setup: Rc<SetupView>,
     /// Called once when the person leaves the last step or skips out.
     on_leave: RefCell<Option<LeaveFn>>,
     /// How it was left: only Pair and Done put the pairing page's last step
@@ -118,10 +118,13 @@ pub(super) struct Onboarding {
     pub left_by: Cell<Exit>,
     /// "You're all set": Pair a phone, Open Settings, Take a look around.
     all_set: [gtk::Button; 3],
+    /// The welcome's own buttons and page dots (the bottom bar and the
+    /// header's progress give way to them on that page).
+    welcome: Welcome,
+    bottom: gtk::Box,
+    progress: adw::Clamp,
     /// Set when it is torn down: the setup poll stops.
     closed: Rc<Cell<bool>>,
-    /// The latest setup poll: an older one (an earlier Check again) stops.
-    poll: Cell<u64>,
 }
 
 /// Below this width (px) the window is "tight": the stage is at its smallest.
@@ -221,19 +224,29 @@ impl Onboarding {
                 point.add_setter(object, property, Some(&value));
             }
         };
-        let setup_body = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
         let mut scenes = Vec::new();
         let mut all_set = None;
+        let mut welcome = None;
+        // "Do this later" and Continue go on to the next step.
+        type Hook = Rc<RefCell<Option<Box<dyn Fn()>>>>;
+        let go_on: Hook = Rc::new(RefCell::new(None));
+        let setup_view = SetupView::new(daemon, "Continue", {
+            let go_on = go_on.clone();
+            move || {
+                if let Some(go) = go_on.borrow().as_ref() {
+                    go();
+                }
+            }
+        });
         for (index, step) in ORDER.iter().enumerate() {
             let (outer, card) = stage_card();
             scenes.push(card.clone());
             let name = index.to_string();
             match *step {
                 Step::Glance => {
-                    stack.add_named(&glance_page(&narrow_set, &outer), Some(&name));
+                    let page = glance_page(&narrow_set);
+                    stack.add_named(&page.page, Some(&name));
+                    welcome = Some(page);
                 }
                 Step::Shared(i) => {
                     let page = &TOUR[i];
@@ -264,13 +277,13 @@ impl Onboarding {
                     stack.add_named(&tour_layout(&narrow_set, &outer, &words), Some(&name));
                 }
                 Step::Setup => {
-                    let setup_box = gtk::Box::builder()
-                        .orientation(gtk::Orientation::Vertical)
-                        .spacing(24)
-                        .build();
-                    setup_box.append(&words_box(SETUP_KICKER, SETUP_TITLE, SETUP_BODY));
-                    setup_box.append(&setup_body);
-                    stack.add_named(&setup_box, Some(&name));
+                    let view = setup_view.clone();
+                    narrow_set(
+                        view.root.upcast_ref(),
+                        "orientation",
+                        gtk::Orientation::Vertical.to_value(),
+                    );
+                    stack.add_named(&view.root, Some(&name));
                 }
                 Step::AllSet => {
                     let (page, buttons) = all_set_page(&narrow_set, &outer);
@@ -280,6 +293,7 @@ impl Onboarding {
             }
         }
         let all_set = all_set.expect("the last step");
+        let welcome = welcome.expect("the welcome");
 
         let titles: Vec<&str> = ORDER
             .iter()
@@ -414,14 +428,23 @@ impl Onboarding {
             size,
             tight: Cell::new(false),
             brand_name: name.clone(),
-            setup_body,
-            daemon: daemon.clone(),
+            setup: setup_view,
             on_leave: RefCell::new(Some(Box::new(on_leave))),
             left_by: Cell::new(Exit::Done),
             all_set,
+            welcome,
+            bottom: bar,
+            progress,
             closed: Rc::new(Cell::new(false)),
-            poll: Cell::new(0),
         });
+        {
+            let weak = Rc::downgrade(&this);
+            *go_on.borrow_mut() = Some(Box::new(move || {
+                if let Some(this) = weak.upgrade() {
+                    this.apply(Nav::Next);
+                }
+            }));
+        }
 
         let weak = Rc::downgrade(&this);
         let act = move |nav: Nav| {
@@ -476,6 +499,30 @@ impl Onboarding {
             }
         });
         this.root.add_controller(keys);
+        this.welcome.pair.connect_clicked({
+            let weak = Rc::downgrade(&this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.leave_with(Exit::Pair);
+                }
+            }
+        });
+        this.welcome.tour.connect_clicked({
+            let weak = Rc::downgrade(&this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.show(1);
+                }
+            }
+        });
+        for (dot, step) in this.welcome.dots.iter().zip([0, 1, SETUP]) {
+            let weak = Rc::downgrade(&this);
+            dot.connect_clicked(move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.show(step);
+                }
+            });
+        }
         for (button, exit) in this
             .all_set
             .iter()
@@ -561,7 +608,7 @@ impl Onboarding {
         self.step.set(step);
         self.draw_scene();
         if step == SETUP {
-            self.fill_setup();
+            self.setup.refresh();
         }
         self.stack.set_visible_child_name(&step.to_string());
         for (index, segment) in self.segments.iter().enumerate() {
@@ -572,6 +619,9 @@ impl Onboarding {
             }
             segment.update_state(&[gtk::accessible::State::Selected(Some(index == step))]);
         }
+        // The welcome has its own two buttons and its page dots.
+        self.bottom.set_visible(step > 0);
+        self.progress.set_visible(step > 0);
         self.back.set_visible(step > 0);
         self.skip.set_visible(step < SETUP);
         let words = next_label(step, self.for_pairing);
@@ -584,268 +634,13 @@ impl Onboarding {
         );
         self.next
             .update_property(&[gtk::accessible::Property::Description(&where_)]);
-        // "You're all set" has its own three buttons instead of Next.
-        self.next.set_visible(step < LAST);
+        // "You're all set" and the setup have their own buttons instead of Next.
+        self.next.set_visible(step < SETUP);
         if step == LAST {
             self.all_set[0].grab_focus();
         } else {
             self.next.grab_focus();
         }
-    }
-
-    /// "Set up this computer": the probe's answer as rows, or "Checking…"
-    /// until it comes. The probe runs again each time the step is shown.
-    fn fill_setup(self: &Rc<Self>) {
-        let before = crate::platform::generation();
-        // Tests fake the report and never probe the session they run in.
-        if !cfg!(test) {
-            crate::platform::refresh();
-        }
-        self.draw_setup(false);
-        let ticket = self.poll.get() + 1;
-        self.poll.set(ticket);
-        let started = std::time::Instant::now();
-        let weak = Rc::downgrade(self);
-        let closed = self.closed.clone();
-        glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
-            let Some(this) = weak
-                .upgrade()
-                .filter(|this| !closed.get() && this.poll.get() == ticket)
-            else {
-                return glib::ControlFlow::Break;
-            };
-            if crate::platform::generation() > before {
-                this.draw_setup(false);
-                glib::ControlFlow::Break
-            } else if started.elapsed() > std::time::Duration::from_secs(20) {
-                this.draw_setup(true);
-                glib::ControlFlow::Break
-            } else {
-                glib::ControlFlow::Continue
-            }
-        });
-    }
-
-    /// Which setup control has the keyboard focus: its row's id, or
-    /// "check-again"; `None` when the focus is elsewhere.
-    fn setup_focus(&self) -> Option<String> {
-        let focus = self.root.root().and_then(|root| root.focus())?;
-        if !focus.is_ancestor(&self.setup_body) {
-            return None;
-        }
-        if focus.widget_name() == "check-again" {
-            return Some("check-again".into());
-        }
-        focus
-            .ancestor(gtk::ListBoxRow::static_type())
-            .map(|row| row.widget_name().to_string())
-    }
-
-    /// Puts the focus back on the control `id` had before a redraw.
-    fn restore_setup_focus(&self, id: &str) {
-        let Some(holder) = super::named_widgets(self.setup_body.upcast_ref(), id)
-            .into_iter()
-            .next()
-        else {
-            return;
-        };
-        let control = super::named_widgets(&holder, "")
-            .into_iter()
-            .find(|widget| widget.is::<gtk::Button>() || widget.is::<gtk::Switch>());
-        if let Some(control) = control {
-            control.grab_focus();
-        }
-    }
-
-    fn draw_setup(self: &Rc<Self>, gave_up: bool) {
-        // Redrawn in place of the old rows: the focus goes back to the same
-        // row's control, not to the window.
-        let focused = self.setup_focus();
-        self.fill_setup_rows(gave_up);
-        if let Some(id) = focused {
-            self.restore_setup_focus(&id);
-        }
-    }
-
-    fn fill_setup_rows(self: &Rc<Self>, gave_up: bool) {
-        let body = &self.setup_body;
-        while let Some(child) = body.first_child() {
-            body.remove(&child);
-        }
-        let Some((checks, start_at_login, extension)) = real_facts() else {
-            body.append(
-                &gtk::Label::builder()
-                    .label(if gave_up {
-                        "DeskLink could not check this computer in time. You can go on, and \
-                         see the full list later in Settings, Advanced, System check."
-                    } else {
-                        "Checking this computer…"
-                    })
-                    .wrap(true)
-                    .xalign(0.0)
-                    .css_classes(["dl-secondary"])
-                    .accessible_role(gtk::AccessibleRole::Status)
-                    .build(),
-            );
-            return;
-        };
-        let rows = setup_rows(&SetupFacts {
-            checks: &checks,
-            start_at_login,
-            extension,
-            gnome: gnome(),
-            distro: crate::platform::distro(),
-        });
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["dl-row-group", "ob-setup"])
-            .build();
-        for row in &rows {
-            list.append(&self.setup_row(row));
-        }
-        body.append(&list);
-        let again = button(
-            ButtonKind::Text,
-            "Check again",
-            Some("desklink-refresh-symbolic"),
-        );
-        again.set_halign(gtk::Align::Start);
-        again.set_widget_name("check-again");
-        let weak = Rc::downgrade(self);
-        again.connect_clicked(move |_| {
-            if let Some(this) = weak.upgrade() {
-                this.fill_setup();
-            }
-        });
-        body.append(&again);
-    }
-
-    fn setup_row(self: &Rc<Self>, row: &SetupRow) -> gtk::ListBoxRow {
-        let line = gtk::Box::builder().spacing(12).build();
-        let title = label(row.title, &["ob-row-title"]);
-        title.set_hexpand(true);
-        title.set_valign(gtk::Align::Center);
-        line.append(&title);
-        let pill = status_pill(row.status, row.status_words);
-        pill.set_valign(gtk::Align::Center);
-        line.append(&pill);
-        let text = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(4)
-            .hexpand(true)
-            .build();
-        text.append(&line);
-        let detail = label(&row.detail, &["dl-secondary"]);
-        // Copied with the mouse (install commands), never a Tab stop.
-        detail.set_selectable(true);
-        detail.set_focusable(false);
-        text.append(&detail);
-        if let Some(action) = self.fix_widget(row) {
-            action.set_halign(gtk::Align::Start);
-            action.set_margin_top(6);
-            text.append(&action);
-        }
-        let icon = icon_square(
-            row.icon,
-            match row.status {
-                Status::Ok => Tone::Success,
-                Status::Warn => Tone::Warn,
-                Status::Err => Tone::Error,
-                _ => Tone::Neutral,
-            },
-        );
-        icon.set_valign(gtk::Align::Start);
-        let content = gtk::Box::builder()
-            .spacing(12)
-            .css_classes(["ob-row"])
-            .build();
-        content.append(&icon);
-        content.append(&text);
-        let list_row = gtk::ListBoxRow::builder()
-            .activatable(false)
-            .focusable(false)
-            .child(&content)
-            .build();
-        list_row.set_widget_name(row.id);
-        list_row.update_property(&[gtk::accessible::Property::Label(&format!(
-            "{}: {}",
-            row.title, row.status_words
-        ))]);
-        list_row
-    }
-
-    fn fix_widget(self: &Rc<Self>, row: &SetupRow) -> Option<gtk::Widget> {
-        let weak = Rc::downgrade(self);
-        let redraw = move || {
-            if let Some(this) = weak.upgrade() {
-                this.draw_setup(false);
-            }
-        };
-        Some(match &row.fix {
-            Fix::None => return None,
-            Fix::Switch(on) => {
-                let switch = gtk::Switch::builder()
-                    .active(*on)
-                    .valign(gtk::Align::Center)
-                    .build();
-                switch.update_property(&[gtk::accessible::Property::Label("Start at login")]);
-                let holder = gtk::Box::builder().spacing(12).build();
-                holder.append(&switch);
-                holder.append(&label("Start DeskLink when I log in", &["dl-label"]));
-                let daemon = self.daemon.clone();
-                switch.connect_active_notify(move |switch| {
-                    daemon.send(DaemonCommand::SetStartAtLogin(switch.is_active()));
-                    // The settings change on the daemon thread; redraw after.
-                    let redraw = redraw.clone();
-                    glib::timeout_add_local_once(std::time::Duration::from_millis(300), redraw);
-                });
-                holder.upcast()
-            }
-            Fix::TestNotification => {
-                let test = button(ButtonKind::Tonal, "Send a test", None);
-                test.connect_clicked(|button| {
-                    let Some(app) = gio::Application::default().filter(|app| app.is_registered())
-                    else {
-                        super::toast_from(button, "Could not send a test notification");
-                        return;
-                    };
-                    let notification = gio::Notification::new("DeskLink can show notifications");
-                    notification
-                        .set_body(Some("Your device's notifications will appear like this."));
-                    app.send_notification(Some("onboarding-test"), &notification);
-                    super::toast_from(button, "Test notification sent");
-                });
-                test.upcast()
-            }
-            Fix::TurnOnExtension => {
-                let on = button(ButtonKind::Tonal, "Turn on", None);
-                on.update_property(&[gtk::accessible::Property::Label("Turn on the top bar menu")]);
-                on.connect_clicked(move |button| {
-                    crate::window::turn_on_top_bar_menu(button);
-                    redraw();
-                });
-                on.upcast()
-            }
-            Fix::LogOut => {
-                let out = button(ButtonKind::Tonal, "Log out…", None);
-                out.set_tooltip_text(Some("GNOME asks you to confirm"));
-                out.connect_clicked(|_| crate::shell_dbus::log_out());
-                out.upcast()
-            }
-            Fix::Copy(command) => {
-                let copy = button(
-                    ButtonKind::Tonal,
-                    "Copy command",
-                    Some("desklink-content-copy-symbolic"),
-                );
-                let command = command.clone();
-                copy.connect_clicked(move |button| {
-                    button.display().clipboard().set_text(&command);
-                    super::toast_from(button, "Command copied");
-                });
-                copy.upcast()
-            }
-        })
     }
 }
 
@@ -861,6 +656,7 @@ impl std::fmt::Debug for Onboarding {
 impl Drop for Onboarding {
     fn drop(&mut self) {
         self.closed.set(true);
+        self.setup.closed.set(true);
     }
 }
 

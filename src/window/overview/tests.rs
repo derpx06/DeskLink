@@ -200,7 +200,11 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
             let band = hero(&daemon, device, false, 1200);
             let root = band.upcast_ref::<gtk::Widget>().clone();
             let (words, _) = words_and(&root, "");
-            let reach = words.iter().filter(|w| w.contains("Can't reach")).count();
+            // The card's serif title (markup) says it; the mono line above is capitals.
+            let reach = words
+                .iter()
+                .filter(|w| w.contains("Can't reach") || w.contains("Can&apos;t reach"))
+                .count();
             let retries = named_widgets(&root, "hero-reconnect").len();
             (root, words, reach, retries)
         };
@@ -212,8 +216,8 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
             named_widgets(&root, "hero-actions").is_empty(),
             "no greyed Send files and Send clipboard: nothing to send them to"
         );
-        let (_, stale) = words_and(&root, "dl-stale");
-        assert_eq!(stale.len(), 2, "the ring and its percent");
+        // The board's away card shows no battery at all: nothing reads as live.
+        assert!(words_and(&root, "dl-stale").1.is_empty());
         // The device card draws its preview (not an icon): a tablet as one.
         let shape = |device: &DeviceView| preview::shape_of(&device.device_type);
         assert_eq!(shape(&device), preview::Shape::Tablet);

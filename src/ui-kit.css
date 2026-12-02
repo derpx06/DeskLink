@@ -279,6 +279,17 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
   color: @dl_text_dim;
 }
 .dl-empty-circle image { -gtk-icon-size: 28px; }
+/* The page empty states (the board's six cards): the tile is the accent at a low
+   alpha over the surface, so it follows the accent, the theme and light/dark. */
+.dl-empty-tile {
+  min-width: 84px;
+  min-height: 84px;
+  border-radius: 24px;
+  background-color: mix(@dl_surface, @dl_accent, 0.14);
+  color: @dl_accent_text;
+  box-shadow: 0 0 56px alpha(@dl_accent, 0.2);
+}
+.dl-empty-title.dl-empty-serif { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 2em; line-height: 1.05; letter-spacing: -0.02em; }
 .dl-empty-title { font-size: 1.13em; font-weight: 600; }
 .dl-empty-body { font-size: 0.93em; color: @dl_text_dim; }
 

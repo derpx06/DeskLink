@@ -126,29 +126,13 @@ fn enter_and_arrows_move_and_escape_skips() {
 /// screen and tour say (`OnboardingCopyTest` pins the same lines there).
 #[test]
 fn the_glance_and_tour_match_the_phone() {
-    assert_eq!(GLANCE_KICKER, "Welcome to DeskLink");
+    // The glance is the board's "2 Welcome" (the canvas's copy).
     assert_eq!(GLANCE_TITLE, "Your phone, on your desk.");
     assert_eq!(
-        GLANCE_LINES.map(|(_, line)| line),
-        [
-            "See and control one screen from the other",
-            "Send files, and copy on one, paste on the other",
-            "Phone notifications and terminals on both",
-        ]
+        GLANCE_BODY,
+        "Files, clipboard, screen and terminals, between your devices. Private, on your Wi-Fi."
     );
-    assert_eq!(GLANCE_STEPS_TITLE, "Start in 3 steps");
-    assert_eq!(
-        GLANCE_STEPS,
-        [
-            "Install DeskLink on both",
-            "Pair once with a code",
-            "Done: they connect on their own",
-        ]
-    );
-    assert_eq!(
-        GLANCE_FOOTER,
-        "No account. Only your paired devices can connect."
-    );
+    assert_eq!(GLANCE_PAIR, "Pair a phone");
     assert_eq!(GLANCE_START, "Take the tour");
     let tour: Vec<[&str; 3]> = TOUR
         .iter()
@@ -186,16 +170,8 @@ fn the_words_are_plain() {
         .iter()
         .flat_map(|page| [page.kicker, page.title, page.body])
         .collect();
-    all.extend([SETUP_KICKER, SETUP_TITLE, SETUP_BODY]);
-    all.extend([
-        GLANCE_KICKER,
-        GLANCE_TITLE,
-        GLANCE_STEPS_TITLE,
-        GLANCE_FOOTER,
-        GLANCE_START,
-    ]);
-    all.extend(GLANCE_LINES.map(|(_, line)| line));
-    all.extend(GLANCE_STEPS);
+    all.extend([SETUP_TITLE]);
+    all.extend([GLANCE_TITLE, GLANCE_BODY, GLANCE_PAIR, GLANCE_START]);
     // The computer's own steps (desktop-only) follow the same rules.
     for page in &DESKTOP_TOUR {
         all.extend([page.kicker, page.title, page.body]);
@@ -682,7 +658,7 @@ fn check_again_keeps_the_keyboard_focus() {
         let focus = || gtk::prelude::RootExt::focus(&window);
         before.grab_focus();
         assert_eq!(focus().as_ref(), Some(before.upcast_ref()));
-        let polls = tour.poll.get();
+        let polls = tour.setup.poll.get();
         before.emit_clicked();
         before.emit_clicked();
         let after = find_again();
@@ -693,7 +669,7 @@ fn check_again_keeps_the_keyboard_focus() {
             "the focus followed it"
         );
         // One poll per click; only the newest keeps running.
-        assert_eq!(tour.poll.get(), polls + 2);
+        assert_eq!(tour.setup.poll.get(), polls + 2);
         crate::platform::clear_report_for_tests();
         window.close();
     });

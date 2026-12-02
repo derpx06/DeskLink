@@ -624,7 +624,15 @@ progressbar.thin > trough { background-color: @surface_2; }
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.pair-title { font-size: 3.14em; line-height: 1.05; }
+.pair-title { font-size: 3.14em; line-height: 1.05; letter-spacing: -0.02em; }
+/* The pairing dialog (the board's "4 Pair a device"): the code on a tinted
+   panel, the words and the address beside it. */
+.pair-left { padding: 28px 24px; min-width: 260px; background-image: linear-gradient(160deg, @dl_bg, @dl_accent_container); }
+.pair-right { padding: 30px 30px 26px 30px; }
+.pair-address-box { padding: 14px 16px; border-radius: 24px; background-color: @dl_bg; box-shadow: inset 0 0 0 1px @dl_edge; }
+.pair-address { font-size: 1.14em; font-weight: 500; }
+/* Mono micro-labels: 11 px, capitals, spaced. */
+.dl-micro { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; letter-spacing: 0.1em; color: @dl_text_dim; }
 .pair-subtitle { font-size: 1.07em; color: @dl_text_dim; }
 .pair-step-num {
   min-width: 24px;
@@ -795,6 +803,30 @@ progressbar.thin > trough { background-color: @surface_2; }
   font-weight: 600;
 }
 .ob-body.ob-glance-footer { font-size: 0.93em; }
+/* The welcome (the board's "2 Welcome"): a 64 px serif line, two 52 px
+   buttons, three page dots, and two floating cards of device art. */
+.ob-hero { font-size: 4em; line-height: 1; letter-spacing: -0.03em; }
+.dl-btn.ob-big { min-height: 52px; padding: 0 30px; border-radius: 24px; font-size: 1.07em; font-weight: 600; }
+.ob-dot-button { min-height: 24px; min-width: 0; padding: 0 2px; border: none; background: none; box-shadow: none; border-radius: 8px; }
+.ob-dot { min-width: 6px; min-height: 6px; border-radius: 3px; background-color: @dl_outline; }
+.ob-dot.on { min-width: 22px; background-color: @dl_accent; }
+.ob-art-card {
+  padding: 14px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  box-shadow: 0 30px 60px alpha(@dl_accent, 0.18), inset 0 0 0 1px @dl_edge;
+}
+.ob-art-bar { min-height: 8px; border-radius: 3px; background-color: @dl_accent_container; }
+.ob-art-hero { border-radius: 16px; background-image: linear-gradient(155deg, @dl_accent_fill, @dl_accent); }
+.ob-art-chip { border-radius: 8px; background-color: @dl_surface_2; }
+.ob-art-phone {
+  padding: 9px;
+  border-radius: 24px;
+  background-color: @dl_inverse;
+  box-shadow: 0 34px 64px alpha(@dl_text, 0.3);
+}
+.ob-art-screen { padding: 16px 12px; border-radius: 24px; background-color: @dl_bg; }
+.ob-art-name { font-size: 1.43em; letter-spacing: -0.02em; }
 /* Get started. */
 .dl-guide { margin: 4px 16px 24px 16px; }
 .dl-guide-not-now { margin-top: 4px; font-weight: 500; color: @dl_accent_text; }
@@ -837,8 +869,20 @@ progressbar.thin > trough { background-color: @surface_2; }
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
+/* Setup (the board's "5 Setup"): the ring and words on the start side, one
+   row a step on the other. Every colour is the accent's or a token. */
+.ob-setup-left { padding: 28px 24px; border-radius: 24px; background-color: @dl_surface_2; }
+.ob-setup-ring { color: @dl_accent_text; }
+.ob-setup-right { padding: 20px 4px; }
+.ob-setup-list { border-radius: 24px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.ob-setup { background: none; }
+.ob-setup > row { background: none; border-top: 1px solid @dl_hairline; }
+.ob-setup > row:first-child { border-top: none; }
+.ob-chip { padding: 3px 12px; border-radius: 999px; font-size: 0.86em; font-weight: 600; }
+.ob-chip.ok { background-color: mix(@dl_surface, @dl_accent, 0.14); color: @dl_accent_text; }
+.ob-chip.err { background-color: @dl_error_container; color: @dl_on_error_container; }
 /* Setup rows. */
-.ob-setup .ob-row { padding: 14px 16px; }
+.ob-setup .ob-row { padding: 16px 18px; }
 .ob-row-title { font-weight: 600; }
 
 /* Unavailable but listed (window/requirements.rs): looks disabled, stays
@@ -873,3 +917,30 @@ row.dl-update-note .subtitle { font-size: 0.87em; }
 .remote-window headerbar button.stage-sound { border-radius: 999px; min-width: 0; padding: 0 12px; font-size: 0.86em; font-weight: 600; background-color: alpha(@dl_on_stage, 0.08); }
 .remote-window .phone-screen { background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.10), transparent 70%); }
 .remote-window .floating-toolbar { padding: 6px 12px; border-radius: 28px; }
+
+/* System check (the board's "SystemCheck"): a ring, rows with a dot, words, an
+   action and a chip. Colours are the accent's, a neutral, or the error's. */
+.sc-ring { color: @dl_accent_text; }
+.sc-list { background-color: @dl_bg; border-radius: 24px; }
+.sc-list > row { background: none; border-top: 1px solid @dl_hairline; }
+.sc-list > row:first-child { border-top: none; }
+.sc-row { padding: 11px 16px; }
+.sc-title { font-weight: 600; }
+.sc-sub { font-size: 0.9em; }
+.sc-dot { min-width: 8px; min-height: 8px; border-radius: 3px; }
+.sc-dot.ok { background-color: @dl_accent; }
+.sc-dot.limited { background-color: @dl_outline; }
+.sc-dot.missing { background-color: @dl_error; }
+.sc-chip { padding: 3px 10px; border-radius: 12px; font-size: 0.86em; font-weight: 600; }
+.sc-chip.ok { background-color: mix(@dl_surface, @dl_accent, 0.14); color: @dl_accent_text; }
+.sc-chip.limited { background-color: @dl_surface_2; color: @dl_text_dim; }
+.sc-chip.missing { background-color: @dl_error_container; color: @dl_on_error_container; }
+
+/* Offline (the board's "Offline"): the card, the dashed device, dim places. */
+.away { padding: 8px 0; }
+.away-name { color: @dl_text_dim; font-size: 4em; }
+.away-card { padding: 22px; border-radius: 24px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.away-art { min-width: 120px; min-height: 120px; border-radius: 24px; background-color: @dl_surface_2; opacity: 0.8; }
+.away-title { font-size: 2em; line-height: 1.05; letter-spacing: -0.02em; }
+.away-places { opacity: 0.4; }
+.away-place { min-height: 80px; border-radius: 24px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }

@@ -78,6 +78,16 @@ mod tests {
             "shell_dbus/model.rs",
         ];
         const STRINGS: &[&str] = &[
+            // Pairing and the away card speak of the phone: the app being
+            // installed and scanned is the phone's (the board's copy).
+            "Open DeskLink on your phone",
+            "Get the phone app",
+            "turn on again when the phone is back",
+            "lets a phone act without your say",
+            "Your |phone",
+            "Scan this with |your phone",
+            "Can't reach |this phone",
+            "open on the phone. We keep trying",
             "Applies to every paired phone. A call bar",
             "Applies to every paired phone. This computer's players",
             "No phone is connected to make the call.",
