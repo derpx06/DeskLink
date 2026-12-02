@@ -741,7 +741,7 @@ fn build_view(
             let line = gtk::Box::builder().spacing(12).build();
             line.append(
                 &gtk::Image::builder()
-                    .icon_name("desklink-warning-symbolic")
+                    .icon_name("desklink-info-symbolic")
                     .accessible_role(gtk::AccessibleRole::Presentation)
                     .build(),
             );
@@ -1235,3 +1235,47 @@ pub(in crate::window) fn with_icon(row: &impl IsA<adw::ActionRow>, icon: &str) {
 
 #[cfg(test)]
 mod tests;
+
+/// Settings as a searchable `AdwPreferencesDialog` (libadwaita 1.5, the
+/// build floor): one page per section, the same groups and rows the inline
+/// page is built from ([`groups`]), so every setting is in both.
+pub(in crate::window) fn present_dialog(
+    parent: &impl IsA<gtk::Widget>,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) {
+    let settings = crate::device_links::config::app_settings();
+    let glide_status = crate::device_links::glide::status();
+    let sections = groups(daemon, &settings, device, &glide_status, false);
+    let dialog = adw::PreferencesDialog::builder()
+        .title("Settings")
+        .search_enabled(true)
+        .content_width(720)
+        .content_height(640)
+        .build();
+    for (index, parts) in sections.iter().enumerate() {
+        if parts.is_empty() {
+            continue;
+        }
+        let page = adw::PreferencesPage::builder()
+            .title(GROUPS[index])
+            .name(tag(index))
+            .icon_name(
+                [
+                    "desklink-device-desktop-symbolic",
+                    "desklink-share-symbolic",
+                    "desklink-mouse-symbolic",
+                    "desklink-lock-symbolic",
+                    "desklink-refresh-symbolic",
+                    "desklink-tune-symbolic",
+                ][index],
+            )
+            .build();
+        for group in parts {
+            group.add_css_class("dl-settings-group");
+            page.add(group);
+        }
+        dialog.add(&page);
+    }
+    dialog.present(Some(parent));
+}

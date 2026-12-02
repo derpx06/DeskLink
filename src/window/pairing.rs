@@ -44,7 +44,7 @@ pub(super) const WELCOME_STEPS: [(&str, &str); 3] = [
 ];
 
 /// The welcome page's heading (the header bar says "Pair a device").
-pub(super) const WELCOME_TITLE: &str = "Pair your device";
+pub(super) const WELCOME_TITLE: &str = "Pair your first device.";
 
 /// Lays the welcome page out: side by side on a wide window, and when
 /// `stacked` (compact or large text) the code first, then the words, the
@@ -364,7 +364,7 @@ impl DesklinkWindow {
             section.append(&frame);
             // The dialog's one serif line, above the code.
             let title =
-                super::ui_kit::serif_title("Scan this with your device.", "dl-dialog-title");
+                super::ui_kit::serif_title("Scan this with |your device.", "dl-dialog-title");
             title.set_halign(gtk::Align::Center);
             title.set_justify(gtk::Justification::Center);
             section.prepend(&title);

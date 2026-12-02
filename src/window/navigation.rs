@@ -329,6 +329,24 @@ impl DesklinkWindow {
         }
         // Earlier names, and the tabs of Notes & Clipboard.
         let (name, tab) = resolve_page(name);
+        // Settings is a searchable dialog (the inline page stays for tests and
+        // for `DESKLINK_INLINE_SETTINGS`, which the debug verbs use).
+        if name == "settings"
+            && !cfg!(test)
+            && std::env::var_os("DESKLINK_INLINE_SETTINGS").is_none()
+            && imp.main_stack.visible_child_name().as_deref() == Some("devices")
+        {
+            if let (Some(daemon), Some(id)) = (self.daemon(), self.selected_id()) {
+                if let Some(device) = self
+                    .known_devices(&daemon)
+                    .into_iter()
+                    .find(|device| device.id == id)
+                {
+                    prefs::present_dialog(self, &daemon, &device);
+                    return true;
+                }
+            }
+        }
         if imp.main_stack.visible_child_name().as_deref() != Some("devices")
             || !PAGES.iter().any(|(page, _, _)| *page == name)
         {
@@ -639,7 +657,10 @@ fn build_splash() -> gtk::Box {
     column.append(&gtk::Box::builder().vexpand(true).build());
     column.append(
         &gtk::Label::builder()
-            .label(format!("Version {}", env!("CARGO_PKG_VERSION")))
+            .label(format!(
+                "VERSION {} · PRIVATE ON YOUR WI-FI",
+                env!("CARGO_PKG_VERSION")
+            ))
             .halign(gtk::Align::Center)
             .margin_bottom(24)
             .css_classes(["dl-mono", "dl-splash-line"])

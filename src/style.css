@@ -430,14 +430,15 @@ banner.dl-banner-host > revealer > widget {
   color: @dl_on_error_container;
   box-shadow: none;
 }
-/* A setup problem is calm: amber, slim, one line of words. */
+/* A setup problem is calm: a plain surface with a hairline, slim, one line. */
 banner.dl-banner-host.calm > revealer > widget {
   padding: 0 4px 0 16px;
-  background-color: @dl_warn_container;
-  color: @dl_on_warn_container;
+  background-color: @dl_surface;
+  color: @dl_text;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
 banner.dl-banner-host.calm > revealer > widget label { font-weight: 500; font-size: 0.93em; }
-banner.dl-banner-host.calm > revealer > widget button { min-height: 32px; color: @dl_on_warn_container; }
+banner.dl-banner-host.calm > revealer > widget button { min-height: 32px; color: @dl_accent_text; }
 banner.dl-banner-host > revealer > widget label { font-weight: 600; }
 banner.dl-banner-host > revealer > widget button {
   min-height: 40px;

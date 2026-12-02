@@ -725,6 +725,15 @@ pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
     )
     .unwrap_or("#3b47d1");
     let text = text.trim_end();
+    // "head |accent words": an explicit accent phrase (the canvas titles).
+    if let Some((head, accent_words)) = text.split_once('|') {
+        label.set_markup(&format!(
+            "{}<i><span foreground=\"{accent}\">{}</span></i>",
+            glib::markup_escape_text(head),
+            glib::markup_escape_text(accent_words)
+        ));
+        return;
+    }
     match text.rsplit_once(' ') {
         Some((head, word)) => label.set_markup(&format!(
             "{} <i><span foreground=\"{accent}\">{}</span></i>",

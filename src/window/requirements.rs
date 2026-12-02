@@ -1043,7 +1043,7 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
                 super::ui_kit::Tone::Accent,
             )
         } else {
-            ("desklink-warning-symbolic", super::ui_kit::Tone::Warn)
+            ("desklink-info-symbolic", super::ui_kit::Tone::Accent)
         };
         let square = super::ui_kit::icon_square(icon, tone);
         square.set_valign(gtk::Align::Start);
@@ -1118,13 +1118,9 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
     list
 }
 
-/// Steps up to which the list is open at first (a first run sees "Allow all
-/// on this computer" and every step, not only the first).
-const OPEN_UP_TO: usize = 3;
-
 thread_local! {
     /// What the person chose for the list (for this run); until then it is
-    /// open for up to [`OPEN_UP_TO`] steps and folded for more.
+    /// folded.
     static FOLDED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
@@ -1134,7 +1130,7 @@ thread_local! {
 pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     let first = needs.first()?;
     // One line: the first step with its own button and how many are left,
-    // and "See all steps" opens the whole list under it (kept across redraws).
+    // and "Show steps" opens the whole list under it (kept across redraws).
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
@@ -1156,7 +1152,7 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
             super::ui_kit::Tone::Accent,
         )
     } else {
-        ("desklink-warning-symbolic", super::ui_kit::Tone::Warn)
+        ("desklink-info-symbolic", super::ui_kit::Tone::Accent)
     };
     // The Setup card's ring: how many steps are left, in the accent.
     let _ = (icon, tone);
@@ -1240,9 +1236,8 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     );
     identity.append(&words);
     head.append(&identity);
-    let folded = FOLDED
-        .with(|cell| cell.get())
-        .unwrap_or(needs.len() > OPEN_UP_TO);
+    // Minimised until the person opens it: the ring, the count and "Show steps".
+    let folded = FOLDED.with(|cell| cell.get()).unwrap_or(true);
     // The list under the line holds the other steps (the first is the line;
     // a phone's ask keeps its Allow / Not now row) and "Allow all".
     let rest = if matches!(first.fix, Fix::AllowAsk(..)) {
@@ -1252,13 +1247,10 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     };
     let allow_all_on = needs.iter().any(|need| need.allow.is_some());
     let has_more = !rest.is_empty() || allow_all_on;
+    let fix_slot: std::cell::RefCell<Option<gtk::Button>> = std::cell::RefCell::new(None);
     let fold = super::ui_kit::button(
         super::ui_kit::ButtonKind::Text,
-        if folded {
-            "See all steps"
-        } else {
-            "Hide steps"
-        },
+        if folded { "Show steps" } else { "Hide steps" },
         None,
     );
     fold.set_valign(gtk::Align::Center);
@@ -1271,6 +1263,9 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         fix.update_property(&[gtk::accessible::Property::Description(&first.title)]);
         let need = first.clone();
         fix.connect_clicked(move |button| run(button, &need));
+        // Folded, the card is only the count and "Show steps".
+        fix.set_visible(!folded || !has_more);
+        fix_slot.replace(Some(fix.clone()));
         actions.append(&fix);
     }
     head.append(&actions);
@@ -1301,11 +1296,10 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         let folded = body.is_visible();
         body.set_visible(!folded);
         FOLDED.with(|cell| cell.set(Some(folded)));
-        fold.set_label(if folded {
-            "See all steps"
-        } else {
-            "Hide steps"
-        });
+        if let Some(fix) = fix_slot.borrow().as_ref() {
+            fix.set_visible(!folded);
+        }
+        fold.set_label(if folded { "Show steps" } else { "Hide steps" });
     });
     Some(card)
 }
@@ -2003,11 +1997,11 @@ mod tests {
 
     /// A first run sees its steps: up to three the list is open under the
     /// line (with "Allow all on this computer"), more are folded behind
-    /// "See all steps" until the person opens them, and a lone step with
+    /// "Show steps" until the person opens them, and a lone step with
     /// nothing to allow is only the line. The first step is the line, not
     /// repeated in the list.
     #[test]
-    fn the_steps_are_open_up_to_three_and_folded_beyond() {
+    fn the_steps_are_folded_until_opened() {
         crate::test_display::run(|| {
             let (daemon, _commands) = DaemonHandle::detached();
             let need = |id: &'static str, allow: bool| Need {
@@ -2029,9 +2023,18 @@ mod tests {
             assert_eq!(one.observe_children().n_items(), 1, "only the line");
             let three = drawn(3, true);
             assert_eq!(three.observe_children().n_items(), 2);
-            assert!(list_shown(&three), "three steps: open");
+            assert!(!list_shown(&three), "three steps: folded at first");
             let five = drawn(5, true);
             assert!(!list_shown(&five), "five steps: folded");
+            // "Show steps" opens the list.
+            let toggle = find(five.upcast_ref(), &|w| {
+                w.downcast_ref::<gtk::Button>()
+                    .is_some_and(|b| b.label().as_deref() == Some("Show steps"))
+            })
+            .and_downcast::<gtk::Button>()
+            .expect("Show steps");
+            toggle.emit_clicked();
+            assert!(list_shown(&five), "opened");
             // Folded, "Allow all" is still one click from the line.
             let body = five.last_child().expect("the list");
             assert!(find(body.upcast_ref(), &|w| w

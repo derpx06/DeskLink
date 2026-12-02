@@ -113,26 +113,25 @@ type Rect4 = (f64, f64, f64, f64);
 
 // ---- The scenes ------------------------------------------------------------------
 
-/// One line, drawn nowhere else: the little DeskLink mark (rounded square in
-/// the accent with a laptop and a phone in it).
-fn mark(cr: &Context, p: &Pal, at: (f64, f64), s: f64, a: f64) {
-    rr(cr, (at.0 - s / 2.0, at.1 - s / 2.0, s, s), s * 0.28);
-    col(cr, p.accent, a);
-    let _ = cr.fill();
-    col(cr, p.on_accent, a);
-    cr.set_line_width(s * 0.055);
-    rr(
-        cr,
-        (at.0 - s * 0.3, at.1 - s * 0.2, s * 0.4, s * 0.3),
-        s * 0.05,
-    );
-    let _ = cr.stroke();
-    rr(
-        cr,
-        (at.0 + s * 0.04, at.1 - s * 0.06, s * 0.22, s * 0.34),
-        s * 0.05,
-    );
-    let _ = cr.fill();
+/// The real DeskLink launcher icon (full colour, from the resources), never a
+/// tinted copy: the same file the app is installed with.
+fn mark(cr: &Context, _p: &Pal, at: (f64, f64), s: f64, a: f64) {
+    use gtk::gdk::prelude::GdkCairoContextExt;
+    let size = (s * 2.0).round() as i32;
+    let Ok(pixbuf) = gtk::gdk_pixbuf::Pixbuf::from_resource_at_scale(
+        "/derx06/desklink/com/icons/scalable/apps/derx06.desklink.com.svg",
+        size,
+        size,
+        true,
+    ) else {
+        return;
+    };
+    let _ = cr.save();
+    cr.translate(at.0 - s / 2.0, at.1 - s / 2.0);
+    cr.scale(s / f64::from(size), s / f64::from(size));
+    cr.set_source_pixbuf(&pixbuf, 0.0, 0.0);
+    let _ = cr.paint_with_alpha(a);
+    let _ = cr.restore();
 }
 
 fn welcome(cr: &Context, p: &Pal, m: Motion) {
