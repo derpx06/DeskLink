@@ -183,13 +183,25 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
     });
     let dialog = crate::application::close_dialog(
         adw::Dialog::builder()
-            .title("System check")
             .content_width(560)
             .content_height(640)
             .build(),
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&adw::Clamp::builder().child(&holder).build())
+            .child(&{
+                let column = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Vertical)
+                    .spacing(12)
+                    .margin_top(12)
+                    .build();
+                // The dialog's one title: serif, as the SystemCheck canvas has it.
+                let title = super::ui_kit::serif_title("System check", "dl-dialog-title");
+                title.set_margin_start(16);
+                title.set_margin_end(16);
+                column.append(&title);
+                column.append(&adw::Clamp::builder().child(&holder).build());
+                column
+            })
             .build(),
     );
     dialog.connect_closed(move |_| closed.set(true));
