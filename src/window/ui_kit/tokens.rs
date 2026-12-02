@@ -223,7 +223,7 @@ pub(crate) fn set_theme(theme: Theme) {
 }
 
 /// The look of the shell when the system look is not in force.
-fn look() -> Theme {
+pub(crate) fn look() -> Theme {
     match theme() {
         Theme::System => Theme::Mango,
         other => other,

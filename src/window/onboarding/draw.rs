@@ -119,7 +119,7 @@ fn mark(cr: &Context, _p: &Pal, at: (f64, f64), s: f64, a: f64) {
     use gtk::gdk::prelude::GdkCairoContextExt;
     let size = (s * 2.0).round() as i32;
     let Ok(pixbuf) = gtk::gdk_pixbuf::Pixbuf::from_resource_at_scale(
-        "/derx06/desklink/com/icons/scalable/apps/derx06.desklink.com.svg",
+        "/derx06/desklink/com/icons/scalable/apps/desklink-mark.svg",
         size,
         size,
         true,

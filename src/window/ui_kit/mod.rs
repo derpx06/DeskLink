@@ -703,6 +703,11 @@ pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
         .build();
     label.update_property(&[gtk::accessible::Property::Level(1)]);
     set_serif_title(&label, text);
+    // Drawn again when shown (an accent change leaves the label as it was).
+    label.connect_map(|label| {
+        let text = label.widget_name().to_string();
+        set_serif_title(label, &text);
+    });
     let weak = label.downgrade();
     adw::StyleManager::default().connect_dark_notify(move |_| {
         if let Some(label) = weak.upgrade() {

@@ -180,14 +180,19 @@ impl Pal {
             term_bg: t("dl_terminal_bg"),
             term_fg: t("dl_terminal_fg"),
             term_prompt: t("dl_terminal_prompt"),
-            tints: [
-                tint("blue"),
-                tint("green"),
-                tint("amber"),
-                tint("pink"),
-                tint("purple"),
-                tint("grey"),
-            ],
+            // Tiles follow the accent and the theme; only green, the meaning of
+            // "linked", keeps its own (the success tokens), and grey is neutral.
+            tints: {
+                let accent = (t("dl_accent_container"), t("dl_on_accent_container"));
+                [
+                    accent,
+                    (t("dl_success_container"), t("dl_success_text")),
+                    accent,
+                    accent,
+                    accent,
+                    tint("grey"),
+                ]
+            },
         }
     }
 

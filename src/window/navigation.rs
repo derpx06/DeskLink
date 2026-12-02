@@ -467,7 +467,7 @@ impl DesklinkWindow {
             .insert_child_after(&bar, Some(&imp.content_back.get()));
         // The app's own icon at the start of every page's header.
         let mark = gtk::Image::builder()
-            .icon_name("derx06.desklink.com")
+            .icon_name("desklink-mark")
             .pixel_size(24)
             .margin_start(8)
             .margin_end(4)
@@ -630,7 +630,7 @@ fn build_splash() -> gtk::Box {
         .build();
     column.append(&gtk::Box::builder().vexpand(true).build());
     let mark = gtk::Image::builder()
-        .icon_name("derx06.desklink.com")
+        .icon_name("desklink-mark")
         .pixel_size(96)
         .halign(gtk::Align::Center)
         .css_classes(["dl-splash-mark"])

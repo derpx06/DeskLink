@@ -244,7 +244,9 @@ fn gather(window: &DesklinkWindow) -> Sources {
 // ── The dialog ────────────────────────────────────────────────────────────
 
 fn section_title(group: Group) -> gtk::Widget {
-    let header = ui_kit::section_header(group.title());
+    // Capitals in the mono face, as the canvas has them ("ACTIONS", "NOTES").
+    let header = ui_kit::section_header(&group.title().to_uppercase());
+    header.add_css_class("dl-palette-group");
     header.set_margin_top(12);
     header.set_margin_bottom(4);
     header.set_margin_start(20);
@@ -442,7 +444,18 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         .spacing(8)
         .css_classes(["dl-palette-head"])
         .build();
-    head.append(&entry);
+    // The search row: the field and an Esc key cap (canvas 15).
+    let top = gtk::Box::builder().spacing(10).build();
+    top.append(&entry);
+    top.append(
+        &gtk::Label::builder()
+            .label("Esc")
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-mono", "dl-palette-esc"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    head.append(&top);
     head.append(&scope);
 
     let order: Rc<RefCell<Vec<(Group, usize)>>> = Rc::default();
@@ -493,7 +506,7 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         .accessible_role(gtk::AccessibleRole::Status)
         .build();
     let hint = gtk::Label::builder()
-        .label("↑↓ move · ↵ open · Esc close")
+        .label("↑↓ move · ↵ run · Esc close")
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dl-secondary"])
         .accessible_role(gtk::AccessibleRole::Presentation)

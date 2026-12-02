@@ -141,6 +141,15 @@ fn the_compiled_resources_hold_every_icon() {
             .is_ok(),
         "the app icon, for a binary that is not installed"
     );
+    assert!(
+        resources
+            .lookup_data(
+                "/derx06/desklink/com/icons/scalable/apps/desklink-mark.svg",
+                gio::ResourceLookupFlags::NONE
+            )
+            .is_ok(),
+        "the glyph-only mark drawn in the app"
+    );
     assert!(resources
         .lookup_data(
             "/derx06/desklink/com/ui-kit.css",

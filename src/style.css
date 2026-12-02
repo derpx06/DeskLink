@@ -79,9 +79,9 @@ window.dl-shell navigation-split-view > widget > .sidebar-pane { background: non
 .dl-panel {
   margin: 10px 10px 10px 0;
   border-radius: 24px;
-  border: 1px solid @dl_hairline;
+  border: none;
   background-color: @dl_panel;
-  box-shadow: inset 1px 1px 0 @dl_panel_hi, 0 10px 30px -20px @dl_panel_shadow;
+  box-shadow: none;
 }
 window.dl-collapsed .dl-panel { margin: 0; border-radius: 0; border: none; box-shadow: none; }
 headerbar.dl-side-header { background: none; box-shadow: none; }
@@ -866,3 +866,10 @@ row.dl-update-note .subtitle { font-size: 0.87em; }
 .dl-splash-line { color: @dl_text_dim; letter-spacing: 0.06em; }
 @keyframes splash-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 .dl-splash-mark { animation: splash-pulse 900ms ease-in-out infinite alternate; }
+
+/* ── Phone screen window (canvas 19): serif name, mono line, Sound pill ─── */
+.remote-window .stage-name { font-size: 1.57em; line-height: 1; letter-spacing: -0.01em; }
+.remote-window .stage-line { font-size: 0.86em; letter-spacing: 1px; color: @dl_on_stage_dim; }
+.remote-window headerbar button.stage-sound { border-radius: 999px; min-width: 0; padding: 0 12px; font-size: 0.86em; font-weight: 600; background-color: alpha(@dl_on_stage, 0.08); }
+.remote-window .phone-screen { background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.10), transparent 70%); }
+.remote-window .floating-toolbar { padding: 6px 12px; border-radius: 28px; }

@@ -348,7 +348,7 @@ impl Onboarding {
             .build();
         brand.append(
             &gtk::Image::builder()
-                .icon_name("derx06.desklink.com")
+                .icon_name("desklink-mark")
                 .pixel_size(24)
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),

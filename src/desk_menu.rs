@@ -189,6 +189,27 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
             ));
         }
     }
+    // The phone's screen here (it still has to agree), as in the top bar.
+    if crate::window::can_send_feature(
+        phone,
+        crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST,
+    ) {
+        menu.push(
+            TrayEntry::action(
+                "Phone screen".to_string(),
+                format!("show-screen:{}", phone.id),
+            )
+            .icon("video-display-symbolic"),
+        );
+    }
+    menu.push(
+        TrayEntry::action("Send files…", format!("send-files:{}", phone.id))
+            .icon("document-send-symbolic"),
+    );
+    menu.push(
+        TrayEntry::action("Clipboard", format!("send-clipboard:{}", phone.id))
+            .icon("edit-paste-symbolic"),
+    );
     menu.push(
         TrayEntry::action(
             format!("Ring {}", crate::peer_words::peer_noun(&phone.device_type)),
@@ -203,27 +224,6 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         )
         .icon("system-lock-screen-symbolic"),
     );
-    menu.push(
-        TrayEntry::action("Send files…", format!("send-files:{}", phone.id))
-            .icon("document-send-symbolic"),
-    );
-    menu.push(
-        TrayEntry::action("Send clipboard", format!("send-clipboard:{}", phone.id))
-            .icon("edit-paste-symbolic"),
-    );
-    // The phone's screen here (it still has to agree), as in the top bar.
-    if crate::window::can_send_feature(
-        phone,
-        crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST,
-    ) {
-        menu.push(
-            TrayEntry::action(
-                format!("Screen of {}…", phone.name),
-                format!("show-screen:{}", phone.id),
-            )
-            .icon("video-display-symbolic"),
-        );
-    }
     if let Some(media) = phone
         .media_status
         .as_ref()

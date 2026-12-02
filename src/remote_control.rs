@@ -241,7 +241,7 @@ pub fn show_remote_control_dialog(
     let held_drag = Rc::new(Cell::new(false));
     // Some phones (ColorOS) black out the status bar in any screen capture, so
     // its essentials — time, battery, charging — are shown here instead.
-    let title = adw::WindowTitle::new("Device Screen", "");
+    let title = StageTitle::new();
     #[cfg(debug_assertions)]
     if let Some((name, line)) = debug_name() {
         title.set_title(&name);
@@ -251,8 +251,10 @@ pub fn show_remote_control_dialog(
     if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
         title.set_title(&view.name);
     }
-    title.set_tooltip_text(Some("Time on the phone, and its battery level"));
-    header.set_title_widget(Some(&title));
+    title
+        .root
+        .set_tooltip_text(Some("Time on the phone, and its battery level"));
+    header.set_title_widget(Some(&title.root));
     // How the phone is connected: local network, direct, or relayed.
     let route = gtk::Label::builder()
         .css_classes(["caption", "dim-label"])
@@ -330,10 +332,15 @@ pub fn show_remote_control_dialog(
     }
     // The phone's sound here while its screen shows (F1): in the header,
     // beside the window's own buttons.
+    let speaker_icon = gtk::Image::from_icon_name("audio-volume-muted-symbolic");
+    let speaker_word = gtk::Label::new(Some("Sound off"));
+    let speaker_face = gtk::Box::builder().spacing(6).build();
+    speaker_face.append(&speaker_icon);
+    speaker_face.append(&speaker_word);
     let speaker = gtk::ToggleButton::builder()
-        .icon_name("audio-volume-muted-symbolic")
+        .child(&speaker_face)
         .tooltip_text("Play the device\u{2019}s sound here")
-        .css_classes(["flat"])
+        .css_classes(["flat", "stage-sound"])
         .build();
     speaker.update_property(&[gtk::accessible::Property::Label(
         "Play the device\u{2019}s sound here",
@@ -342,11 +349,12 @@ pub fn show_remote_control_dialog(
         let (daemon, device) = (daemon.clone(), Rc::clone(&device));
         speaker.connect_toggled(move |speaker| {
             let on = speaker.is_active();
-            speaker.set_icon_name(if on {
+            speaker_icon.set_icon_name(Some(if on {
                 "audio-volume-high-symbolic"
             } else {
                 "audio-volume-muted-symbolic"
-            });
+            }));
+            speaker_word.set_label(if on { "Sound on" } else { "Sound off" });
             daemon.send(DaemonCommand::Sound(
                 device.to_string(),
                 "phone-sound".into(),
@@ -1346,6 +1354,87 @@ fn text_over(px: f64) -> bool {
     let points =
         gtk::pango::FontDescription::from_string(&name).size() as f64 / gtk::pango::SCALE as f64;
     points * f64::from(settings.gtk_xft_dpi()) / 1024.0 / 72.0 > px
+}
+
+/// The header's title: the phone's name in the serif with its last word in
+/// italic, over one mono line (route, time, battery) in capitals. The stage
+/// is always dark, so the accent is the dark theme's.
+#[derive(Clone)]
+struct StageTitle {
+    root: gtk::Box,
+    name: gtk::Label,
+    line: gtk::Label,
+}
+
+struct StageTitleWeak(
+    glib::WeakRef<gtk::Box>,
+    glib::WeakRef<gtk::Label>,
+    glib::WeakRef<gtk::Label>,
+);
+
+impl StageTitleWeak {
+    fn upgrade(&self) -> Option<StageTitle> {
+        Some(StageTitle {
+            root: self.0.upgrade()?,
+            name: self.1.upgrade()?,
+            line: self.2.upgrade()?,
+        })
+    }
+}
+
+impl StageTitle {
+    fn new() -> Self {
+        let name = gtk::Label::builder()
+            .css_classes(["dl-serif", "stage-name"])
+            .accessible_role(gtk::AccessibleRole::Heading)
+            .build();
+        let line = gtk::Label::builder()
+            .css_classes(["dl-mono", "stage-line", "subtitle"])
+            .visible(false)
+            .build();
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        root.append(&name);
+        root.append(&line);
+        let title = Self { root, name, line };
+        title.set_title("Device Screen");
+        title
+    }
+
+    fn set_title(&self, text: &str) {
+        // Kept in the widget's name, as the serif titles do.
+        self.name.set_widget_name(text);
+        let accent = crate::window::ui_kit::tokens::value("dl_accent_text", true, false)
+            .unwrap_or("#a9b4ff");
+        let markup = match text.rsplit_once(' ') {
+            Some((head, word)) => format!(
+                "{} <i><span foreground=\"{accent}\">{}</span></i>",
+                glib::markup_escape_text(head),
+                glib::markup_escape_text(word)
+            ),
+            None => glib::markup_escape_text(text).to_string(),
+        };
+        self.name.set_markup(&markup);
+    }
+
+    fn set_subtitle(&self, text: &str) {
+        self.line.set_label(&text.to_uppercase());
+        self.line.set_visible(!text.is_empty());
+    }
+
+    fn title(&self) -> String {
+        self.name.widget_name().to_string()
+    }
+
+    fn downgrade(&self) -> StageTitleWeak {
+        StageTitleWeak(
+            self.root.downgrade(),
+            self.name.downgrade(),
+            self.line.downgrade(),
+        )
+    }
 }
 
 fn phone_status_line(

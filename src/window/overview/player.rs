@@ -85,15 +85,18 @@ fn open_window(anchor: &gtk::Box, daemon: &DaemonHandle, device: &DeviceView) {
     holder.append(&body);
     let header = adw::HeaderBar::builder()
         .css_classes(["flat"])
-        .title_widget(&adw::WindowTitle::new("Now playing", &device.name))
+        .title_widget(&adw::WindowTitle::new(
+            "Now playing",
+            &format!("ON {}", device.name.to_uppercase()),
+        ))
         .build();
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&holder));
     let window = adw::Window::builder()
         .title("Now playing")
-        .default_width(460)
-        .default_height(700)
+        .default_width(480)
+        .default_height(740)
         .content(&toolbar)
         .css_classes(["dl-player-window"])
         .build();
@@ -133,6 +136,11 @@ fn open_window(anchor: &gtk::Box, daemon: &DaemonHandle, device: &DeviceView) {
                 return gtk::glib::ControlFlow::Break;
             };
             let Some(view) = daemon.devices().into_iter().find(|d| d.id == id) else {
+                // A made-up device (the debug verbs) is not the daemon's.
+                #[cfg(debug_assertions)]
+                if id.starts_with("fake") {
+                    return gtk::glib::ControlFlow::Continue;
+                }
                 window.close();
                 return gtk::glib::ControlFlow::Break;
             };
@@ -191,16 +199,27 @@ pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::B
         .build();
     body.set_widget_name("player");
 
-    let cover = art(280, media.album_art.as_ref());
+    let cover = art(330, media.album_art.as_ref());
     cover.add_css_class("dl-art-big");
     cover.set_halign(gtk::Align::Center);
-    body.append(&cover);
+    // The three bars of the board, moving while it plays.
+    let stage = gtk::Overlay::builder()
+        .child(&cover)
+        .halign(gtk::Align::Center)
+        .build();
+    if media.is_playing {
+        stage.add_overlay(&equaliser());
+    }
+    body.append(&stage);
 
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
         .build();
-    let title = ellipsized(&track_title(media), &["dl-player-title"]);
+    // The last word in italic and the accent (theme and accent follow).
+    let full = track_title(media);
+    let title = ellipsized(&full, &["dl-player-title", "dl-serif"]);
+    crate::window::ui_kit::set_serif_title(&title, &full);
     title.set_xalign(0.5);
     title.set_justify(gtk::Justification::Center);
     title.set_tooltip_text(Some(&track_title(media)));
@@ -285,14 +304,42 @@ pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::B
         body.append(&line);
     }
 
-    let on = text(
-        &format!("Playing on {}", device.name),
-        &["dl-secondary", "caption"],
-    );
-    on.set_halign(gtk::Align::Center);
-    body.append(&on);
-
     Some(body)
+}
+
+/// Three white bars on the cover's corner that rise and fall with the clock.
+fn equaliser() -> gtk::DrawingArea {
+    let bars = gtk::DrawingArea::builder()
+        .content_width(18)
+        .content_height(20)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::End)
+        .margin_start(14)
+        .margin_bottom(14)
+        .can_target(false)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    bars.set_draw_func(|area, cr, _, height| {
+        let c = area.color();
+        cr.set_source_rgba(
+            f64::from(c.red()),
+            f64::from(c.green()),
+            f64::from(c.blue()),
+            f64::from(c.alpha()),
+        );
+        let now = gtk::glib::monotonic_time() as f64 / 1_000_000.0;
+        for (index, period) in [0.9f64, 0.7, 1.1].into_iter().enumerate() {
+            let wave = ((now / period) * std::f64::consts::TAU).sin() * 0.5 + 0.5;
+            let h = 6.0 + 12.0 * wave;
+            cr.rectangle(index as f64 * 7.0, f64::from(height) - h, 4.0, h);
+        }
+        let _ = cr.fill();
+    });
+    bars.add_tick_callback(|bars, _| {
+        bars.queue_draw();
+        gtk::glib::ControlFlow::Continue
+    });
+    bars
 }
 
 #[cfg(test)]
@@ -362,7 +409,6 @@ mod tests {
                 .map(|l| l.label().to_string())
                 .collect();
             assert!(labels.iter().any(|l| l.starts_with("A very long")));
-            assert!(labels.contains(&"Playing on Pixel 9".to_string()));
             assert!(labels.contains(&"1:12".to_string()));
             assert!(labels.contains(&"-3:29".to_string()));
             let tips: Vec<String> = named_widgets(&root, "")

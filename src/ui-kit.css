@@ -770,16 +770,112 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-swatch, .dl-swatch:focus-visible { border-radius: 999px; }
 .dl-art-glow { border-radius: 999px; background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.14), transparent 70%); }
 
-/* The bars (header, the sidebar's footer): a translucent tinted surface with a
- * hairline edge. GTK4 and libadwaita have no backdrop blur, so this is the
- * nearest honest thing: a see-through fill, not a flat one. */
-.dl-page-header {
-  background-color: alpha(@dl_surface, 0.72);
-  box-shadow: inset 0 -1px 0 @dl_hairline;
-}
-.sidebar-footer {
-  background-color: alpha(@dl_surface, 0.5);
-  box-shadow: inset 0 1px 0 @dl_hairline;
-}
+/* The bars are flat: the header is exactly the page's colour and the sidebar's
+ * footer the sidebar's, no tint step and no hairline (the sidebar's own tone
+ * is the only separation). */
+.dl-page-header { background-color: @dl_panel; box-shadow: none; }
+.sidebar-footer { background: none; box-shadow: none; }
 .dl-quick-panel { padding: 16px; border-radius: 16px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
 .dl-quick-title { font-size: 1.57em; line-height: 1; }
+
+/* ── Sidebar (canvas 21): key hints at the rows' ends, the card's chevron ── */
+.nav-key { font-size: 0.86em; color: @dl_text_dim; }
+.navigation-sidebar > row:selected .nav-key { opacity: 0; }
+.dl-card-chevron { color: @dl_text_dim; }
+/* The switcher's rows: the device's art, 44 px tile. */
+.dl-switcher-art { min-width: 44px; min-height: 44px; border-radius: 12px; background-color: alpha(@dl_text, 0.07); }
+.dl-switcher-art.current { background-color: @dl_accent_container; }
+
+/* ── Home bento (canvas 6): one card language, radius 24-28 ─────────────── */
+.dl-device-card {
+  padding: 24px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  background-image: radial-gradient(ellipse at 22% 18%, @dl_card_glow, transparent 62%);
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-device-card .dl-band-name.dl-serif { font-size: 3.14em; }
+.home-widget, .home-notif-card {
+  padding: 8px 4px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.home-widget-head { padding: 8px 16px 0; }
+.home-widget > :not(.home-widget-head) { margin: 0 8px; }
+.home-notif-card > * { margin: 0 12px; }
+.home-widget-title, .home-shelf-title {
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, "DejaVu Serif", serif;
+  font-size: 1.57em;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.dl-end-link, .home-widget .dl-btn-text, .home-notif-card .dl-btn-text { color: @dl_accent_text; font-weight: 600; }
+.dl-quick-panel { padding: 16px 20px 20px; border-radius: 24px; }
+.dl-quick-title { font-size: 1.57em; }
+/* The Quick tiles: rounded squares that share the card's width. */
+.dl-quick-tile.dl-quick-icon {
+  min-height: 84px;
+  border-radius: 24px;
+  background-color: @dl_surface_2;
+  box-shadow: none;
+}
+.dl-quick-tile.dl-quick-icon:hover { background-color: mix(@dl_surface_2, @dl_text, 0.08); }
+.dl-quick-tile.dl-quick-icon.lead { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-quick-tile.dl-quick-icon .dl-tint-square { background: none; box-shadow: none; }
+.dl-quick-tile.dl-quick-icon .dl-tint-square image { -gtk-icon-size: 26px; }
+.cols-12 .dl-quick-tile.dl-quick-icon { min-height: 104px; }
+
+/* ── Now playing window (canvas 18): the theme's own colours, an accent glow ── */
+window.dl-player-window {
+  background-color: @dl_bg;
+  background-image: radial-gradient(ellipse at 50% 0%, alpha(@dl_accent, 0.28), transparent 62%);
+  color: @dl_text;
+}
+.dl-player-window headerbar, .dl-player-window toolbarview { background: none; box-shadow: none; color: @dl_text; }
+.dl-player-window windowtitle .title { font-size: 0.93em; font-weight: 600; }
+.dl-player-window windowtitle .subtitle { font-family: "Geist Mono", monospace; font-size: 0.86em; letter-spacing: 1px; color: @dl_text_faint; }
+.dl-player-window .dl-player { padding: 8px 32px 24px; }
+.dl-player-window .dl-art-big {
+  border-radius: 24px;
+  box-shadow: 0 34px 70px alpha(@dl_accent, 0.35);
+  background-image: linear-gradient(145deg, @dl_accent_container, @dl_accent 75%);
+  color: @dl_on_accent;
+}
+.dl-player-window .dl-player-title { font-size: 2.86em; font-weight: 400; line-height: 1.05; letter-spacing: -0.02em; }
+.dl-player-window .dl-player .dl-secondary { font-size: 1em; }
+.dl-player-window scale.track > trough { background-color: alpha(@dl_text, 0.14); min-height: 5px; }
+.dl-player-window scale.track > trough > highlight { background-color: @dl_accent; }
+.dl-player-window scale.track > trough > slider { background-color: @dl_text; }
+.dl-player-window .dl-big button.play-button {
+  min-width: 68px; min-height: 68px;
+  background-image: none;
+  background-color: @dl_inverse;
+  color: @dl_on_inverse;
+  box-shadow: 0 16px 34px alpha(@dl_accent, 0.3);
+}
+.dl-player-window .dl-big button.play-button image { -gtk-icon-size: 26px; }
+
+/* Tinted marks follow the accent and the theme (never a fixed hue); green is
+ * the one meaning (linked, ok), grey the neutral. */
+.dl-tint-blue, .dl-tint-pink, .dl-tint-amber, .dl-tint-purple,
+.dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
+.dl-tint-green, .dl-tint-square.dl-tint-green { background-color: @dl_success_container; color: @dl_on_success_container; }
+.dl-banner.warn .dl-banner-icon { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+
+/* ── Command palette (canvas 15) ─────────────────────────────────────────── */
+.dl-palette-head { padding: 16px 16px 12px; }
+.dl-palette-head entry, .dl-palette-head searchentry { font-size: 1.43em; background: none; box-shadow: none; }
+.dl-palette-esc { padding: 4px 8px; border-radius: 8px; background-color: @dl_surface_2; color: @dl_text_dim; }
+.dl-palette-group { font-family: "Geist Mono", monospace; font-size: 0.86em; letter-spacing: 1.2px; color: @dl_text_faint; }
+.dl-palette > row { border-radius: 16px; }
+.dl-palette > row:selected { background-color: @dl_accent_container; box-shadow: none; color: @dl_on_accent_container; }
+.dl-palette > row:selected .dl-icon-square { background-color: alpha(@dl_accent, 0.28); color: @dl_on_accent_container; }
+.dl-palette > row:selected label, .dl-palette > row:selected .subtitle { color: @dl_on_accent_container; }
+.dl-palette-foot { font-family: "Geist Mono", monospace; font-size: 0.86em; }
+.dl-palette-foot label { font-family: "Geist Mono", monospace; }
+
