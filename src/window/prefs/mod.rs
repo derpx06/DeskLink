@@ -1279,7 +1279,7 @@ mod tests;
 pub(in crate::window) fn build_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
-) -> adw::PreferencesDialog {
+) -> (adw::PreferencesDialog, Vec<std::rc::Rc<dyn Fn(bool)>>) {
     let settings = crate::device_links::config::app_settings();
     let glide_status = crate::device_links::glide::status();
     let sections = groups(daemon, &settings, device, &glide_status, false);
@@ -1290,6 +1290,7 @@ pub(in crate::window) fn build_dialog(
         .content_height(640)
         .css_classes(["dl-prefs-dialog"])
         .build();
+    let mut folds: Vec<std::rc::Rc<dyn Fn(bool)>> = Vec::new();
     for (index, parts) in sections.iter().enumerate() {
         if parts.is_empty() {
             continue;
@@ -1303,13 +1304,33 @@ pub(in crate::window) fn build_dialog(
             .name(tag(index))
             .icon_name(icon)
             .build();
-        for group in parts {
+        for (at, group) in parts.iter().enumerate() {
             group.add_css_class("dl-settings-group");
             page.add(group);
+            // The first group of a page is open, the rest fold: the page
+            // is a few things to look at, and the rest is a press away.
+            if at > 0 {
+                folds.extend(fold(group));
+            }
         }
         dialog.add(&page);
     }
-    dialog
+    (dialog, folds)
+}
+
+/// Searching opens every folded group, so a result is never behind a closed
+/// one. The search entry exists once the dialog is presented.
+fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<std::rc::Rc<dyn Fn(bool)>>) {
+    for widget in super::named_widgets(dialog.upcast_ref(), "") {
+        if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+            let folds = folds.clone();
+            entry.connect_search_changed(move |entry| {
+                if !entry.text().is_empty() {
+                    folds.iter().for_each(|open| open(true));
+                }
+            });
+        }
+    }
 }
 
 /// The stock "No Results Found" says it in the palette's words. The dialog
@@ -1328,7 +1349,8 @@ pub(in crate::window) fn present_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
-    let dialog = build_dialog(daemon, device);
+    let (dialog, folds) = build_dialog(daemon, device);
     dialog.present(Some(parent));
     say_nothing_matches(&dialog);
+    open_all_on_search(&dialog, folds);
 }

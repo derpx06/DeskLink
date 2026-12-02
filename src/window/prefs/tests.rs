@@ -1340,7 +1340,7 @@ fn settings_dialog_has_a_page_per_section_and_search() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let (daemon, _commands) = DaemonHandle::detached();
-        let dialog = build_dialog(&daemon, &device);
+        let (dialog, _) = build_dialog(&daemon, &device);
         assert!(dialog.is_search_enabled());
         let page = dialog.visible_page().expect("a first page");
         assert!(page.icon_name().is_some(), "{:?}", page.title());
@@ -1373,5 +1373,115 @@ fn settings_dialog_has_a_page_per_section_and_search() {
                 .any(|w| w.has_css_class("dl-icon-square")),
             "an icon tile"
         );
+    });
+}
+
+/// A page opens calm: its first group shows its rows, the others sit behind
+/// a header button, and typing in the search opens every one of them.
+#[test]
+fn settings_pages_open_with_one_group_and_search_opens_the_rest() {
+    crate::test_display::run(|| {
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            "fold-phone".into(),
+            "Pixel 9".into(),
+        );
+        let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
+        let (daemon, _commands) = DaemonHandle::detached();
+        let (dialog, opens) = build_dialog(&daemon, &device);
+        dialog.present(Some(&adw::Window::new()));
+        open_all_on_search(&dialog, opens);
+        let widgets = super::super::named_widgets(dialog.upcast_ref(), "");
+        let folds: Vec<_> = widgets
+            .iter()
+            .filter(|w| w.has_css_class("dl-fold"))
+            .collect();
+        // This device (Appearance, Desktop integration; Your devices when there are some) and Sharing (4).
+        assert!(folds.len() >= 6, "{} fold buttons", folds.len());
+        // A folded group shows a chevron down, an open one a chevron up.
+        let chevrons = |name: &str| {
+            super::super::named_widgets(dialog.upcast_ref(), "")
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Image>())
+                .filter(|image| image.icon_name().is_some_and(|icon| icon == name))
+                .count()
+        };
+        assert_eq!(chevrons("pan-down-symbolic"), folds.len());
+        assert_eq!(chevrons("pan-up-symbolic"), 0);
+        let entry = widgets
+            .iter()
+            .find_map(|w| w.downcast_ref::<gtk::SearchEntry>())
+            .expect("the search entry");
+        entry.set_text("clip");
+        // The entry says it after a pause; without a main loop, send it.
+        entry.emit_by_name::<()>("search-changed", &[]);
+        assert_eq!(chevrons("pan-up-symbolic"), folds.len(), "search opens all");
+        assert_eq!(chevrons("pan-down-symbolic"), 0);
+    });
+}
+
+/// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_settings -- --ignored`
+/// saves the Settings dialog's pages as PNGs, dark and light.
+#[test]
+#[ignore]
+fn shot_settings_dialog() {
+    crate::test_display::run(|| {
+        let Some(dir) = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let display = gtk::gdk::Display::default().expect("a display");
+        for name in ["style.css", "ui-kit.css", "files-ui.css", "wave-c.css", "home.css", "audit-c.css"] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        let palette = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            "shot-phone".into(),
+            "Pixel 9".into(),
+        );
+        let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
+        let (daemon, _commands) = DaemonHandle::detached();
+        let pump = |ms: u64| {
+            for _ in 0..ms / 10 {
+                while glib::MainContext::default().iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        for dark in [true, false] {
+            adw::StyleManager::default().set_color_scheme(if dark {
+                adw::ColorScheme::ForceDark
+            } else {
+                adw::ColorScheme::ForceLight
+            });
+            palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+            let parent = adw::Window::builder().default_width(1100).default_height(860).build();
+            parent.present();
+            let (dialog, folds) = build_dialog(&daemon, &device);
+            dialog.present(Some(&parent));
+            say_nothing_matches(&dialog);
+            open_all_on_search(&dialog, folds);
+            for page in [0, 1, 2] {
+                dialog.set_visible_page_name(&format!("page-{page}"));
+                pump(400);
+                let shown = parent
+                    .renderer()
+                    .zip(Some(gtk::WidgetPaintable::new(Some(&parent))));
+                if let Some((renderer, paintable)) = shown {
+                    let snapshot = gtk::Snapshot::new();
+                    paintable.snapshot(&snapshot, f64::from(parent.width()), f64::from(parent.height()));
+                    if let Some(node) = snapshot.to_node() {
+                        let _ = renderer.render_texture(node, None).save_to_png(dir.join(format!(
+                            "settings-{page}-{}.png",
+                            if dark { "dark" } else { "light" }
+                        )));
+                    }
+                }
+            }
+            dialog.close();
+            parent.close();
+        }
     });
 }

@@ -213,7 +213,7 @@ pub(super) fn phone_keep_awake_row(
         .active(settings.lets_keep_awake(&device.id))
         .build();
     row.set_subtitle(&format!(
-        "{} may turn \"keep awake\" on, lid closed included. A laptop kept awake in a bag gets hot and flattens its battery.",
+        "{} may turn \"keep awake\" on. A laptop kept awake in a bag gets hot.",
         device.name
     ));
     with_icon(&row, "weather-clear-night-symbolic");

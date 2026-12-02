@@ -423,7 +423,7 @@ pub(super) fn about_row() -> adw::ActionRow {
 pub(super) fn keep_awake_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
         .title("Keep this computer awake while a device is connected")
-        .subtitle("Stops this computer going to sleep, even with the lid closed, while a paired device is connected. It sleeps again when the device goes away.")
+        .subtitle("Stays awake, lid closed too, while a device is connected")
         .active(settings.stay_awake)
         .build();
     with_icon(&row, "weather-clear-night-symbolic");
@@ -439,7 +439,7 @@ pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) 
     let row = adw::SwitchRow::builder()
         .title("Start at login")
         .subtitle(crate::platform::note("autostart").map_or_else(
-            || glib::GString::from("Opens DeskLink in the background when you log in, so your device can reach this computer"),
+            || glib::GString::from("Opens in the background so your devices can reach this computer"),
             esc,
         ))
         .subtitle_lines(0)

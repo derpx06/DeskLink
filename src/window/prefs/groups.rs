@@ -13,6 +13,68 @@ pub(super) fn group(title: &str) -> adw::PreferencesGroup {
         .build()
 }
 
+/// Folds `group` so a page opens calm: the rows hide behind a header button
+/// ("4 settings" and a chevron) until it is pressed. Nothing is removed (the
+/// rows stay where they were built, in order); returns what opens or closes
+/// it, or `None` for a group with no list of rows.
+pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<std::rc::Rc<dyn Fn(bool)>> {
+    fn list_in(widget: &gtk::Widget) -> Option<gtk::ListBox> {
+        if let Some(list) = widget.downcast_ref::<gtk::ListBox>() {
+            return Some(list.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            if let Some(found) = list_in(&next) {
+                return Some(found);
+            }
+            child = next.next_sibling();
+        }
+        None
+    }
+    let list = list_in(group.upcast_ref())?;
+    let count = list.observe_children().n_items();
+    let chevron = gtk::Image::from_icon_name("pan-down-symbolic");
+    let words = gtk::Label::new(Some(&format!(
+        "{count} setting{}",
+        if count == 1 { "" } else { "s" }
+    )));
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    content.append(&words);
+    content.append(&chevron);
+    let button = gtk::Button::builder()
+        .child(&content)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "dl-fold"])
+        .tooltip_text(format!("Show or hide the {} settings", plain_title(group)))
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(&format!(
+        "{}, {count} settings",
+        plain_title(group)
+    ))]);
+    group.set_header_suffix(Some(&button));
+    let set = {
+        let (list, chevron, button) = (list.clone(), chevron.clone(), button.clone());
+        std::rc::Rc::new(move |open: bool| {
+            list.set_visible(open);
+            chevron.set_icon_name(Some(if open {
+                "pan-up-symbolic"
+            } else {
+                "pan-down-symbolic"
+            }));
+            button.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+        })
+    };
+    set(false);
+    let toggle = set.clone();
+    button.connect_clicked(move |_| toggle(!list.is_visible()));
+    Some(set)
+}
+
+fn plain_title(group: &adw::PreferencesGroup) -> String {
+    gtk::pango::parse_markup(&group.title(), '\0')
+        .map_or_else(|_| group.title().to_string(), |(_, text, _)| text.to_string())
+}
+
 /// The groups of each of the six sections ([`GROUPS`]), in order. A section
 /// with one group (Screen and control, Privacy and security, Updates,
 /// Advanced) has its own title on it; This device and Sharing have the
@@ -179,7 +241,7 @@ fn computer_name_row() -> adw::ActionRow {
         .use_markup(false)
         .build();
     row.set_subtitle(&format!(
-        "Devices see it as {}. To change it, rename the computer in your system settings (About), then restart DeskLink.",
+        "Devices see it as {}. Rename it in system settings (About), then restart DeskLink.",
         crate::device_links::glide::desk_name()
     ));
     with_icon(&row, "desklink-device-desktop-symbolic");

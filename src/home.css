@@ -144,3 +144,8 @@ button.home-np-open { padding: 0; min-height: 0; min-width: 0; background: none;
 .home-np scale.home-seek slider { min-width: 0; min-height: 0; margin: 0; padding: 0; background: none; border: none; box-shadow: none; opacity: 0; }
 .home-np button.circular { min-width: 34px; min-height: 34px; padding: 0; background: none; box-shadow: none; color: @dl_text; }
 .home-np button.circular.play-button { min-width: 42px; min-height: 42px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
+
+/* Settings: a folded group's header button ("4 settings" and a chevron). */
+button.dl-fold { min-height: 32px; padding: 0 12px; border-radius: 16px; font-size: 0.86em; font-weight: 500; color: @dl_text_dim; }
+button.dl-fold:hover { background-color: alpha(@dl_text, 0.06); color: @dl_text; }
+button.dl-fold image { -gtk-icon-size: 14px; }
