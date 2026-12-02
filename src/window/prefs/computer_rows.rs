@@ -439,7 +439,11 @@ pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) 
     let row = adw::SwitchRow::builder()
         .title("Start at login")
         .subtitle(crate::platform::note("autostart").map_or_else(
-            || glib::GString::from("Opens in the background so your devices can reach this computer"),
+            || {
+                glib::GString::from(
+                    "Opens in the background so your devices can reach this computer",
+                )
+            },
             esc,
         ))
         .subtitle_lines(0)

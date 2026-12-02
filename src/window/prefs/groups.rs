@@ -17,7 +17,7 @@ pub(super) fn group(title: &str) -> adw::PreferencesGroup {
 /// ("4 settings" and a chevron) until it is pressed. Nothing is removed (the
 /// rows stay where they were built, in order); returns what opens or closes
 /// it, or `None` for a group with no list of rows.
-pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<std::rc::Rc<dyn Fn(bool)>> {
+pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<Fold> {
     fn list_in(widget: &gtk::Widget) -> Option<gtk::ListBox> {
         if let Some(list) = widget.downcast_ref::<gtk::ListBox>() {
             return Some(list.clone());
@@ -71,8 +71,10 @@ pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<std::rc::Rc<dyn Fn(b
 }
 
 fn plain_title(group: &adw::PreferencesGroup) -> String {
-    gtk::pango::parse_markup(&group.title(), '\0')
-        .map_or_else(|_| group.title().to_string(), |(_, text, _)| text.to_string())
+    gtk::pango::parse_markup(&group.title(), '\0').map_or_else(
+        |_| group.title().to_string(),
+        |(_, text, _)| text.to_string(),
+    )
 }
 
 /// The groups of each of the six sections ([`GROUPS`]), in order. A section

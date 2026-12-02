@@ -1431,7 +1431,14 @@ fn shot_settings_dialog() {
         let resources = crate::load_resources().expect("the bundled resources");
         gio::resources_register(&resources);
         let display = gtk::gdk::Display::default().expect("a display");
-        for name in ["style.css", "ui-kit.css", "files-ui.css", "wave-c.css", "home.css", "audit-c.css"] {
+        for name in [
+            "style.css",
+            "ui-kit.css",
+            "files-ui.css",
+            "wave-c.css",
+            "home.css",
+            "audit-c.css",
+        ] {
             let sheet = gtk::CssProvider::new();
             sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
             gtk::style_context_add_provider_for_display(&display, &sheet, 600);
@@ -1457,7 +1464,10 @@ fn shot_settings_dialog() {
                 adw::ColorScheme::ForceLight
             });
             palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
-            let parent = adw::Window::builder().default_width(1100).default_height(860).build();
+            let parent = adw::Window::builder()
+                .default_width(1100)
+                .default_height(860)
+                .build();
             parent.present();
             let (dialog, folds) = build_dialog(&daemon, &device);
             dialog.present(Some(&parent));
@@ -1471,12 +1481,18 @@ fn shot_settings_dialog() {
                     .zip(Some(gtk::WidgetPaintable::new(Some(&parent))));
                 if let Some((renderer, paintable)) = shown {
                     let snapshot = gtk::Snapshot::new();
-                    paintable.snapshot(&snapshot, f64::from(parent.width()), f64::from(parent.height()));
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(parent.width()),
+                        f64::from(parent.height()),
+                    );
                     if let Some(node) = snapshot.to_node() {
-                        let _ = renderer.render_texture(node, None).save_to_png(dir.join(format!(
-                            "settings-{page}-{}.png",
-                            if dark { "dark" } else { "light" }
-                        )));
+                        let _ = renderer
+                            .render_texture(node, None)
+                            .save_to_png(dir.join(format!(
+                                "settings-{page}-{}.png",
+                                if dark { "dark" } else { "light" }
+                            )));
                     }
                 }
             }

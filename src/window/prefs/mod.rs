@@ -1270,6 +1270,9 @@ pub(in crate::window) fn with_icon(row: &impl IsA<adw::ActionRow>, icon: &str) {
     row.add_prefix(&ui_kit::icon_square(name, tone));
 }
 
+/// What opens or closes one folded group.
+type Fold = std::rc::Rc<dyn Fn(bool)>;
+
 #[cfg(test)]
 mod tests;
 
@@ -1279,7 +1282,7 @@ mod tests;
 pub(in crate::window) fn build_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
-) -> (adw::PreferencesDialog, Vec<std::rc::Rc<dyn Fn(bool)>>) {
+) -> (adw::PreferencesDialog, Vec<Fold>) {
     let settings = crate::device_links::config::app_settings();
     let glide_status = crate::device_links::glide::status();
     let sections = groups(daemon, &settings, device, &glide_status, false);
@@ -1290,7 +1293,7 @@ pub(in crate::window) fn build_dialog(
         .content_height(640)
         .css_classes(["dl-prefs-dialog"])
         .build();
-    let mut folds: Vec<std::rc::Rc<dyn Fn(bool)>> = Vec::new();
+    let mut folds: Vec<Fold> = Vec::new();
     for (index, parts) in sections.iter().enumerate() {
         if parts.is_empty() {
             continue;
@@ -1320,7 +1323,7 @@ pub(in crate::window) fn build_dialog(
 
 /// Searching opens every folded group, so a result is never behind a closed
 /// one. The search entry exists once the dialog is presented.
-fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<std::rc::Rc<dyn Fn(bool)>>) {
+fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<Fold>) {
     for widget in super::named_widgets(dialog.upcast_ref(), "") {
         if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
             let folds = folds.clone();
