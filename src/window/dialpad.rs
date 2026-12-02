@@ -119,6 +119,7 @@ pub(crate) fn pad(
     recents: Vec<String>,
     on_call: impl Fn(String) + 'static,
     on_clear: impl Fn() + 'static,
+    on_close: impl Fn() + 'static,
 ) -> Pad {
     let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -135,7 +136,20 @@ pub(crate) fn pad(
         .max_length(MAX_CHARS as i32)
         .build();
     entry.update_property(&[gtk::accessible::Property::Label("Number or contact name")]);
-    root.append(&entry);
+    // A cross inside the field wipes what was typed; it shows only with text.
+    entry.set_secondary_icon_name(Some("desklink-close-symbolic"));
+    entry.set_secondary_icon_tooltip_text(Some("Clear the number"));
+    entry.set_secondary_icon_activatable(true);
+    entry.set_secondary_icon_sensitive(false);
+    entry.connect_icon_press(|entry, _| entry.set_text(""));
+    // A cross beside it closes the pad.
+    let close = ui_kit::icon_button("desklink-close-symbolic", "Close the dial pad");
+    close.connect_clicked(move |_| on_close());
+    entry.set_hexpand(true);
+    let top = gtk::Box::builder().spacing(8).build();
+    top.append(&entry);
+    top.append(&close);
+    root.append(&top);
 
     let suggested = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -204,6 +218,7 @@ pub(crate) fn pad(
         entry.connect_changed(move |entry| {
             let text = entry.text();
             call.set_sensitive(!text.trim().is_empty());
+            entry.set_secondary_icon_sensitive(!text.is_empty());
             while let Some(child) = suggested.first_child() {
                 suggested.remove(&child);
             }
@@ -281,6 +296,7 @@ pub(super) fn show(win: &DesklinkWindow) {
         .build();
     let (weak_dialog, weak_win) = (dialog.downgrade(), win.downgrade());
     let (clear_dialog,) = (dialog.downgrade(),);
+    let close_dialog = dialog.downgrade();
     let pad = pad(
         contacts,
         crate::device_links::dial_recents::load(),
@@ -298,6 +314,11 @@ pub(super) fn show(win: &DesklinkWindow) {
         move || {
             crate::device_links::dial_recents::clear();
             if let Some(dialog) = clear_dialog.upgrade() {
+                dialog.close();
+            }
+        },
+        move || {
+            if let Some(dialog) = close_dialog.upgrade() {
                 dialog.close();
             }
         },
@@ -363,6 +384,7 @@ mod tests {
                 vec![contact("Alice", "555 0100")],
                 vec!["5550123".into()],
                 move |n| seen.borrow_mut().push(n),
+                || {},
                 || {},
             );
             assert_eq!(pad.keys.len(), 12);

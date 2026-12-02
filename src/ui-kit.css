@@ -890,3 +890,8 @@ window.dl-player-window {
 .dl-palette-foot { font-family: "Geist Mono", monospace; font-size: 0.86em; }
 .dl-palette-foot label { font-family: "Geist Mono", monospace; }
 
+
+/* Now playing: square artwork, no curved frame, no hairline border. */
+.dl-art-big, .dl-player-window .dl-art-big, .dl-now-playing .album-art { border-radius: 0; box-shadow: none; }
+.dl-player-window .dl-art-big { box-shadow: 0 18px 40px alpha(@dl_terminal_bg, 0.38); }
+window.dl-player-window, window.dl-player-window.csd { border-radius: 0; }
