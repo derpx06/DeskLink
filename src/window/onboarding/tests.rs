@@ -843,3 +843,90 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
         assert_eq!(tokens::theme(), theme_was);
     });
 }
+
+/// The setup dialog's rows wrap and stay inside their column at its smallest
+/// and at wider sizes: no description is cut off at the right edge.
+#[test]
+fn the_setup_dialog_wraps_and_never_clips() {
+    let _held = crate::platform::TEST_REPORT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::test_display::run(|| {
+        crate::platform::set_report_for_tests(evaluate(&gnome_wayland()));
+        let (daemon, _commands) = DaemonHandle::detached();
+        let context = glib::MainContext::default();
+        for width in [720, 900, 1100] {
+            let view = SetupView::new(&daemon, "Close", || {});
+            let content = dialog_content(&view);
+            let window = gtk::Window::builder()
+                .default_width(width)
+                .default_height(500)
+                .child(&content)
+                .build();
+            view.refresh();
+            window.present();
+            for _ in 0..40 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let list = super::super::named_widgets(view.root.upcast_ref(), "")
+                .into_iter()
+                .find(|w| w.has_css_class("ob-setup-list"))
+                .expect("the list");
+            let right = content.width();
+            let list_edge = list
+                .compute_point(
+                    &content,
+                    &gtk::graphene::Point::new(list.width() as f32, 0.0),
+                )
+                .expect("the list is in the dialog")
+                .x();
+            assert!(
+                list_edge <= (right - 16) as f32,
+                "{width} px: the list ends at {list_edge} of {right}"
+            );
+            let mut details = 0;
+            for widget in super::super::named_widgets(list.upcast_ref(), "") {
+                let Some(label) = widget.downcast_ref::<gtk::Label>() else {
+                    continue;
+                };
+                if !label.has_css_class("dl-secondary") {
+                    continue;
+                }
+                details += 1;
+                assert!(label.wraps(), "{width} px: a detail wraps");
+                assert_eq!(label.ellipsize(), gtk::pango::EllipsizeMode::None);
+                let edge = label
+                    .compute_point(
+                        &content,
+                        &gtk::graphene::Point::new(label.width() as f32, 0.0),
+                    )
+                    .expect("the label is in the dialog")
+                    .x();
+                assert!(
+                    edge <= right as f32,
+                    "{width} px: a description reaches {edge}, past the dialog's {right}"
+                );
+            }
+            assert!(details >= 5, "{width} px: the rows' details were found");
+            window.close();
+        }
+        crate::platform::clear_report_for_tests();
+    });
+}
+
+/// The setup layout's colours are tokens (the user's accent), never a literal.
+#[test]
+fn the_setup_styles_follow_the_accent_token() {
+    let css = include_str!("../../style.css");
+    for line in css
+        .lines()
+        .filter(|l| l.contains(".ob-setup") || l.contains(".ob-chip"))
+    {
+        assert!(
+            !line.contains('#') && !line.contains("rgb"),
+            "a literal colour in: {line}"
+        );
+    }
+    assert!(css.contains(".ob-setup-ring { color: @dl_accent_text; }"));
+}
