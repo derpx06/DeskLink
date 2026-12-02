@@ -89,24 +89,16 @@ fn only_web_addresses_and_site_names_become_links() {
     }
 }
 
-/// Six tiles in a row, then three by two, then two by three: never one
-/// alone on a line, from the width the row has and the width a tile needs
-/// (the owner's 1920 px window showed five, then More alone).
+/// Five tiles in a row, then three above two, then two: from the width the row
+/// has and the width a tile needs.
 #[test]
 fn the_tile_row_never_leaves_an_orphan() {
-    // Tiles of 140 px with 12 px gaps: six need 900, three 444.
-    assert_eq!(tile_columns(900, 140), 6);
-    assert_eq!(
-        tile_columns(880, 140),
-        3,
-        "five would fit: not six, so three"
-    );
+    // Tiles of 140 px with 12 px gaps: five need 748, three 444.
+    assert_eq!(tile_columns(748, 140), 5);
+    assert_eq!(tile_columns(747, 140), 3);
     assert_eq!(tile_columns(444, 140), 3);
     assert_eq!(tile_columns(443, 140), 2);
     assert_eq!(tile_columns(200, 140), 2, "two at least: the row wraps");
-    for (width, tile) in [(1000, 150), (700, 150), (300, 150), (1600, 230)] {
-        assert_eq!(6 % tile_columns(width, tile), 0, "{width}");
-    }
 }
 
 #[test]
@@ -513,10 +505,9 @@ fn home_uses_a_big_window_and_fits_every_width() {
             assert!(min <= width, "{width} px: Home needs {min} px");
             if let Some(tiles) = tiles.downcast_ref::<gtk::FlowBox>() {
                 let columns = tiles.max_children_per_line();
-                assert_eq!(
-                    6 % columns,
-                    0,
-                    "{width} px: {columns} tiles a row, no orphan"
+                assert!(
+                    [5, 3, 2].contains(&columns),
+                    "{width} px: {columns} tiles a row"
                 );
             }
         };
@@ -992,7 +983,7 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
             spin();
             spin();
             let root = shown(&window, "home-studio")
-                .and_downcast::<gtk::Box>()
+                .and_downcast::<gtk::Grid>()
                 .expect("Home's body");
             // The test display is 1280 px, under the 1100 px page the twelve
             // columns want: placed for the width asked for.
@@ -1009,33 +1000,26 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
                     "{width}: the {card} card is there once"
                 );
             }
-            let grid = shown(&window, "home-row2")
-                .and_downcast::<gtk::Grid>()
-                .expect("the second row");
-            let cells: Vec<(i32, i32, i32)> =
-                std::iter::successors(grid.first_child(), |c| c.next_sibling())
-                    .map(|cell| {
-                        let (column, _, span, _) = grid.query_child(&cell);
-                        (column, span, cell.height())
-                    })
-                    .collect();
-            let columns: Vec<(i32, i32)> = cells.iter().map(|c| (c.0, c.1)).collect();
-            assert_eq!(columns, vec![(0, 7), (7, 5)], "{width}: files 7, notes 5");
-            // Each card is as tall as its rows: no forced equal height.
-            let top = shown(&window, "home-top")
-                .and_downcast::<gtk::Box>()
-                .expect("the first row");
-            assert_eq!(top.orientation(), gtk::Orientation::Horizontal, "{width}");
+            // The bento: hero 13, Quick 20; Notifications 13, files 10, notes 10.
+            let at = |name: &str| {
+                let cell = shown(&window, name).expect(name);
+                let (column, row, span, _) = root.query_child(&cell);
+                (column, row, span)
+            };
+            assert_eq!(at("home-w-device"), (0, 0, 13), "{width}");
+            assert_eq!(at("home-w-quick"), (13, 0, 20), "{width}");
+            assert_eq!(at("home-w-notifications").2, 13, "{width}");
+            assert_eq!(at("home-w-files").0, 13, "{width}");
+            assert_eq!(at("home-w-notes").0, 23, "{width}");
             window.close();
         }
     });
 }
 
-/// Stacked (under the width where the notifications sit beside the hero) the
-/// action dock comes before the Notifications card; beside the hero the card is
-/// in the first row again. (Needs a display.)
+/// Under the width of three columns the Quick card is stacked under the hero;
+/// from it, beside the hero in the same row. (Needs a display.)
 #[test]
-fn stacked_home_puts_the_actions_above_the_notifications() {
+fn the_quick_card_sits_beside_the_hero_only_in_the_wide_bento() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
@@ -1047,27 +1031,19 @@ fn stacked_home_puts_the_actions_above_the_notifications() {
         spin();
         spin();
         let root = shown(&window, "home-studio")
-            .and_downcast::<gtk::Box>()
+            .and_downcast::<gtk::Grid>()
             .expect("Home's body");
-        let index_of = |is: &dyn Fn(&gtk::Widget) -> bool| {
-            std::iter::successors(root.first_child(), |c| c.next_sibling())
-                .position(|child| is(&child))
+        let quick = |root: &gtk::Grid| {
+            let cell = shown(&window, "home-w-quick").expect("the Quick card");
+            let (column, row, _, _) = root.query_child(&cell);
+            (column, row)
         };
-        let dock = |w: &gtk::Widget| w.has_css_class("dl-quick-panel");
-        let card = |w: &gtk::Widget| w.has_css_class("home-card-notifications");
         studio::relayout(&root, 900, false);
         spin();
-        let (dock_at, card_at) = (index_of(&dock), index_of(&card));
-        assert!(
-            dock_at.is_some() && card_at.is_some() && dock_at < card_at,
-            "stacked: dock {dock_at:?} before the notifications {card_at:?}"
-        );
+        assert_eq!(quick(&root), (0, 1), "stacked under the hero");
         studio::relayout(&root, 1440, false);
         spin();
-        assert!(
-            index_of(&card).is_none(),
-            "beside the hero: not a row of its own"
-        );
+        assert_eq!(quick(&root), (13, 0), "beside the hero");
         window.close();
     });
 }
@@ -1657,24 +1633,5 @@ fn the_card_says_when_the_phone_has_its_music_controls_off() {
         let card = hero(&daemon, &device, true, 1200);
         assert!(named_widgets(card.upcast_ref(), "device-media-off").is_empty());
         assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
-    });
-}
-
-/// Colour on Home is for status and the one primary action: a widget's mark
-/// is the neutral tile (`dl-tile-neutral`, a quiet tint of the text colour),
-/// whatever tone the card was given, and the stylesheet defines that class.
-#[test]
-fn home_icon_tiles_use_the_neutral_tile_class() {
-    crate::test_display::run(|| {
-        for tone in ["blue", "pink", "green", "amber", "purple", "grey"] {
-            let tile = cards::icon_tile("desklink-upload-file-symbolic", tone);
-            assert!(
-                tile.has_css_class("dl-tile-neutral") && tile.has_css_class("home-widget-tile"),
-                "{tone}"
-            );
-        }
-        let css = include_str!("../../ui-kit.css");
-        assert!(css.contains(".dl-tint-square.dl-tile-neutral {"));
-        assert!(css.contains("alpha(@dl_text, 0.07)"));
     });
 }

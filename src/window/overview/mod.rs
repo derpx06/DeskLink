@@ -55,9 +55,11 @@ use tiles::*;
 /// its words; narrower (or compact, or large text), the preview sits above.
 const DEVICE_CARD_SIDE_BY_SIDE: i32 = 520;
 
-/// Whether the device card is laid out preview-beside-words.
+/// Whether the device card is laid out preview-beside-words: when it has the
+/// page's width to itself (the two-column and narrower steps), not when it is
+/// one column of the three-column bento.
 pub(in crate::window) fn device_card_side_by_side(width: i32, compact: bool, large: bool) -> bool {
-    !compact && !large && width >= DEVICE_CARD_SIDE_BY_SIDE
+    !compact && !large && (DEVICE_CARD_SIDE_BY_SIDE..studio::SIDE_FROM).contains(&width)
 }
 
 // The crate-facing surface (everything else stays inside).
@@ -112,6 +114,8 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     let arrangement = arrangement_tag(win);
     let key = serde_json::to_string(&(
         arrangement,
+        // The art and the serif title are drawn in the accent.
+        super::sidebar::look_key(),
         super::requirements::key(&needs),
         crate::terminal_previews::sessions()
             .iter()
@@ -179,13 +183,6 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {
             page.append(&reconnecting_row(device));
         }
-        // What needs doing is one line (the first step, "N steps left", its
-        // button; the whole list opens under it), above the grid.
-        if !away {
-            if let Some(card) = super::requirements::card(daemon, &needs) {
-                page.append(&card);
-            }
-        }
         // Studio: the hero (no box), then the dock and the shelves.
         let wide = !imp.narrow.get()
             && device_card_side_by_side(
@@ -195,7 +192,15 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             );
         let hero = hero(daemon, device, wide, balance::content_width(win));
         hero.set_widget_name("home-w-device");
-        let shelves = studio::body(win, daemon, device, hero);
+        // What needs doing is one line (the first step, "N steps left", its
+        // button; the whole list opens under it), under the hero and Quick.
+        // Away, nothing here can reach the phone: no steps.
+        let setup = if away {
+            None
+        } else {
+            super::requirements::card(daemon, &needs).map(|card| card.upcast::<gtk::Widget>())
+        };
+        let shelves = studio::body(win, daemon, device, hero, setup);
         studio::relayout(
             &shelves,
             balance::content_width(win),

@@ -9,11 +9,10 @@ use super::*;
 /// The gap between tiles, px.
 const TILE_GAP: i32 = 12;
 
-/// How many tiles a row of `width` px holds when each needs `tile` px: six,
-/// three or two (6 divides into rows of 6, 3 and 2, so there is never an
-/// orphan tile on a line of its own, like "More" alone under five).
+/// How many tiles a row of `width` px holds when each needs `tile` px: five
+/// (the whole Quick row), three or two.
 pub(in crate::window) fn tile_columns(width: i32, tile: i32) -> u32 {
-    [6, 3]
+    [5, 3]
         .into_iter()
         .find(|&n| n * tile.max(1) + (n - 1) * TILE_GAP <= width)
         .unwrap_or(2) as u32
@@ -53,15 +52,16 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .homogeneous(true)
-        .hexpand(false)
-        .halign(gtk::Align::Center)
+        .hexpand(true)
+        .halign(gtk::Align::Fill)
         .min_children_per_line(2)
-        .max_children_per_line(6)
+        .max_children_per_line(5)
         .column_spacing(TILE_GAP as u32)
         .row_spacing(TILE_GAP as u32)
         .build();
     flow.set_widget_name("tile-row");
     let add = |tile: &gtk::Button| {
+        tile.set_hexpand(true);
         flow.append(tile);
         if let Some(cell) = tile.parent() {
             cell.set_focusable(false);
@@ -73,6 +73,8 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
     if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
         let send = quick_tile("desklink-upload-file-symbolic", "Send files", "grey");
         send.set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
+        // The lead tile is the accent's tint (canvas), not a filled button.
+        send.add_css_class("lead");
         match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
             Some(need) => unavailable(&send, &need),
             None => {
@@ -244,4 +246,11 @@ fn icon_only(button: &gtk::Button) {
         }
     }
     button.add_css_class("dl-quick-icon");
+    // The tile's mark sits in the middle of its square.
+    if let Some(content) = button.child() {
+        content.set_valign(gtk::Align::Center);
+        if let Some(mark) = content.first_child() {
+            mark.set_valign(gtk::Align::Center);
+        }
+    }
 }

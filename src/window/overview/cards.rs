@@ -90,39 +90,12 @@ pub(super) fn reconnecting_row(device: &DeviceView) -> gtk::Box {
     .root
 }
 
-/// A quiet square with `icon`: a widget's mark, one size everywhere. Neutral
-/// (`dl-tile-neutral`): colour on Home is for status and the one primary action.
-pub(super) fn icon_tile(icon: &str, tone: &str) -> gtk::Box {
-    let tile = gtk::Box::builder()
-        .halign(gtk::Align::Start)
-        .valign(gtk::Align::Center)
-        .hexpand(false)
-        .css_classes([
-            "dl-tint-square",
-            "dl-tile-neutral",
-            "home-widget-tile",
-            &format!("dl-tint-{tone}"),
-        ])
-        .build();
-    tile.append(
-        &gtk::Image::builder()
-            .icon_name(icon)
-            .hexpand(true)
-            .halign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    tile
-}
-
-/// A widget of Home: a card (radius 18, a faint wash of its feature's tint)
-/// with a head (the tinted icon tile, the title, an optional count pill, and
+/// A widget of Home: a card (radius 24, the surface and its edge)
+/// with a head (the serif title, an optional count pill, and
 /// one link at the end), an optional dim line under it, and `body`, which
 /// takes the rest of the height so the widgets of a row are alike. Dimmed
 /// while what it shows is the last known (`stale`).
 pub(super) struct Head<'a> {
-    pub icon: &'a str,
-    pub tone: &'a str,
     pub title: &'a str,
     pub count: Option<&'a str>,
     pub subtitle: &'a str,
@@ -134,7 +107,7 @@ pub(super) fn widget_card(head: Head, body: &impl IsA<gtk::Widget>) -> gtk::Box 
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(10)
-        .css_classes(["home-widget", &format!("wash-{}", head.tone)])
+        .css_classes(["home-widget"])
         .build();
     if head.stale {
         card.add_css_class("stale");
@@ -143,7 +116,6 @@ pub(super) fn widget_card(head: Head, body: &impl IsA<gtk::Widget>) -> gtk::Box 
         .spacing(10)
         .css_classes(["home-widget-head"])
         .build();
-    row.append(&icon_tile(head.icon, head.tone));
     let title = ellipsized(head.title, &["home-widget-title"]);
     title.set_valign(gtk::Align::Center);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
@@ -343,8 +315,6 @@ pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::
     let link = page_button("View all", "terminals");
     let card = widget_card(
         Head {
-            icon: "desklink-terminal-symbolic",
-            tone: "purple",
             title: "Terminals",
             count: None,
             subtitle: "",

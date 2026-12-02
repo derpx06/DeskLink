@@ -17,9 +17,8 @@ pub(super) fn phone_away(device: &DeviceView) -> bool {
             .is_some_and(crate::device_links::webrtc::coordinator::is_unavailable)
 }
 
-/// The device card: the animated preview of the phone (or tablet), its name,
-/// how it is connected, its battery and the two things most people came to
-/// do (send files, send the clipboard; not while it is away), and, when the
+/// The device card: the device's art, its name, how it is connected, its
+/// battery and, when the
 /// phone plays music, the now-playing panel inside it (to the right on a
 /// wide window, under the words otherwise). When the music controls are off
 /// on the phone, one line says so, with the ask.
@@ -58,11 +57,7 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     drawing.set_margin_end(12);
     art.append(&drawing);
     art.set_widget_name("device-preview");
-    art.set_halign(if wide {
-        gtk::Align::Start
-    } else {
-        gtk::Align::Center
-    });
+    art.set_halign(gtk::Align::Start);
     if mode == super::dynamic::HeroMode::Chip {
         let charge = device
             .battery_status
@@ -111,11 +106,6 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     info.append(&line);
     identity.set_widget_name("device-identity");
     tidy_name(&name, &device.name);
-    // Two buttons side by side, or one above the other when the card is too
-    // narrow for both: a FlowBox that has to wrap reports one row's height
-    // and the second button is cut off.
-    let actions = wrap_row(1, if width < 460 { 1 } else { 2 });
-    actions.set_halign(gtk::Align::Start);
     // The status line's wording (`dynamic::status_line`) is the pill row's
     // tooltip and spoken description.
     {
@@ -247,45 +237,8 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
         return root;
     }
 
-    // One primary and one tonal button, side by side; under the name when narrow.
-    actions.set_widget_name("hero-actions");
-    let phone = PhoneFacts::from_device(device);
-    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
-        let send = button(
-            ButtonKind::Primary,
-            "Send files…",
-            Some("desklink-upload-file-symbolic"),
-        );
-        send.set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
-        match blocker(Feature::Send(PACKET_TYPE_SHARE_REQUEST), &phone) {
-            Some(need) => unavailable(&send, &need),
-            None => {
-                let (daemon, id) = (daemon.clone(), device.id.clone());
-                send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
-            }
-        }
-        add_wrapped(&actions, &send);
-    }
-    let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
-    if desktop_sends(clipboard_type) {
-        let clipboard = button(
-            ButtonKind::Tonal,
-            "Send clipboard",
-            Some("desklink-content-paste-symbolic"),
-        );
-        match blocker(Feature::Send(clipboard_type), &phone) {
-            Some(need) => unavailable(&clipboard, &need),
-            None => {
-                clipboard.connect_clicked(move |button| {
-                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                        window.quick_action(QuickAction::Clipboard);
-                    }
-                });
-            }
-        }
-        add_wrapped(&actions, &clipboard);
-    }
-    info.append(&actions);
+    // No buttons here: Send files is the sidebar's filled button and the Quick
+    // card has Clipboard, Ring and the rest (canvas).
     identity.append(info);
     match panel {
         Some(panel) => identity.append(&panel),

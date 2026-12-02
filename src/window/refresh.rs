@@ -622,7 +622,13 @@ impl DesklinkWindow {
             };
             // All six on one line when their own widths fit (the buttons are
             // not all the same width); else three, then two, by the widest.
-            flow.set_max_children_per_line(6);
+            let mut count = 0;
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                count += 1;
+                child = next.next_sibling();
+            }
+            flow.set_max_children_per_line(count.max(2));
             let all = flow.measure(gtk::Orientation::Horizontal, -1).1;
             let mut widest = 0;
             let mut child = widget.first_child();
@@ -630,8 +636,15 @@ impl DesklinkWindow {
                 widest = widest.max(next.measure(gtk::Orientation::Horizontal, -1).1);
                 child = next.next_sibling();
             }
-            let columns = if all <= width {
-                6
+            // In the three-column bento the card is taller than wide: three
+            // above two. Elsewhere the five sit in one row when they fit.
+            let bento = widget
+                .ancestor(gtk::Grid::static_type())
+                .is_some_and(|grid| grid.has_css_class("cols-12"));
+            let columns = if bento && width >= 330 {
+                3
+            } else if all <= width {
+                count.max(2)
             } else {
                 overview::tile_columns(width, widest)
             };
@@ -698,7 +711,7 @@ impl DesklinkWindow {
                 }
                 // Home: the shelves are rows that scroll sideways, or lists when narrow.
                 "home-studio" => {
-                    if let Some(shelves) = widget.downcast_ref::<gtk::Box>() {
+                    if let Some(shelves) = widget.downcast_ref::<gtk::Grid>() {
                         overview::relayout_shelves(shelves, overview::content_width(self), large);
                         // A size that changes how the hero and the strip are
                         // built: Home is built again, at once.
@@ -777,13 +790,6 @@ impl DesklinkWindow {
                         } else {
                             gtk::Orientation::Vertical
                         });
-                        if let Some(art) = card.first_child() {
-                            art.set_halign(if side {
-                                gtk::Align::Start
-                            } else {
-                                gtk::Align::Center
-                            });
-                        }
                     }
                 }
                 // Notes: the list or the note, one at a time, when narrow;

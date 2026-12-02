@@ -2290,25 +2290,21 @@ mod tests {
                 tiles.is_ancestor(&grid),
                 "the quick actions are in the grid"
             );
-            assert_eq!(
-                grid.parent().as_ref(),
-                card.parent().as_ref(),
-                "both on Home's page"
+            // The needs line is one cell of the bento, under the hero and the
+            // Quick card.
+            assert!(card.is_ancestor(&grid), "the needs line is in the grid");
+            let (_, row, _, _) = grid
+                .downcast_ref::<gtk::Grid>()
+                .expect("a grid")
+                .query_child(&card);
+            let (_, tiles_row, _, _) = grid
+                .downcast_ref::<gtk::Grid>()
+                .expect("a grid")
+                .query_child(&find(&root, &|w| w.widget_name() == "home-w-quick").expect("Quick"));
+            assert!(
+                row > tiles_row,
+                "the needs line comes under the quick actions"
             );
-            let page = grid.parent().expect("Home's page");
-            let at = |widget: &gtk::Widget| {
-                let mut n = 0;
-                let mut child = page.first_child();
-                while let Some(next) = child {
-                    if &next == widget {
-                        return n;
-                    }
-                    n += 1;
-                    child = next.next_sibling();
-                }
-                usize::MAX
-            };
-            assert!(at(&card) < at(&grid), "the needs line comes first");
             assert_eq!(
                 card.observe_children().n_items(),
                 2,

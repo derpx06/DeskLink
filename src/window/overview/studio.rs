@@ -11,8 +11,6 @@ use super::*;
 use crate::device_links::notes;
 
 /// The notifications card's width, px (wider on a big window).
-const NOTIF_PX: i32 = 380;
-const NOTIF_WIDE_PX: i32 = 440;
 /// The page width from which the notifications sit beside the hero, and
 /// from which the first row is side by side; Recent files and Notes stay side
 /// by side (7 + 5) down to `TWO_FROM`, under it one column.
@@ -262,8 +260,6 @@ fn files_section(device: &DeviceView) -> gtk::Box {
     let link = on.then(|| page_button("Open Files", "files"));
     let card = widget_card(
         Head {
-            icon: "desklink-folder-symbolic",
-            tone: "blue",
             title: "Recent files",
             count: None,
             subtitle: "",
@@ -351,8 +347,6 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let link = (!all.is_empty()).then(|| new.clone());
     let card = widget_card(
         Head {
-            icon: "desklink-edit-note-symbolic",
-            tone: "amber",
             title: "Notes",
             count: None,
             subtitle: "",
@@ -366,174 +360,101 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     card
 }
 
-/// With more than one paired phone, a small chip over the hero ("Pixel 9 ▾")
-/// that lists the others and switches to one.
-fn switcher_chip(
-    win: &DesklinkWindow,
-    daemon: &DaemonHandle,
-    device: &DeviceView,
-) -> Option<gtk::MenuButton> {
-    let others: Vec<DeviceView> = daemon
-        .devices()
-        .into_iter()
-        .filter(|other| other.trusted && other.id != device.id)
-        .collect();
-    if others.is_empty() {
-        return None;
-    }
-    let list = gtk::Box::builder()
+/// The Quick card (canvas): its serif title, the hint, and the icon-only
+/// actions, with a running transfer as one slim line under them.
+fn quick_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
+    let dock = tiles(daemon, device);
+    dock.set_halign(gtk::Align::Fill);
+    dock.set_hexpand(true);
+    dock.set_valign(gtk::Align::Start);
+    let panel = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(12)
+        .css_classes(["dl-quick-panel"])
         .build();
-    let popover = gtk::Popover::builder()
-        .child(&list)
-        .css_classes(["dl-popover"])
-        .build();
-    for other in others {
-        let pick = button(ButtonKind::Text, &other.name, None);
-        let (window, id, popover) = (win.downgrade(), other.id.clone(), popover.downgrade());
-        pick.connect_clicked(move |_| {
-            if let Some(popover) = popover.upgrade() {
-                popover.popdown();
-            }
-            if let Some(window) = window.upgrade() {
-                window.show_device(&id);
-            }
-        });
-        list.append(&pick);
-    }
-    let face = gtk::Box::builder().spacing(6).build();
-    face.append(&ellipsized(&device.name, &["dl-secondary"]));
-    face.append(
-        &gtk::Image::builder()
-            .icon_name("desklink-expand-more-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
+    panel.set_widget_name("home-w-quick");
+    let head = gtk::Box::builder().spacing(12).build();
+    head.append(
+        &gtk::Label::builder()
+            .label("Quick")
+            .xalign(0.0)
+            .css_classes(["dl-serif", "dl-quick-title"])
             .build(),
     );
-    let chip = gtk::MenuButton::builder()
-        .child(&face)
-        .popover(&popover)
-        .halign(gtk::Align::Start)
-        .tooltip_text("Switch device")
-        .css_classes(["flat", "home-switcher"])
-        .build();
-    chip.update_property(&[gtk::accessible::Property::Label("Switch device")]);
-    Some(chip)
+    head.append(&gtk::Box::builder().hexpand(true).build());
+    head.append(
+        &gtk::Label::builder()
+            .label("HOVER FOR SHORTCUTS")
+            .valign(gtk::Align::Center)
+            .css_classes(["dl-mono", "dl-secondary"])
+            .build(),
+    );
+    panel.append(&head);
+    panel.append(&dock);
+    if let Some(moving) = transfer_progress(daemon, device) {
+        moving.add_css_class("home-moving");
+        panel.append(&moving);
+    }
+    panel
 }
 
-/// The page under the call, banners and strips: row one (the hero, the
-/// notifications beside it), the dock, row two (Recent files and Notes), and
-/// the Terminals card across the bottom.
+/// The bento (canvas 6): a 33-unit grid, so 13 : 10 : 10 is the three
+/// columns. Row 0: the hero beside the Quick card; then the setup line;
+/// then Notifications, Recent files and Notes; Terminals across the bottom.
 pub(super) fn body(
     win: &DesklinkWindow,
     daemon: &DaemonHandle,
     device: &DeviceView,
     hero: gtk::Box,
-) -> gtk::Box {
+    setup: Option<gtk::Widget>,
+) -> gtk::Grid {
     let away = phone_away(device);
-    let root = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(24)
+    let root = gtk::Grid::builder()
+        .column_homogeneous(true)
+        // The gap is each card's own side margin: spacing between 33 unit
+        // columns would add up to 384 px.
+        .column_spacing(0)
+        .row_spacing(12)
+        .css_classes(["home-bento"])
         .build();
     root.set_widget_name("home-studio");
     root.add_css_class(&super::arrangement_tag(win));
-    let top = gtk::Box::builder()
-        .orientation(gtk::Orientation::Horizontal)
-        .spacing(24)
-        .build();
-    top.set_widget_name("home-top");
-    let left = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
-        .hexpand(true)
-        .build();
-    hero.set_vexpand(false);
-    if let Some(chip) = switcher_chip(win, daemon, device) {
-        left.append(&chip);
-    }
-    left.append(&hero);
-    top.append(&left);
-    let notifications = notifications_card_studio(daemon, device);
-    // As tall as the hero; more rows than fit scroll inside it.
-    notifications.set_valign(gtk::Align::Fill);
-    top.append(&notifications);
-    // The first row may be wider than the window for a moment (it is built
-    // for the size it had, and built again when the size crosses a width): it
-    // is clipped then, not allowed to hold the window open.
-    let clip = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::External)
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_width(true)
-        .propagate_natural_height(true)
-        .child(&top)
-        .build();
-    root.append(&clip);
+    hero.set_vexpand(true);
+    hero.set_valign(gtk::Align::Fill);
+    let mut cells = vec![hero.upcast::<gtk::Widget>()];
     if !away {
-        let dock = tiles(daemon, device);
-        dock.set_halign(gtk::Align::Start);
-        // The Quick panel: a card with its serif heading and a hint (canvas).
-        let panel = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .css_classes(["dl-quick-panel"])
-            .build();
-        let head = gtk::Box::builder().spacing(12).build();
-        let quick = gtk::Label::builder()
-            .label("Quick")
-            .xalign(0.0)
-            .css_classes(["dl-serif", "dl-quick-title"])
-            .build();
-        head.append(&quick);
-        head.append(
-            &gtk::Label::builder()
-                .label("HOVER FOR SHORTCUTS")
-                .valign(gtk::Align::End)
-                .css_classes(["dl-mono", "dl-secondary"])
-                .build(),
-        );
-        panel.append(&head);
-        panel.append(&dock);
-        root.append(&panel);
-        // A transfer that is running: one slim line under the dock.
-        if let Some(moving) = transfer_progress(daemon, device) {
-            moving.add_css_class("home-moving");
-            // At most 420 px wide, never wider than the page (a fixed width
-            // would hold a narrow window open).
-            let clamp = adw::Clamp::builder()
-                .maximum_size(420)
-                .tightening_threshold(420)
-                .child(&moving)
-                .build();
-            root.append(&clamp);
-        }
+        cells.push(quick_card(daemon, device).upcast());
     }
-    let row = gtk::Grid::builder()
-        .column_homogeneous(true)
-        .column_spacing(16)
-        .row_spacing(16)
-        .hexpand(true)
-        .build();
-    row.set_widget_name("home-row2");
+    if let Some(setup) = setup {
+        cells.push(setup);
+    }
+    let notifications = notifications_card_studio(daemon, device);
     let files = files_section(device);
     let notes = notes_section(win, device);
-    for card in [&files, &notes] {
-        // Each card is as tall as its rows: the taller one forces no gap.
-        card.set_vexpand(false);
-        card.set_valign(gtk::Align::Start);
-        card.set_hexpand(true);
-        row.attach(card, 0, 0, 1, 1);
-    }
-    root.append(&row);
     let terminals = terminals_card(win, device);
     terminals.set_widget_name("home-w-terminals");
-    terminals.set_hexpand(true);
-    root.append(&terminals);
+    for card in [
+        notifications.upcast::<gtk::Widget>(),
+        files.upcast(),
+        notes.upcast(),
+        terminals.upcast(),
+    ] {
+        cells.push(card);
+    }
+    for cell in &cells {
+        cell.set_hexpand(true);
+        cell.set_margin_start(6);
+        cell.set_margin_end(6);
+        cell.set_valign(gtk::Align::Fill);
+        root.attach(cell, 0, 0, 1, 1);
+    }
+    place(&root, 12);
     root
 }
 
-/// Home's column step for a page `width` px wide: 12 (Recent files and Notes
-/// side by side, the notifications beside the hero), 2 or 1; large text is
-/// always 1. `current` (0 when nothing is placed) gives the hysteresis.
+/// Home's column step for a page `width` px wide: 12 (the bento in three
+/// columns), 2 or 1; large text is always 1. `current` (0 when nothing is
+/// placed) gives the hysteresis.
 pub(super) fn columns_for(width: i32, current: i32, large: bool) -> i32 {
     if large {
         return 1;
@@ -546,11 +467,65 @@ pub(super) fn columns_for(width: i32, current: i32, large: bool) -> i32 {
     ) as i32
 }
 
-/// Places the rows for a page `width` px wide: Recent files and Notes as 7 + 5
-/// of twelve columns from `TWO_FROM`, else one; the notifications sit beside
-/// the hero from `SIDE_FROM` and stack under it below. The layout changes
-/// only 24 px past a threshold (`ui_kit::grid::step_columns`).
-pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
+/// Puts every card where `columns` (12, 2 or 1) says: grid units of 33,
+/// by the card's widget name.
+fn place(root: &gtk::Grid, columns: i32) {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.push(widget);
+    }
+    for widget in &found {
+        root.remove(widget);
+    }
+    let order = [
+        "home-w-device",
+        "home-w-quick",
+        "finish-setup",
+        "home-w-notifications",
+        "home-w-files",
+        "home-w-notes",
+        "home-w-terminals",
+    ];
+    let mut row = 0;
+    for name in order {
+        let Some(widget) = found.iter().find(|w| w.widget_name() == name) else {
+            continue;
+        };
+        // (column, row, width) in units of 33.
+        let (column, at, span) = match (columns, name) {
+            (12, "home-w-device") => (0, 0, 13),
+            (12, "home-w-quick") => (13, 0, 20),
+            (12, "finish-setup") => (0, 1, 33),
+            (12, "home-w-notifications") => (0, 2, 13),
+            (12, "home-w-files") => (13, 2, 10),
+            (12, "home-w-notes") => (23, 2, 10),
+            (12, _) => (0, 3, 33),
+            (2, "home-w-notifications") => (0, 3, 17),
+            (2, "home-w-files") => (17, 3, 16),
+            (2, "home-w-notes") => (0, 4, 17),
+            (2, "home-w-terminals") => (17, 4, 16),
+            _ => {
+                let at = row;
+                row += 1;
+                (0, at, 33)
+            }
+        };
+        // Beside the hero the Quick card keeps its own height (the hero grows
+        // with the music); everywhere else a row's cards are alike.
+        widget.set_valign(if columns == 12 && name == "home-w-quick" {
+            gtk::Align::Start
+        } else {
+            gtk::Align::Fill
+        });
+        root.attach(widget, column, at, span, 1);
+    }
+}
+
+/// Places the cards for a page `width` px wide. The layout changes only
+/// 24 px past a threshold (`ui_kit::grid::step_columns`).
+pub(in crate::window) fn relayout(root: &gtk::Grid, width: i32, large: bool) {
     let current = ["cols-12", "cols-2", "cols-1"]
         .iter()
         .find(|class| root.has_css_class(class))
@@ -565,77 +540,7 @@ pub(in crate::window) fn relayout(root: &gtk::Box, width: i32, large: bool) {
         root.remove_css_class(old);
     }
     root.add_css_class(&class);
-    if let Some(top) = named_widgets(root.upcast_ref(), "home-top")
-        .into_iter()
-        .next()
-        .and_downcast::<gtk::Box>()
-    {
-        let side = columns == 12;
-        top.set_orientation(if side {
-            gtk::Orientation::Horizontal
-        } else {
-            gtk::Orientation::Vertical
-        });
-        if let Some(card) = named_widgets(root.upcast_ref(), "home-w-notifications")
-            .into_iter()
-            .next()
-        {
-            // Beside the hero the card is in the first row; stacked it moves
-            // under the actions (the dock and a running transfer), above the
-            // rows of cards, so the actions come first.
-            let in_top = card.parent().as_ref() == Some(top.upcast_ref::<gtk::Widget>());
-            if side && !in_top {
-                root.remove(&card);
-                top.append(&card);
-            } else if !side && in_top {
-                top.remove(&card);
-                let before = named_widgets(root.upcast_ref(), "home-row2")
-                    .into_iter()
-                    .next()
-                    .and_then(|row| row.prev_sibling());
-                root.insert_child_after(&card, before.as_ref());
-            }
-            // 380 px, up to 440 on a wide window, but never more than what is
-            // left beside a hero of about 640 px (a card that wants more
-            // would push the window wider than it is).
-            card.set_width_request(if side {
-                (width - 64 - 24 - 640).clamp(NOTIF_PX - 100, NOTIF_WIDE_PX)
-            } else {
-                -1
-            });
-            card.set_halign(gtk::Align::Fill);
-            card.set_hexpand(!side);
-            card.set_valign(if side {
-                gtk::Align::Fill
-            } else {
-                gtk::Align::Start
-            });
-        }
-    }
-    if let Some(grid) = named_widgets(root.upcast_ref(), "home-row2")
-        .into_iter()
-        .next()
-        .and_downcast::<gtk::Grid>()
-    {
-        let mut cells = Vec::new();
-        let mut child = grid.first_child();
-        while let Some(widget) = child {
-            child = widget.next_sibling();
-            cells.push(widget);
-        }
-        for cell in &cells {
-            grid.remove(cell);
-        }
-        grid.set_column_homogeneous(true);
-        for (index, cell) in cells.iter().enumerate() {
-            let index = index as i32;
-            match columns {
-                // Recent files 1.4 : Notes 1 (7 + 5 of twelve).
-                12 | 2 => grid.attach(cell, [0, 7][index as usize], 0, [7, 5][index as usize], 1),
-                _ => grid.attach(cell, 0, index, 1, 1),
-            }
-        }
-    }
+    place(root, columns);
 }
 
 #[cfg(test)]
