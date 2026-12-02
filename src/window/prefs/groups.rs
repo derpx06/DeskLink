@@ -39,6 +39,9 @@ pub(super) fn groups(
     appearance.set_description(Some("How DeskLink looks on this computer"));
     appearance.add(&appearance_row());
     appearance.add(&accent_row());
+    for row in appearance::look_rows() {
+        appearance.add(&row);
+    }
     // The tray icon and the GNOME extension are about the desktop, not the
     // look: their own part (the contract keeps them in This device, after
     // Style and Accent colour, which is the order they are built in).
@@ -220,6 +223,9 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>, daemon: &DaemonHandle)
     device.add(&pair_row());
     device.add(&appearance_row());
     device.add(&accent_row());
+    for row in appearance::look_rows() {
+        device.add(&row);
+    }
     add_top_bar_rows(&device, daemon, &settings);
     page.add(&device);
     let privacy = group(GROUPS[3]);

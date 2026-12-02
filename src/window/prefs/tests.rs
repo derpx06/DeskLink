@@ -146,7 +146,7 @@ fn the_contract_file_is_the_six_section_v2() {
         .collect();
     let expected: Vec<(String, usize, usize)> = [
         // 8: the Accent colour row joined This device (ui2 settings look).
-        ("This device", 8, 2),
+        ("This device", 10, 2),
         ("Sharing", 18, 0),
         ("Screen and control", 2, 0),
         ("Privacy and security", 5, 0),

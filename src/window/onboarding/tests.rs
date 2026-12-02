@@ -830,15 +830,7 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
             }
         }
         // The four themes, the three styles and the accent row are there.
-        for name in [
-            "Midnight",
-            "Tinted",
-            "Paper and graphite",
-            "System look",
-            "System",
-            "Light",
-            "Dark",
-        ] {
+        for name in ["Midnight", "Tinted", "Paper", "System", "Light", "Dark"] {
             assert!(labels.iter().any(|l| l == name), "{name} in {labels:?}");
         }
         let pick = |name: &str| {
@@ -863,7 +855,13 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
         pick(swatch.name).set_active(true);
         assert_eq!(accent::choice(), swatch.id, "the accent applied at once");
         // Put it back.
-        pick(theme_was.name()).set_active(true);
+        // The cards say the short names (Paper, System).
+        pick(match theme_was.name() {
+            "Paper and graphite" => "Paper",
+            "System look" => "System",
+            name => name,
+        })
+        .set_active(true);
         accent::set_choice(&accent_was);
         accent::save(&accent_was);
         assert_eq!(tokens::theme(), theme_was);
