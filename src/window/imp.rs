@@ -84,6 +84,12 @@ pub struct DesklinkWindow {
     pub chosen_device_id: RefCell<Option<String>>,
     /// The page shown, one of [`PAGES`]' names.
     pub page: RefCell<String>,
+    /// The pages shown before this one (the mouse's Back, Alt+Left), and the
+    /// ones Back left (Forward, Alt+Right). `moving` is set while one of
+    /// those is being shown, so it is not recorded as a new visit.
+    pub back_pages: RefCell<Vec<String>>,
+    pub forward_pages: RefCell<Vec<String>>,
+    pub moving: std::cell::Cell<bool>,
     /// What each page was last drawn from; a page is redrawn only when
     /// this changes.
     pub snapshots: RefCell<HashMap<String, String>>,
@@ -293,6 +299,48 @@ impl ObjectImpl for DesklinkWindow {
         }
         obj.build_header();
         obj.sync_back();
+        // The mouse's side buttons (8 Back, 9 Forward) and Alt+Left / Alt+Right
+        // walk the pages visited, as in a browser.
+        {
+            let click = gtk::GestureClick::builder()
+                .button(0)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            let window = obj.downgrade();
+            click.connect_pressed(move |gesture, _, _, _| {
+                let forward = match gesture.current_button() {
+                    8 => false,
+                    9 => true,
+                    _ => return,
+                };
+                if let Some(window) = window.upgrade() {
+                    if window.step_through_pages(forward) {
+                        gesture.set_state(gtk::EventSequenceState::Claimed);
+                    }
+                }
+            });
+            obj.add_controller(click);
+            let keys = gtk::ShortcutController::new();
+            keys.set_scope(gtk::ShortcutScope::Managed);
+            for (trigger, forward) in [("<Alt>Left", false), ("<Alt>Right", true)] {
+                let window = obj.downgrade();
+                keys.add_shortcut(gtk::Shortcut::new(
+                    gtk::ShortcutTrigger::parse_string(trigger),
+                    Some(gtk::CallbackAction::new(move |_, _| {
+                        window
+                            .upgrade()
+                            .map_or(glib::Propagation::Proceed, |window| {
+                                if window.step_through_pages(forward) {
+                                    glib::Propagation::Stop
+                                } else {
+                                    glib::Propagation::Proceed
+                                }
+                            })
+                    })),
+                ));
+            }
+            obj.add_controller(keys);
+        }
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));
         sidebar::sync_header(&obj);
         sidebar::install_window_drop(&obj);

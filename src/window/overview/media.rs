@@ -291,7 +291,19 @@ pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::Phon
             .vexpand(true)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
-        art.append(&picture);
+        // The picture is an overlay, which is not measured: a big cover (a
+        // wide video thumbnail) is cropped to the box, it never makes the
+        // box, or the card around it, as big as itself.
+        let frame = gtk::Overlay::builder()
+            .child(
+                &gtk::Box::builder()
+                    .width_request(size)
+                    .height_request(size)
+                    .build(),
+            )
+            .build();
+        frame.add_overlay(&picture);
+        art.append(&frame);
     } else {
         // No cover: the calm neutral tile (`.album-art`), with the music glyph.
         art.append(

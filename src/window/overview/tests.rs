@@ -1567,3 +1567,31 @@ fn all_actions_has_a_back_button_to_home() {
         window.close();
     });
 }
+
+/// The mouse's Back and Forward (and Alt+Left / Alt+Right) walk the pages
+/// visited: Back goes to the one before, Forward returns, a new visit drops
+/// what Forward held, and there is nothing to step to at either end.
+#[test]
+fn back_and_forward_walk_the_pages_visited() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        let page = |window: &super::super::DesklinkWindow| window.imp().page.borrow().clone();
+        assert!(!window.step_through_pages(false), "nothing before Home");
+        assert!(window.show_page("files"));
+        assert!(window.show_page("notifications"));
+        assert!(window.step_through_pages(false));
+        assert_eq!(page(&window), "files");
+        assert!(window.step_through_pages(false));
+        assert_eq!(page(&window), "home");
+        assert!(!window.step_through_pages(false));
+        assert!(window.step_through_pages(true));
+        assert_eq!(page(&window), "files");
+        // A new visit forgets the pages Forward held.
+        assert!(window.show_page("contacts"));
+        assert!(!window.step_through_pages(true));
+        assert!(window.step_through_pages(false));
+        assert_eq!(page(&window), "files");
+        window.close();
+    });
+}

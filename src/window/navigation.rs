@@ -355,6 +355,15 @@ impl DesklinkWindow {
         if let (Some(tab), Some(page)) = (tab, imp.notes.borrow().as_ref()) {
             page.show_tab(tab);
         }
+        let before = imp.page.borrow().clone();
+        if before != name && !imp.moving.get() {
+            let mut back = imp.back_pages.borrow_mut();
+            back.push(before);
+            if back.len() > 50 {
+                back.remove(0);
+            }
+            imp.forward_pages.borrow_mut().clear();
+        }
         imp.page.replace(name.to_string());
         imp.page_stack.set_visible_child_name(name);
         // The setup banner belongs to Home and Settings only.
@@ -386,6 +395,29 @@ impl DesklinkWindow {
         let down = Self::is_subscreen(imp.page.borrow().as_str());
         imp.content_back
             .set_visible(imp.split_view.is_collapsed() || down);
+    }
+
+    /// The mouse's Back button and Alt+Left: the page shown before this one
+    /// (`forward` is the opposite, the mouse's Forward and Alt+Right).
+    /// Returns whether there was one to go to.
+    pub(super) fn step_through_pages(&self, forward: bool) -> bool {
+        let imp = self.imp();
+        let (from, to) = if forward {
+            (&imp.forward_pages, &imp.back_pages)
+        } else {
+            (&imp.back_pages, &imp.forward_pages)
+        };
+        let Some(page) = from.borrow_mut().pop() else {
+            return false;
+        };
+        let here = imp.page.borrow().clone();
+        imp.moving.set(true);
+        let shown = self.show_page(&page);
+        imp.moving.set(false);
+        if shown {
+            to.borrow_mut().push(here);
+        }
+        shown
     }
 
     /// Back: from a page that is a step down, to Home; from a page while the

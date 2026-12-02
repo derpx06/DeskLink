@@ -66,15 +66,17 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 .last_mut()
                 .and_then(|device| device.media_status.as_mut())
             {
-                let (w, h) = (96usize, 96usize);
+                // A wide thumbnail with black bars, as a video's cover is.
+                let (w, h) = (640usize, 360usize);
                 let mut rgb = Vec::with_capacity(w * h * 3);
                 for y in 0..h {
                     for x in 0..w {
-                        rgb.extend_from_slice(&[
-                            (40 + x * 2) as u8,
-                            (60 + y) as u8,
-                            (200 - x) as u8,
-                        ]);
+                        let bar = y < 30 || y >= h - 30;
+                        rgb.extend_from_slice(&if bar {
+                            [0, 0, 0]
+                        } else {
+                            [(120 + x / 5) as u8, (40 + y / 3) as u8, (160 + x / 8) as u8]
+                        });
                     }
                 }
                 media.album_art = Some(crate::device_links::media_art::PhoneArt {
