@@ -41,10 +41,10 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // and icons; accent_fill for the switch, selection ring and progress (a
     // shape: 3.8:1); the system accent colour replaces it where libadwaita
     // 1.6 reports one (see `set_system_accent`).
-    ("dl_accent", "#3B47D1", "#A9B4FF"),
+    ("dl_accent", "#3b47d1", "#A9B4FF"),
     ("dl_on_accent", "#FFFFFF", "#0F1659"),
-    ("dl_accent_text", "#3B47D1", "#A9B4FF"),
-    ("dl_accent_fill", "#3B47D1", "#7F8CF5"),
+    ("dl_accent_text", "#3b47d1", "#A9B4FF"),
+    ("dl_accent_fill", "#3b47d1", "#7F8CF5"),
     ("dl_accent_container", "#E4E6FA", "#262B6B"),
     ("dl_on_accent_container", "#1B2270", "#DDE1FF"),
     // ok = connected, done.
@@ -1011,13 +1011,13 @@ mod tests {
         // Dark: the neutral "cinematic" palette (OKLCH, chroma <= 0.006 on
         // the ground; calm status tones at lightness ~0.78), and the accent
         // names follow the tonal Blue set (no GNOME accent reported here).
-        let blue = super::super::accent::derive("#3B47D1", true);
+        let blue = super::super::accent::derive("#3b47d1", true);
         for (name, light, dark) in [
             ("window_bg_color", "#F7F5F2", "#121110"),
             ("sidebar_bg_color", "#EFECE7", "#0D0C0B"),
             ("secondary_sidebar_bg_color", "#F3F0EB", "#0F0E0D"),
-            ("accent_bg_color", "#3B47D1", blue[0].as_str()),
-            ("accent_color", "#3B47D1", blue[2].as_str()),
+            ("accent_bg_color", "#3b47d1", blue[0].as_str()),
+            ("accent_color", "#3b47d1", blue[2].as_str()),
             ("error_color", "#B3261E", "#FF8A80"),
             ("warning_color", "#8A5700", "#EDB64A"),
             ("text_dim", "#55504A", "#B8B2A9"),
@@ -1037,7 +1037,7 @@ mod tests {
             "libadwaita keeps its own"
         );
         assert!(accent_css(false, true, true).is_empty());
-        assert!(accent_css(false, true, false).contains("--accent-bg-color: #3B47D1;"));
+        assert!(accent_css(false, true, false).contains("--accent-bg-color: #3b47d1;"));
         assert!(!css(false, true, false).contains("accent_bg_color"));
     }
 
@@ -1046,8 +1046,10 @@ mod tests {
     /// derived pairs keep their contrast.
     #[test]
     fn the_system_accent_maps_every_accent_token() {
-        assert_eq!(value("dl_accent_fill", false, false), Some("#3B47D1"));
+        assert_eq!(value("dl_accent_fill", false, false), Some("#3b47d1"));
         assert!(!accent_css(false, true, false).is_empty());
+        // GNOME's accent is followed only with "Match system look" on.
+        set_match_system(true);
         set_system_accent(Some("#e66100".into()));
         let orange = super::super::accent::derive("#e66100", false);
         assert_eq!(
@@ -1059,15 +1061,15 @@ mod tests {
             value("dl_accent_text", false, false),
             Some(orange[2].as_str())
         );
-        let accent = accent_css(false, true, false);
-        assert!(accent.contains(&format!("@define-color accent_bg_color {};", orange[0])));
-        assert!(accent.contains(&format!("@define-color accent_color {};", orange[2])));
+        // Matching the system look leaves libadwaita's own accent in place.
+        assert!(accent_css(false, true, false).is_empty());
         assert_eq!(value("dl_accent_fill", false, true), Some("#1a5fb4"));
         set_system_accent(None);
+        set_match_system(false);
         // Dark without a system accent: the tonal Blue set, not the light brand blue.
         assert_eq!(
             value("dl_accent_fill", true, false),
-            Some(super::super::accent::derive("#3B47D1", true)[3].as_str())
+            Some(super::super::accent::derive("#3b47d1", true)[3].as_str())
         );
     }
 
@@ -1128,10 +1130,10 @@ mod tests {
             assert!(light.contains(&format!("@define-color {name} ")), "{name}");
             assert!(light.contains(&format!("--{}:", name.replace('_', "-"))));
         }
-        assert!(light.contains("@define-color dl_accent #3B47D1;"));
+        assert!(light.contains("@define-color dl_accent #3b47d1;"));
         assert!(dark.contains(&format!(
             "@define-color dl_accent_text {};",
-            super::super::accent::derive("#3B47D1", true)[2]
+            super::super::accent::derive("#3b47d1", true)[2]
         )));
         assert!(high.contains("@define-color dl_text #000000;"));
         assert!(high.contains(".dl-card"));
@@ -1174,7 +1176,7 @@ mod tests {
             for name in super::super::accent::NAMES {
                 assert_eq!(
                     value_in(true, "purple", name, dark, false),
-                    value_in(false, "system", name, dark, false),
+                    value_in(true, "system", name, dark, false),
                     "{name}"
                 );
             }

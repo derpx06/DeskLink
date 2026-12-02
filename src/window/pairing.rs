@@ -370,7 +370,7 @@ impl DesklinkWindow {
             section.prepend(&title);
             section.append(
                 &gtk::Label::builder()
-                    .label("Open DeskLink on your device and scan.")
+                    .label("Scan with DeskLink on your device.")
                     .wrap(true)
                     .justify(gtk::Justification::Center)
                     .css_classes(["text-dim"])

@@ -34,7 +34,7 @@ pub(crate) const SWATCHES: &[Swatch] = &[
     Swatch {
         id: "ultramarine",
         name: "Ultramarine",
-        hex: "#3B47D1",
+        hex: "#3b47d1",
     },
     Swatch {
         id: "blue",

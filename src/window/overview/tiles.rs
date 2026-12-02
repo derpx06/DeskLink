@@ -121,24 +121,29 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
         }
         add(&ring);
     }
-    // Lock the phone. Hand off and the phone's screen are in All actions and
-    // the palette: the Quick panel is six icons at most.
-    let lock_type = crate::device_links::packet::PACKET_TYPE_LOCK_REQUEST;
-    if desktop_sends(lock_type) {
-        let lock = quick_tile("desklink-lock-symbolic", "Lock", "grey");
-        lock.set_tooltip_text(Some(&format!("Lock {}", device.name)));
-        match blocked(Feature::Send(lock_type)) {
-            Some(need) => unavailable(&lock, &need),
-            None => {
-                lock.connect_clicked(|button| {
-                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                        window.quick_action(QuickAction::Lock);
-                    }
-                });
-            }
+    // Walk away: lock here, carry on from the phone, in the newest terminal.
+    // (Hand off and the phone's screen: the screen is in All actions and the
+    // palette; the Quick panel is icons only, tooltips carry the words.)
+    let hand_off = quick_tile("desklink-lock-symbolic", "Hand off", "grey");
+    describe(&hand_off, "Continue on phone");
+    hand_off.set_tooltip_text(Some(&format!(
+        "Hand off: lock this computer and open the newest terminal on {}",
+        device.name
+    )));
+    match blocked(Feature::HandOff) {
+        Some(need) => unavailable(&hand_off, &need),
+        // Drawn as usable with or without an open terminal: with none, the
+        // click offers to start one (no terminal is not a blocker).
+        None => {
+            let name = device.name.clone();
+            hand_off.connect_clicked(move |button| {
+                if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                    self::hand_off(&window, &name);
+                }
+            });
         }
-        add(&lock);
     }
+    add(&hand_off);
     add(&all_actions_tile());
     // Icon only: the tooltip (and the accessible name) carry the word.
     let mut child = flow.first_child();

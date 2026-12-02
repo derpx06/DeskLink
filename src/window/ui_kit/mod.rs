@@ -723,7 +723,7 @@ pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
         manager.is_dark(),
         manager.is_high_contrast(),
     )
-    .unwrap_or("#3B47D1");
+    .unwrap_or("#3b47d1");
     let text = text.trim_end();
     match text.rsplit_once(' ') {
         Some((head, word)) => label.set_markup(&format!(

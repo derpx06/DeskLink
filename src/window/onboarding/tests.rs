@@ -854,7 +854,11 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
         assert_eq!(accent::load_theme(), tokens::Theme::Classic, "and kept");
         let swatch = accent::SWATCHES
             .iter()
-            .find(|swatch| swatch.id != accent::choice() && swatch.name != "System")
+            .find(|swatch| {
+                swatch.id != accent::choice()
+                    && swatch.id != "ultramarine"
+                    && swatch.name != "System"
+            })
             .expect("another swatch");
         pick(swatch.name).set_active(true);
         assert_eq!(accent::choice(), swatch.id, "the accent applied at once");
