@@ -22,6 +22,9 @@ import org.robolectric.Shadows.shadowOf
 class ScreenAskTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
+    // The ask is posted only where a notification can be seen (it tells the desk at once otherwise): the app may notify here.
+    @org.junit.Before fun mayNotify() = shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+
     private fun plugin(): ScreenControlPlugin {
         val device = mockk<Device>(relaxed = true)
         every { device.deviceId } returns "desk-screen"

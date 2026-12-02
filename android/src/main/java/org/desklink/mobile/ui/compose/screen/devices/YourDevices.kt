@@ -213,6 +213,7 @@ fun ComputersSheetBody(
     onPairAnother: () -> Unit,
 ) {
     val t = tokens
+    val huge = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
             org.desklink.mobile.ui.compose.screen.onboarding.SerifHeadline(title, "", size = 30.sp)
@@ -230,7 +231,8 @@ fun ComputersSheetBody(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(Modifier.size(44.dp).background(if (live) t.accentContainer else t.fill, RoundedCornerShape(15.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                    // At the largest text the tile and the tick give their room to the words, so no word is split.
+                    if (!huge) Box(Modifier.size(44.dp).background(if (live) t.accentContainer else t.fill, RoundedCornerShape(15.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_device_laptop_32dp), null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -241,7 +243,7 @@ fun ComputersSheetBody(
                             Text(connectionShort(c.connection, c.path), style = DeskLinkType.meta, color = if (live) t.mintText else t.textDim)
                         }
                     }
-                    if (selected) Icon(painterResource(R.drawable.ic_stroke_check), null, tint = t.accentText, modifier = Modifier.size(24.dp))
+                    if (selected && !huge) Icon(painterResource(R.drawable.ic_stroke_check), null, tint = t.accentText, modifier = Modifier.size(24.dp))
                 }
                 if (i < computers.lastIndex) Box(Modifier.padding(start = 74.dp).fillMaxWidth().height(1.dp).background(t.hairline))
             }

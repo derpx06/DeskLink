@@ -126,14 +126,21 @@ class PrimerBehaviourTest {
         assertEquals(1, declined)
     }
 
-    @Test fun aSlowNoIsAnAnswerNotABlockAndShowsNothing() {
+    @Test fun aSlowNoIsAnAnswerNotABlockWhileAndroidWouldStillExplain() {
+        // A rationale on offer: Android will ask again, so a slow Deny is an answer and shows nothing; with none left it is "don't ask again".
+        assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = true))
+        assertEquals(true, PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = false))
+        assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = true, showsRationale = false))
+        assertNull(PrimerGate.pending.value)
+    }
+
+    @Test fun aNoWithNoRationaleLeftIsDontAskAgainEvenWhenSlow() {
         host()
         PermissionRecovery.requestOrExplain(compose.activity, camera) { }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(SEND_TAP_DELAY_MS + 600)
         compose.onNodeWithText("Continue").performClick()
-        assertEquals(false, PermissionRecovery.onResult(compose.activity, false, now = android.os.SystemClock.elapsedRealtime() + 5_000))
-        assertNull(PrimerGate.pending.value)
+        assertEquals(true, PermissionRecovery.onResult(compose.activity, false, now = android.os.SystemClock.elapsedRealtime() + 5_000))
     }
 
     @Test fun aRequestFromAnActivityWithNoHostIsNeverParkedWhateverOtherActivitiesHost() {

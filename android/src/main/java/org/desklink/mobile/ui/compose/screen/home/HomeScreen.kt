@@ -392,7 +392,9 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
     )
     BoxWithConstraints(Modifier.enter(2)) {
         val word = longestWordDp(labels, DeskLinkType.label, maxFontScale = 1.3f)
-        if (tilesAcross(maxWidth.value, 3, gap = 9f, fixed = ACTION_BUTTON_PADDING, word = word) < 3) {
+        // The bento needs room for "Computer screen" and "Terminals" in its two columns: at the largest text the buttons stack, one per line.
+        val huge = LocalDensity.current.fontScale > 1.3f
+        if (huge || tilesAcross(maxWidth.value, 3, gap = 9f, fixed = ACTION_BUTTON_PADDING, word = word) < 3) {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { buttons.forEach { it(Modifier.fillMaxWidth()) } }
         } else {
             // The bento: Computer screen as the one large accent card, Send files and Terminals as two small ones beside it.

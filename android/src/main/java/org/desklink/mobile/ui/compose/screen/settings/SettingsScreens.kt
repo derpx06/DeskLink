@@ -563,12 +563,14 @@ private fun PermissionRowView(row: PermissionRow, onAllowedClick: (() -> Unit)?)
         }
     }
     val base = Modifier.fillMaxWidth().then(if (row.granted && onAllowedClick != null) Modifier.clickable(onClick = onAllowedClick) else Modifier).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp)
-    // At the largest text the tile goes and the button sits under the words: nothing is squeezed.
-    if (big) androidx.compose.foundation.layout.Column(base, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { words(Modifier); action() }
-    else androidx.compose.foundation.layout.Row(base, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
-        SettingsTile(row.icon, done = row.granted, size = 40.dp)
-        words(Modifier.weight(1f))
-        action()
+    // At the largest text, or in a narrow pane (beside the list on a small tablet), the tile goes and the button sits under the words: nothing is squeezed.
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        if (big || maxWidth < 360.dp) androidx.compose.foundation.layout.Column(base, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { words(Modifier); action() }
+        else androidx.compose.foundation.layout.Row(base, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+            SettingsTile(row.icon, done = row.granted, size = 40.dp)
+            words(Modifier.weight(1f))
+            action()
+        }
     }
 }
 
