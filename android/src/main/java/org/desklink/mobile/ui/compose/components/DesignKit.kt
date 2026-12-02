@@ -57,12 +57,28 @@ import androidx.compose.ui.graphics.drawOutline
  * the progress-ring pill. Colours come from the tokens only, so every accent and background choice recolours them.
  */
 
-/** The two stops of the accent-deep gradient behind a hero card: the accent's hue, saturated and dark enough for white text in both themes. */
+/** White text on the hero card must read at this contrast on both stops (the subtitle is white at 92 %, so a little above 4.5). */
+internal const val HERO_MIN_CONTRAST = 5.0
+
+/**
+ * The two stops of the accent-deep gradient behind a hero card: the accent's hue, saturated, and each darkened until white text
+ * measures at least [HERO_MIN_CONTRAST] on it. A fixed brightness was not enough: it read well on blue and at about 2:1 on green,
+ * where the same value is far lighter to the eye.
+ */
 fun DeskLinkColors.heroStops(): Pair<Color, Color> {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
     val h = hsv[0]
-    return Color.hsv(h, 0.70f, 0.93f) to Color.hsv(h, 0.82f, 0.70f)
+    fun deep(s: Float, v: Float): Color {
+        var value = v
+        var c = Color.hsv(h, s, value)
+        while (value > 0.2f && androidx.core.graphics.ColorUtils.calculateContrast(Color.White.toArgb(), c.toArgb()) < HERO_MIN_CONTRAST) {
+            value -= 0.02f
+            c = Color.hsv(h, s, value)
+        }
+        return c
+    }
+    return deep(0.70f, 0.93f) to deep(0.82f, 0.70f)
 }
 
 /** A 7 dp dot that sends out a ring every 2 s while [live]; still under reduced motion. */
@@ -120,7 +136,7 @@ fun BentoHeroCard(
         }
         Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = DeskLinkType.rowTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp)), color = Color.White)
-            if (subtitle != null) Text(subtitle, style = DeskLinkType.rowSummary, color = Color.White.copy(alpha = 0.82f))
+            if (subtitle != null) Text(subtitle, style = DeskLinkType.rowSummary, color = Color.White.copy(alpha = 0.92f))
         }
     }
 }

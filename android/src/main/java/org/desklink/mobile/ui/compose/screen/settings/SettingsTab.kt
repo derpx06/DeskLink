@@ -116,7 +116,7 @@ enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes
     CONTROL("control", R.string.sg_control, R.string.sg_control_summary, R.drawable.sym_mouse),
     PRIVACY("privacy", R.string.sg_privacy, R.string.sg_privacy_summary, R.drawable.sym_shield),
     UPDATES("updates", R.string.sg_updates, R.string.sg_updates_summary, R.drawable.sym_download),
-    ADVANCED("advanced", R.string.sg_advanced, R.string.sg_advanced_summary, R.drawable.sym_tune),
+    ADVANCED("advanced", R.string.sg_advanced, if (org.desklink.mobile.BuildConfig.RELAY_ENABLED) R.string.sg_advanced_summary else R.string.sg_advanced_summary_local, R.drawable.sym_tune),
     ;
 
     /** This page at one of its parts ("sharing#files"). */
@@ -570,8 +570,9 @@ private fun ConnectionGroup(desk: DeskSettings?, actions: SettingsActions, prefs
             // Off at the computer and it can be asked: one row with the state and an Ask button, not a dimmed switch and a second row.
             if (keepAwakeHere && !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport) && deskAskable(desk, "keepAwakeAllowed")) {
                 AskRow(desk, "keepAwakeAllowed", stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_turn_on_at, desk.name))
-            } else
-            DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport), notAvailable = !org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
+            } else {
+                DeskSwitch(desk, actions, DeskSettingsPlugin.KEEP_AWAKE, stringResource(R.string.settings_keep_awake, desk.name), R.drawable.sym_coffee, stringResource(R.string.settings_keep_awake_summary), desk.remote?.keepAwake == true, notAllowedHere = !DeskSettingsPlugin.keepAwakeUsable(desk.remote, desk.peerReport), notAvailable = !org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, desk.kind, org.desklink.mobile.plugins.permissions.Neutral.KEEP_AWAKE))
+            }
         }
     }
     SettingsGroup {
@@ -1241,7 +1242,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
     // No relay rows, ever: BuildConfig.RELAY_ENABLED is the only control for the relay and TURN.
     SettingsSection(stringResource(R.string.settings_category_connection))
     SettingsGroup {
-        GroupRow(stringResource(R.string.setting_advanced_network), icon = R.drawable.sym_tune, subtitle = stringResource(R.string.setting_advanced_network_summary), onClick = { onOpen(SettingsPage.NETWORK) }) { Chevron() }
+        if (org.desklink.mobile.BuildConfig.RELAY_ENABLED) GroupRow(stringResource(R.string.setting_advanced_network), icon = R.drawable.sym_tune, subtitle = stringResource(R.string.setting_advanced_network_summary), onClick = { onOpen(SettingsPage.NETWORK) }) { Chevron() }
         GroupRow(stringResource(R.string.trusted_networks), icon = R.drawable.sym_public, subtitle = stringResource(R.string.trusted_networks_desc), onClick = { trustedNetworks.launch(Intent(context, TrustedNetworksActivity::class.java)) })
         GroupRow(
             stringResource(R.string.custom_device_list),

@@ -91,7 +91,7 @@ object SettingsIndex {
         Row(SettingsPage.ADVANCED, R.string.surfaces_add_tiles, R.string.surfaces_add_tiles_summary, keywords = R.string.kw_surfaces_add_tiles),
         Row(SettingsPage.ADVANCED, R.string.settings_export_logs, R.string.settings_export_logs_text, keywords = R.string.kw_settings_export_logs),
         Row(SettingsPage.ADVANCED, R.string.about, R.string.sum_about, keywords = R.string.kw_about),
-    )
+    ).filter { it.title != R.string.setting_advanced_network || org.desklink.mobile.BuildConfig.RELAY_ENABLED } // Helper servers are the off-LAN STUN list: with no relay, no row.
 
     /** Words people may look for a whole section by ("computer" finds This device, as it was called before). */
     @StringRes fun pageWords(page: SettingsPage): Int? = if (page == SettingsPage.DEVICE) R.string.kw_sg_device else null
