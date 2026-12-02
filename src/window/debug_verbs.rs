@@ -414,6 +414,15 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             win.imp().snapshots.borrow_mut().clear();
             win.refresh_devices();
         }
+        // "fake-dnd on|off|none": the desk's Do Not Disturb, as the desktop has it.
+        "fake-dnd" => {
+            crate::device_links::dnd::debug_set_desk_state(match id {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            });
+            win.refresh_soon();
+        }
         // "notif-filter N": the Notifications page's Nth filter chip (0 All).
         "notif-filter" => {
             if let Some(chips) = named_widgets(win.upcast_ref(), "notification-filter").first() {
@@ -1777,7 +1786,7 @@ fn fake_app_icon(rgba: u32) -> Option<String> {
 fn debug_dialog(win: &DesklinkWindow, name: &str, arg: &str) {
     let (phone, device) = ("Pixel 9", win.selected_id().unwrap_or_default());
     match name {
-        "unpair" | "password" | "password-mismatch" | "password-ok" | "flatpak" => {
+        "unpair" | "password" | "password-mismatch" | "password-ok" | "flatpak" | "appearance" => {
             prefs::debug_dialog(win, name)
         }
         "rename" | "move" | "remove" => bucket::debug_dialog(win, name),

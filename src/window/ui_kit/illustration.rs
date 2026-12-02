@@ -195,8 +195,12 @@ impl Pal {
     pub(crate) fn tint(&self, index: usize) -> (Rgba, Rgba) {
         if self.high {
             (self.surface, self.text)
-        } else {
+        } else if index == GREEN {
+            // Only "linked" keeps a hue of its own: it is a meaning.
             self.tints[index]
+        } else {
+            // Every other tile follows the accent and the background theme.
+            (self.container, self.accent_text)
         }
     }
 
