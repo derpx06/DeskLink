@@ -102,7 +102,9 @@ fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
             let copy = if compact {
                 super::ui_kit::icon_button("desklink-content-copy-symbolic", "Copy command")
             } else {
-                button(ButtonKind::Tonal, "Copy command", None)
+                let copy = button(ButtonKind::Tonal, "Copy command", None);
+                copy.add_css_class("sc-action");
+                copy
             };
             copy.set_valign(gtk::Align::Center);
             if !compact {
@@ -135,59 +137,6 @@ fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
     list
 }
 
-/// The summary ring: how many of the checks work, as a count of the whole.
-fn ring(done: usize, total: usize) -> gtk::DrawingArea {
-    let area = gtk::DrawingArea::builder()
-        .content_width(56)
-        .content_height(56)
-        .valign(gtk::Align::Center)
-        .css_classes(["sc-ring"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .build();
-    area.set_draw_func(move |area, cr, w, h| {
-        let colour = area.color();
-        let rgb = (
-            f64::from(colour.red()),
-            f64::from(colour.green()),
-            f64::from(colour.blue()),
-        );
-        let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
-        let radius = cx.min(cy) - 4.0;
-        cr.set_line_width(5.0);
-        cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 0.22);
-        cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
-        let _ = cr.stroke();
-        if total > 0 && done > 0 {
-            cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 1.0);
-            cr.set_line_cap(gtk::cairo::LineCap::Round);
-            cr.arc(
-                cx,
-                cy,
-                radius,
-                -std::f64::consts::FRAC_PI_2,
-                -std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * done as f64 / total as f64,
-            );
-            let _ = cr.stroke();
-        }
-        cr.select_font_face(
-            "Geist Mono",
-            gtk::cairo::FontSlant::Normal,
-            gtk::cairo::FontWeight::Normal,
-        );
-        cr.set_font_size(13.0);
-        cr.set_source_rgba(rgb.0, rgb.1, rgb.2, 1.0);
-        let text = format!("{done}/{total}");
-        if let Ok(extents) = cr.text_extents(&text) {
-            cr.move_to(
-                cx - extents.width() / 2.0 - extents.x_bearing(),
-                cy + extents.height() / 2.0,
-            );
-            let _ = cr.show_text(&text);
-        }
-    });
-    area
-}
-
 /// Shows the dialog. The probe runs once, in the background at start-up; if
 /// it has not finished, the dialog says so and fills in when it has.
 pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
@@ -196,12 +145,16 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
     let holder = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
-        .margin_top(12)
-        .margin_bottom(12)
-        .margin_start(12)
-        .margin_end(12)
+        .margin_top(4)
         .build();
-    let copy = button(ButtonKind::Outline, "Copy report", None);
+    let copy = button(ButtonKind::Tonal, "Copy report", None);
+    // The board's title line: this desktop and how many rows need a look, in
+    // mono at the end of it.
+    let caption = gtk::Label::builder()
+        .xalign(1.0)
+        .valign(gtk::Align::End)
+        .css_classes(["dl-micro"])
+        .build();
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     holder.append(&body);
 
@@ -211,8 +164,9 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
     let before = crate::platform::generation();
     crate::platform::refresh();
     let fill = {
-        let (body, copy) = (body.clone(), copy.clone());
+        let (body, copy, caption) = (body.clone(), copy.clone(), caption.clone());
         move |gave_up: bool| {
+            caption.set_label("");
             while let Some(child) = body.first_child() {
                 body.remove(&child);
             }
@@ -234,36 +188,21 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
                 copy.set_sensitive(false);
                 return;
             };
-            // The summary: the ring (checks that work, of all) and how many
-            // need a look, with this desktop's name.
             let to_look_at = rows.iter().filter(|row| row.level != Level::Ok).count();
-            let summary = gtk::Box::builder()
-                .spacing(14)
-                .margin_bottom(10)
-                .accessible_role(gtk::AccessibleRole::Group)
-                .build();
-            summary.append(&ring(rows.len() - to_look_at, rows.len()));
-            let caption = [
-                session_words(),
-                if to_look_at == 0 {
-                    "ALL GOOD".to_string()
-                } else {
-                    format!("{to_look_at} TO LOOK AT")
-                },
-            ]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
-            summary.append(
-                &gtk::Label::builder()
-                    .label(&caption)
-                    .xalign(0.0)
-                    .valign(gtk::Align::Center)
-                    .css_classes(["dl-micro"])
-                    .build(),
+            caption.set_label(
+                &[
+                    session_words(),
+                    if to_look_at == 0 {
+                        "ALL GOOD".to_string()
+                    } else {
+                        format!("{to_look_at} TO LOOK AT")
+                    },
+                ]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · "),
             );
-            body.append(&summary);
             body.append(&list(&rows, compact));
             copy.set_sensitive(true);
         }
@@ -313,7 +252,12 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
         .margin_start(26)
         .margin_end(26)
         .build();
-    column.append(&super::ui_kit::serif_title("System |check", "pair-title"));
+    let title_row = gtk::Box::builder().spacing(12).build();
+    let title = super::ui_kit::serif_title("System |check", "pair-title");
+    title.set_hexpand(true);
+    title_row.append(&title);
+    title_row.append(&caption);
+    column.append(&title_row);
     column.append(&holder);
     let close = button(ButtonKind::Primary, "Close", None);
     close.connect_clicked({
@@ -335,6 +279,7 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
     foot.append(&close);
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
+        .css_classes(["sc-page"])
         .build();
     page.append(
         &gtk::ScrolledWindow::builder()

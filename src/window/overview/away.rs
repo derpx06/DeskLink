@@ -39,7 +39,7 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         .valign(gtk::Align::Center)
         .css_classes(["away-art"])
         .accessible_role(gtk::AccessibleRole::Presentation)
-        .center_widget(&crate::window::ui_kit::device_art::device_art(
+        .center_widget(&crate::window::ui_kit::device_art::device_art_away(
             &device.device_type,
             72,
         ))

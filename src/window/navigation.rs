@@ -530,7 +530,16 @@ impl DesklinkWindow {
             overlay.add_overlay(&splash);
             toast.set_child(Some(&overlay));
             let weak = splash.downgrade();
-            glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
+            // Debug builds: DESKLINK_SPLASH_MS holds it longer, for screenshots.
+            let shown_ms = if cfg!(debug_assertions) {
+                std::env::var("DESKLINK_SPLASH_MS")
+                    .ok()
+                    .and_then(|ms| ms.parse().ok())
+                    .unwrap_or(1400)
+            } else {
+                1400
+            };
+            glib::timeout_add_local_once(std::time::Duration::from_millis(shown_ms), move || {
                 if let Some(splash) = weak.upgrade() {
                     splash.add_css_class("gone");
                     let weak = splash.downgrade();
@@ -671,12 +680,13 @@ impl DesklinkWindow {
     }
 }
 
-/// The splash (`Splash` canvas): a pulsing mark, "Desk<i>Link</i>", the scan
-/// line and the version, on the window's own ground.
+/// The splash (`Splash` canvas): the mark, "Desk<i>Link</i>", what is
+/// happening, a sliding bar and the version, on the window's own ground with
+/// the board's two soft glows.
 fn build_splash() -> gtk::Box {
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
+        .spacing(18)
         .halign(gtk::Align::Fill)
         .valign(gtk::Align::Fill)
         .hexpand(true)
@@ -688,30 +698,38 @@ fn build_splash() -> gtk::Box {
     column.append(&gtk::Box::builder().vexpand(true).build());
     let mark = gtk::Image::builder()
         .icon_name("desklink-mark")
-        .pixel_size(96)
+        .pixel_size(112)
         .halign(gtk::Align::Center)
         .css_classes(["dl-splash-mark"])
         .build();
     column.append(&mark);
-    let name = gtk::Label::builder()
-        .halign(gtk::Align::Center)
-        .css_classes(["dl-serif", "dl-splash-name"])
-        .build();
-    let manager = adw::StyleManager::default();
-    let accent =
-        ui_kit::tokens::value("dl_accent_text", manager.is_dark(), false).unwrap_or("#3b47d1");
-    name.set_markup(&format!(
-        "Desk<i><span foreground=\"{accent}\">Link</span></i>"
-    ));
+    let name = ui_kit::serif_title("Desk|Link", "dl-splash-name");
+    name.set_halign(gtk::Align::Center);
+    name.set_margin_top(10);
     column.append(&name);
     column.append(
         &gtk::Label::builder()
             .label("Looking for your devices…")
             .halign(gtk::Align::Center)
-            .css_classes(["dl-mono", "dl-splash-line"])
+            .css_classes(["dl-splash-sub"])
             .build(),
     );
-    column.append(&gtk::Box::builder().vexpand(true).build());
+    // A bar that slides, not one that claims a percentage.
+    let track = gtk::Box::builder()
+        .halign(gtk::Align::Center)
+        .width_request(200)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["dl-splash-track"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    track.append(
+        &gtk::Box::builder()
+            .halign(gtk::Align::Start)
+            .width_request(88)
+            .css_classes(["dl-splash-fill"])
+            .build(),
+    );
+    column.append(&track);
     column.append(
         &gtk::Label::builder()
             .label(format!(
@@ -719,9 +737,10 @@ fn build_splash() -> gtk::Box {
                 env!("CARGO_PKG_VERSION")
             ))
             .halign(gtk::Align::Center)
-            .margin_bottom(24)
+            .margin_top(8)
             .css_classes(["dl-mono", "dl-splash-line"])
             .build(),
     );
+    column.append(&gtk::Box::builder().vexpand(true).build());
     column
 }

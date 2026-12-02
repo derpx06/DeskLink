@@ -276,7 +276,7 @@ impl Page {
         let empty = super::clipboard::empty_state(
             super::ui_kit::empty_scenes::EmptyKind::Terminals,
             "No terminals open",
-            "Start one here and pick it up on the device.",
+            "Start one here, or open one from the device. Both can type.",
         );
         empty.root.add_css_class("dl-term-empty");
         let start = ui_kit::button(ButtonKind::Tonal, "New terminal", None);
@@ -1737,7 +1737,7 @@ mod tests {
             assert_eq!(page.empty.title.label(), "No terminals open");
             assert_eq!(
                 page.empty.body.label(),
-                "Start one here and pick it up on the device."
+                "Start one here, or open one from the device. Both can type."
             );
             let mut found = Vec::new();
             labels(page.empty.root.upcast_ref(), &mut found);

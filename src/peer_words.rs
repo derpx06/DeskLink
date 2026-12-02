@@ -86,6 +86,7 @@ mod tests {
             "lets a phone act without your say",
             "Your |phone",
             "Scan this with |your phone",
+            "Scan this with\\n|your phone",
             "Can't reach |this phone",
             "open on the phone. We keep trying",
             "Applies to every paired phone. A call bar",

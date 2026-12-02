@@ -40,7 +40,10 @@ pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> W
     kicker.set_wrap(false);
     brand.append(&kicker);
     words.append(&brand);
-    let heading = crate::window::ui_kit::serif_title(GLANCE_TITLE, "ob-hero");
+    // Two lines as the board has them, whatever the column's width: the comma
+    // ends the first, the italic accent phrase is the second.
+    let heading =
+        crate::window::ui_kit::serif_title(&GLANCE_TITLE.replace(", ", ",\n|"), "ob-hero");
     heading.set_accessible_role(gtk::AccessibleRole::Heading);
     heading.update_property(&[gtk::accessible::Property::Level(1)]);
     words.append(&heading);
@@ -54,6 +57,15 @@ pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> W
     for b in [&pair, &tour] {
         b.add_css_class("ob-big");
     }
+    // "Take the tour →": the arrow is a small mono mark, as on the board.
+    let arrow = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::Center)
+        .build();
+    arrow.append(&gtk::Label::new(Some(GLANCE_START)));
+    arrow.append(&label("→", &["dl-mono", "ob-arrow"]));
+    tour.set_child(Some(&arrow));
+    tour.update_property(&[gtk::accessible::Property::Label(GLANCE_START)]);
     let buttons = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(10)
