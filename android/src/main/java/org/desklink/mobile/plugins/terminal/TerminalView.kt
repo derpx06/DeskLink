@@ -621,28 +621,43 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         return object : BaseInputConnection(this, true) {
+            // What the keyboard is still composing has already gone to the session: a terminal has no "pending" text, and
+            // keyboards that keep the last word composing until the next key (the tablet's did) left the last letters of
+            // everything typed unsent ("ech" of "echo"). A change to the composing text is sent as what changed.
+            private var composing = ""
+
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+                replaceComposing(text.toString())
+                return true
+            }
+
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                super.commitText(text, newCursorPosition)
-                flushEditable()
+                replaceComposing(text.toString())
+                composing = ""
                 return true
             }
 
             override fun finishComposingText(): Boolean {
-                super.finishComposingText()
-                flushEditable()
+                composing = ""
                 return true
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
                 // Some IMEs (Samsung with spell check) delete several characters at once.
                 repeat(beforeLength) { sendKey(KeyEvent.KEYCODE_DEL, null) }
-                return super.deleteSurroundingText(beforeLength, afterLength)
+                composing = composing.dropLast(minOf(beforeLength, composing.length))
+                return true
             }
 
-            private fun flushEditable() {
-                val content = editable ?: return
-                if (content.isNotEmpty()) sendText(content.toString())
-                content.clear()
+            private fun replaceComposing(next: String) {
+                var keep = 0
+                while (keep < composing.length && keep < next.length && composing[keep] == next[keep]) keep++
+                // Never between the halves of a surrogate pair.
+                if (keep in 1 until composing.length && Character.isHighSurrogate(composing[keep - 1])) keep--
+                repeat(composing.codePointCount(keep, composing.length)) { sendKey(KeyEvent.KEYCODE_DEL, null) }
+                val rest = next.substring(keep)
+                if (rest.isNotEmpty()) sendText(rest)
+                composing = next
             }
         }
     }

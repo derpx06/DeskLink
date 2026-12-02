@@ -273,7 +273,11 @@ object BucketEngine {
      */
     fun fix(context: Context, deviceId: String, tree: Uri, fresh: Boolean): FixResult {
         val old = _views.value[deviceId]?.treeUri
-        if (!fresh && !BucketFix.sameTree(old, tree)) return FixResult.OTHER_FOLDER
+        // A folder that is gone (deleted or moved, not merely a grant taken back) cannot be "chosen again": a different one is the
+        // only way out, and it starts fresh like an emptied one, or Fix would refuse every folder but the one that no longer exists.
+        val gone = !fresh && old != null && !BucketFix.sameTree(old, tree) && folderGone(context, Uri.parse(old))
+        val startFresh = fresh || gone
+        if (!startFresh && !BucketFix.sameTree(old, tree)) return FixResult.OTHER_FOLDER
         if (!keepGrant(context, tree)) return FixResult.FAILED
         worker.execute {
             val oldLive = buckets[deviceId]
@@ -282,7 +286,7 @@ object BucketEngine {
                 release(tree.toString())
                 return@execute
             }
-            val live = if (fresh) Live(deviceId, tree.toString(), oldLive.computer).also { it.userPaused = oldLive.userPaused; it.lastSync = oldLive.lastSync } else oldLive
+            val live = if (startFresh) Live(deviceId, tree.toString(), oldLive.computer).also { it.userPaused = oldLive.userPaused; it.lastSync = oldLive.lastSync } else oldLive
             val oldTree = oldLive.treeUri
             unwatch(oldLive)
             live.treeUri = tree.toString()
@@ -558,6 +562,19 @@ object BucketEngine {
     }
 
     private fun computerOf(deviceId: String) = DeskLinkApplication.getInstance().getDevice(deviceId)?.name
+
+    /**
+     * Whether the folder behind [tree] no longer exists. A grant taken back (SecurityException) is not "gone": the folder is
+     * there and must be chosen again; an unreadable answer from the provider other than that is.
+     */
+    private fun folderGone(context: Context, tree: Uri): Boolean = try {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { false } ?: true
+    } catch (_: SecurityException) {
+        false
+    } catch (_: Exception) {
+        true
+    }
 
     private fun keepGrant(context: Context, tree: Uri) = runCatching {
         context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)

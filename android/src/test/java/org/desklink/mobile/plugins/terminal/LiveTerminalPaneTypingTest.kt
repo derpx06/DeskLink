@@ -64,6 +64,30 @@ class LiveTerminalPaneTypingTest {
         assertEquals("ls\r\u007f\u0001", all)
     }
 
+    @Test fun aKeyboardThatKeepsTheLastWordComposingStillSendsEveryLetterAtOnce() {
+        val view = open()
+        val ic = view.onCreateInputConnection(EditorInfo())
+        // The tablet's keyboard: each letter is the composing text, nothing is committed until the space.
+        for (word in listOf("e", "ec", "ech", "echo")) ic.setComposingText(word, 1)
+        assertEquals("echo", inputs().joinToString("") { String(it.data) })
+        // The commit of the same word sends nothing twice; the space after it is new.
+        ic.commitText("echo", 1)
+        ic.commitText(" ", 1)
+        ic.setComposingText("hi", 1)
+        ic.finishComposingText()
+        assertEquals("echo hi", inputs().joinToString("") { String(it.data) })
+    }
+
+    @Test fun aCorrectionOfTheComposingWordIsSentAsWhatChanged() {
+        val view = open()
+        val ic = view.onCreateInputConnection(EditorInfo())
+        ic.setComposingText("helo", 1)
+        ic.setComposingText("hello", 1)
+        ic.commitText("hello", 1)
+        // "helo", then Backspace over the "o", then "lo": the shell reads hello.
+        assertEquals("helo\u007flo", inputs().joinToString("") { String(it.data) })
+    }
+
     @Test fun hardwareKeysThroughTheWindowReachTheSession() {
         val view = open()
         assertTrue("the tap's focus request must succeed", view.requestFocus())
