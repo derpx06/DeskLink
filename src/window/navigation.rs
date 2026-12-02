@@ -447,6 +447,17 @@ impl DesklinkWindow {
         imp.header_actions.replace(Some(slot));
         imp.content_header
             .insert_child_after(&bar, Some(&imp.content_back.get()));
+        // The app's own icon at the start of every page's header.
+        let mark = gtk::Image::builder()
+            .icon_name("derx06.desklink.com")
+            .pixel_size(24)
+            .margin_start(8)
+            .margin_end(4)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .css_classes(["dl-header-mark"])
+            .build();
+        imp.content_header
+            .insert_child_after(&mark, Some(&imp.content_back.get()));
         // One title per window: the serif line above the page. The header's
         // own title stays empty (it only holds the page's actions).
         if let Some(label) = imp.header_title.borrow().as_ref() {

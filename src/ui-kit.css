@@ -769,3 +769,15 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-setup-ring { color: @dl_accent_text; }
 .dl-swatch, .dl-swatch:focus-visible { border-radius: 999px; }
 .dl-art-glow { border-radius: 999px; background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.14), transparent 70%); }
+
+/* The bars (header, the sidebar's footer): a translucent tinted surface with a
+ * hairline edge. GTK4 and libadwaita have no backdrop blur, so this is the
+ * nearest honest thing: a see-through fill, not a flat one. */
+.dl-page-header {
+  background-color: alpha(@dl_surface, 0.72);
+  box-shadow: inset 0 -1px 0 @dl_hairline;
+}
+.sidebar-footer {
+  background-color: alpha(@dl_surface, 0.5);
+  box-shadow: inset 0 1px 0 @dl_hairline;
+}
