@@ -167,3 +167,7 @@ button.dl-fold image { -gtk-icon-size: 14px; }
 
 /* The Terminals page's side column is the page, not a separate slab: the pane's glow runs through it. */
 .detail-side { background: none; }
+
+/* The screen-share window keeps the window's round corners (the window clips its stage and picture to them), but not when it is maximised, tiled or full screen. */
+window.remote-window { border-radius: 15px; }
+window.remote-window.maximized, window.remote-window.fullscreen, window.remote-window.tiled { border-radius: 0; }

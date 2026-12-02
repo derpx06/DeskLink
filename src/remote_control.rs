@@ -232,6 +232,8 @@ pub fn show_remote_control_dialog(
         .title("Device screen")
         .css_classes(["remote-window"])
         .build();
+    // The stage and the picture are clipped to the window's rounded corners.
+    window.set_overflow(gtk::Overflow::Hidden);
     window.set_application(parent.as_ref().application().as_ref());
 
     let toolbar = adw::ToolbarView::new();
@@ -549,15 +551,28 @@ pub fn show_remote_control_dialog(
         });
         overlay.add_controller(motion);
         // A key's focus (keyboard) shows them too.
+        // Only the keyboard holds them open: a key that was clicked keeps the
+        // focus, and held them on screen for good.
         let focus = gtk::EventControllerFocus::new();
         focus.connect_contains_focus_notify({
-            let (poke, held_focus) = (Rc::clone(&poke), Rc::clone(&held_focus));
+            let (poke, held_focus, window) =
+                (Rc::clone(&poke), Rc::clone(&held_focus), window.downgrade());
             move |focus| {
-                held_focus.set(focus.contains_focus());
+                let by_keyboard = window
+                    .upgrade()
+                    .is_some_and(|window| window.gets_focus_visible());
+                held_focus.set(focus.contains_focus() && by_keyboard);
                 poke();
             }
         });
         keys.add_controller(focus);
+        // The pointer leaving the keys starts the countdown again.
+        let leaving = gtk::EventControllerMotion::new();
+        leaving.connect_leave({
+            let poke = Rc::clone(&poke);
+            move |_| poke()
+        });
+        keys.add_controller(leaving);
         window.connect_fullscreened_notify({
             let poke = Rc::clone(&poke);
             move |_| poke()
