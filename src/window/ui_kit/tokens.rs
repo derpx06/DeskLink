@@ -156,9 +156,9 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
 /// (a swatch, Custom or System) and works on any of them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Theme {
-    /// Warm espresso and ripe-mango cream (`MANGO`).
+    /// Midnight: blue-black grounds (the table is still called `MANGO`).
     Mango,
-    /// The earlier look: a gradient wash and surfaces tinted by the accent.
+    /// Tinted: a gradient wash and surfaces tinted by the accent.
     Classic,
     /// The default: plain greys, no tint at all: the accent is the only colour.
     Neutral,
@@ -181,9 +181,9 @@ impl Theme {
 
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Theme::Mango => "Mango",
-            Theme::Classic => "Classic",
-            Theme::Neutral => "Neutral",
+            Theme::Mango => "Midnight",
+            Theme::Classic => "Tinted",
+            Theme::Neutral => "Paper and graphite",
             Theme::System => "System look",
         }
     }
@@ -244,21 +244,21 @@ pub(crate) const NEUTRAL: &[(&str, &str, &str)] = &[
 /// with a soft amber glow top left; light: ivory with an apricot cast, ink-brown
 /// text; status colours: leaf, honey, papaya, mango skin.
 pub(crate) const MANGO: &[(&str, &str, &str)] = &[
-    ("dl_bg", "#f8f3e9", "#191410"),
-    ("dl_sidebar", "#f2e8da", "#130e0b"),
-    ("dl_surface", "#fdfaf3", "#251f1a"),
-    ("dl_surface_2", "#f4ecde", "#312a24"),
-    ("dl_sidebar_2", "#f7efe3", "#16100d"),
-    ("dl_panel", "#fdfaf3", "#1f1915"),
-    ("dl_window_tint", "#fdf2df", "#302416"),
-    ("dl_window_tint_2", "#fbe1cc", "#0f0a08"),
-    ("dl_text", "#30241a", "#ece5d9"),
-    ("dl_text_dim", "#5d5045", "#b8b0a3"),
-    ("dl_hint", "#685b4f", "#999186"),
-    ("dl_text_faint", "#8e8479", "#807971"),
-    ("dl_outline", "#887e74", "#807971"),
-    ("dl_inverse", "#362c24", "#e4ddd1"),
-    ("dl_on_inverse", "#f2eee6", "#1d1713"),
+    ("dl_bg", "#f3f4fa", "#0e1220"),
+    ("dl_sidebar", "#e8eaf5", "#090c17"),
+    ("dl_surface", "#fbfbff", "#161b2e"),
+    ("dl_surface_2", "#e9ebf6", "#1e2438"),
+    ("dl_sidebar_2", "#eef0f8", "#0b0f1c"),
+    ("dl_panel", "#fbfbff", "#121729"),
+    ("dl_window_tint", "#e8eaf5", "#090c17"),
+    ("dl_window_tint_2", "#e1e4f3", "#070a13"),
+    ("dl_text", "#171a2b", "#e6e9f5"),
+    ("dl_text_dim", "#4b5068", "#b4b9d0"),
+    ("dl_hint", "#5a5f78", "#9096b0"),
+    ("dl_text_faint", "#8087a0", "#7a809a"),
+    ("dl_outline", "#80869f", "#7a809a"),
+    ("dl_inverse", "#232842", "#e2e5f3"),
+    ("dl_on_inverse", "#f1f2fa", "#12162a"),
     ("dl_on_fill", "#fdfcf8", "#18120f"),
     ("dl_success", "#34662f", "#93c88c"),
     ("dl_success_text", "#34662f", "#93c88c"),
@@ -288,8 +288,8 @@ pub(crate) const MANGO: &[(&str, &str, &str)] = &[
     ("dl_tint_amber_fg", "#644701", "#e0bf84"),
     ("dl_tint_purple", "#f6dff7", "#39263a"),
     ("dl_tint_purple_fg", "#653a68", "#e1b2e3"),
-    ("dl_tint_grey", "#ede7df", "#322d28"),
-    ("dl_tint_grey_fg", "#453b32", "#ddd7cd"),
+    ("dl_tint_grey", "#e6e8f3", "#262c42"),
+    ("dl_tint_grey_fg", "#363b55", "#d6dae9"),
     ("dl_av_0", "#34662f", "#34662f"),
     ("dl_av_1", "#246075", "#246075"),
     ("dl_av_2", "#82414e", "#82414e"),

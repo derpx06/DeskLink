@@ -669,7 +669,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         .build();
     let line = heading(
         "Theme",
-        "Mango, the earlier Classic, plain Neutral greys, or your system's own",
+        "Paper and graphite, Midnight, Tinted by your accent, or your system's own",
         None,
     );
     line.add_css_class("dl-match-row");
@@ -957,6 +957,24 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     NOTES.with(|list| list.borrow_mut().push(note.downgrade()));
     body.append(&note);
     body.append(&theme_row(&swatches, &following));
+    // Density: comfortable rows, or compact ones.
+    let density = adw::SwitchRow::builder()
+        .title("Compact density")
+        .subtitle("Tighter rows in lists and the sidebar")
+        .active(accent::load_compact())
+        .build();
+    density.add_css_class("dl-density-row");
+    density.connect_active_notify(|row| {
+        accent::save_compact(row.is_active());
+        crate::application::reload_styles();
+    });
+    let density_box = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list", "dl-row-group"])
+        .margin_top(16)
+        .build();
+    density_box.append(&density);
+    body.append(&density_box);
     // The sample is what the accent does to the controls, in the accent in
     // force right now (the styles carry it: nothing here is coloured by hand).
     let sample = gtk::Box::builder()

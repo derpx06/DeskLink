@@ -831,9 +831,9 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
         }
         // The four themes, the three styles and the accent row are there.
         for name in [
-            "Mango",
-            "Classic",
-            "Neutral",
+            "Midnight",
+            "Tinted",
+            "Paper and graphite",
             "System look",
             "System",
             "Light",
@@ -849,7 +849,7 @@ fn the_look_step_applies_and_keeps_the_theme_and_accent() {
                 .1
                 .clone()
         };
-        pick("Classic").set_active(true);
+        pick("Tinted").set_active(true);
         assert_eq!(tokens::theme(), tokens::Theme::Classic, "applied at once");
         assert_eq!(accent::load_theme(), tokens::Theme::Classic, "and kept");
         let swatch = accent::SWATCHES

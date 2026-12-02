@@ -742,3 +742,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// Compact density (Settings > Appearance): tighter rows. A local preference,
+/// `appearance-density` beside the theme.
+pub(crate) fn load_compact() -> bool {
+    config_dir().is_some_and(|dir| {
+        std::fs::read_to_string(dir.join("appearance-density")).is_ok_and(|t| t.trim() == "compact")
+    })
+}
+
+pub(crate) fn save_compact(on: bool) {
+    if let Some(dir) = config_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        if let Err(error) = std::fs::write(
+            dir.join("appearance-density"),
+            if on { "compact" } else { "comfortable" },
+        ) {
+            eprintln!("[UI] Could not save the density: {error}");
+        }
+    }
+}
+
+/// The rules compact density adds: rows 8 px shorter, tiles and cards 8 px
+/// tighter. (Hit targets stay at the 40 px minimum for buttons.)
+pub(crate) const COMPACT_CSS: &str = ".navigation-sidebar > row { min-height: 32px; margin: 0; }\n\
+    .dl-row, row.activatable { min-height: 40px; }\n\
+    .dl-card, .dl-row-group { padding-top: 8px; padding-bottom: 8px; }\n";

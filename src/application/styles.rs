@@ -101,7 +101,18 @@ pub(super) fn install_brand_styles() {
         &accent,
         gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
     );
+    let density = gtk::CssProvider::new();
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &density,
+        gtk::STYLE_PROVIDER_PRIORITY_USER + 2,
+    );
     let update = move |manager: &adw::StyleManager| {
+        density.load_from_string(if crate::window::ui_kit::accent::load_compact() {
+            crate::window::ui_kit::accent::COMPACT_CSS
+        } else {
+            ""
+        });
         let (dark, contrast) = (manager.is_dark(), manager.is_high_contrast());
         crate::window::ui_kit::tokens::set_system_accent(system_accent(manager));
         palette.load_from_string(&palette_css(dark, modern, contrast));

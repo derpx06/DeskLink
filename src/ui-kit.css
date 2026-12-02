@@ -765,3 +765,4 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-banner.warn .dl-banner-icon { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-banner.warn .dl-banner-detail { color: @dl_text_dim; }
 .dl-dialog-title { font-size: 2em; line-height: 1.1; }
+.dl-needline .dl-icon-square.warn { background-color: @dl_accent_container; color: @dl_on_accent_container; }
