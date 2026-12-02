@@ -329,8 +329,7 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
             plain = plain,
             // ColorOS/OxygenOS and MIUI refuse `pm grant` from adb until a developer switch is on.
             subtitle = listOfNotNull(
-                // Display only (the copy below uses the real command): a break may fall after a dot or underscore, never inside a word.
-                stringResource(R.string.settings_clipboard_auto_grant, command.replace(".", ".\u200B").replace("_", "_\u200B")),
+                stringResource(R.string.settings_clipboard_auto_grant),
                 stringResource(R.string.settings_clipboard_auto_grant_oem).takeIf { needsOemSwitch() },
             ).joinToString("\n"),
             onClick = {

@@ -127,7 +127,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_clipboard_sent">Clipboard sent to %1$s</string>
     <string name="home_clipboard_on">Copies on either side arrive on the other at once</string>
     <string name="home_clipboard_on_auto">Both ways at once: %1$s\'s copies and this device\'s (automatic sync)</string>
-    <string name="home_clipboard_on_q">%1$s\'s copies arrive at once. This device\'s go when you open DeskLink, tap Send clipboard or use the tile</string>
+    <string name="home_clipboard_on_q">Copies from %1$s arrive at once. Yours go when you open DeskLink or tap Send clipboard</string>
     <string name="desk_notifications_channel">From %1$s</string>
     <string name="settings_desk_notifications_here">Show %1$s\'s notifications here</string>
     <string name="settings_desk_notifications_here_summary">Swiping one away here closes it on %1$s</string>
@@ -201,8 +201,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="clipboard_desk_off">%1$s has clipboard sharing turned off, so it would ignore this.</string>
     <string name="clipboard_too_large">That copy is too large to send to your computer</string>
     <string name="settings_clipboard_auto">Automatic sync</string>
-    <string name="settings_clipboard_auto_grant">Sends each copy without a tap. One-time adb setup: tap to copy %1$s</string>
-    <string name="settings_clipboard_auto_grant_oem">On OPPO, realme and OnePlus first turn on Disable permission monitoring (Developer options); on Xiaomi, USB debugging (security).</string>
+    <string name="settings_clipboard_auto_grant">Sends each copy without a tap. Tap to copy the one-time adb setup command.</string>
+    <string name="settings_clipboard_auto_grant_oem">OPPO, realme, OnePlus: turn on Disable permission monitoring first. Xiaomi: USB debugging (security).</string>
     <string name="settings_clipboard_auto_copied">Command copied. Run it, then turn this on</string>
     <string name="settings_clipboard_auto_on">Each copy goes to %1$s on its own. Choose Allow if Android asks about logs</string>
     <string name="settings_clipboard_overlay">Allow display over other apps</string>
