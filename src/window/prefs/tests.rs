@@ -1347,5 +1347,31 @@ fn settings_dialog_has_a_page_per_section_and_search() {
         let mut titles = Vec::new();
         all_titles(page.upcast_ref(), &mut titles);
         assert!(titles.iter().any(|t| t == "Start at login"), "{titles:?}");
+        // The no-result page speaks as the palette does, not the stock "No Results Found".
+        dialog.present(Some(&adw::Window::new()));
+        say_nothing_matches(&dialog);
+        let empties: Vec<_> = super::super::named_widgets(dialog.upcast_ref(), "")
+            .into_iter()
+            .filter_map(|w| w.downcast::<adw::StatusPage>().ok())
+            .collect();
+        assert!(
+            empties
+                .iter()
+                .any(|empty| empty.title() == "Nothing matches"),
+            "{:?}",
+            empties.iter().map(|e| e.title()).collect::<Vec<_>>()
+        );
+        // The unpair row has its icon tile like every other row.
+        let unpair = super::super::named_widgets(dialog.upcast_ref(), "")
+            .into_iter()
+            .filter_map(|w| w.downcast::<adw::ActionRow>().ok())
+            .find(|row| row.has_css_class("error"))
+            .expect("the unpair row");
+        assert!(
+            super::super::named_widgets(unpair.upcast_ref(), "")
+                .iter()
+                .any(|w| w.has_css_class("dl-icon-square")),
+            "an icon tile"
+        );
     });
 }

@@ -272,6 +272,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             }
         }
         "open-switcher" => win.imp().device_card.popup(),
+        // "open-main-menu": the header bar's menu button, as a click on it.
+        "open-main-menu" => win.imp().content_menu.popup(),
         // "no-needs on|off": a computer with nothing missing (Home with no
         // "Finish setting up" line).
         "no-needs" => {
@@ -337,6 +339,42 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         (dx + f64::from(at.x() + at.width() / 2.0)) as i32,
                         (dy + f64::from(at.y() + at.height() / 2.0)) as i32
                     );
+                }
+            }
+        }
+        // "settings-dialog N|search WORDS|scroll Y": the open Settings dialog's
+        // page N, its search typed with WORDS (underscores for spaces), or the
+        // shown page scrolled to Y pixels.
+        "settings-dialog" => {
+            if let Some(dialog) = win.visible_dialog() {
+                if let Some(prefs) = dialog.downcast_ref::<adw::PreferencesDialog>() {
+                    match id {
+                        "scroll" => {
+                            for scroll in named_widgets(dialog.upcast_ref(), "")
+                                .iter()
+                                .filter_map(|w| w.downcast_ref::<gtk::ScrolledWindow>())
+                                .filter(|scroll| scroll.is_mapped())
+                            {
+                                scroll.vadjustment().set_value(arg.parse().unwrap_or(0.0));
+                            }
+                        }
+                        "search" => {
+                            prefs.set_search_enabled(true);
+                            for widget in named_widgets(dialog.upcast_ref(), "") {
+                                if let Some(toggle) = widget.downcast_ref::<gtk::ToggleButton>() {
+                                    if toggle.icon_name().is_some_and(|name| {
+                                        name.contains("find") || name.contains("search")
+                                    }) {
+                                        toggle.set_active(true);
+                                    }
+                                }
+                                if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+                                    entry.set_text(&arg.replace('_', " "));
+                                }
+                            }
+                        }
+                        page => prefs.set_visible_page_name(&format!("page-{page}")),
+                    }
                 }
             }
         }
@@ -1283,9 +1321,11 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         }
         // "open-player": the music strip's chevron, as a click on it.
         "open-player" => {
-            for widget in named_widgets(win.upcast_ref(), "np-expand") {
+            for widget in named_widgets(win.upcast_ref(), "") {
                 if let Some(button) = widget.downcast_ref::<gtk::Button>() {
-                    button.emit_clicked();
+                    if button.has_css_class("home-np-open") {
+                        button.emit_clicked();
+                    }
                 }
             }
         }

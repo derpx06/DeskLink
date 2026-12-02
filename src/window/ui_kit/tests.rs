@@ -950,6 +950,7 @@ fn the_page_stylesheets_have_no_raw_colours() {
         ("files-ui.css", include_str!("../../files-ui.css")),
         ("wave-c.css", include_str!("../../wave-c.css")),
         ("home.css", include_str!("../../home.css")),
+        ("audit-c.css", include_str!("../../audit-c.css")),
     ] {
         let mut in_comment = false;
         for (number, line) in css.lines().enumerate() {

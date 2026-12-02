@@ -333,8 +333,14 @@ pub(super) fn now_playing_card(daemon: &DaemonHandle, device: &DeviceView) -> Op
     open.update_property(&[gtk::accessible::Property::Label("Open Now playing")]);
     {
         let (daemon, id) = (daemon.clone(), device.id.clone());
+        // Debug builds: a made-up device is not the daemon's, show it as it is.
+        #[cfg(debug_assertions)]
+        let made_up = id.starts_with("fake").then(|| device.clone());
         open.connect_clicked(move |button| {
-            if let Some(device) = daemon.devices().into_iter().find(|d| d.id == id) {
+            let found = daemon.devices().into_iter().find(|d| d.id == id);
+            #[cfg(debug_assertions)]
+            let found = found.or_else(|| made_up.clone());
+            if let Some(device) = found {
                 super::player::open_window(button, &daemon, &device);
             }
         });

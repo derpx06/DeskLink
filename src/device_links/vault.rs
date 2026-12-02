@@ -288,7 +288,7 @@ where
                 }
                 if let Ok(mut notices) = NOTICES.lock() {
                     notices.push(format!(
-                        "A saved file ({}) could not be read just now, so its contents are not shown and changes to it are not saved. Nothing was lost: use Try Again on the page, or restart DeskLink.",
+                        "A saved file ({}) could not be read just now, so its contents are not shown and changes to it are not saved. Nothing was lost: use Try again on the page, or restart DeskLink.",
                         path.file_name().unwrap_or_default().to_string_lossy()
                     ));
                 }

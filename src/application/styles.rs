@@ -19,6 +19,7 @@ pub(crate) const STYLESHEETS: &[&str] = &[
     "files-ui.css",
     "wave-c.css",
     "home.css",
+    "audit-c.css",
 ];
 
 /// A token's colour in the current style, for widgets that draw themselves

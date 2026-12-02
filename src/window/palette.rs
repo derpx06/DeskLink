@@ -436,7 +436,7 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
     let scope = gtk::Label::builder()
         .label(model::scope_line(sources.paired, sources.phone.as_ref()))
         .xalign(0.0)
-        .wrap(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
         .css_classes(["dl-secondary", "dl-palette-scope"])
         .build();
     let head = gtk::Box::builder()
@@ -456,7 +456,6 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
             .build(),
     );
     head.append(&top);
-    head.append(&scope);
 
     let order: Rc<RefCell<Vec<(Group, usize)>>> = Rc::default();
     let list = gtk::ListBox::builder()
@@ -515,8 +514,12 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         .spacing(12)
         .css_classes(["dl-palette-foot"])
         .build();
+    // The canvas footer: the count and keys at the left, the scope (whose
+    // actions these are) at the right.
     foot.append(&count);
     foot.append(&hint);
+    scope.set_halign(gtk::Align::End);
+    foot.append(&scope);
 
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -540,11 +543,12 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         adw::LengthUnit::Sp,
     ));
     narrow.add_setter(&hint, "visible", Some(&false.to_value()));
+    narrow.add_setter(&scope, "visible", Some(&false.to_value()));
     bin.add_breakpoint(narrow.clone());
 
     let dialog = adw::Dialog::builder()
         .title("Find anything")
-        .content_width(560)
+        .content_width(640)
         .content_height(560)
         .child(&bin)
         .focus_widget(&entry)

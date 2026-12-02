@@ -46,21 +46,54 @@ pub(super) fn open_window(
         .vexpand(true)
         .build();
     holder.append(&body);
+    // The title at the left, whole (the board): a centred title lost the end
+    // of the phone's name between the window buttons.
+    let heading = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .build();
+    heading.append(
+        &gtk::Label::builder()
+            .label("Now playing")
+            .xalign(0.0)
+            .css_classes(["dl-player-head-title"])
+            .build(),
+    );
+    let source = format!("ON {}", device.name.to_uppercase());
+    heading.append(
+        &gtk::Label::builder()
+            .xalign(0.0)
+            // A label's measure leaves the CSS letter-spacing out, so a name
+            // that fits was cut to an ellipsis: ask for two characters more.
+            .width_chars(source.chars().count().min(32) as i32 + 2)
+            .max_width_chars(34)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .label(source)
+            .css_classes(["dl-player-head-source"])
+            .build(),
+    );
+    // The header bar centres its title in what the window buttons leave and
+    // cut the phone's name short, so the heading is laid over the bar's left
+    // end instead (the bar is flat and holds only the window buttons).
     let header = adw::HeaderBar::builder()
         .css_classes(["flat"])
-        .title_widget(&adw::WindowTitle::new(
-            "Now playing",
-            &format!("ON {}", device.name.to_uppercase()),
-        ))
+        .title_widget(&gtk::Box::new(gtk::Orientation::Horizontal, 0))
         .build();
+    heading.set_halign(gtk::Align::Start);
+    heading.set_valign(gtk::Align::Start);
+    heading.set_margin_start(16);
+    heading.set_margin_top(6);
+    heading.set_can_target(false);
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&holder));
+    let overlay = gtk::Overlay::builder().child(&toolbar).build();
+    overlay.add_overlay(&heading);
     let window = adw::Window::builder()
         .title("Now playing")
         .default_width(480)
         .default_height(740)
-        .content(&toolbar)
+        .content(&overlay)
         .css_classes(["dl-player-window"])
         .build();
     if let Some(app) = anchor
@@ -197,7 +230,12 @@ pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::B
 
     if let Some(length) = media.length.filter(|l| *l > 0) {
         let at = shown_position(media, std::time::Instant::now());
-        let line = gtk::Box::builder().spacing(10).build();
+        // The bar, then the two times under it (the board).
+        let line = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .build();
+        let times = gtk::Box::builder().spacing(10).build();
         let pos = text(&clock(at), &["dl-mono", "caption", "dl-secondary"]);
         pos.set_widget_name(&format!("media-pos:{}", device.id));
         let left = text(
@@ -205,9 +243,12 @@ pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::B
             &["dl-mono", "caption", "dl-secondary"],
         );
         left.set_widget_name(&format!("media-left:{}", device.id));
-        line.append(&pos);
         line.append(&seek_scale(daemon, device, media, &pos, at, length));
-        line.append(&left);
+        pos.set_hexpand(true);
+        pos.set_xalign(0.0);
+        times.append(&pos);
+        times.append(&left);
+        line.append(&times);
         body.append(&line);
     }
 
@@ -264,6 +305,20 @@ pub(super) fn build(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::B
         }
         line.append(&mute);
         line.append(&scale);
+        // The number, in mono, as the board has it.
+        let number = text(
+            &volume.clamp(0, 100).to_string(),
+            &["dl-mono", "caption", "dl-secondary"],
+        );
+        number.set_width_chars(3);
+        number.set_xalign(1.0);
+        {
+            let number = number.clone();
+            scale.connect_value_changed(move |scale| {
+                number.set_label(&format!("{}", scale.value().round() as i64))
+            });
+        }
+        line.append(&number);
         body.append(&line);
     }
 

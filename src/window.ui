@@ -105,9 +105,9 @@
                   <object class="GtkOverlay">
                     <property name="child">
                       <object class="AdwNavigationSplitView" id="split_view">
-                        <property name="min-sidebar-width">232</property>
-                        <!-- Fixed at 232 whatever the window width. -->
-                        <property name="max-sidebar-width">232</property>
+                        <property name="min-sidebar-width">256</property>
+                        <!-- Fixed at 256 whatever the window width. -->
+                        <property name="max-sidebar-width">256</property>
                         <property name="sidebar-width-fraction">0.2</property>
                         <!-- In text units: with Large Text the names in the sidebar still fit. -->
                         <property name="sidebar-width-unit">sp</property>
