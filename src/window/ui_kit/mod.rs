@@ -53,13 +53,16 @@ pub(crate) const RADII: [i32; 6] = [3, 8, 12, 16, 24, 999];
 pub(crate) const RADII_V2: [i32; 4] = [8, 12, 16, 24];
 
 /// The type scale (px at a 14 px window font; stylesheets write it in `em`
-/// of the window font, so 13 px is `0.93em`).
-pub(crate) const FONT_PX: [f64; 12] = [
-    12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 20.0, 22.0, 28.0, 40.0, 44.0, 56.0,
-];
+/// of the window font, so 13 px is `0.93em`). The table is at the top of
+/// `ui-kit.css`.
+pub(crate) const FONT_PX: [f64; 8] = [11.2, 12.0, 13.0, 14.0, 20.0, 28.0, 44.0, 56.0];
 
-/// The font weights (`normal` is 400).
-pub(crate) const WEIGHTS: [i32; 5] = [400, 500, 600, 650, 700];
+/// Sizes outside the scale where a canvas element needs an exact one, in
+/// `em`: the rail's 14 px count badge and the Home hero title (68 px).
+pub(crate) const FONT_EXCEPTIONS_EM: [f64; 2] = [0.7, 4.857];
+
+/// The font weights (Geist is bundled in these three).
+pub(crate) const WEIGHTS: [i32; 3] = [400, 500, 600];
 
 /// The window font size `em` sizes are measured against, px.
 pub(crate) const BASE_FONT_PX: f64 = 14.0;

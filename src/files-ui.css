@@ -24,7 +24,7 @@ button.files-li {
   border-radius: 8px;
   background: none;
   box-shadow: none;
-  font-weight: normal;
+  font-weight: 400;
 }
 button.files-li:hover { background-color: alpha(@dl_text, 0.05); }
 button.files-li:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
@@ -58,7 +58,7 @@ box.files-li { min-height: 40px; padding: 6px 0; }
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_hairline;
 }
-.files-bucket-title { font-size: 1.07em; font-weight: 600; }
+.files-bucket-title { font-size: 1em; font-weight: 600; }
 .bucket-empty { padding: 24px; }
 
 /* The open Bucket: breadcrumb, selection toolbar, check marks. */
@@ -107,7 +107,7 @@ menubutton.dl-icon-btn > button:hover {
 menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 /* The Select toggle: on is the accent container. */
 .dl-icon-btn:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
-.type-label { font-size: 0.8em; font-weight: 600; letter-spacing: 0.06em; color: @dl_text_dim; }
+.type-label { font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_text_dim; }
 .duration-chip { font-size: 0.8em; }
 
 /* ── Gallery strip ("From your phone") ─────────────────────────────────── */
@@ -171,7 +171,7 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
 }
 .viewer-bar button:hover { background-color: alpha(@dl_on_stage, 0.12); }
 .viewer-bar separator { background-color: alpha(@dl_on_stage, 0.16); min-width: 1px; margin: 8px 4px; }
-.viewer-other-title { font-size: 1.33em; font-weight: 600; color: @dl_on_stage; }
+.viewer-other-title { font-size: 1.43em; font-weight: 600; color: @dl_on_stage; }
 .viewer-other-glyph {
   min-width: 96px;
   min-height: 96px;
@@ -226,7 +226,7 @@ button.bucket-sort-item { min-width: 180px; }
 .bucket-seg > button:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .bucket-seg > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .bucket-section { margin-top: 4px; }
-.bucket-section-title { font-size: 1.07em; font-weight: 600; }
+.bucket-section-title { font-size: 1em; font-weight: 600; }
 .bucket-shelf { padding: 2px 2px 14px 2px; }
 .bucket-panel {
   padding: 0 8px 4px 8px;
@@ -319,9 +319,9 @@ splitbutton.bucket-add > menubutton > button:focus-visible { outline: 2px solid 
 /* Mono micro-labels: 11 px, letter-spaced, for sizes, states and shortcuts. */
 .dl-micro {
   font-family: "Geist Mono", "JetBrains Mono", monospace;
-  font-size: 0.79em;
+  font-size: 0.8em;
   font-weight: 500;
-  letter-spacing: 1px;
+  letter-spacing: 0.08em;
   font-feature-settings: "tnum";
   color: @dl_hint;
 }
@@ -343,7 +343,7 @@ splitbutton.bucket-add > menubutton > button:focus-visible { outline: 2px solid 
 }
 .files-bucket.dl-bento { padding: 18px; }
 .dl-bucket-tile { border-radius: 12px; background-color: @dl_accent_container; color: @dl_accent_text; }
-.dl-card-serif { font-size: 1.857em; line-height: 1.05; letter-spacing: -0.02em; }
+.dl-card-serif { font-size: 2em; line-height: 1.05; letter-spacing: -0.02em; }
 button.dl-link-btn {
   min-height: 32px;
   padding: 0 8px;
@@ -371,7 +371,7 @@ progressbar.dl-bucket-bar > trough > progress { min-height: 8px; border-radius: 
   box-shadow: 0 12px 28px alpha(@dl_stage, 0.3);
 }
 .dl-sending .dl-micro { color: @dl_on_stage_dim; }
-.dl-sending .dl-sending-name { font-size: 1.07em; font-weight: 600; color: @dl_on_stage; }
+.dl-sending .dl-sending-name { font-size: 1em; font-weight: 600; color: @dl_on_stage; }
 .dl-sending .dl-sending-words { color: @dl_on_stage_dim; font-size: 0.86em; }
 .dl-sending progressbar > trough { min-height: 6px; border-radius: 3px; background-color: alpha(@dl_on_stage, 0.18); }
 .dl-sending progressbar > trough > progress { min-height: 6px; border-radius: 3px; background-color: @dl_stage_ring; background-image: none; }
@@ -396,7 +396,7 @@ button.dl-file-card { padding: 0; border-radius: 16px; transition: background-co
 button.dl-file-card:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 6px 16px alpha(@dl_terminal_bg, 0.12); }
 button.dl-file-card .files-thumb-clip { border-radius: 16px 16px 0 0; }
 button.dl-file-card .dl-file-words { padding: 10px 14px 12px 14px; }
-button.dl-file-card .files-name { font-weight: 600; font-size: 0.96em; }
+button.dl-file-card .files-name { font-weight: 600; font-size: 1em; }
 .dl-ext-badge {
   margin: 0 0 10px 10px;
   padding: 2px 9px;
@@ -404,8 +404,8 @@ button.dl-file-card .files-name { font-weight: 600; font-size: 0.96em; }
   background-color: alpha(@dl_terminal_bg, 0.55);
   color: @dl_on_stage;
   font-family: "Geist Mono", "JetBrains Mono", monospace;
-  font-size: 0.74em;
-  letter-spacing: 0.8px;
+  font-size: 0.8em; font-weight: 500;
+  letter-spacing: 0.08em;
 }
 /* The picture already says what it is: the typed card drops its own word. */
 button.dl-file-card .type-label { opacity: 0; min-height: 0; font-size: 0; }

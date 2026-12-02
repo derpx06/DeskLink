@@ -907,9 +907,9 @@ impl Sidebar {
         }
     }
 
-    /// The device card: a tinted tile for the phone's glyph, its name with
-    /// the battery chip, and under it a status dot, the state in words
-    /// ("Connected \u{b7} Wi-Fi") and the link bars. In a rail only the tile
+    /// The device card: a tinted tile for the phone's glyph, its name,
+    /// under it a status dot and the state in words
+    /// ("Connected \u{b7} Wi-Fi"), then the battery chip. In a rail only the tile
     /// shows, ringed with the battery.
     fn update_card(&self, win: &DesklinkWindow, device: &DeviceView) {
         let words = Presentation::of(device);
@@ -924,7 +924,7 @@ impl Sidebar {
             return;
         }
         self.card_key.replace(key);
-        let content = gtk::Box::builder().spacing(10).hexpand(true).build();
+        let content = gtk::Box::builder().spacing(8).hexpand(true).build();
         // A 34 px tinted tile for the phone's glyph; away, it is dimmed.
         let glyph = gtk::Box::builder()
             .hexpand(false)
@@ -997,10 +997,23 @@ impl Sidebar {
             .valign(gtk::Align::Center)
             .build();
         let name_line = gtk::Box::builder().spacing(6).build();
+        // The battery chip sits under the status line, so the name and the
+        // state read whole in a 276 px sidebar.
+        let mut battery_chip = None;
         let name = super::ellipsized(&device.name, &["device-name"]);
         name.set_hexpand(true);
         name.set_tooltip_text(Some(&device.name));
         name_line.append(&name);
+        // The chevron ends the name line, so the state under it has the
+        // card's whole width.
+        let chevron = gtk::Image::builder()
+            .icon_name("desklink-expand-more-symbolic")
+            .pixel_size(14)
+            .css_classes(["dl-card-chevron"])
+            .valign(gtk::Align::Center)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        name_line.append(&chevron);
         if let Some((percent, charging)) = battery {
             let chip = gtk::Box::builder()
                 .spacing(2)
@@ -1043,7 +1056,7 @@ impl Sidebar {
             } else {
                 format!("Battery {percent}%")
             }));
-            name_line.append(&chip);
+            battery_chip = Some(chip);
         }
         lines.append(&name_line);
         let status = gtk::Box::builder()
@@ -1067,29 +1080,19 @@ impl Sidebar {
         }
         status.append(&word);
         lines.append(&status);
+        if let Some(chip) = battery_chip {
+            chip.set_halign(gtk::Align::Start);
+            chip.set_margin_top(2);
+            lines.append(&chip);
+        }
         content.append(&lines);
         // Link quality, and the round trip in its tooltip (set in place).
         let bars = bars_glyph();
         set_bars(&bars, device);
-        let tail = gtk::Box::builder()
-            .spacing(8)
-            .valign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        // The link bars stay as the card's tooltip carrier but are not drawn
-        // (canvas: the chevron alone).
-        tail.append(
-            &gtk::Image::builder()
-                .icon_name("desklink-expand-more-symbolic")
-                .pixel_size(16)
-                .css_classes(["dl-card-chevron"])
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        );
-        content.append(&tail);
+        // The link bars stay as the card's tooltip carrier but are not drawn.
         self.bars.replace(Some(bars.clone()));
         self.card_parts
-            .replace(Some((lines.upcast(), tail.upcast(), ring.upcast())));
+            .replace(Some((lines.upcast(), chevron.upcast(), ring.upcast())));
         let card = &win.imp().device_card;
         card.set_child(Some(&content));
         let label = format!("{}, {}. Switch device", device.name, words.spoken());

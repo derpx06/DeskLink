@@ -5,7 +5,7 @@
 
 /* ── Page chrome ───────────────────────────────────────────────────────── */
 .dl-page-head { padding: 12px 16px 8px 16px; }
-.dl-page-sub { font-size: 0.87em; color: @dl_text_dim; }
+.dl-page-sub { font-size: 0.93em; color: @dl_text_dim; }
 /* The empty state (.dl-empty*) is the kit's, in ui-kit.css. */
 
 /* A toggle icon button (pin) that is on. */
@@ -25,16 +25,16 @@
 .dl-note-list > row:selected { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
 .dl-note-list > row:selected + row { border-top-color: transparent; }
 .dl-note-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-.dl-when { font-size: 0.87em; font-feature-settings: "tnum"; }
-.dl-saved { font-size: 0.87em; font-weight: 500; color: @dl_text_dim; }
-entry.note-title { font-size: 1.95em; font-weight: 650; padding-left: 0; padding-right: 0; min-height: 40px; }
+.dl-when { font-size: 0.93em; font-feature-settings: "tnum"; }
+.dl-saved { font-size: 0.93em; font-weight: 500; color: @dl_text_dim; }
+entry.note-title { font-size: 2em; font-weight: 600; padding-left: 0; padding-right: 0; min-height: 40px; }
 /* The list beside the note: one hairline between them. */
 .dl-note-list-pane { box-shadow: inset -1px 0 0 @dl_hairline; }
 .dl-note-list-pane:dir(rtl) { box-shadow: inset 1px 0 0 @dl_hairline; }
 
 /* ── Clipboard and snippets ────────────────────────────────────────────── */
 .dl-row-group > row.dl-activatable:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-row.dl-mono-row label.title { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.87em; font-weight: 500; }
+row.dl-mono-row label.title { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.93em; font-weight: 500; }
 /* Flat lists: rows on the page itself, a hairline between, no card. */
 .dl-row-group.dl-flat { border-radius: 0; background: none; box-shadow: none; }
 .dl-row-group.dl-flat > row { padding: 0; }
@@ -55,7 +55,7 @@ row.dl-mono-row label.title { font-family: "Geist Mono", "JetBrains Mono", monos
 .dl-note-list-flat > .dl-group-head:first-child { margin-top: 8px; }
 .dl-group-name { font-size: 0.93em; font-weight: 600; color: @dl_text; }
 .dl-group-count { font-size: 0.8em; font-weight: 600; padding: 1px 8px; border-radius: 999px; background-color: alpha(@dl_text, 0.08); color: @dl_text_dim; }
-.dl-group-clear { min-height: 28px; padding: 0 10px; font-size: 0.87em; opacity: 0; }
+.dl-group-clear { min-height: 28px; padding: 0 10px; font-size: 0.93em; opacity: 0; }
 .dl-group-head:hover .dl-group-clear, .dl-group-head:focus-within .dl-group-clear { opacity: 1; }
 .dl-note-hidden { font-style: italic; color: @dl_text_dim; opacity: 0.85; }
 .dl-note-row { padding: 10px 4px; border-radius: 12px; }
@@ -113,19 +113,19 @@ menubutton.dl-note-more > button { color: @dl_text_dim; }
 .dl-contact-list > row.dl-contact:hover .dl-row-call,
 .dl-contact-list > row.dl-contact:focus-within .dl-row-call,
 .dl-contact-list > row.dl-contact:selected .dl-row-call { opacity: 1; }
-.dl-contact-why { font-size: 0.87em; }
+.dl-contact-why { font-size: 0.93em; }
 /* Skeleton rows while the phone is asked. */
 /* The dial pad: round keys, a big number, flat recent rows. */
-.dl-key { border-radius: 12px; font-size: 1.25em; font-weight: 500; background-color: alpha(@dl_text, 0.06); box-shadow: none; }
+.dl-key { border-radius: 12px; font-size: 1.43em; font-weight: 500; background-color: alpha(@dl_text, 0.06); box-shadow: none; }
 .dl-key:hover { background-color: alpha(@dl_text, 0.11); }
 .dl-key:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-entry.dl-dial-entry { font-size: 1.2em; min-height: 44px; }
-button.dl-list-button { min-height: 44px; padding: 4px 8px; border-radius: 8px; background: none; box-shadow: none; border: none; font-weight: normal; }
+entry.dl-dial-entry { font-size: 1.43em; min-height: 44px; }
+button.dl-list-button { min-height: 44px; padding: 4px 8px; border-radius: 8px; background: none; box-shadow: none; border: none; font-weight: 400; }
 button.dl-list-button:hover { background-color: alpha(@dl_text, 0.05); }
 button.dl-list-button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .dl-skeleton { background-color: alpha(@dl_text, 0.08); border-radius: 8px; }
 .dl-skeleton-dot { border-radius: 999px; }
-.dl-letter { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; padding: 12px 12px 4px 12px; }
+.dl-letter { font-size: 0.93em; font-weight: 600; color: @dl_text_dim; padding: 12px 12px 4px 12px; }
 .dl-number { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; color: @dl_text_dim; }
 
 /* ── Terminals ─────────────────────────────────────────────────────────── */
@@ -140,17 +140,17 @@ button.dl-term-card {
   background: none;
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
-  font-weight: normal;
+  font-weight: 400;
   color: @dl_text;
 }
-.dl-term-open { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
+.dl-term-open { font-size: 0.93em; font-weight: 600; color: @dl_text_dim; }
 button.dl-term-card:hover .dl-term-open, button.dl-term-card:focus-visible .dl-term-open { color: @dl_accent_text; }
 .dl-term-screen { min-height: 96px; }
 button.dl-term-card:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
 button.dl-term-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 /* The mini terminal: dark in both styles (the palette is tuned to it). */
 .dl-term-screen { background-color: @dl_terminal_bg; border-radius: 12px; padding: 10px 12px; box-shadow: inset 0 0 0 1px alpha(white, 0.06); }
-.dl-term-line { font-family: "JetBrains Mono", monospace; font-size: 0.87em; color: @dl_terminal_fg; }
+.dl-term-line { font-family: "JetBrains Mono", monospace; font-size: 0.93em; color: @dl_terminal_fg; }
 button.dl-term-card.ended .dl-term-line { color: @dl_terminal_dim; }
 button.dl-term-card.ended .dl-term-name { color: @dl_text_dim; }
 .dl-term-empty { background-color: @dl_surface; border-radius: 16px; padding: 36px 24px; box-shadow: inset 0 0 0 1px @dl_edge; }
@@ -168,7 +168,7 @@ splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @d
 .dl-term-bar flowboxchild, .dl-contact-detail flowboxchild { padding: 0; }
 .dl-term-frame { background-color: @terminal_bg; border-radius: 12px; }
 .dl-term-frame > * { border-radius: 12px; }
-.dl-hint-line { font-size: 0.87em; color: @dl_hint; }
+.dl-hint-line { font-size: 0.93em; color: @dl_hint; }
 
 /* ── Settings ──────────────────────────────────────────────────────────── */
 .dl-settings-group { margin-bottom: 0; }
@@ -183,7 +183,7 @@ splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @d
 .dl-settings-group list.boxed-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .dl-settings-group list.boxed-list > row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
 .dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
-.dl-settings-group list.boxed-list > row label.title { font-weight: 600; }
+.dl-settings-group list.boxed-list > row label.title { font-weight: 500; }
 .dl-settings-group list.boxed-list > row label.subtitle { color: @dl_text_dim; opacity: 1; }
 /* Every switch takes the accent (the system accent goes through the same
    tonal mapping, so it is the buttons' colour); high
@@ -195,10 +195,14 @@ switch:checked > slider { background-color: @dl_on_accent; }
 .dl-send { background-color: @dl_accent; color: @dl_on_accent; min-width: 36px; min-height: 36px; }
 .dl-send:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
 row.dl-contact label.subtitle { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; }
-.dl-settings-group > box > label.description, .dl-settings-group .description { color: @dl_text_dim; opacity: 1; }
+/* A group's line under its title: full-strength dim text (libadwaita fades
+   `.description`, which left it under 4.5:1), the same size as a row's. */
+.dl-settings-group > box > label.description, .dl-settings-group .description,
+preferencesgroup.dl-settings-group label.description,
+preferencesgroup.dl-settings-group box.labels > label:not(.heading) { color: @dl_text_dim; opacity: 1; font-size: 0.93em; font-weight: 400; }
 
 /* ── Notes: cards, quick links, editor (the notes redesign) ──────────────── */
-.dl-list-title { font-size: 1.4em; font-weight: 650; }
+.dl-list-title { font-size: 1.43em; font-weight: 600; }
 .dl-title-button { padding: 2px 6px; border-radius: 12px; }
 .dl-cards { background: none; padding: 4px 12px 12px 12px; }
 .dl-cards > row { background: none; padding: 0; margin: 0; outline-offset: 2px; }
@@ -207,11 +211,11 @@ row.dl-contact label.subtitle { font-family: "Geist Mono", "JetBrains Mono", mon
 .dl-cards > row.dl-note-card:selected { background-color: @dl_surface_2; box-shadow: inset 0 0 0 2px @dl_accent_fill; color: @dl_text; }
 .dl-cards > row.dl-note-card:focus-visible { outline: 2px solid @dl_accent_text; }
 .dl-note-title { font-size: 1em; font-weight: 600; }
-.dl-note-preview { font-size: 0.9em; }
+.dl-note-preview { font-size: 0.93em; }
 .dl-task-done { text-decoration: line-through; color: @dl_text_dim; font-size: 1em; }
 .dl-hl-text { background-color: @dl_warn_container; color: @dl_on_warn_container; border-radius: 8px; padding: 2px 8px; }
 /* Tinted chips: tags, colour labels, reminders. */
-.dl-tag { font-size: 0.83em; font-weight: 600; padding: 2px 9px; min-height: 0; min-width: 0; border-radius: 99px; background-color: @dl_surface; color: @dl_text_dim; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-tag { font-size: 0.86em; font-weight: 600; padding: 2px 9px; min-height: 0; min-width: 0; border-radius: 99px; background-color: @dl_surface; color: @dl_text_dim; box-shadow: inset 0 0 0 1px @dl_edge; }
 button.dl-tag { background-image: none; border: none; }
 button.dl-tag:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
 .dl-tag.accent { background-color: @dl_accent_container; color: @dl_on_accent_container; box-shadow: none; }
@@ -229,7 +233,7 @@ button.dl-tag:hover { background-image: linear-gradient(alpha(currentColor, 0.1)
 .dl-fmt:disabled { opacity: 0.4; }
 .dl-fmt:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .dl-fmt-menu { padding: 0 10px; }
-label.dl-note-dot { color: @dl_accent_text; font-weight: 700; }
+label.dl-note-dot { color: @dl_accent_text; font-weight: 600; }
 checkbutton.dl-note-check { padding: 0; margin: 0; min-height: 0; min-width: 0; }
 checkbutton.dl-note-check > check:checked { background-color: @dl_accent_fill; background-image: none; color: @dl_on_fill; border-color: transparent; }
 checkbutton.dl-note-check:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
@@ -240,7 +244,7 @@ checkbutton.dl-note-check:focus-visible { outline: 2px solid @dl_accent_text; ou
 .dl-find-row { padding: 4px 0 2px 0; }
 button.dl-menu-item { padding: 6px 10px; min-height: 0; border-radius: 8px; }
 button.dl-menu-item.destructive-action { color: @dl_error_text; }
-.dl-swatch { min-width: 24px; min-height: 24px; padding: 0; border-radius: 99px; border: none; box-shadow: none; background-image: none; color: @dl_on_fill; font-size: 0.9em; font-weight: 700; }
+.dl-swatch { min-width: 24px; min-height: 24px; padding: 0; border-radius: 99px; border: none; box-shadow: none; background-image: none; color: @dl_on_fill; font-size: 0.93em; font-weight: 600; }
 .dl-swatch.accent { background-color: @dl_accent_fill; }
 .dl-swatch.success { background-color: @dl_success; }
 .dl-swatch.warn { background-color: @dl_warn; }
@@ -250,11 +254,11 @@ button.dl-menu-item.destructive-action { color: @dl_error_text; }
 .dl-swatch:checked { box-shadow: 0 0 0 2px @dl_surface, 0 0 0 4px @dl_text; }
 .dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .dl-icon-btn.on { color: @dl_accent_text; }
-textview.note-body, textview.note-body text { background: none; color: @dl_text; font-size: 1.12em; }
+textview.note-body, textview.note-body text { background: none; color: @dl_text; font-size: 1em; }
 /* Page options of a note (meta): font, small text, cover band, icon. */
 textview.note-body.note-font-serif, textview.note-body.note-font-serif text { font-family: serif; }
 textview.note-body.note-font-mono, textview.note-body.note-font-mono text { font-family: monospace; }
-textview.note-body.note-small, textview.note-body.note-small text { font-size: 0.95em; }
+textview.note-body.note-small, textview.note-body.note-small text { font-size: 1em; }
 .dl-cover { min-height: 56px; margin: 0 16px; border-radius: 12px; background: alpha(@dl_text, 0.08); }
 .dl-cover-red { background: alpha(@dl_error_text, 0.30); }
 .dl-cover-orange { background: alpha(@dl_warn_text, 0.30); }
@@ -263,7 +267,7 @@ textview.note-body.note-small, textview.note-body.note-small text { font-size: 0
 .dl-cover-blue { background: alpha(@dl_tint_blue_fg, 0.30); }
 .dl-cover-purple { background: alpha(@dl_tint_purple_fg, 0.30); }
 .dl-cover-grey { background: alpha(@dl_text, 0.18); }
-.note-icon { font-size: 1.6em; }
+.note-icon { font-size: 1.43em; }
 /* The colours the editor's text styling reads (colour is the value). */
 .dl-md-probe { min-width: 0; min-height: 0; padding: 0; margin: 0; opacity: 0; }
 .dl-md-p-dim { color: @dl_hint; }
@@ -303,9 +307,16 @@ textview.note-body.note-small, textview.note-body.note-small text { font-size: 0
 .dl-settings-group list.boxed-list { border-radius: 16px; }
 .dl-settings-group list.boxed-list > row:first-child { border-top-left-radius: 18px; border-top-right-radius: 18px; }
 .dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; }
-.dl-settings-group > box > box > label.heading, .dl-settings-group .heading { font-weight: 650; font-size: 1em; color: @dl_text; }
-.dl-set-title { font-weight: 650; }
-.dl-set-desc { font-size: 0.87em; color: @dl_text_dim; }
+.dl-settings-group > box > box > label.heading, .dl-settings-group .heading,
+preferencesgroup.dl-settings-group label.heading {
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  font-weight: 400; font-size: 1.43em; letter-spacing: -0.02em; color: @dl_text;
+}
+/* Rhythm: title, 2 px, description, 12 px, card. */
+preferencesgroup.dl-settings-group label.heading { margin-bottom: 2px; }
+preferencesgroup.dl-settings-group box.labels > label:not(.heading) { margin-bottom: 4px; }
+.dl-set-title { font-weight: 600; }
+.dl-set-desc { font-size: 0.93em; color: @dl_text_dim; }
 /* Style: thumbnail cards with an accent ring and a check badge. */
 checkbutton.dl-theme-card { padding: 0; margin: 3px; min-height: 0; min-width: 0; background: none; border-spacing: 0; }
 checkbutton.dl-swatch { padding: 0; margin: 0; min-height: 0; min-width: 0; background: none; border-spacing: 0; }
@@ -320,8 +331,8 @@ checkbutton.dl-theme-card:focus-visible .dl-theme-thumb { outline: 2px solid @dl
 .dl-badge { min-width: 20px; min-height: 20px; border-radius: 999px; background-color: @dl_accent; color: @dl_on_accent; opacity: 0; }
 .dl-badge image { color: @dl_on_accent; }
 checkbutton.dl-theme-card:checked .dl-badge { opacity: 1; }
-.dl-theme-caption { font-size: 0.9em; font-weight: 500; }
-checkbutton.dl-theme-card:checked .dl-theme-caption { font-weight: 650; }
+.dl-theme-caption { font-size: 0.93em; font-weight: 500; }
+checkbutton.dl-theme-card:checked .dl-theme-caption { font-weight: 600; }
 checkbutton.dl-swatch { border-radius: 999px; }
 checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
 /* The preview sits under the swatches in the same card, parted by a hairline (not a card inside a card). */
@@ -348,7 +359,7 @@ checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-gcard:hover .dl-when, .dl-gcard:focus-within .dl-when { opacity: 0; }
 .dl-gcard .dl-gcard-act { min-width: 28px; min-height: 28px; padding: 0; }
 .dl-gcard:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.dl-gcard .dl-note-title { font-size: 1.07em; font-weight: 600; }
+.dl-gcard .dl-note-title { font-size: 1em; font-weight: 600; }
 .dl-gcard-empty { font-size: 0.93em; font-style: italic; color: @dl_text_dim; opacity: 0.6; }
 .dl-gcard-fade { background-image: linear-gradient(to bottom, alpha(@dl_surface, 0), @dl_surface); }
 flowbox.dl-overview-cards > flowboxchild { padding: 0; }
@@ -435,7 +446,7 @@ button.dl-term-use-desk:focus-visible { outline: 2px solid @dl_stage_ring; outli
   background-color: @dl_accent;
   color: @dl_on_accent;
   font-family: "Instrument Serif", Georgia, serif;
-  font-size: 3.1em;
+  font-size: 3.14em;
   font-weight: 400;
   box-shadow: 0 16px 32px alpha(@dl_accent, 0.3);
 }
@@ -446,9 +457,9 @@ button.dl-term-use-desk:focus-visible { outline: 2px solid @dl_stage_ring; outli
 /* ── Notes (board 9): the cards, search and chips in the canvas's shapes ─ */
 .dl-gcard, .dl-cards > row.dl-note-card { border-radius: 24px; }
 .dl-gcard:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong; }
-.dl-gcard .dl-note-title { font-size: 1.1em; }
+.dl-gcard .dl-note-title { font-size: 1em; }
 .dl-view-switch { margin-right: 4px; }
-entry.note-title { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 3.6em; letter-spacing: -0.03em; }
+entry.note-title { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 3.14em; letter-spacing: -0.03em; }
 
 /* ── Appearance (board 14): tight swatches, equal cards, one rhythm ──── */
 .dl-choices { margin: 0; }
@@ -458,3 +469,8 @@ checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_ac
 .dl-theme-caption { margin-top: 2px; }
 .dl-match-row { padding-top: 12px; border-top: 1px solid @dl_hairline; }
 .dl-accent-sample { padding: 12px 0 0; margin-top: 12px; border-top: 1px solid @dl_hairline; }
+/* Settings' bottom tabs: six names across 720 px; "Privacy and security" is
+   the longest, so the buttons give up their padding and keep the caption size. */
+.dl-prefs-dialog viewswitcherbar button.toggle,
+.dl-prefs-dialog viewswitcher button.toggle { padding-left: 2px; padding-right: 2px; min-width: 0; }
+.dl-prefs-dialog viewswitcherbar button.toggle label { font-size: 0.86em; }

@@ -156,12 +156,6 @@ fn status_row(device: &DeviceView) -> gtk::Box {
         row.append(&chip);
     }
     row.append(&round_button(
-        "desklink-search-symbolic",
-        "Find anything (Ctrl+K)",
-        "win.palette",
-        None,
-    ));
-    row.append(&round_button(
         "desklink-more-horiz-symbolic",
         "Every action DeskLink has for this device",
         "win.show-page",

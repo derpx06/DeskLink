@@ -630,10 +630,9 @@ fn the_shortcuts_dialog_lists_the_keys_the_application_binds() {
     assert!(field.contains(
         "<property name=\"label\" translatable=\"yes\">Find anything (Ctrl+K)</property>"
     ));
-    assert!(field.contains(&format!(
-        "<property name=\"accelerator\">{}</property>",
-        PALETTE_ACCEL.replace('<', "&lt;").replace('>', "&gt;")
-    )));
+    // One chip, "Ctrl K" (a shortcut label would draw two).
+    assert!(field.contains("<property name=\"label\">Ctrl K</property>"));
+    assert!(!field.contains("GtkShortcutLabel"));
     // The plain list of older libadwaita is read from the same file (one
     // source: `application/shortcuts.rs` has a test for what it reads), not
     // typed a second time in `actions.rs`.

@@ -1288,6 +1288,7 @@ pub(in crate::window) fn build_dialog(
         .search_enabled(true)
         .content_width(720)
         .content_height(640)
+        .css_classes(["dl-prefs-dialog"])
         .build();
     for (index, parts) in sections.iter().enumerate() {
         if parts.is_empty() {
