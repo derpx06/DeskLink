@@ -40,14 +40,14 @@ pub enum Host {
 pub fn parse(input: &str) -> Result<TypedAddress, &'static str> {
     let input = input.trim();
     if input.is_empty() {
-        return Err("Type the phone's address, like 192.168.1.20");
+        return Err("Type the device's address, like 192.168.1.20");
     }
     if input.contains(char::is_whitespace) || input.contains('/') {
         return Err("An address has no spaces or slashes, like 192.168.1.20");
     }
     let (host, port) = split_port(input)?;
     let host = match host.parse::<IpAddr>() {
-        Ok(ip) if unusable(ip) => return Err("That address cannot be a phone"),
+        Ok(ip) if unusable(ip) => return Err("That address cannot reach another device"),
         Ok(ip) => Host::Ip(ip),
         Err(_) => Host::Name(valid_name(host)?),
     };
@@ -79,7 +79,7 @@ fn split_port(input: &str) -> Result<(&str, Option<u16>), &'static str> {
         Some(text) => {
             let port: u16 = text.parse().map_err(|_| "The port is a number")?;
             if !(MIN_TCP_PORT..=MAX_TCP_PORT).contains(&port) {
-                return Err("DeskLink phones listen on ports 1716 to 1764");
+                return Err("DeskLink devices listen on ports 1716 to 1764");
             }
             Some(port)
         }

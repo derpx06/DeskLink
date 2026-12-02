@@ -129,7 +129,7 @@ pub(super) fn address_row(daemon: &DaemonHandle, device_id: &str) -> gtk::Box {
         .build();
     field.set_widget_name("address-entry");
     field.update_property(&[gtk::accessible::Property::Label(
-        "The phone's address, with a port if it has one",
+        "The device's address, with a port if it has one",
     )]);
     let connect = button(ButtonKind::Tonal, "Connect", None);
     connect.set_widget_name("address-connect");
@@ -165,7 +165,7 @@ pub(super) fn address_row(daemon: &DaemonHandle, device_id: &str) -> gtk::Box {
                 Ok(target) => {
                     daemon.send(DaemonCommand::DialAddress(id.clone(), target));
                     note.set_label(&format!(
-                        "Trying {}. This page changes by itself when the phone answers.",
+                        "Trying {}. This page changes by itself when the device answers.",
                         typed.trim()
                     ));
                     note.remove_css_class("dl-field-error");
