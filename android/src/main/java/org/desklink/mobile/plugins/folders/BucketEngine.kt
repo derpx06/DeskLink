@@ -1101,6 +1101,8 @@ object BucketEngine {
                 live.phase = Phase.LISTING_FAILED
                 live.dirtyAt = now0 + LISTING_RETRY_MS - SETTLE_MS
             } else {
+                // Not the same as a grant that is gone: say which, so a folder that is chosen again and still refused can be told apart.
+                Log.w(TAG, "Bucket scan refused (${error.javaClass.simpleName}: ${error.message?.take(120)})")
                 live.phase = Phase.NO_ACCESS
             }
             return
@@ -1171,6 +1173,7 @@ object BucketEngine {
         val uri = Uri.parse(live.treeUri)
         val granted = app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission && it.isWritePermission }
         if (!granted) {
+            Log.w(TAG, "Bucket folder has no persisted read and write grant (${app.contentResolver.persistedUriPermissions.size} grants held)")
             live.phase = Phase.NO_ACCESS
             return null
         }
