@@ -152,17 +152,15 @@ pub(in crate::window) enum Filter {
     Sent,
     Images,
     Documents,
-    Archives,
 }
 
 impl Filter {
-    pub(super) const CHIPS: [Filter; 6] = [
+    pub(super) const CHIPS: [Filter; 5] = [
         Self::All,
         Self::Received,
         Self::Sent,
         Self::Images,
         Self::Documents,
-        Self::Archives,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -170,9 +168,8 @@ impl Filter {
             Self::All => "All",
             Self::Received => "Received",
             Self::Sent => "Sent",
-            Self::Images => "Images",
+            Self::Images => "Pictures",
             Self::Documents => "Documents",
-            Self::Archives => "Archives",
         }
     }
 
@@ -184,7 +181,6 @@ impl Filter {
             Self::Images => class_of(&entry.name) == Class::Image,
             // A PDF is a document.
             Self::Documents => matches!(class_of(&entry.name), Class::Document | Class::Pdf),
-            Self::Archives => class_of(&entry.name) == Class::Archive,
         }
     }
 }
@@ -207,9 +203,8 @@ pub(super) fn empty_words(filter: Filter, any: bool, device: &str) -> (String, S
         let none = match filter {
             Filter::Received => "No received files",
             Filter::Sent => "No sent files",
-            Filter::Images => "No images",
+            Filter::Images => "No pictures",
             Filter::Documents => "No documents",
-            Filter::Archives => "No archives",
             Filter::All => "No files yet",
         };
         (

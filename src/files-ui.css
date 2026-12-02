@@ -10,8 +10,8 @@
 
 /* ── The Files page: flat rows, one hairline between ───────────────────── */
 /* The column's own edges: 24 px, 12 when the window is narrow. */
-.files-page { padding: 8px 24px 28px 24px; }
-.narrow .files-page { padding: 8px 12px 24px 12px; }
+.files-page { padding: 8px 8px 28px 8px; }
+.narrow .files-page { padding: 8px 0 24px 0; }
 .files-list > .files-item + .files-item,
 .files-list > flowboxchild + flowboxchild { border-top: 1px solid @dl_hairline; }
 /* Rows are 52 px (a 40 px tile and 6 above and below); the open Bucket's are
@@ -313,3 +313,120 @@ splitbutton.bucket-add > button:focus-visible,
 splitbutton.bucket-add > menubutton > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .bucket-tile-preview image.bucket-badge.failed { color: @dl_error_text; }
 .bucket-tile-preview image.bucket-badge.moving { color: @dl_accent_text; }
+
+/* ── The canvas's Files (board 8): title row, chips and sort, the Bucket, the
+ *    dark sending card, picture cards with a mono caption ────────────────── */
+/* Mono micro-labels: 11 px, letter-spaced, for sizes, states and shortcuts. */
+.dl-micro {
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.79em;
+  font-weight: 500;
+  letter-spacing: 1px;
+  font-feature-settings: "tnum";
+  color: @dl_hint;
+}
+/* The page's own serif title is 56 px on the pages that carry actions at its
+ * end (the canvas); the shared 44 px stays for the others. */
+.dl-title-row .dl-page-title { font-size: 4em; letter-spacing: -0.03em; }
+/* The grid and list switch beside the title: two icons in one track. */
+.dl-view-switch { padding: 3px; }
+.dl-view-switch .dl-segment { min-height: 30px; min-width: 34px; padding: 0 6px; }
+.dl-view-switch .dl-segment-icon image { -gtk-icon-size: 16px; }
+.dl-kbd-hint { color: inherit; opacity: 0.75; }
+.dl-files-controls { min-height: 34px; }
+/* A card: 24 px corners, the surface and a hairline edge. */
+.dl-bento {
+  padding: 18px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.files-bucket.dl-bento { padding: 18px; }
+.dl-bucket-tile { border-radius: 12px; background-color: @dl_accent_container; color: @dl_accent_text; }
+.dl-card-serif { font-size: 1.857em; line-height: 1.05; letter-spacing: -0.02em; }
+button.dl-link-btn {
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: @dl_accent_text;
+  font-weight: 600;
+}
+button.dl-link-btn:hover { background-color: alpha(@dl_accent_text, 0.1); }
+button.dl-link-btn:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+progressbar.dl-bucket-bar > trough { min-height: 8px; border-radius: 4px; }
+progressbar.dl-bucket-bar > trough > progress { min-height: 8px; border-radius: 4px; }
+/* What moves: the dark card, on the stage tokens (dark in both styles). */
+.dl-moving-column { min-width: 300px; }
+.dl-files-top > .dl-moving-column { margin-top: 0; }
+.files-row.moving.dl-sending {
+  padding: 18px;
+  margin-bottom: 8px;
+  border-radius: 24px;
+  background-color: @dl_stage;
+  background-image: linear-gradient(155deg, mix(@dl_stage, @dl_accent_fill, 0.28), @dl_stage);
+  color: @dl_on_stage;
+  box-shadow: 0 12px 28px alpha(@dl_stage, 0.3);
+}
+.dl-sending .dl-micro { color: @dl_on_stage_dim; }
+.dl-sending .dl-sending-name { font-size: 1.07em; font-weight: 600; color: @dl_on_stage; }
+.dl-sending .dl-sending-words { color: @dl_on_stage_dim; font-size: 0.86em; }
+.dl-sending progressbar > trough { min-height: 6px; border-radius: 3px; background-color: alpha(@dl_on_stage, 0.18); }
+.dl-sending progressbar > trough > progress { min-height: 6px; border-radius: 3px; background-color: @dl_stage_ring; background-image: none; }
+.dl-sending .dl-pill { background-color: alpha(@dl_on_stage, 0.14); color: @dl_on_stage; }
+.dl-sending .dl-icon-btn { color: @dl_on_stage; }
+button.dl-sending-cancel {
+  min-height: 28px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: alpha(@dl_terminal_coral, 0.22);
+  color: @dl_terminal_coral;
+  box-shadow: none;
+  font-size: 0.86em;
+  font-weight: 600;
+}
+button.dl-sending-cancel:hover { background-color: alpha(@dl_terminal_coral, 0.32); }
+button.dl-sending-cancel:focus-visible { outline: 2px solid @dl_stage_ring; outline-offset: 2px; }
+/* The file cards: 24 px corners, a 104 px picture with the extension on it. */
+button.dl-file-card { padding: 0; border-radius: 16px; transition: background-color 140ms ease-out, box-shadow 140ms ease-out; }
+button.dl-file-card:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 6px 16px alpha(@dl_terminal_bg, 0.12); }
+button.dl-file-card .files-thumb-clip { border-radius: 16px 16px 0 0; }
+button.dl-file-card .dl-file-words { padding: 10px 14px 12px 14px; }
+button.dl-file-card .files-name { font-weight: 600; font-size: 0.96em; }
+.dl-ext-badge {
+  margin: 0 0 10px 10px;
+  padding: 2px 9px;
+  border-radius: 10px;
+  background-color: alpha(@dl_terminal_bg, 0.55);
+  color: @dl_on_stage;
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.74em;
+  letter-spacing: 0.8px;
+}
+/* The picture already says what it is: the typed card drops its own word. */
+button.dl-file-card .type-label { opacity: 0; min-height: 0; font-size: 0; }
+.dl-file-list button.dl-file-card { border-radius: 16px; }
+.dl-file-list button.dl-file-card .files-thumb-clip { border-radius: 12px; margin: 8px 0 8px 8px; }
+.dl-file-list button.dl-file-card .dl-file-words { padding: 8px 14px 8px 0; }
+
+/* Tint tiles follow the accent and the background theme (never a fixed hue);
+ * green stays: it means "linked" or "done". */
+.dl-tint-blue, .dl-tint-pink, .dl-tint-amber, .dl-tint-purple, .dl-tint-grey,
+.dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-amber,
+.dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
+.dl-app-tile {
+  border-radius: 12px;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+  font-weight: 600;
+}
+
+/* Appearance: "Serif titles" off sets the big names in the interface face. */
+.dl-plain-titles .dl-serif { font-family: "Geist", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.03em; }

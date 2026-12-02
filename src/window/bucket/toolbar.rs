@@ -386,6 +386,7 @@ thread_local! {
 /// Puts the open Bucket's actions in the header bar (the page built them).
 pub(in crate::window) fn install_actions(win: &DesklinkWindow) {
     let actions = ACTIONS.with(|actions| actions.borrow().clone());
+    win.set_title_actions(&[]);
     win.set_page_actions(&actions);
 }
 
@@ -472,60 +473,6 @@ pub(super) fn add_button_primary(device: &str) -> gtk::Button {
     button.set_valign(gtk::Align::Center);
     let device = device.to_string();
     button.connect_clicked(move |button| choose(button, &device));
-    button
-}
-
-/// The Bucket card's own "Add" split button: the main click adds files, the
-/// arrow offers files or a folder. Both go through `choose`/`choose_folder`,
-/// the page's own paths.
-pub(super) fn add_split(device: &str) -> adw::SplitButton {
-    let menu = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .margin_top(6)
-        .margin_bottom(6)
-        .margin_start(6)
-        .margin_end(6)
-        .build();
-    let popover = gtk::Popover::builder().child(&menu).build();
-    let button = adw::SplitButton::builder()
-        .child(
-            &adw::ButtonContent::builder()
-                .icon_name("desklink-add-symbolic")
-                .label("Add")
-                .build(),
-        )
-        .popover(&popover)
-        .tooltip_text(ADD_FILES_TIP)
-        .dropdown_tooltip("More ways to add")
-        .valign(gtk::Align::Center)
-        .css_classes(["bucket-add"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(ADD_FILES_TIP)]);
-    let id = device.to_string();
-    button.connect_clicked(move |button| choose(button, &id));
-    for (label, tip, folder) in [
-        ("Add files\u{2026}", ADD_FILES_TIP, false),
-        ("Add folder\u{2026}", ADD_FOLDER_TIP, true),
-    ] {
-        let item = menu_item(label);
-        item.set_tooltip_text(Some(tip));
-        let (id, pop, anchor) = (device.to_string(), popover.downgrade(), button.downgrade());
-        item.connect_clicked(move |_| {
-            if let Some(pop) = pop.upgrade() {
-                pop.popdown();
-            }
-            let Some(anchor) = anchor.upgrade() else {
-                return;
-            };
-            if folder {
-                choose_folder(&anchor, &id);
-            } else {
-                choose(&anchor, &id);
-            }
-        });
-        menu.append(&item);
-    }
     button
 }
 

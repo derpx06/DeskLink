@@ -43,19 +43,25 @@ fn files_window() -> (DesklinkWindow, Commands, String) {
 }
 
 /// The words of every button in `root`: its label, else its tooltip.
+/// The words of a button's face: its first label (a shortcut hint may follow).
+fn face_label(button: &gtk::Button) -> Option<gtk::Label> {
+    let mut child = button.child()?.first_child();
+    while let Some(widget) = child {
+        if let Ok(label) = widget.clone().downcast::<gtk::Label>() {
+            return Some(label);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
 fn buttons(root: &gtk::Widget) -> Vec<(gtk::Button, String)> {
     fn walk(widget: &gtk::Widget, found: &mut Vec<(gtk::Button, String)>) {
         if let Some(button) = widget.downcast_ref::<gtk::Button>() {
             let words = button
                 .label()
                 .map(|label| label.to_string())
-                .or_else(|| {
-                    button
-                        .child()
-                        .and_then(|child| child.last_child())
-                        .and_downcast::<gtk::Label>()
-                        .map(|label| label.label().to_string())
-                })
+                .or_else(|| face_label(button).map(|label| label.label().to_string()))
                 .or_else(|| button.tooltip_text().map(|text| text.to_string()))
                 .unwrap_or_default();
             found.push((button.clone(), words));
@@ -74,13 +80,15 @@ fn buttons(root: &gtk::Widget) -> Vec<(gtk::Button, String)> {
 fn header_words(window: &DesklinkWindow) -> Vec<String> {
     let slot = window
         .imp()
-        .header_actions
+        .title_actions
         .borrow()
         .clone()
-        .expect("the header's action slot");
+        .expect("the title's action slot");
+    // The view switch (two icons) is not an action of its own.
     buttons(slot.upcast_ref())
         .into_iter()
         .map(|(_, words)| words)
+        .filter(|words| !words.starts_with("Show as"))
         .collect()
 }
 
@@ -123,7 +131,7 @@ fn item(path: &str, dir: bool) -> Item {
     }
 }
 
-/// The header bar has Open received files and the one filled button, Send files;
+/// The title's row has Open received files and the one filled button, Add files;
 /// on a narrow window they show their icons only (the words stay the
 /// accessible names); and the page itself has no drop box and no drop target
 /// of its own, so the window's takes every drop and says so.
@@ -131,20 +139,17 @@ fn item(path: &str, dir: bool) -> Item {
 fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
     crate::test_display::run(|| {
         let (window, commands, id) = files_window();
-        assert_eq!(header_words(&window), ["Open received files", "Send files"]);
+        assert_eq!(header_words(&window), ["Open received files", "Add files"]);
 
         // Narrow: the words go, the buttons and their names stay.
         window.imp().narrow.set(true);
         window.apply_layout();
-        let slot = window.imp().header_actions.borrow().clone().unwrap();
+        let slot = window.imp().title_actions.borrow().clone().unwrap();
         let shown: Vec<_> = buttons(slot.upcast_ref())
             .into_iter()
+            .filter(|(_, words)| !words.starts_with("Show as"))
             .map(|(button, _)| {
-                let label = button
-                    .child()
-                    .and_then(|child| child.last_child())
-                    .and_downcast::<gtk::Label>()
-                    .expect("a label in the button");
+                let label = face_label(&button).expect("a label in the button");
                 label.is_visible()
             })
             .collect();
@@ -280,7 +285,7 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 }
             }
             let header = header_words(&window);
-            if header.iter().any(|words| words == "Send files") {
+            if header.iter().any(|words| words == "Add files") {
                 return Err(format!("the Bucket's own actions: {header:?}"));
             }
             let back = find("Files").ok_or("a breadcrumb that starts at Files")?;
@@ -289,7 +294,7 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             if !sections() {
                 return Err("the history is back".into());
             }
-            if header_words(&window) != ["Open received files", "Send files"] {
+            if header_words(&window) != ["Open received files", "Add files"] {
                 return Err(format!("the page's actions: {:?}", header_words(&window)));
             }
             Ok(())
