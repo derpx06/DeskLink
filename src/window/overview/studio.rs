@@ -329,7 +329,19 @@ pub(super) fn body(
     cells.push(notes_section(win, device).upcast());
     for cell in &cells {
         cell.set_hexpand(true);
-        cell.set_valign(gtk::Align::Fill);
+        // Spare height is left at the bottom, never spread between the rows.
+        cell.set_vexpand(false);
+        // The two cards of a row share one height; everything else is its own
+        // (the bento stays 190 px however tall the window is).
+        let card = matches!(
+            cell.widget_name().as_str(),
+            "home-w-notifications" | "home-w-notes"
+        );
+        cell.set_valign(if card {
+            gtk::Align::Fill
+        } else {
+            gtk::Align::Start
+        });
         // A cell never asks for more than its share (no 2000 px requests).
         cell.set_overflow(gtk::Overflow::Hidden);
         root.attach(cell, 0, 0, 1, 1);
@@ -413,6 +425,10 @@ pub(in crate::window) fn relayout(root: &gtk::Grid, width: i32, large: bool) {
     }
     root.add_css_class(&class);
     place(root, columns);
+    // The battery chip makes way for the name and the buttons on a narrow page.
+    for chip in named_widgets(root.upcast_ref(), "home-battery") {
+        chip.set_visible(columns >= 2);
+    }
 }
 
 #[cfg(test)]

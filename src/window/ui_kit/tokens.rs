@@ -61,7 +61,7 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_hero_screen_2", "#3B47D1", "#3B47D1"),
     // ok = connected, done.
     ("dl_success", "#1E7A4F", "#6FD3A0"),
-    ("dl_success_text", "#17784A", "#6FD3A0"),
+    ("dl_success_text", "#157246", "#6FD3A0"),
     ("dl_success_container", "#e2eee9", "#1a2b20"),
     ("dl_on_success_container", "#0a6b42", "#82cb9b"),
     // warn = waiting on you.

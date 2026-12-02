@@ -88,8 +88,6 @@ fn status_row(device: &DeviceView) -> gtk::Box {
         .build();
     left.append(&crate::window::ui_kit::status_dot(steady.status));
     let said = text(&status_words(device), &["home-status-words"]);
-    // Cut at the end rather than push the page wider than its window.
-    said.set_ellipsize(gtk::pango::EllipsizeMode::End);
     left.append(&said);
     let rtt = text("", &["home-status-words"]);
     rtt.set_widget_name("hero-rtt");
@@ -142,7 +140,6 @@ fn status_row(device: &DeviceView) -> gtk::Box {
             format!("{}%", battery.current_charge)
         };
         let battery_words = text(&words, &["home-chip-words"]);
-        battery_words.set_ellipsize(gtk::pango::EllipsizeMode::End);
         chip.append(&battery_words);
         if live {
             chip.set_tooltip_text(Some(&super::dynamic::battery_line(
