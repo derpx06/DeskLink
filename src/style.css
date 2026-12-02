@@ -871,7 +871,7 @@ progressbar.thin > trough { background-color: @surface_2; }
 }
 /* Setup (the board's "5 Setup"): the ring and words on the start side, one
    row a step on the other. Every colour is the accent's or a token. */
-.ob-setup-left { padding: 28px 24px; border-radius: 24px; background-color: @dl_surface_2; }
+.ob-setup-left { padding: 28px 20px; border-radius: 24px; background-color: @dl_surface_2; }
 .ob-setup-ring { color: @dl_accent_text; }
 .ob-setup-right { padding: 20px 4px; }
 .ob-setup-list { border-radius: 24px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }

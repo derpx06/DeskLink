@@ -40,7 +40,7 @@ impl SetupView {
         let left = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(14)
-            .width_request(300)
+            .width_request(264)
             .css_classes(["ob-setup-left"])
             .build();
         let ring = gtk::DrawingArea::builder()
@@ -81,7 +81,7 @@ impl SetupView {
         ));
 
         left.set_valign(gtk::Align::Start);
-        let root = gtk::Box::builder().spacing(32).build();
+        let root = gtk::Box::builder().spacing(24).build();
         root.append(&left);
         root.append(&right);
         let this = Rc::new(Self {
@@ -337,6 +337,7 @@ impl SetupView {
 
         let list = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
+            .overflow(gtk::Overflow::Hidden)
             .css_classes(["ob-setup-list"])
             .build();
         // The rows are real list rows (named by id) so a redraw restores focus.
@@ -355,6 +356,7 @@ impl SetupView {
             Some("desklink-refresh-symbolic"),
         );
         again.set_halign(gtk::Align::Start);
+        again.set_margin_bottom(8);
         again.set_widget_name("check-again");
         let weak = Rc::downgrade(self);
         again.connect_clicked(move |_| {
@@ -376,8 +378,15 @@ impl SetupView {
             .hexpand(true)
             .valign(gtk::Align::Center)
             .build();
+        text.set_size_request(0, -1);
         text.append(&label(row.title, &["ob-row-title"]));
+        // Wraps to the room the row has (never ellipsised, never wider than
+        // its column): the width the label asks for is capped, its minimum is
+        // one word.
         let detail = label(&row.detail, &["dl-secondary"]);
+        detail.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        detail.set_max_width_chars(56);
+        detail.set_hexpand(true);
         // Copied with the mouse (install commands), never a Tab stop.
         detail.set_selectable(true);
         detail.set_focusable(false);
@@ -509,6 +518,24 @@ fn chip(row: &SetupRow, done: bool) -> gtk::Box {
     chip
 }
 
+/// The dialog's content: the layout in a scroller. The rows
+/// wrap to the room they have; a window too narrow even for that scrolls
+/// sideways instead of cutting a row off. No
+/// `BreakpointBin` here: it hands its child more than its own width and the
+/// rows were cut off at the right.
+pub(super) fn dialog_content(view: &SetupView) -> gtk::ScrolledWindow {
+    view.root.set_margin_top(24);
+    view.root.set_margin_bottom(32);
+    view.root.set_margin_start(24);
+    view.root.set_margin_end(24);
+    gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Automatic)
+        .propagate_natural_height(true)
+        .vexpand(true)
+        .child(&view.root)
+        .build()
+}
+
 /// The Home setup card's "See all steps": the layout in a dialog.
 pub(in crate::window) fn show_dialog(daemon: &DaemonHandle, parent: &impl IsA<gtk::Widget>) {
     let dialog = adw::Dialog::builder()
@@ -522,32 +549,7 @@ pub(in crate::window) fn show_dialog(daemon: &DaemonHandle, parent: &impl IsA<gt
             dialog.close();
         }
     });
-    view.root.set_margin_top(24);
-    view.root.set_margin_bottom(24);
-    view.root.set_margin_start(24);
-    view.root.set_margin_end(24);
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-        adw::BreakpointConditionLengthType::MaxWidth,
-        700.0,
-        adw::LengthUnit::Px,
-    ));
-    narrow.add_setter(
-        &view.root,
-        "orientation",
-        Some(&gtk::Orientation::Vertical.to_value()),
-    );
-    let bin = adw::BreakpointBin::builder()
-        .width_request(320)
-        .height_request(280)
-        .child(&view.root)
-        .build();
-    bin.add_breakpoint(narrow);
-    dialog.set_child(Some(
-        &gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&bin)
-            .build(),
-    ));
+    dialog.set_child(Some(&dialog_content(&view)));
     view.refresh();
     let keep = view.clone();
     dialog.connect_closed(move |_| keep.closed.set(true));
