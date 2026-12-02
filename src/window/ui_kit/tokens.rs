@@ -168,7 +168,7 @@ pub(crate) enum Theme {
 
 impl Theme {
     pub(crate) const ALL: [Theme; 4] =
-        [Theme::Mango, Theme::Classic, Theme::Neutral, Theme::System];
+        [Theme::Neutral, Theme::Mango, Theme::Classic, Theme::System];
 
     pub(crate) fn id(self) -> &'static str {
         match self {
@@ -194,7 +194,7 @@ impl Theme {
 }
 
 /// Where `Theme::Neutral` sits in `Theme::ALL`: the theme before one is chosen.
-const NEUTRAL_AT: u8 = 2;
+const NEUTRAL_AT: u8 = 0;
 
 #[cfg(not(test))]
 static THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(NEUTRAL_AT);
