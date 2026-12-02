@@ -340,6 +340,72 @@ pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
     ]
 }
 
+/// The Home hero tile's colours: the gradient, its shadow, the drawn phone and
+/// its screen. They follow the accent ([`hero`]), so a custom colour tints them.
+pub(crate) const HERO: [&str; 6] = [
+    "dl_hero_1",
+    "dl_hero_2",
+    "dl_hero_shadow",
+    "dl_hero_ink",
+    "dl_hero_screen_1",
+    "dl_hero_screen_2",
+];
+
+/// The [`HERO`] tokens for an accent whose light `dl_accent` is `brand`.
+/// Ultramarine is the palette's own literals; any other keeps each literal's
+/// relation to Ultramarine (lightness offset, share of the chroma, hue
+/// offset) so the tile looks the same in another colour. The two gradient
+/// ends stay dark enough for the tile's white text.
+pub(crate) fn hero(brand: &str, dark: bool) -> [String; 6] {
+    let literal = |name: &str| {
+        let (_, light, night) = *super::tokens::TOKENS
+            .iter()
+            .find(|(n, _, _)| *n == name)
+            .unwrap_or_else(|| panic!("no token {name}"));
+        if dark {
+            night
+        } else {
+            light
+        }
+    };
+    if brand.eq_ignore_ascii_case(DEFAULT_BRAND) {
+        return HERO.map(|name| literal(name).to_string());
+    }
+    let rgb = parse_hex(brand);
+    let (lb, cb, hb) = to_oklch(rgb);
+    let (l0, c0, h0) = to_oklch(parse_hex(DEFAULT_BRAND));
+    HERO.map(|name| {
+        let value = literal(name);
+        if name == "dl_hero_shadow" {
+            let alpha = value.rsplit(',').next().unwrap_or("0.3").trim_end_matches(')');
+            let [r, g, b] = rgb.map(|c| (c * 255.0).round() as u8);
+            return format!("rgba({r},{g},{b},{alpha})");
+        }
+        let (l, c, h) = to_oklch(parse_hex(value));
+        let mut level = (lb + l - l0).clamp(0.05, 0.97);
+        let make = |level: f64| from_oklch(level, cb * c / c0, hb + h - h0);
+        if matches!(name, "dl_hero_1" | "dl_hero_2") {
+            while level > 0.05 && contrast(make(level), WHITE) < 4.0 {
+                level -= 0.01;
+            }
+        }
+        to_hex(make(level))
+    })
+}
+
+/// [`hero`] for the accent tokens `set` (light and dark), cached: leaked once
+/// per colour and style, like the custom tokens.
+pub(crate) fn hero_tokens(light_brand: &str, dark: bool) -> &'static [String; 6] {
+    static CACHE: Mutex<Vec<(String, bool, &'static [String; 6])>> = Mutex::new(Vec::new());
+    let mut cache = CACHE.lock().unwrap();
+    if let Some((_, _, set)) = cache.iter().find(|(h, d, _)| h == light_brand && *d == dark) {
+        return set;
+    }
+    let set: &'static [String; 6] = Box::leak(Box::new(hero(light_brand, dark)));
+    cache.push((light_brand.to_string(), dark, set));
+    set
+}
+
 /// The tokens of swatch `id` in a style; `None` for "system" or an unknown id.
 pub(crate) fn tokens(id: &str, dark: bool) -> Option<&'static [String; 6]> {
     if id == CUSTOM {
