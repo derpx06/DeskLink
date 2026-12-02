@@ -105,7 +105,11 @@ object PrimerGate {
     private val hosting = mutableSetOf<android.app.Activity>()
 
     @Synchronized internal fun register(activity: android.app.Activity) { hosting += activity }
-    @Synchronized internal fun unregister(activity: android.app.Activity) { hosting -= activity; if (pending.value?.activity === activity) pending.value = null }
+    internal fun unregister(activity: android.app.Activity) {
+        synchronized(this) { hosting -= activity }
+        // A primer its activity took with it (recreation, finish) is declined: whoever asked is not left waiting for ever.
+        pending.value?.takeIf { it.activity === activity }?.let { dropped -> pending.value = null; dropped.declined() }
+    }
     @Synchronized internal fun hosts(activity: android.app.Activity?) = activity != null && activity in hosting
 
     /** Returns true when the request was started or a primer is up for it. */
@@ -120,7 +124,8 @@ object PrimerGate {
         when (kind) {
             PrimerKind.NONE -> proceed()
             PrimerKind.SKIP -> declined()
-            else -> pending.value = Pending(spec!!, kind, activity!!, proceed, declined)
+            // One primer at a time: a second request is declined, never allowed to replace the one the person is reading.
+            else -> if (pending.value != null) { declined(); return false } else pending.value = Pending(spec!!, kind, activity!!, proceed, declined)
         }
         return kind != PrimerKind.SKIP
     }
@@ -129,7 +134,7 @@ object PrimerGate {
     fun showBlocked(context: Context, permissions: Collection<String>, declined: () -> Unit = {}): Boolean {
         val activity = PermissionRecovery.activityOf(context)
         val spec = PrimerTable.forPermissions(permissions)
-        if (spec == null || !hosts(activity)) return false
+        if (spec == null || !hosts(activity) || pending.value != null) return false
         pending.value = Pending(spec, PrimerKind.SETTINGS, activity!!, {}, declined)
         return true
     }

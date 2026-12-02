@@ -159,4 +159,20 @@ class PrimerBehaviourTest {
         PrimerGate.unregister(compose.activity)
         assertNull(PrimerGate.pending.value)
     }
+
+    @Test fun aDroppedPrimerIsDeclinedAndASecondRequestDoesNotReplaceTheFirst() {
+        PrimerGate.register(compose.activity)
+        var first = 0; var second = 0; var secondLaunched = 0
+        PrimerGate.request(compose.activity, camera, declined = { first++ }) { }
+        val up = PrimerGate.pending.value
+        assertNotNull(up)
+        assertEquals(false, PrimerGate.request(compose.activity, camera, declined = { second++ }) { secondLaunched++ })
+        assertEquals("the second is refused, not parked", 1, second)
+        assertEquals(0, secondLaunched)
+        assertEquals("the first is still the one up", up, PrimerGate.pending.value)
+        assertEquals(0, first)
+        PrimerGate.unregister(compose.activity)
+        assertEquals("a primer taken with its activity is declined", 1, first)
+        assertNull(PrimerGate.pending.value)
+    }
 }

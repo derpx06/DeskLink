@@ -27,7 +27,14 @@ class PhoneScreenCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        deviceId = intent?.getStringExtra(EXTRA_DEVICE_ID)
+        val incoming = intent?.getStringExtra(EXTRA_DEVICE_ID)
+        if (isSecondShare(deviceId, incoming)) {
+            // One projection, one computer: the first keeps its share and the second is told why, never retargeted.
+            Log.w(TAG, "a second computer asked to see the screen while one is shared; refused")
+            DeskLinkApplication.getInstance().reportWebRtcScreenCaptureFailure(incoming, REASON_BUSY)
+            return START_NOT_STICKY
+        }
+        deviceId = incoming
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
         val data = intent?.let { getResultData(it) }
         if (deviceId.isNullOrBlank() || resultCode != android.app.Activity.RESULT_OK || data == null) {
@@ -96,6 +103,13 @@ class PhoneScreenCaptureService : Service() {
         else intent.getParcelableExtra(EXTRA_RESULT_DATA)
 
     companion object {
+        /** `reason` of the `screen-error` sent to a second computer (same word as the desk's "busy" for a view). */
+        const val REASON_BUSY = "busy"
+
+        /** True when [incoming] is a different computer from the one [current] this service already shares with. */
+        internal fun isSecondShare(current: String?, incoming: String?): Boolean =
+            !current.isNullOrBlank() && !incoming.isNullOrBlank() && current != incoming
+
         /**
          * What the sharing notification says: that the computer sees the screen, and, when it is so, that it can also control the
          * phone and hears its sound. (It used to say only "stop at any time", whatever was going on.)

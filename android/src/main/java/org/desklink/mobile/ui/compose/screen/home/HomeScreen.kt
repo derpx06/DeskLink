@@ -150,6 +150,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     }
 
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    // The player closes with its media: coming back later must not reopen it by itself.
+    androidx.compose.runtime.LaunchedEffect(state.media == null) { if (state.media == null) playerOpen = false }
     // Where the chip's cover is, for the player to grow from.
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val quiet = linkGlyphState(state.connection, state.path) == LinkGlyphState.OFFLINE
@@ -411,7 +413,11 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
                         enabled = blockedOf(PaletteModel.Action.SEND_FILES) == null,
                         onDisabledClick = { blockedOf(PaletteModel.Action.SEND_FILES)?.let { b -> actions.onBlocked(PaletteModel.Action.SEND_FILES, labels[1], b) } },
                     )
-                    BentoSmallCard(R.drawable.sym_terminal, labels[2], { gate(actions.onTerminals) }, Modifier.weight(1f).fillMaxWidth())
+                    BentoSmallCard(
+                        R.drawable.sym_terminal, labels[2], { gate(actions.onTerminals) }, Modifier.weight(1f).fillMaxWidth(),
+                        enabled = blockedOf(PaletteModel.Action.OPEN_TERMINALS) == null,
+                        onDisabledClick = { blockedOf(PaletteModel.Action.OPEN_TERMINALS)?.let { b -> actions.onBlocked(PaletteModel.Action.OPEN_TERMINALS, labels[2], b) } },
+                    )
                 }
             }
         }

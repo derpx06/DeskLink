@@ -236,6 +236,8 @@ fun ComputersSheetBody(
                         Icon(painterResource(R.drawable.ic_device_laptop_32dp), null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // At the largest text the tick has no column of its own: it stacks above the name instead of vanishing.
+                        if (selected && huge) Icon(painterResource(R.drawable.ic_stroke_check), null, tint = t.accentText, modifier = Modifier.size(24.dp))
                         Text(c.name, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2)
                         Text(stringResource(org.desklink.mobile.ui.compose.screen.home.HomeDerive.kindWord(c.kind)), style = DeskLinkType.meta, color = t.textDim)
                         Row(Modifier.background(if (live) t.mint.copy(alpha = 0.16f) else t.fill, DeskLinkShape.stadium).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

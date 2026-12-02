@@ -681,6 +681,10 @@ class Device : PacketReceiver {
             failExpired(stale)
             fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback) }
             if (webRtcTransport?.isReadyForPackets() != true) break
+            // A channel that is closed while the transport is ready (events down, control up) hands each packet straight
+            // back to this queue: no progress, so stop and keep them for the next feature-ready instead of spinning.
+            val sent = fresh.mapTo(HashSet()) { it.packet }
+            if (pendingFeaturePackets.any { it.packet in sent }) break
         }
     }
 
@@ -884,7 +888,15 @@ class Device : PacketReceiver {
                         val (np, callback) = runInterruptible { outbound.take() } ?: break
                         // A file blocks until the peer has it, however long that takes: it runs on
                         // its own threads so everything queued behind it keeps flowing.
-                        if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback)
+                        // One packet that throws is that packet's failure, not the end of the sender for good.
+                        try {
+                            if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("DeskLink/Device", "Outbound packet failed (${e.javaClass.simpleName}); sender carries on")
+                            runCatching { callback.onFailure(e) }
+                        }
                     }
                 }
             }
@@ -1532,7 +1544,9 @@ class Device : PacketReceiver {
             if (plugin.loadPluginWhenRequiredPermissionsMissing()) {
                 loadedPlugins[pluginKey] = plugin
             } else {
-                loadedPlugins.remove(pluginKey)
+                // Loaded earlier, permission revoked since: it is let go like any removed plugin (onDestroy, held state).
+                // A plugin never created has nothing to destroy.
+                if (!isNewPlugin) removePlugin(pluginKey)
                 return false
             }
         } else {

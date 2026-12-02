@@ -1412,7 +1412,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     @Composable
     private fun ShowCodeRoute() {
         var round by rememberSaveable { mutableIntStateOf(0) }
-        val code = androidx.compose.runtime.remember(round) { org.desklink.mobile.QrShower.start(this) }
+        // A rotation recomposes this route: it keeps the code on screen (and a pending approval), only "New code" or a first visit starts one.
+        var startedRound by rememberSaveable { mutableIntStateOf(-1) }
+        val resume = startedRound == round
+        val code = androidx.compose.runtime.remember(round) {
+            (if (resume) org.desklink.mobile.QrShower.resumable() else null) ?: org.desklink.mobile.QrShower.start(this)
+        }
+        LaunchedEffect(round) { startedRound = round }
         val matrix = androidx.compose.runtime.remember(code) { org.desklink.mobile.QrShower.matrix(org.desklink.mobile.QrShower.text(code)) }
         val asking by org.desklink.mobile.QrShower.approving.collectAsState()
         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!isChangingConfigurations) org.desklink.mobile.QrShower.cancel() } }
@@ -1468,9 +1474,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     @Composable
     private fun IntroductionPrompt() {
         val offers by org.desklink.mobile.plugins.introduce.Introductions.offers.collectAsState()
-        LaunchedEffect(offers.size) {
-            // Offers vanish by themselves after 120 s; look again when the oldest is due.
-            kotlinx.coroutines.delay(5_000)
+        LaunchedEffect(offers) {
+            // Each offer vanishes by itself after 120 s: look again when the first one is due; the list then changes and the next timer starts.
+            val wait = org.desklink.mobile.plugins.introduce.Introduce.nextExpiryInMs(offers, System.currentTimeMillis()) ?: return@LaunchedEffect
+            kotlinx.coroutines.delay(wait)
             org.desklink.mobile.plugins.introduce.Introductions.refresh()
         }
         val offer = offers.firstOrNull() ?: return

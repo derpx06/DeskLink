@@ -50,7 +50,7 @@ android {
         // from the DESKLINK_RELAY_URL Gradle property or environment variable.
         // There is no setting for it: without DESKLINK_RELAY_URL the app has no relay and never looks one up.
         val relayUrl = releaseSigningValue("DESKLINK_RELAY_URL") ?: ""
-        buildConfigField("String", "DEFAULT_RELAY_URL", "\"$relayUrl\"")
+        buildConfigField("String", "DEFAULT_RELAY_URL", "\"${relayUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         // The only control for everything off the LAN (docs/RELAY.md): the relay connection, its TURN and
         // relay-bootstrapped WebRTC. No setting or row turns them on or off; on, they are simply used. 0.3 ships LAN-only:
         // false in every build type (defaultConfig covers debug and release). Set true to bring the relay back (desktop:

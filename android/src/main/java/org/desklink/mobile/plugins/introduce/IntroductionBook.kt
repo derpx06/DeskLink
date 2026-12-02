@@ -22,6 +22,10 @@ object Introduce {
     const val MAX_WAITING = 8
     const val RETRY_PAIR_MS = 35_000L
 
+    /** How long until the first of [offers] is due to expire (just past its [OFFER_WAIT_MS]); null when none waits. */
+    fun nextExpiryInMs(offers: List<Offer>, nowMs: Long): Long? =
+        offers.minOfOrNull { it.receivedAtMs + OFFER_WAIT_MS - nowMs }?.let { it.coerceAtLeast(0) + 1 }
+
     private val NONCE = Regex("""(\d{1,12})\.[0-9a-f]{32}""")
     private val FINGERPRINT = Regex("[0-9a-f]{64}")
 

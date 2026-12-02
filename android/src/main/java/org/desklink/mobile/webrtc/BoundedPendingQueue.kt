@@ -40,6 +40,9 @@ internal class BoundedPendingQueue<T>(private val maximumSize: Int) {
     fun isEmpty(): Boolean = items.isEmpty()
 
     @Synchronized
+    fun any(predicate: (T) -> Boolean): Boolean = items.any(predicate)
+
+    @Synchronized
     fun drain(): List<T> = buildList(items.size) {
         while (items.isNotEmpty()) add(items.removeFirst())
     }

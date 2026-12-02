@@ -23,6 +23,9 @@ object QrShower {
     private const val TAG = "DeskLink/QrShower"
 
     @Volatile private var live: QrShow? = null
+
+    /** The code last started, kept while its proof is being approved (then [live] is already null) so a rotation redraws it. */
+    @Volatile private var shown: QrShow? = null
     private val approvingState = MutableStateFlow<String?>(null)
 
     /** The device whose proof verified and whose person is being asked "Pair with <name>?". */
@@ -31,10 +34,13 @@ object QrShower {
     /** Starts a code (replacing any live one) for whoever scans, or for [scannerId] only. */
     fun start(context: android.content.Context, scannerId: String? = null): QrShow {
         val fp = MessageDigest.getInstance("SHA-256").digest(SslHelper.certificate.encoded)
-        return QrShow(DeviceHelper.getDeviceId(context), fp, scannerId).also { live = it; approvingState.value = null }
+        return QrShow(DeviceHelper.getDeviceId(context), fp, scannerId).also { live = it; shown = it; approvingState.value = null }
     }
 
-    fun cancel() { live = null }
+    fun cancel() { live = null; shown = null }
+
+    /** The code to draw again after a rotation: the live one, or the one being approved. Null: start a new one. */
+    fun resumable(): QrShow? = live() ?: shown?.takeIf { approvingState.value != null }
 
     fun live(): QrShow? = live?.takeIf { !it.expired(System.currentTimeMillis()) }
 
