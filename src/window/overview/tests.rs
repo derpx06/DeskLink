@@ -1595,3 +1595,61 @@ fn back_and_forward_walk_the_pages_visited() {
         window.close();
     });
 }
+
+/// The Offline card's "Add by address": a tonal button (Try again stays the
+/// one filled button) opens a field; a bad address says why in a line under
+/// it (no toast, nothing sent); a good one is sent as `DialAddress` for that
+/// phone and the line says what is being tried. (Needs a display.)
+#[test]
+fn the_away_card_takes_an_address_to_try() {
+    crate::test_display::run(|| {
+        let window = home_window("unreachable", 1920);
+        let toggle = shown(&window, "add-address")
+            .and_downcast::<gtk::Button>()
+            .expect("Add by address");
+        assert!(
+            toggle.has_css_class("dl-btn-tonal"),
+            "not a second filled button"
+        );
+        assert!(shown(&window, "address-entry").is_none(), "closed at first");
+        toggle.emit_clicked();
+        spin();
+        assert!(shown(&window, "address-entry").is_some(), "open");
+        window.close();
+
+        let (daemon, commands) = DaemonHandle::detached();
+        let row = away::address_row(&daemon, "phone-1");
+        let field = named_widgets(row.upcast_ref(), "address-entry")
+            .pop()
+            .and_downcast::<gtk::Entry>()
+            .expect("the field");
+        let note = named_widgets(row.upcast_ref(), "address-note")
+            .pop()
+            .and_downcast::<gtk::Label>()
+            .expect("the line");
+        let connect = named_widgets(row.upcast_ref(), "address-connect")
+            .pop()
+            .and_downcast::<gtk::Button>()
+            .expect("Connect");
+        field.set_text("300.1.1.1");
+        connect.emit_clicked();
+        assert!(note.is_visible() && note.has_css_class("dl-field-error"));
+        assert!(!note.label().is_empty());
+        assert!(
+            commands.try_recv().is_err(),
+            "nothing sent for a bad address"
+        );
+
+        field.set_text(" 192.168.1.20:1716 ");
+        connect.emit_clicked();
+        assert!(note.label().starts_with("Trying 192.168.1.20:1716"));
+        assert!(!note.has_css_class("dl-field-error"));
+        match commands.try_recv() {
+            Ok(DaemonCommand::DialAddress(id, target)) => {
+                assert_eq!(id, "phone-1");
+                assert_eq!(target.port, Some(1716));
+            }
+            other => panic!("expected DialAddress, got {other:?}"),
+        }
+    });
+}

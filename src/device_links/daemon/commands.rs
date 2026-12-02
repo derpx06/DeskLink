@@ -29,6 +29,9 @@ pub enum DaemonCommand {
     /// "Try again" for a phone that can't be reached: the recovery ladder
     /// starts over and the phone is tried now.
     Reconnect(String),
+    /// "Add by address": try an address or host name the person typed for a
+    /// paired phone. A candidate only: trusted once the pinned handshake works.
+    DialAddress(String, super::typed_address::TypedAddress),
     /// Show a fresh QR pairing code (see `pairing_qr`); the UI reads it back
     /// with `pairing_qr::current_uri`.
     StartQrPairing,
@@ -215,6 +218,7 @@ impl DaemonWorker {
                     &self.events,
                 )
             }
+            DaemonCommand::DialAddress(id, target) => self.dial_typed(&id, target),
             DaemonCommand::SendPing(id) => self.send_ping(&id),
             DaemonCommand::SendMousepadRequest(id, payload) => {
                 self.send_mousepad_request(&id, payload)

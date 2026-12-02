@@ -310,13 +310,16 @@ pub(in crate::window) fn live_preview() -> gtk::DrawingArea {
         let dark = adw::StyleManager::default().is_dark();
         // The thumbnail's own proportions, scaled up and centred, with its
         // corners rounded.
-        let k = (f64::from(w) / f64::from(CARD.0)).min(f64::from(h) / f64::from(CARD.1));
-        let (pw, ph) = (f64::from(CARD.0) * k, f64::from(CARD.1) * k);
+        // Laid out at the size the thumbnails are drawn at (the miniature's
+        // rows are in px: at 80 x 60 they were slivers once scaled up).
+        let (cw, ch) = (f64::from(CARD.0) * 2.0, f64::from(CARD.1) * 2.0);
+        let k = (f64::from(w) / cw).min(f64::from(h) / ch);
+        let (pw, ph) = (cw * k, ch * k);
         cr.translate((f64::from(w) - pw) / 2.0, (f64::from(h) - ph) / 2.0);
         rounded(cr, 0.0, 0.0, pw, ph, 10.0 * k);
         cr.clip();
         cr.scale(k, k);
-        mini_window(cr, (f64::from(CARD.0), f64::from(CARD.1)), dark);
+        mini_window(cr, (cw, ch), dark);
     });
     track(&area);
     area
@@ -1033,10 +1036,12 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     let controls = flow(14);
     controls.set_valign(gtk::Align::Center);
     controls.set_halign(gtk::Align::End);
-    add_choice(
-        &controls,
-        &ui_kit::button(ButtonKind::Primary, "Button", None),
-    );
+    // A sample, not an action: nothing happens when it is pressed, and it
+    // is not a second filled button to choose (the tour has Next).
+    let sample_button = ui_kit::button(ButtonKind::Primary, "Button", None);
+    sample_button.set_can_target(false);
+    sample_button.set_focusable(false);
+    add_choice(&controls, &sample_button);
     let switch = gtk::Switch::builder()
         .active(true)
         .valign(gtk::Align::Center)

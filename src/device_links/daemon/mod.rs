@@ -330,6 +330,7 @@ pub mod packet_handler;
 pub mod pairing_commands;
 mod power;
 pub mod state;
+pub mod typed_address;
 pub mod validation;
 
 pub(super) struct DaemonWorker {

@@ -217,18 +217,32 @@ pub(super) fn page_layout_in(
     words_max: i32,
 ) -> gtk::Box {
     words.set_valign(gtk::Align::Center);
+    // One picture width and one text column on every page (the words used
+    // to decide it, so the card changed size from step to step). The look
+    // step's choices need their own width, so only the others share half.
+    let uniform = words_max <= 440;
     let layout = gtk::Box::builder()
         .spacing(56)
+        .homogeneous(uniform)
         .valign(gtk::Align::Center)
         .build();
     layout.append(stage);
     layout.append(
         &adw::Clamp::builder()
             .maximum_size(words_max)
+            .halign(if uniform {
+                gtk::Align::Start
+            } else {
+                gtk::Align::Fill
+            })
             .child(words)
             .build(),
     );
     let widget = layout.upcast_ref::<gtk::Widget>();
+    if uniform {
+        // Stacked: each takes the height it needs.
+        narrow(widget, "homogeneous", false.to_value());
+    }
     narrow(widget, "orientation", gtk::Orientation::Vertical.to_value());
     narrow(widget, "spacing", 24.to_value());
     layout

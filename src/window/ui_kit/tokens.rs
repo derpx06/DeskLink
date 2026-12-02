@@ -49,6 +49,8 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_on_accent_container", "#1B2270", "#DDE1FF"),
     // The Home hero tile (canvas): the accent-blue gradient, its shadow, the
     // little phone drawn on it. The same in both styles but the end colour.
+    // These are the Ultramarine literals: any other accent derives them
+    // (`accent::hero`).
     ("dl_hero_1", "#5560E8", "#5560E8"),
     ("dl_hero_2", "#2E37B4", "#2A33A8"),
     (
@@ -649,20 +651,30 @@ pub(crate) fn value_th(
         choice
     };
     if !contrast {
+        let accent_set = |dark: bool| {
+            super::accent::tokens(choice, dark)
+                .or_else(|| {
+                    let system = system_accent()?;
+                    (choice == "system").then(|| system[usize::from(dark)])
+                })
+                // No GNOME accent reported: dark takes the Ultramarine swatch's
+                // tonal set (the literal dark column is for the docs and high contrast).
+                .or_else(|| {
+                    (dark && choice == "system")
+                        .then(|| super::accent::tokens("ultramarine", true))
+                        .flatten()
+                })
+        };
         if let Some(at) = super::accent::NAMES.iter().position(|n| *n == name) {
-            let set = super::accent::tokens(choice, dark).or_else(|| {
-                let system = system_accent()?;
-                (choice == "system").then(|| system[usize::from(dark)])
-            });
-            // No GNOME accent reported: dark takes the Ultramarine swatch's
-            // tonal set (the literal dark column is for the docs and high contrast).
-            let set = set.or_else(|| {
-                (dark && choice == "system")
-                    .then(|| super::accent::tokens("ultramarine", true))
-                    .flatten()
-            });
-            if let Some(set) = set {
+            if let Some(set) = accent_set(dark) {
                 return Some(set[at].as_str());
+            }
+        }
+        // The Home hero tile follows the accent: derived from the light
+        // `dl_accent` of the choice (the tile is the same in both styles).
+        if let Some(at) = super::accent::HERO.iter().position(|n| *n == name) {
+            if let Some(light) = accent_set(false) {
+                return Some(super::accent::hero_tokens(&light[0], dark)[at].as_str());
             }
         }
     }
@@ -974,6 +986,61 @@ mod tests {
                 value_with("red", "dl_bg", dark, false),
                 value_with("system", "dl_bg", dark, false)
             );
+        }
+    }
+
+    /// The Home hero tile follows the accent: the default (and "system" with
+    /// no GNOME accent) keeps the palette's literals, every other swatch and a
+    /// custom colour re-tint the gradient, the shadow and the drawn phone, and
+    /// the two gradient ends keep the tile's white text readable. High
+    /// contrast ignores the choice.
+    #[test]
+    fn the_hero_tile_follows_the_accent() {
+        use super::super::accent::{contrast, parse_hex, HERO, SWATCHES};
+        let white = [1.0; 3];
+        for dark in [false, true] {
+            for (name, light, night) in TOKENS.iter().filter(|(n, _, _)| HERO.contains(n)) {
+                assert_eq!(
+                    value_with("system", name, dark, false),
+                    Some(if dark { *night } else { *light }),
+                    "{name}: the default is unchanged"
+                );
+            }
+            let blue = value_with("system", "dl_hero_1", dark, false).unwrap();
+            for swatch in SWATCHES
+                .iter()
+                .filter(|s| !s.hex.is_empty() && s.id != "ultramarine")
+            {
+                let one = value_with(swatch.id, "dl_hero_1", dark, false).unwrap();
+                assert_ne!(one, blue, "{} re-tints the tile", swatch.id);
+                for end in ["dl_hero_1", "dl_hero_2"] {
+                    let end = value_with(swatch.id, end, dark, false).unwrap();
+                    assert!(
+                        contrast(parse_hex(end), white) >= 4.0,
+                        "{}: {end}",
+                        swatch.id
+                    );
+                }
+                assert!(value_with(swatch.id, "dl_hero_shadow", dark, false)
+                    .unwrap()
+                    .starts_with("rgba("));
+            }
+            assert_eq!(
+                value_with("red", "dl_hero_1", dark, true),
+                value_with("system", "dl_hero_1", dark, true),
+                "high contrast ignores the choice"
+            );
+        }
+        // A custom colour, even a pale yellow, gives a tile white can sit on.
+        for dark in [false, true] {
+            let tile = super::super::accent::hero("#f5d90a", dark);
+            assert_ne!(
+                tile[1],
+                value_with("system", "dl_hero_2", dark, false).unwrap()
+            );
+            for end in &tile[..2] {
+                assert!(contrast(parse_hex(end), white) >= 4.0, "{end}");
+            }
         }
     }
 
