@@ -198,6 +198,7 @@ impl ObjectImpl for DesklinkWindow {
             settings.connect_gtk_decoration_layout_notify(move |_| {
                 if let Some(window) = window.upgrade() {
                     sidebar::sync_header(&window);
+                    window.sync_back();
                 }
             });
         }
@@ -266,15 +267,13 @@ impl ObjectImpl for DesklinkWindow {
             .bind_property("collapsed", &*self.sidebar_menu, "visible")
             .sync_create()
             .build();
-        self.split_view
-            .bind_property("collapsed", &*self.content_back, "visible")
-            .sync_create()
-            .build();
+        // Back: to the pages while the sidebar is folded away, and from a
+        // page that is a step down (All actions) to Home (`go_back`).
         {
-            let split = self.split_view.downgrade();
+            let window = obj.downgrade();
             self.content_back.connect_clicked(move |_| {
-                if let Some(split) = split.upgrade() {
-                    split.set_show_content(false);
+                if let Some(window) = window.upgrade() {
+                    window.go_back();
                 }
             });
         }
@@ -293,6 +292,7 @@ impl ObjectImpl for DesklinkWindow {
             });
         }
         obj.build_header();
+        obj.sync_back();
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));
         sidebar::sync_header(&obj);
         sidebar::install_window_drop(&obj);

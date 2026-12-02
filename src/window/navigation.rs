@@ -373,8 +373,36 @@ impl DesklinkWindow {
     }
 
     /// The header's title: the page's name, or the terminal being looked at.
+    /// Pages that are a step down from another, not a place in the sidebar:
+    /// they have a way back in their header.
+    fn is_subscreen(page: &str) -> bool {
+        page == "actions"
+    }
+
+    /// The header's back button: shown while the sidebar is folded away, and
+    /// on a page that is a step down.
+    pub(super) fn sync_back(&self) {
+        let imp = self.imp();
+        let down = Self::is_subscreen(imp.page.borrow().as_str());
+        imp.content_back
+            .set_visible(imp.split_view.is_collapsed() || down);
+    }
+
+    /// Back: from a page that is a step down, to Home; from a page while the
+    /// sidebar is folded away, to the list of pages.
+    pub(super) fn go_back(&self) {
+        let imp = self.imp();
+        let down = Self::is_subscreen(imp.page.borrow().as_str());
+        if down {
+            self.show_page("home");
+        } else {
+            imp.split_view.set_show_content(false);
+        }
+    }
+
     pub(super) fn update_title(&self) {
         let imp = self.imp();
+        self.sync_back();
         let page = imp.page.borrow().clone();
         let detail = (page == "terminals")
             .then(|| {

@@ -1547,3 +1547,23 @@ fn the_track_line_names_the_artist_and_the_app() {
         "no app: the device"
     );
 }
+
+/// All actions is a step down from Home: its header has a back button that
+/// returns to Home; Home (a place in the sidebar, in a wide window) has none.
+#[test]
+fn all_actions_has_a_back_button_to_home() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        let back = window.imp().content_back.get();
+        assert!(!back.is_visible(), "Home in a wide window has no back");
+        assert!(window.show_page("actions"));
+        spin();
+        assert!(back.is_visible(), "All actions has a back button");
+        back.emit_clicked();
+        spin();
+        assert_eq!(window.imp().page.borrow().as_str(), "home");
+        assert!(!back.is_visible(), "and Home has none again");
+        window.close();
+    });
+}

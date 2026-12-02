@@ -306,13 +306,13 @@
                                         <child>
                                           <object class="GtkButton" id="content_back">
                                             <property name="icon-name">desklink-arrow-back-symbolic</property>
-                                            <property name="tooltip-text" translatable="yes">Back to the pages</property>
+                                            <property name="tooltip-text" translatable="yes">Back</property>
                                             <property name="visible">False</property>
                                             <style>
                                               <class name="flat"/>
                                             </style>
                                             <accessibility>
-                                              <property name="label" translatable="yes">Back to the pages</property>
+                                              <property name="label" translatable="yes">Back</property>
                                             </accessibility>
                                           </object>
                                         </child>
