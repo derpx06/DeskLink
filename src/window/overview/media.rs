@@ -317,6 +317,49 @@ pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::Phon
     art
 }
 
+/// Where the player would be, while the phone is not sharing what plays (its switch is off, which is
+/// the default: it needs notification access there): Home says so, with the one-tap "Ask on phone".
+/// Without it a tablet playing a video showed no player and nothing said why.
+pub(super) fn media_off_card(device: &DeviceView) -> Option<gtk::Box> {
+    if media_to_show(device).is_some() || !device.feature_transport_ready {
+        return None;
+    }
+    let need = crate::window::requirements::phone_step(
+        &crate::window::requirements::PhoneFacts::from_device(device),
+        "media",
+    )?;
+    let card = gtk::Box::builder()
+        .spacing(14)
+        .css_classes(["home-np"])
+        .build();
+    card.set_widget_name("home-w-media-off");
+    card.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-music-note-symbolic")
+            .pixel_size(24)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    words.append(&ellipsized(
+        &format!("See what's playing on {}", device.name),
+        &["home-np-title"],
+    ));
+    words.append(&ellipsized(&need.title, &["home-q-hint"]));
+    card.append(&words);
+    if let Some(label) = need.fix.label() {
+        let ask = button(ButtonKind::Tonal, label, None);
+        ask.set_valign(gtk::Align::Center);
+        ask.connect_clicked(move |button| crate::window::requirements::run(button, &need));
+        card.append(&ask);
+    }
+    Some(card)
+}
+
 /// The Now playing card (canvas): the cover (square), the track and who
 /// plays it, the timeline with both times, and previous, play and next. A
 /// click on the title opens the player window. `None` while the phone

@@ -323,6 +323,8 @@ pub(super) fn body(
     if !away {
         if let Some(playing) = super::media::now_playing_card(daemon, device) {
             cells.push(playing.upcast());
+        } else if let Some(off) = super::media::media_off_card(device) {
+            cells.push(off.upcast());
         }
     }
     if let Some(setup) = setup {

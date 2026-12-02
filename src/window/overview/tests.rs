@@ -1653,3 +1653,44 @@ fn the_away_card_takes_an_address_to_try() {
         }
     });
 }
+
+/// A phone that is not sharing what plays (its switch is off) gets a card in
+/// the player's place that says so and carries the one-tap ask; once it shares,
+/// no card. (Needs a display.)
+#[test]
+fn home_says_when_the_phone_is_not_sharing_what_plays() {
+    crate::test_display::run(|| {
+        let id = format!("media-off-{}", uuid::Uuid::new_v4().simple());
+        let info = crate::device_links::device_info::DeviceInfo::local(id.clone(), "Pad".into());
+        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        device.status = DeviceStatus::Paired;
+        device.feature_transport_ready = true;
+        let report = |media: bool| {
+            let mut packet = crate::device_links::packet::NetworkPacket::new("desklink.settings");
+            packet
+                .body
+                .insert("features".into(), serde_json::json!({ "media": media }));
+            crate::device_links::asks::on_phone_report(&id, &packet);
+        };
+        // Nothing reported yet: nothing to say.
+        assert!(media::media_off_card(&device).is_none());
+        report(false);
+        let card = media::media_off_card(&device).expect("the card");
+        assert_eq!(card.widget_name(), "home-w-media-off");
+        let (words, _) = words_and(card.upcast_ref(), "");
+        assert!(
+            words
+                .iter()
+                .any(|w| w.contains("See what's playing on Pad")),
+            "{words:?}"
+        );
+        assert!(words.iter().any(|w| w.contains("off on Pad")), "{words:?}");
+        assert!(
+            words.iter().any(|w| w.contains("Ask on phone")),
+            "{words:?}"
+        );
+        // It shares now: no card (the player shows when something plays).
+        report(true);
+        assert!(media::media_off_card(&device).is_none());
+    });
+}
