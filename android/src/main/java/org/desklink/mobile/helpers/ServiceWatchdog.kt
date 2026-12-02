@@ -43,7 +43,13 @@ object ServiceWatchdog {
     fun bannerDue(c: Context, now: Long = System.currentTimeMillis()) = keepsStopping(stops(c), now, prefs(c).getInt("dismissed", 0))
 
     /** "Not now": the banner stays away until the next stop. */
-    fun dismissBanner(c: Context) = prefs(c).edit().putInt("dismissed", stops(c).size).apply()
+    fun dismissBanner(c: Context) {
+        prefs(c).edit().putInt("dismissed", stops(c).size).apply()
+        changes.intValue++
+    }
+
+    /** Read by the screen that shows the banner: a dismissal bumps it, so the card goes at once instead of at the next refresh. */
+    val changes = androidx.compose.runtime.mutableIntStateOf(0)
 
     private fun recordStop(c: Context, now: Long = System.currentTimeMillis()) {
         val kept = (stops(c).filter { now - it in 0..WINDOW_MS } + now).takeLast(20)

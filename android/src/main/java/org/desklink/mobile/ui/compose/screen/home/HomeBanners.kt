@@ -28,7 +28,7 @@ import org.desklink.mobile.ui.compose.tokens
 
 /**
  * "Background keeps stopping": Android stopped DeskLink's service more than once this week, so the link drops with the screen off.
- * A quiet card (hairline, amber glyph only): Fix opens the maker's background setting, Not now stays away until the next stop.
+ * A quiet card (hairline, accent glyph only): Fix opens the maker's background setting, Not now stays away until the next stop.
  */
 @Composable
 internal fun ServiceStoppingBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
@@ -38,7 +38,7 @@ internal fun ServiceStoppingBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
             .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-            Icon(painterResource(R.drawable.sym_restart_alt), contentDescription = null, tint = t.amber, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+            Icon(painterResource(R.drawable.sym_restart_alt), contentDescription = null, tint = t.accentText, modifier = Modifier.padding(top = 2.dp).size(22.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.home_stops_title), style = DeskLinkType.cardTitle, color = t.text)
                 Text(stringResource(R.string.home_stops_body), style = DeskLinkType.meta, color = t.textDim)

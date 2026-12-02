@@ -850,7 +850,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val missing = androidx.compose.runtime.remember(setupRows) { setupRows.filter { !it.granted && !it.unknown }.map { it.id }.toSet() }
         val state = HomeModel.build(this, device, paired, records).let { s ->
             (if (s.ready && stats != null) s.copy(path = stats.path.shown(), rttMs = stats.roundTripTimeMs?.toInt()) else s).copy(deskNotifications = mirrored)
-        }.let { s -> s.copy(phone = s.phone.copy(missing = missing), serviceKeepsStopping = androidx.compose.runtime.remember(tick, resumed) { org.desklink.mobile.helpers.ServiceWatchdog.bannerDue(this) }) }
+        }.let { s -> s.copy(phone = s.phone.copy(missing = missing), serviceKeepsStopping = androidx.compose.runtime.remember(tick, resumed, org.desklink.mobile.helpers.ServiceWatchdog.changes.intValue) { org.desklink.mobile.helpers.ServiceWatchdog.bannerDue(this) }) }
         return HomeInputs(state, setupRows, asker)
     }
 
