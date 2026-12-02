@@ -260,7 +260,7 @@ fn empty_card_actions(device: &str) -> gtk::Box {
         .build();
     row.set_widget_name("responsive");
     let files = ui_kit::button(
-        ButtonKind::Primary,
+        ButtonKind::Tonal,
         "Add files",
         Some("desklink-add-symbolic"),
     );
