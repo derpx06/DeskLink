@@ -559,6 +559,35 @@ pub(crate) fn save_theme(theme: super::tokens::Theme) {
     }
 }
 
+/// A small look choice of Appearance ("Serif titles"): a file in DeskLink's
+/// config directory.
+pub(crate) fn load_flag(name: &str, default: bool) -> bool {
+    config_dir()
+        .and_then(|dir| std::fs::read_to_string(dir.join(format!("appearance-{name}"))).ok())
+        .map_or(default, |text| text.trim() == "on")
+}
+
+pub(crate) fn save_flag(name: &str, on: bool) {
+    if let Some(dir) = config_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(
+            dir.join(format!("appearance-{name}")),
+            if on { "on" } else { "off" },
+        );
+    }
+}
+
+/// Puts the Serif titles choice on `window` as a class (`dl-plain-titles`
+/// when off) for the stylesheets.
+pub(crate) fn apply_look_flags(window: &impl gtk::prelude::IsA<gtk::Widget>) {
+    use gtk::prelude::WidgetExt;
+    if load_flag("serif", true) {
+        window.remove_css_class("dl-plain-titles");
+    } else {
+        window.add_css_class("dl-plain-titles");
+    }
+}
+
 pub(crate) fn load_match() -> bool {
     config_dir().is_some_and(|dir| load_match_from(&dir))
 }

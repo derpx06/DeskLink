@@ -65,6 +65,9 @@ pub struct DesklinkWindow {
     pub header_title: RefCell<Option<gtk::Label>>,
     pub page_title: RefCell<Option<gtk::Label>>,
     pub header_actions: RefCell<Option<gtk::Box>>,
+    /// The slot at the end of the serif title's row: a page's own actions
+    /// (`set_title_actions`), the filled one last.
+    pub title_actions: RefCell<Option<gtk::Box>>,
     /// The window is phone-narrow: grids go one to a line.
     pub narrow: Cell<bool>,
     /// The page area is under 760sp wide (window narrow, or the sidebar

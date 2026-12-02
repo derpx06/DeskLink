@@ -44,8 +44,7 @@ use model::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use cards::{
-    card_tile, fill_preview, folder_icon, forget_pictures, reveal_on_hover, size_and_time,
-    size_cell, square_tile,
+    card_tile, fill_preview, forget_pictures, reveal_on_hover, size_and_time, size_cell,
 };
 pub(super) use model::{fraction, glyph_for, when_words, Filter};
 
@@ -180,8 +179,12 @@ pub(super) struct Page {
     empty: gtk::Box,
     empty_title: gtk::Label,
     empty_body: gtk::Label,
-    /// The chips and the list's region (nothing to filter while it is empty).
-    chips: gtk::ScrolledWindow,
+    /// The chips and the sort line above the page (nothing to filter while
+    /// there is no history).
+    controls: gtk::Box,
+    /// Grid or list for the history (the view switch's choice).
+    list: Rc<Cell<bool>>,
+    view_switch: gtk::Box,
     filter: Rc<Cell<Filter>>,
     history_key: RefCell<String>,
     /// The presence check asked for last; a reply to an older one is
@@ -262,10 +265,17 @@ impl Page {
         let open_downloads = open_downloads_button();
         let choose = ui_kit::button(
             ButtonKind::Primary,
-            "Send files",
-            Some("desklink-upload-file-symbolic"),
+            "Add files",
+            Some("desklink-add-symbolic"),
         );
         mark_narrow(&choose);
+        // The shortcut beside the words, in mono (the canvas's "Ctrl O").
+        if let Some(content) = choose.child().and_downcast::<gtk::Box>() {
+            let hint = text("Ctrl O", &["dl-micro", "dl-kbd-hint"]);
+            hint.set_widget_name("compact-hide");
+            content.append(&hint);
+        }
+        choose.set_tooltip_text(Some("Send files to the device (Ctrl+O)"));
 
         let failures = Failures::new();
         let moving = grid();
@@ -277,7 +287,12 @@ impl Page {
         moving.set_row_spacing(0);
         moving.add_css_class("files-list");
         moving.update_property(&[gtk::accessible::Property::Label("Moving now")]);
-        let moving_region = region("Moving now", &moving);
+        // The canvas's dark cards beside the Bucket: no heading of their own.
+        let moving_region = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["dl-moving-column"])
+            .build();
+        moving_region.append(&moving);
         moving_region.set_visible(false);
 
         // Filter chips: one choice, scrolling sideways when they do not fit.
@@ -308,9 +323,19 @@ impl Page {
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
+            .hexpand(true)
             // A visible scrollbar is the cue that more chips are beside.
             .overlay_scrolling(false)
             .build();
+        // The chips and, at the end, how the list is ordered (newest first).
+        let controls = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["dl-files-controls"])
+            .build();
+        controls.append(&chips);
+        let sort = text("SORT \u{b7} NEWEST", &["dl-micro"]);
+        sort.set_valign(gtk::Align::Center);
+        controls.append(&sort);
 
         let history = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -329,14 +354,13 @@ impl Page {
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
             .build();
-        sent_body.append(&chips);
         sent_body.append(&history);
         sent_body.append(&empty);
-        let sent = region("Sent and received", &sent_body);
+        let sent = sent_body;
 
         let sections = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(28)
+            .spacing(16)
             .build();
         sections.append(&failures.list);
         sections.append(&sent);
@@ -344,14 +368,24 @@ impl Page {
         // filled by `bucket::update`), then what failed and the history.
         let slot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(28)
+            .spacing(16)
             .build();
         let page = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(28)
+            .spacing(16)
             .build();
-        page.append(&moving_region);
-        page.append(&slot);
+        // The Bucket and, while something moves, its dark card beside it
+        // (stacked on a compact window).
+        let top = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["dl-files-top"])
+            .build();
+        top.set_widget_name("responsive");
+        slot.set_hexpand(true);
+        top.append(&slot);
+        top.append(&moving_region);
+        page.append(&controls);
+        page.append(&top);
         page.append(&sections);
 
         let device: Rc<RefCell<(String, String)>> = Rc::default();
@@ -362,6 +396,29 @@ impl Page {
                     super::pick_and_send_files(&daemon, &device.borrow().0, button);
                 }
             });
+        }
+        // Grid or list: two icons in one track, as the canvas has them.
+        let list = Rc::new(Cell::new(false));
+        let view_switch = gtk::Box::builder()
+            .css_classes(["dl-segmented", "dl-view-switch"])
+            .build();
+        let grid_button = ui_kit::segment_icon("view-grid-symbolic", "Show as cards");
+        let list_button = ui_kit::segment_icon("view-list-symbolic", "Show as a list");
+        list_button.set_group(Some(&grid_button));
+        grid_button.set_active(true);
+        for (button, as_list) in [(&grid_button, false), (&list_button, true)] {
+            let (list, window) = (Rc::clone(&list), win.downgrade());
+            button.connect_toggled(move |button| {
+                if button.is_active() && list.replace(as_list) != as_list {
+                    if let Some(window) = window.upgrade() {
+                        if let Some(page) = window.imp().transfers.borrow().as_ref() {
+                            page.invalidate();
+                        }
+                        window.refresh_soon();
+                    }
+                }
+            });
+            view_switch.append(button);
         }
         let kick = Kick::default();
         if let Some(daemon) = win.daemon() {
@@ -396,7 +453,9 @@ impl Page {
             empty,
             empty_title,
             empty_body,
-            chips,
+            controls,
+            list,
+            view_switch,
             filter,
             history_key: RefCell::default(),
             generation: Cell::new(0),
@@ -418,10 +477,11 @@ impl Page {
         self.kick.run();
     }
 
-    /// Puts the page's actions in the header bar: Open received files, then
-    /// Send files.
+    /// Puts the page's actions at the end of the title: the view switch, Open
+    /// received files, then Add files (the one filled button).
     pub(super) fn install_actions(&self, win: &DesklinkWindow) {
-        win.set_page_actions(&[
+        win.set_title_actions(&[
+            self.view_switch.clone().upcast(),
             self.open_downloads.clone().upcast(),
             self.choose.clone().upcast(),
         ]);
@@ -515,7 +575,7 @@ impl Page {
         }
         self.empty.set_visible(entries.is_empty());
         // Nothing to filter on a page with no files at all.
-        self.chips.set_visible(any);
+        self.controls.set_visible(any);
         let (title, body) = empty_words(filter, any, &device);
         self.empty_title.set_label(&title);
         self.empty_body.set_label(&body);
@@ -533,10 +593,19 @@ impl Page {
         // keeps `apply_layout`'s fixed counts off it.
         let cards = grid();
         cards.set_widget_name("history-grid");
-        ui_kit::grid::follow_width(&cards, 260, 6);
+        let list = self.list.get();
+        if list {
+            // One a line: a row with a small picture.
+            cards.set_max_children_per_line(1);
+            cards.set_homogeneous(false);
+            cards.add_css_class("dl-file-list");
+        } else {
+            // Four across at the canvas's width, fewer as it narrows.
+            ui_kit::grid::follow_width(&cards, 190, 4);
+        }
         for (entry, file) in entries.iter().zip(files) {
             let card: gtk::Widget = if file.exists {
-                file_row(&win, entry, file.key.as_deref(), &device, &viewable).upcast()
+                file_row(&win, entry, file.key.as_deref(), &device, &viewable, list).upcast()
             } else {
                 missing_row(&win, entry, &device).upcast()
             };
@@ -544,25 +613,6 @@ impl Page {
         }
         self.history.append(&cards);
     }
-}
-
-/// A region of the page: its head (the title; "Sent and received", "Moving
-/// now") and `body` under it, no card around.
-fn region(title: &str, body: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let region = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .build();
-    let head = gtk::Box::builder()
-        .css_classes(["home-region-head"])
-        .build();
-    let heading = ui_kit::section_header(title);
-    heading.set_wrap(false);
-    heading.set_valign(gtk::Align::Center);
-    head.append(&heading);
-    region.append(&head);
-    region.append(body);
-    region
 }
 
 /// A header-bar action that shows only its icon on a narrow window: its
@@ -626,7 +676,7 @@ pub(super) fn file_row_for_tests(
     entry: &LoggedFile,
     viewable: &Rc<Vec<LoggedFile>>,
 ) -> gtk::Overlay {
-    file_row(win, entry, None, "Pixel 9", viewable)
+    file_row(win, entry, None, "Pixel 9", viewable, false)
 }
 
 #[cfg(test)]

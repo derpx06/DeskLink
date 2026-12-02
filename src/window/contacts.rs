@@ -686,12 +686,12 @@ impl Page {
             self.search_row.remove(&self.refresh);
         }
         if compact {
-            win.set_page_actions(&[self.dial.clone().upcast()]);
+            win.set_title_actions(&[self.dial.clone().upcast()]);
             if self.refresh.parent().is_none() {
                 self.search_row.append(&self.refresh);
             }
         } else {
-            win.set_page_actions(&[self.dial.clone().upcast(), self.refresh.clone().upcast()]);
+            win.set_title_actions(&[self.dial.clone().upcast(), self.refresh.clone().upcast()]);
         }
     }
 
@@ -897,27 +897,29 @@ fn show_details(
 ) {
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(18)
-        .margin_top(16)
+        .spacing(14)
+        .margin_top(36)
         .margin_bottom(24)
-        .margin_start(18)
-        .margin_end(18)
+        .margin_start(40)
+        .margin_end(40)
         .css_classes(["dl-contact-detail"])
         .build();
     let top = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .halign(gtk::Align::Center)
+        .spacing(10)
+        .halign(gtk::Align::Start)
         .build();
-    top.append(&avatar(contact, 88));
-    let name = text(&contact.name, &["title-2"]);
-    name.set_wrap(true);
-    name.set_justify(gtk::Justification::Center);
-    name.set_margin_top(6);
+    let picture = avatar(contact, 96);
+    picture.set_halign(gtk::Align::Start);
+    top.append(&picture);
+    // The canvas: the name in serif, the last word italic in the accent.
+    let name = ui_kit::serif_title(&contact.name, "dl-contact-name");
+    name.set_margin_top(4);
     top.append(&name);
     if let Some(org) = &contact.org {
-        let org = text(org, &["dl-secondary"]);
+        let org = text(&org.to_uppercase(), &["dl-micro"]);
         org.set_wrap(true);
+        org.set_xalign(0.0);
         top.append(&org);
     }
     content.append(&top);
@@ -966,7 +968,7 @@ fn show_details(
             .max_children_per_line(3)
             .column_spacing(8)
             .row_spacing(8)
-            .halign(gtk::Align::Center)
+            .halign(gtk::Align::Start)
             .build();
         let call = ui_kit::button(
             ButtonKind::Primary,
@@ -1005,8 +1007,7 @@ fn show_details(
         content.append(&actions);
         if !can_call {
             let reason = wrapped(&why, &["dl-secondary", "dl-contact-why"]);
-            reason.set_justify(gtk::Justification::Center);
-            reason.set_halign(gtk::Align::Center);
+            reason.set_halign(gtk::Align::Start);
             content.append(&reason);
         }
     }
@@ -1267,7 +1268,7 @@ mod tests {
             let held = || {
                 let slot = window
                     .imp()
-                    .header_actions
+                    .title_actions
                     .borrow()
                     .clone()
                     .expect("the slot");

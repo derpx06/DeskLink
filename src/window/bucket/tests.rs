@@ -373,16 +373,11 @@ fn select_all_follows_the_filtered_order() {
     );
 }
 
-/// The card's Add split button and the empty card carry the plain names and
-/// tooltips, and both go through the page's own add paths.
+/// The empty card carries the plain names and tooltips, and goes through the
+/// page's own add paths.
 #[test]
 fn the_bucket_card_has_add_actions_with_plain_names() {
     crate::test_display::run(|| {
-        let split = add_split("no-such-phone");
-        assert_eq!(
-            split.tooltip_text().as_deref(),
-            Some("Add files to the Bucket")
-        );
         let empty = empty_card_actions("no-such-phone");
         let mut words = Vec::new();
         let mut child = empty.first_child();
@@ -471,6 +466,4 @@ fn a_folder_in_the_strip_is_blue_and_keeps_its_name_start() {
     // their names are cut at the end ("Picture…"), file names in the middle.
     assert_eq!(tint_for("New Folder (2)", true), "blue");
     assert_eq!(tint_for("notes.txt", false), "grey");
-    assert_eq!(strip_ellipsis(true), gtk::pango::EllipsizeMode::End);
-    assert_eq!(strip_ellipsis(false), gtk::pango::EllipsizeMode::Middle);
 }

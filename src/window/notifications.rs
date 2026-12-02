@@ -141,6 +141,8 @@ pub(super) struct Page {
     /// Why replies and dismissing are off (the phone is away), or nothing.
     offline: ui_kit::banner::Banner,
     clear: gtk::Button,
+    /// "Do not disturb: off": the desk's banners, shown when the desktop has the setting.
+    dnd: gtk::ToggleButton,
     empty: clipboard::EmptyState,
     hidden: clipboard::EmptyState,
     cards: RefCell<Vec<Card>>,
@@ -153,21 +155,20 @@ pub(super) struct Page {
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
         let count = super::ellipsized("", &["dl-secondary"]);
-        let clear = ui_kit::button(
-            ButtonKind::Text,
-            "Clear all",
-            Some("desklink-delete-symbolic"),
-        );
-        // Only the icon on a narrow window; the tooltip says what it does.
-        super::transfers::mark_compact(&clear);
+        // A tonal pill at the end of the title, as the canvas has it.
+        let clear = ui_kit::button(ButtonKind::Tonal, "Clear all", None);
         clear.set_tooltip_text(Some(
             "Dismiss the notifications shown here, here and on the device",
         ));
-        count.set_halign(gtk::Align::End);
+        // "FROM REALME 14 5G · 5 NEW", in mono, at the start of the line.
+        count.set_halign(gtk::Align::Start);
         count.set_valign(gtk::Align::Center);
-        count.set_xalign(1.0);
-        count.set_margin_end(4);
-        count.add_css_class("dl-when");
+        count.set_xalign(0.0);
+        count.set_css_classes(&["dl-micro"]);
+        let dnd = gtk::ToggleButton::builder()
+            .css_classes(["dl-btn", "dl-btn-tonal", "dl-dnd"])
+            .build();
+        dnd.set_visible(false);
         // The filter, one choice, scrolling sideways when it does not fit.
         let filter = Rc::new(Cell::new(Filter::All));
         let chips = gtk::Box::builder()
@@ -198,12 +199,16 @@ impl Page {
             .hscrollbar_policy(gtk::PolicyType::Automatic)
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .hexpand(true)
+            .propagate_natural_width(true)
+            .hexpand(false)
             .build();
         // The chips, and how many show of how many, at the end.
         let bar = gtk::Box::builder().spacing(12).margin_start(4).build();
-        bar.append(&filters);
+        count.set_hexpand(true);
+        count.set_ellipsize(gtk::pango::EllipsizeMode::End);
         bar.append(&count);
+        bar.append(&filters);
+        filters.set_hexpand(false);
         let offline = ui_kit::banner::banner(
             ui_kit::banner::BannerKind::Info,
             "desklink-link-off-symbolic",
@@ -236,6 +241,8 @@ impl Page {
             .spacing(12)
             .margin_top(8)
             .margin_bottom(28)
+            .margin_start(8)
+            .margin_end(8)
             .css_classes(["dl-notes-page"])
             .build();
         page.append(&bar);
@@ -292,6 +299,23 @@ impl Page {
             }
         });
 
+        // Do not disturb is the desktop's banner switch: flipping it writes
+        // that setting (the sharing with the phone follows by itself).
+        dnd.connect_toggled(|button| {
+            use crate::device_links::dnd::{desk_state, Banners, GnomeBanners};
+            let quiet = button.is_active();
+            if desk_state() == Some(quiet) {
+                return;
+            }
+            if let Some(mut banners) = GnomeBanners::open() {
+                banners.set_shown(!quiet);
+                button.set_label(if quiet {
+                    "Do not disturb: on"
+                } else {
+                    "Do not disturb: off"
+                });
+            }
+        });
         Self {
             root: scroll.upcast(),
             list,
@@ -301,6 +325,7 @@ impl Page {
             bar,
             offline,
             clear,
+            dnd,
             empty,
             hidden,
             cards: RefCell::default(),
@@ -309,9 +334,9 @@ impl Page {
         }
     }
 
-    /// Puts Clear all (or Clear these) in the header bar.
+    /// Puts Clear all (or Clear these) and the Do not disturb switch at the end of the title.
     pub(super) fn install_actions(&self, win: &DesklinkWindow) {
-        win.set_page_actions(&[self.clear.clone().upcast()]);
+        win.set_title_actions(&[self.clear.clone().upcast(), self.dnd.clone().upcast()]);
     }
 
     /// Debug builds: the `index`th card has the keyboard focus (screenshots).
@@ -382,7 +407,7 @@ impl Page {
         if !shown {
             self.empty.root.set_visible(false);
             self.count
-                .set_label(&hidden_words(device.notifications.len()));
+                .set_label(&hidden_words(device.notifications.len()).to_uppercase());
             self.clear.set_sensitive(false);
             return;
         }
@@ -394,6 +419,7 @@ impl Page {
         if let Some(seen) = super::last_seen_words(device) {
             count.push_str(&format!(" · {seen}"));
         }
+        let from = format!("From {} · ", device.name);
         // The list says why it is greyed, and when it comes back.
         let reason = super::unavailable_reason(device);
         self.offline
@@ -418,7 +444,19 @@ impl Page {
                 1,
             );
         }
-        self.count.set_label(&count);
+        self.count
+            .set_label(&format!("{from}{count}").to_uppercase());
+        // Do not disturb, as the desktop has it (nothing where it has none).
+        let quiet = crate::device_links::dnd::desk_state();
+        self.dnd.set_visible(quiet.is_some());
+        if let Some(quiet) = quiet {
+            self.dnd.set_active(quiet);
+            self.dnd.set_label(if quiet {
+                "Do not disturb: on"
+            } else {
+                "Do not disturb: off"
+            });
+        }
         // Nothing at all, or nothing the filter lets through: the empty state
         // says which. With no access on the phone the words are the fix.
         let filtered_out = !notifications.is_empty() && shown_here == 0;
@@ -851,9 +889,27 @@ pub(super) fn app_square(notification: &DeviceNotification) -> gtk::Widget {
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build()
             .upcast(),
+        // The canvas's initial on a colour of its own, the same every time.
         None => {
-            let (glyph, tone) = look(&notification.app_name);
-            ui_kit::icon_square(glyph, tone).upcast()
+            let who = if notification.app_name.trim().is_empty() {
+                &notification.title
+            } else {
+                &notification.app_name
+            };
+            let tile = gtk::Label::builder()
+                .label(
+                    who.chars()
+                        .find(|c| c.is_alphanumeric())
+                        .map(|c| c.to_uppercase().to_string())
+                        .unwrap_or_default(),
+                )
+                .width_request(38)
+                .height_request(38)
+                .halign(gtk::Align::Start)
+                .css_classes(["dl-app-tile"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build();
+            tile.upcast()
         }
     };
     square.set_valign(gtk::Align::Start);
@@ -899,19 +955,11 @@ fn keys_shown(has_keys: bool, narrow: bool, hover: bool, focus: bool, menu_open:
 /// "Clear all" (or "Clear these" while a filter is on) on the header's
 /// button: its words, which are the last child of its face.
 fn set_clear_words(clear: &gtk::Button, filter: Filter) {
-    let words = if filter == Filter::All {
+    clear.set_label(if filter == Filter::All {
         "Clear all"
     } else {
         "Clear these"
-    };
-    if let Some(label) = clear
-        .child()
-        .and_then(|face| face.last_child())
-        .and_downcast::<gtk::Label>()
-    {
-        label.set_label(words);
-    }
-    clear.update_property(&[gtk::accessible::Property::Label(words)]);
+    });
 }
 
 /// What the page's count says while the phone's notifications are off here.
@@ -1050,8 +1098,8 @@ fn build_card(
     let below = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
-        .margin_start(52)
-        .margin_top(8)
+        .margin_start(50)
+        .margin_top(2)
         .build();
     let mut gated: Vec<gtk::Widget> = Vec::new();
     // Words: a click on the row (not on its buttons) or Space shows all of
@@ -1060,7 +1108,7 @@ fn build_card(
     let short = said.label().to_string();
     let reply_id = Rc::new(RefCell::new(notification.request_reply_id.clone()));
     let entry = gtk::Entry::builder()
-        .placeholder_text("Write a reply…")
+        .placeholder_text(format!("Reply to {who}"))
         .hexpand(true)
         .css_classes(["flat"])
         .build();
@@ -1090,13 +1138,28 @@ fn build_card(
             .css_classes(["dl-reply-bar"])
             .build();
         bar.append(&entry);
+        // The words ("Send"): tonal while the field is empty, the one filled
+        // button of the page once there is something to send.
         let send = gtk::Button::builder()
-            .icon_name("desklink-arrow-upward-symbolic")
+            .label("Send")
             .tooltip_text("Send reply")
             .valign(gtk::Align::Center)
-            .css_classes(["dl-icon-btn", "dl-send"])
+            .css_classes(["dl-btn", "dl-btn-tonal", "dl-reply-send"])
             .build();
         send.update_property(&[gtk::accessible::Property::Label("Send reply")]);
+        entry.connect_changed({
+            let send = send.downgrade();
+            move |entry| {
+                if let Some(send) = send.upgrade() {
+                    let typed = !entry.text().trim().is_empty();
+                    send.set_css_classes(if typed {
+                        &["dl-btn", "dl-btn-primary", "dl-reply-send"]
+                    } else {
+                        &["dl-btn", "dl-btn-tonal", "dl-reply-send"]
+                    });
+                }
+            }
+        });
         let send_reply = {
             let (daemon, device_id, reply_id) =
                 (daemon.clone(), device_id.to_string(), Rc::clone(&reply_id));
@@ -1127,9 +1190,8 @@ fn build_card(
                     message,
                 ));
                 entry.set_text("");
-                if let Some(revealer) = shown.upgrade() {
-                    revealer.set_reveal_child(false);
-                }
+                // The field stays (the canvas keeps it on the card).
+                let _ = shown.upgrade();
                 toast_from(&entry, "Sending your reply");
             }
         };
@@ -1138,13 +1200,37 @@ fn build_card(
             move |_| send_reply()
         });
         send.connect_clicked(move |_| send_reply());
-        bar.append(&send);
-        below.prepend(&bar);
+        // The field, Send and Dismiss on one line, under the words.
+        let line = gtk::Box::builder().spacing(8).build();
+        bar.set_hexpand(true);
+        line.append(&bar);
+        line.append(&send);
+        if notification.is_clearable {
+            let dismiss = ui_kit::button(ButtonKind::Tonal, "Dismiss", None);
+            dismiss.set_tooltip_text(Some("Dismiss (E)"));
+            dismiss.add_css_class("dl-reply-send");
+            let (daemon, device_id, id) = (
+                daemon.clone(),
+                device_id.to_string(),
+                notification.id.clone(),
+            );
+            dismiss.connect_clicked(move |_| {
+                daemon.send(DaemonCommand::DismissNotification(
+                    device_id.clone(),
+                    id.clone(),
+                ));
+            });
+            line.append(&dismiss);
+        }
+        below.prepend(&line);
     }
     let has_below = below.first_child().is_some();
     if has_below {
         revealer.set_child(Some(&below));
         gated.push(below.clone().upcast());
+        // A card that takes a reply shows its field and buttons at once.
+        revealer.set_reveal_child(replies);
+        revealer.set_transition_duration(0);
     }
     let toggle = {
         let (said, revealer) = (said.downgrade(), revealer.downgrade());
@@ -1159,7 +1245,7 @@ fn build_card(
                     gtk::pango::EllipsizeMode::End
                 });
                 if let Some(revealer) = revealer.upgrade() {
-                    revealer.set_reveal_child(open && has_below);
+                    revealer.set_reveal_child(replies || (open && has_below));
                 }
             }
         }
@@ -1178,11 +1264,9 @@ fn build_card(
             if let (true, Some(revealer), Some(entry)) =
                 (ready.get(), shown.upgrade(), field.upgrade())
             {
-                let open = !revealer.reveals_child();
-                revealer.set_reveal_child(open);
-                if open {
-                    entry.grab_focus();
-                }
+                // The field is always there on a card that takes a reply.
+                revealer.set_reveal_child(true);
+                entry.grab_focus();
             }
         })
     };
@@ -1508,7 +1592,11 @@ mod tests {
                 .map(|name| name.to_string())
                 .collect();
             names.sort();
-            assert_eq!(names, ["Dismiss (E)", "Reply (R)", "Send reply"]);
+            // Dismiss is also on the card itself, beside the reply field.
+            assert_eq!(
+                names,
+                ["Dismiss (E)", "Dismiss (E)", "Reply (R)", "Send reply"]
+            );
             let menu = widgets
                 .iter()
                 .find_map(|w| w.downcast_ref::<gtk::MenuButton>())
@@ -1552,10 +1640,8 @@ mod tests {
     /// What the header's Clear button says.
     fn clear_words(button: &gtk::Button) -> String {
         button
-            .child()
-            .and_then(|face| face.last_child())
-            .and_downcast::<gtk::Label>()
-            .map(|label| label.label().to_string())
+            .label()
+            .map(|label| label.to_string())
             .unwrap_or_default()
     }
 
@@ -1599,7 +1685,10 @@ mod tests {
             assert_eq!((said.lines(), ROW_LINES), (2, 2));
             assert_eq!(said.ellipsize(), gtk::pango::EllipsizeMode::End);
             assert!(said.wraps());
-            assert!(!card.revealer.reveals_child(), "closed to begin with");
+            assert!(
+                card.revealer.reveals_child(),
+                "a card that takes a reply shows its field at once"
+            );
 
             // The end slot: the time, or Reply and Dismiss with their keys.
             let end = widgets
@@ -1651,7 +1740,8 @@ mod tests {
             assert!(card.revealer.reveals_child());
             show_all.emit_clicked();
             assert_eq!(said.lines(), 2, "and folds again");
-            assert!(!card.revealer.reveals_child());
+            // The reply field stays: it is part of the card.
+            assert!(card.revealer.reveals_child());
         });
     }
 
@@ -2121,7 +2211,7 @@ mod tests {
             };
             page.update(&window, &daemon, &device);
             assert_eq!(order(&page), ["Signal · 3", "card", "card", "card", "card"]);
-            assert_eq!(page.count.label(), "4 new");
+            assert_eq!(page.count.label(), "FROM PIXEL 9 · 4 NEW");
             page.filter.set(Filter::CanReply);
             page.update(&window, &daemon, &device);
             assert_eq!(
@@ -2129,7 +2219,7 @@ mod tests {
                 ["Signal · 2", "card", "card"],
                 "counts what shows"
             );
-            assert_eq!(page.count.label(), "2 of 4 new");
+            assert_eq!(page.count.label(), "FROM PIXEL 9 · 2 OF 4 NEW");
             assert_eq!(clear_words(&page.clear), "Clear these");
             page.filter.set(Filter::Other);
             page.update(&window, &daemon, &device);

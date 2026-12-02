@@ -1154,6 +1154,26 @@ pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
         "password-ok" => computer_rows::debug_password(anchor, "hunter22", "hunter22"),
         "flatpak" => computer_rows::flatpak_commands_dialog(anchor),
         "unpair" => phone_rows::ask_unpair(anchor, "Pixel 9", || {}),
+        // The Appearance rows alone, in a tall dialog (shots of the whole group).
+        "appearance" => {
+            let page = adw::PreferencesPage::new();
+            let group = adw::PreferencesGroup::builder()
+                .title("Appearance")
+                .description("How DeskLink looks on this computer")
+                .build();
+            group.add(&appearance::appearance_row());
+            group.add(&appearance::accent_row());
+            for row in appearance::look_rows() {
+                group.add(&row);
+            }
+            page.add(&group);
+            let dialog = adw::Dialog::builder()
+                .child(&page)
+                .content_width(640)
+                .content_height(900)
+                .build();
+            dialog.present(Some(anchor));
+        }
         _ => {}
     }
 }
@@ -1167,6 +1187,23 @@ pub(super) fn debug_open(id: &str, arg: &str) {
     match id {
         "list" => {
             nav.pop_to_tag("list");
+        }
+        // "scroll Y": the open page scrolled to Y pixels (shots of a long page).
+        "scroll" => {
+            let mut stack = vec![nav.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if let Some(scroll) = widget
+                    .downcast_ref::<gtk::ScrolledWindow>()
+                    .filter(|scroll| scroll.is_mapped())
+                {
+                    scroll.vadjustment().set_value(arg.parse().unwrap_or(0.0));
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
+                }
+            }
         }
         "search" => {
             nav.pop_to_tag("list");

@@ -360,3 +360,101 @@ flowbox.dl-overview-cards > flowboxchild { padding: 0; }
 .dl-att-card.dl-att-chip { padding: 0 14px; }
 .dl-att-card.dl-att-muted, .dl-att-card.dl-att-muted image, .dl-att-card.dl-att-muted label { color: @dl_text_dim; }
 textview.dl-att-drop { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+
+/* ── Notifications as cards (board 10) ───────────────────────────────── */
+.dl-note-list-flat { margin-top: 0; }
+.dl-note-row {
+  margin: 0 0 12px 0;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-note-row + .dl-note-row { border-top: none; border-radius: 24px; }
+.dl-note-row:hover { background-color: mix(@dl_surface, @dl_text, 0.03); }
+.dl-reply-bar {
+  min-height: 38px;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  background-color: @dl_bg;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-reply-bar:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.dl-btn.dl-reply-send { min-height: 38px; min-width: 0; padding: 0 16px; font-weight: 600; font-size: 0.93em; }
+.dl-title-row + * .dl-note-list-flat > .dl-group-head:first-child { margin-top: 0; }
+
+/* ── Terminals (board 11): tabs, a dark panel with a foot ────────────── */
+.dl-term-tabs { min-height: 34px; }
+.dl-term-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
+  box-shadow: none;
+  font-weight: 600;
+}
+.dl-term-tab:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-term-tab:hover { background-color: alpha(@dl_text, 0.12); }
+.dl-term-tab:checked:hover { background-color: @dl_accent_container; }
+.dl-term-tab:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-term-frame { border-radius: 24px; box-shadow: 0 16px 36px alpha(@dl_terminal_bg, 0.3); }
+.dl-term-frame > * { border-radius: 0; }
+.dl-term-frame .dl-term-bar { border-bottom: 1px solid alpha(@dl_terminal_fg, 0.12); margin-left: 0; margin-right: 0; padding: 0 16px; }
+.dl-term-frame .dl-term-bar label, .dl-term-frame .dl-term-bar .dl-btn-text { color: @dl_terminal_lines; }
+.dl-term-frame .dl-term-bar .dl-btn-text:hover { color: @dl_terminal_fg; }
+.dl-term-foot { padding: 10px 16px; border-top: 1px solid alpha(@dl_terminal_fg, 0.12); }
+.dl-term-foot .dl-micro { color: @dl_terminal_lines; }
+button.dl-term-use-desk {
+  min-height: 26px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background-image: none;
+  background-color: alpha(@dl_terminal_fg, 0.12);
+  color: @dl_terminal_fg;
+  box-shadow: none;
+  font-size: 0.8em;
+}
+button.dl-term-use-desk:hover { background-color: alpha(@dl_terminal_fg, 0.2); }
+button.dl-term-use-desk:focus-visible { outline: 2px solid @dl_stage_ring; outline-offset: 2px; }
+.dl-term-frame .dl-term-bar .dl-btn-danger { background-color: alpha(@dl_terminal_coral, 0.2); color: @dl_terminal_coral; min-height: 32px; }
+.dl-term-frame .dl-term-bar .dl-btn { min-height: 32px; }
+.dl-term-frame .dl-term-bar .dl-btn-content { min-height: 32px; }
+.dl-term-frame .dl-term-bar .dl-term-name { color: @dl_terminal_fg; font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; }
+
+/* ── Contacts (board 12): accent initials, a serif name, a roomy detail ── */
+.dl-avatar, .dl-avatar-c0, .dl-avatar-c1, .dl-avatar-c2, .dl-avatar-c3, .dl-avatar-c4, .dl-avatar-c5 {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
+.dl-avatar.dl-avatar-lg {
+  background-image: linear-gradient(145deg, mix(@dl_accent, @dl_surface, 0.12), @dl_accent);
+  background-color: @dl_accent;
+  color: @dl_on_accent;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 3.1em;
+  font-weight: 400;
+  box-shadow: 0 16px 32px alpha(@dl_accent, 0.3);
+}
+.dl-contact-name { font-size: 4em; letter-spacing: -0.03em; line-height: 1; }
+.dl-contact-list > row.dl-contact { border-radius: 16px; padding: 4px 8px; }
+.dl-contact-list > row.dl-contact:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+
+/* ── Notes (board 9): the cards, search and chips in the canvas's shapes ─ */
+.dl-gcard, .dl-cards > row.dl-note-card { border-radius: 24px; }
+.dl-gcard:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong; }
+.dl-gcard .dl-note-title { font-size: 1.1em; }
+.dl-view-switch { margin-right: 4px; }
+entry.note-title { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 3.6em; letter-spacing: -0.03em; }
+
+/* ── Appearance (board 14): tight swatches, equal cards, one rhythm ──── */
+.dl-choices { margin: 0; }
+checkbutton.dl-theme-card { margin: 0; }
+.dl-theme-thumb { border-radius: 16px; box-shadow: 0 0 0 1px @dl_edge; }
+checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_accent; }
+.dl-theme-caption { margin-top: 2px; }
+.dl-match-row { padding-top: 12px; border-top: 1px solid @dl_hairline; }
+.dl-accent-sample { padding: 12px 0 0; margin-top: 12px; border-top: 1px solid @dl_hairline; }

@@ -179,6 +179,12 @@ struct Detail {
     title: gtk::Label,
     size: gtk::Label,
     side: gtk::Box,
+    /// One chip per session over the panel, the open one chosen.
+    tabs: gtk::Box,
+    /// The panel's foot: who shares it and who holds the size.
+    note: gtk::Label,
+    dot: gtk::Box,
+    use_desk: gtk::Button,
     #[cfg(feature = "vte")]
     terminal: super::terminal_view::TerminalView,
 }
@@ -387,17 +393,14 @@ impl Page {
         }
     }
 
-    /// Puts New terminal in the header bar (not while a terminal is open: its
-    /// own bar has what that terminal needs).
+    /// Puts New terminal at the end of the title.
     pub(super) fn install_actions(&self, win: &DesklinkWindow) {
         let compact = win.imp().narrow.get() || win.imp().compact.get();
         self.new_words
             .set_label(if compact { "" } else { "New terminal" });
-        if self.detail_id.borrow().is_some() {
-            win.set_page_actions(&[]);
-        } else {
-            win.set_page_actions(&[self.new_button.clone().upcast()]);
-        }
+        // The one filled button, at the end of the title (the canvas); an open
+        // terminal keeps it, with its tabs below.
+        win.set_title_actions(&[self.new_button.clone().upcast()]);
     }
 
     /// The folders New Terminal offers: home, the open sessions' folders,
@@ -770,6 +773,8 @@ impl Page {
             })
             .unwrap_or_default();
         if let Some(parts) = self.parts.borrow().as_ref() {
+            fill_foot(parts, device, info, attached);
+            fill_tabs(parts, info);
             fill_bar(parts, &known, info);
             fill_side(win, &parts.side, device, info, attached);
         }
@@ -1015,6 +1020,15 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         .hexpand(true)
         .vexpand(true)
         .build();
+    // The sessions as tabs (the canvas): a dot, the name; the open one chosen.
+    let tabs = gtk::Box::builder()
+        .spacing(8)
+        .margin_start(16)
+        .margin_end(16)
+        .margin_bottom(12)
+        .css_classes(["dl-term-tabs"])
+        .build();
+    screen.append(&tabs);
 
     // The bar: Back, the name, the size, Details (narrow only), Open in
     // terminal window, End.
@@ -1068,12 +1082,8 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
     let left = gtk::Box::builder().spacing(8).hexpand(true).build();
     left.append(&back);
     left.append(&title);
-    let actions = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .min_children_per_line(1)
-        .max_children_per_line(4)
-        .column_spacing(8)
-        .row_spacing(4)
+    let actions = gtk::Box::builder()
+        .spacing(8)
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
         .build();
@@ -1084,30 +1094,21 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         end.upcast(),
     ] {
         actions.append(&widget);
-        // One tab stop each, not a wrapper too; a hidden one leaves no gap.
-        if let Some(wrapper) = widget.parent() {
-            wrapper.set_focusable(false);
-            widget
-                .bind_property("visible", &wrapper, "visible")
-                .sync_create()
-                .build();
-        }
     }
     let bar = gtk::Box::builder()
         .spacing(8)
         .margin_start(16)
         .margin_end(16)
-        .margin_top(8)
-        .margin_bottom(8)
+        .margin_top(4)
+        .margin_bottom(4)
         .css_classes(["dl-term-bar"])
         .build();
     // One line on a wide window; the name over the actions otherwise (the side
     // panel takes a share of a mid one).
-    bar.set_widget_name("term-bar");
     bar.append(&left);
     bar.append(&actions);
-    screen.append(&bar);
     let frame = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
         .vexpand(true)
         .hexpand(true)
         .margin_start(16)
@@ -1115,14 +1116,51 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         .margin_bottom(16)
         .css_classes(["dl-term-frame"])
         .build();
+    // Inside the dark panel: its bar over the screen, the foot under it.
+    frame.append(&bar);
     #[cfg(feature = "vte")]
     let terminal = {
         let terminal = super::terminal_view::TerminalView::new(info);
+        terminal.root.set_vexpand(true);
         frame.append(&terminal.root);
         terminal
     };
     #[cfg(not(feature = "vte"))]
     frame.append(&preview_screen(info));
+    let foot = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["dl-term-foot"])
+        .build();
+    let dot = gtk::Box::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-dot", "ok"])
+        .build();
+    let note = gtk::Label::builder()
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dl-micro", "dl-term-note"])
+        .build();
+    let use_desk = gtk::Button::builder()
+        .label("Use desk size")
+        .tooltip_text("Take the size back from the device")
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-term-use-desk"])
+        .visible(false)
+        .build();
+    {
+        let (id, size_label) = (info.id.clone(), size.downgrade());
+        let _ = size_label;
+        use_desk.connect_clicked(move |_| {
+            if let Some(info) = sessions().into_iter().find(|info| info.id == id) {
+                crate::device_links::pty::desk::desk_acted(&id, info.rows, info.cols);
+            }
+        });
+    }
+    foot.append(&dot);
+    foot.append(&note);
+    foot.append(&use_desk);
+    frame.append(&foot);
     screen.append(&frame);
     split.append(&screen);
 
@@ -1158,6 +1196,10 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         title,
         size,
         side,
+        tabs,
+        note,
+        dot,
+        use_desk,
         #[cfg(feature = "vte")]
         terminal,
     };
@@ -1233,6 +1275,64 @@ fn size_words(info: &SessionInfo, known: &[(String, String)]) -> String {
         .and_then(|id| known.iter().find(|(known, _)| known == id))
         .map_or("a device", |(_, name)| name.as_str());
     format!("{size} \u{b7} set by {holder}")
+}
+
+/// The panel's foot: who shares the terminal and who holds its size.
+fn fill_foot(parts: &Detail, device: &DeviceView, info: &SessionInfo, attached: &[String]) {
+    let shared = attached.contains(&device.id);
+    parts.note.set_label(
+        &if shared {
+            format!(
+                "Shared with {} \u{b7} {}",
+                device.name,
+                if info.phone_size {
+                    "phone holds the size"
+                } else {
+                    "this computer holds the size"
+                }
+            )
+        } else {
+            "Only on this computer".to_string()
+        }
+        .to_uppercase(),
+    );
+    parts.dot.set_css_classes(if shared {
+        &["dl-dot", "ok"]
+    } else {
+        &["dl-dot", "idle"]
+    });
+    parts.use_desk.set_visible(info.phone_size);
+}
+
+/// The tabs over the panel: every session, the open one chosen.
+fn fill_tabs(parts: &Detail, open: &SessionInfo) {
+    while let Some(child) = parts.tabs.first_child() {
+        parts.tabs.remove(&child);
+    }
+    for info in sessions() {
+        let face = gtk::Box::builder().spacing(8).build();
+        face.append(
+            &gtk::Box::builder()
+                .valign(gtk::Align::Center)
+                .css_classes(if attached_devices(&info.id).is_empty() {
+                    ["dl-dot", "idle"]
+                } else {
+                    ["dl-dot", "ok"]
+                })
+                .build(),
+        );
+        face.append(&ellipsized(&display_title(&info.title), &[]));
+        let tab = gtk::ToggleButton::builder()
+            .child(&face)
+            .active(info.id == open.id)
+            .css_classes(["dl-term-tab"])
+            .build();
+        let id = info.id.clone();
+        if info.id != open.id {
+            tab.connect_clicked(move |button| open_detail_from(button, &id));
+        }
+        parts.tabs.append(&tab);
+    }
 }
 
 /// The bar's name and size.
@@ -1649,10 +1749,10 @@ mod tests {
     }
 
     /// New terminal is the header's action on the list and gives it up (and
-    /// its words) as the page needs: no action while a terminal is open, an
+    /// its words) as the page needs: the one filled button at the title, an
     /// icon only on a compact window. (Needs a display.)
     #[test]
-    fn new_terminal_is_the_headers_action_on_the_list_only() {
+    fn new_terminal_is_the_titles_action_on_the_list_and_the_open_terminal() {
         use adw::subclass::prelude::ObjectSubclassIsExt;
         crate::test_display::run(|| {
             let resources = crate::load_resources().expect("the bundled resources");
@@ -1665,7 +1765,7 @@ mod tests {
             let held = || {
                 let slot = window
                     .imp()
-                    .header_actions
+                    .title_actions
                     .borrow()
                     .clone()
                     .expect("the slot");
@@ -1686,7 +1786,7 @@ mod tests {
             window.imp().compact.set(false);
             page.detail_id.replace(Some("t1".into()));
             page.install_actions(&window);
-            assert!(held().is_empty(), "an open terminal has its own bar");
+            assert_eq!(held(), ["new-terminal"], "an open terminal keeps it");
         });
     }
 

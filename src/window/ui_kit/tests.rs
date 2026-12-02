@@ -939,3 +939,65 @@ fn every_destructive_response_is_the_error_fill_token() {
     assert!(rule.contains("background-color: @dl_error_fill;"), "{rule}");
     assert!(rule.contains("color: @dl_on_error;"), "{rule}");
 }
+
+/// The pages' stylesheets take every colour from the theme tokens (so the
+/// accent, the background theme and light or dark reach them): no hex or
+/// rgb() literal and no named hue, outside comments. White and black are
+/// neutral overlays and stay allowed.
+#[test]
+fn the_page_stylesheets_have_no_raw_colours() {
+    for (name, css) in [
+        ("files-ui.css", include_str!("../../files-ui.css")),
+        ("wave-c.css", include_str!("../../wave-c.css")),
+    ] {
+        let mut in_comment = false;
+        for (number, line) in css.lines().enumerate() {
+            let mut code = String::new();
+            let mut rest = line;
+            while !rest.is_empty() {
+                if in_comment {
+                    match rest.find("*/") {
+                        Some(end) => {
+                            in_comment = false;
+                            rest = &rest[end + 2..];
+                        }
+                        None => rest = "",
+                    }
+                } else {
+                    match rest.find("/*") {
+                        Some(start) => {
+                            code.push_str(&rest[..start]);
+                            in_comment = true;
+                            rest = &rest[start + 2..];
+                        }
+                        None => {
+                            code.push_str(rest);
+                            rest = "";
+                        }
+                    }
+                }
+            }
+            let hex = code.match_indices('#').any(|(at, _)| {
+                code[at + 1..]
+                    .chars()
+                    .take_while(char::is_ascii_hexdigit)
+                    .count()
+                    >= 3
+            });
+            let hue = [
+                "amber", "yellow", "orange", "green", "blue", "purple", "pink", "red",
+            ]
+            .iter()
+            .any(|hue| {
+                code.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '@')
+                    .any(|word| word == *hue)
+            });
+            assert!(
+                !hex && !code.contains("rgb(") && !code.contains("rgba(") && !hue,
+                "{name}:{}: a raw colour in `{}`; use a @dl_ token",
+                number + 1,
+                code.trim()
+            );
+        }
+    }
+}

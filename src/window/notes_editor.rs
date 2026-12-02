@@ -328,7 +328,7 @@ impl Editor {
         let back = ui_kit::icon_button("desklink-arrow-back-symbolic", "Back to notes");
         back.set_valign(gtk::Align::Center);
         let saved = gtk::Label::builder()
-            .css_classes(["dl-saved"])
+            .css_classes(["dl-saved", "dl-micro"])
             .valign(gtk::Align::Center)
             .hexpand(true)
             .xalign(0.0)
@@ -799,7 +799,7 @@ impl Editor {
         self.complete_box.set_visible(false);
         match note {
             Some(note) => {
-                self.saved.set_label("Saved");
+                self.saved.set_label("SAVED \u{b7} SYNCED WITH YOUR DEVICE");
                 self.title.set_text(&note.title);
                 let buffer = self.body.buffer();
                 buffer.begin_irreversible_action();
@@ -1015,12 +1015,12 @@ impl Editor {
             Ok(Some(modified)) => {
                 self.dirty.set(false);
                 self.open.replace(Some((id, modified)));
-                self.saved.set_label("Saved");
+                self.saved.set_label("SAVED \u{b7} SYNCED WITH YOUR DEVICE");
             }
             // Nothing to save (the text is what is stored).
             Ok(None) => {
                 self.dirty.set(false);
-                self.saved.set_label("Saved");
+                self.saved.set_label("SAVED \u{b7} SYNCED WITH YOUR DEVICE");
             }
             Err(error) => {
                 // The text stays in the editor; nothing is thrown away.
@@ -1037,7 +1037,7 @@ impl Editor {
         self.cancel_save();
         self.dirty.set(true);
         self.sync_share();
-        self.saved.set_label("Saving…");
+        self.saved.set_label("SAVING…");
         let editor = Rc::downgrade(self);
         let source = glib::timeout_add_local_once(SAVE_AFTER, move || {
             if let Some(editor) = editor.upgrade() {

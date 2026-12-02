@@ -189,13 +189,9 @@ fn the_chips_filter_by_direction_and_by_kind() {
     assert_eq!(shown(Filter::Sent), ["report.pdf", "notes.txt"]);
     assert_eq!(shown(Filter::Images), ["IMG_1.JPG"]);
     assert_eq!(shown(Filter::Documents), ["report.pdf", "notes.txt"]);
-    assert_eq!(shown(Filter::Archives), ["backup.tar.gz"]);
-    // The chips are the six, in this order, All first.
+    // The chips are the canvas's five, in this order, All first.
     let labels: Vec<_> = Filter::CHIPS.iter().map(|filter| filter.label()).collect();
-    assert_eq!(
-        labels,
-        ["All", "Received", "Sent", "Images", "Documents", "Archives"]
-    );
+    assert_eq!(labels, ["All", "Received", "Sent", "Pictures", "Documents"]);
 }
 
 #[test]
@@ -279,9 +275,9 @@ fn a_failure_reads_as_a_sentence_and_an_empty_page_says_why() {
     );
     assert!(body.contains("Ctrl+V"), "{body}");
     // A chip with nothing under it is not "no files yet".
-    let (title, _) = empty_words(Filter::Archives, true, "Pixel 9");
-    assert_eq!(title, "No archives");
-    let (title, _) = empty_words(Filter::Archives, false, "Pixel 9");
+    let (title, _) = empty_words(Filter::Documents, true, "Pixel 9");
+    assert_eq!(title, "No documents");
+    let (title, _) = empty_words(Filter::Documents, false, "Pixel 9");
     assert_eq!(title, "No files yet");
 }
 

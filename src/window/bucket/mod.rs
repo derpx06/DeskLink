@@ -161,23 +161,23 @@ fn region(title: &str) -> gtk::Box {
 fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -> gtk::Box {
     let region = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(14)
-        .css_classes(["files-bucket", "home-panel", "wash-blue"])
+        .spacing(12)
+        .hexpand(true)
+        .css_classes(["files-bucket", "dl-bento"])
         .build();
-    // Stacked (the words, then the buttons) when the page is narrow.
-    let head = gtk::Box::builder().spacing(14).build();
-    head.set_widget_name("responsive");
+    let head = gtk::Box::builder().spacing(12).build();
     let tile = gtk::Box::builder()
         .valign(gtk::Align::Center)
         .halign(gtk::Align::Start)
         .hexpand(false)
-        .width_request(44)
-        .height_request(44)
-        .css_classes(["dl-tint-square", "dl-tint-blue"])
+        .width_request(42)
+        .height_request(42)
+        .css_classes(["dl-bucket-tile"])
         .build();
     tile.append(
         &gtk::Image::builder()
             .icon_name("desklink-folder-symbolic")
+            .pixel_size(22)
             .hexpand(true)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
@@ -185,18 +185,22 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
     head.append(&tile);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
         .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    let title = ui_kit::section_header("Bucket");
-    title.add_css_class("files-bucket-title");
-    words.append(&title);
-    words.append(&summary(view, device));
+    // "The Bucket", the accent word italic (the canvas).
+    words.append(&ui_kit::serif_title("The |Bucket", "dl-card-serif"));
+    words.append(&text(
+        &format!("Shared with {}", device.name),
+        &["dl-secondary"],
+    ));
     head.append(&words);
-    let open = ui_kit::button(ButtonKind::Outline, "Open", None);
-    open.set_valign(gtk::Align::Center);
-    open.set_tooltip_text(Some(&shown_path(&view.pair.root)));
+    let open = gtk::Button::builder()
+        .label("Open")
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-link-btn"])
+        .tooltip_text(shown_path(&view.pair.root))
+        .build();
     open.update_property(&[gtk::accessible::Property::Label("Open the Bucket")]);
     let weak = win.downgrade();
     open.connect_clicked(move |_| {
@@ -205,48 +209,64 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         }
     });
     head.append(&open);
-    // An empty Bucket has the same two actions below, in full: not twice.
-    if !view.items.is_empty() {
-        head.append(&add_split(&device.id));
-    }
     region.append(&head);
     if let Some(banner) = problem_banner(view) {
         region.append(&banner);
     }
-    let mut level: Vec<Item> = view
+    let level = view
         .items
         .iter()
         .filter(|item| folders::parent_of(&item.path).is_empty())
-        .cloned()
-        .collect();
-    level.sort_by_key(|item| std::cmp::Reverse(item.mtime));
-    if level.is_empty() {
+        .count();
+    if level == 0 {
         region.append(&empty_card_actions(&device.id));
     } else {
-        let strip = gtk::Box::builder()
-            .spacing(12)
-            .css_classes(["files-strip"])
-            .build();
-        for item in level.iter().take(OVERVIEW_ITEMS) {
-            strip.append(&preview_tile(win, view, item));
-        }
-        let scroll = gtk::ScrolledWindow::builder()
-            .child(&strip)
-            .hscrollbar_policy(gtk::PolicyType::Automatic)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            // A scrollbar that stays visible is the cue that more is beside.
-            .overlay_scrolling(false)
-            .build();
-        region.append(&scroll);
-        if level.len() > OVERVIEW_ITEMS {
-            let more = text(
-                &format!("{} more in the Bucket.", level.len() - OVERVIEW_ITEMS),
-                &["dl-secondary"],
-            );
-            more.set_xalign(0.0);
-            region.append(&more);
-        }
+        // How full it is: the bar, then the size and the state in mono.
+        let limit = folders::limit().max(1);
+        let bar = ui_kit::progress((view.bytes as f64 / limit as f64).clamp(0.0, 1.0));
+        bar.add_css_class("dl-bucket-bar");
+        bar.update_property(&[gtk::accessible::Property::Label("Bucket space used")]);
+        region.append(&bar);
+        let counts = Counts {
+            total: view.items.len(),
+            synced: view
+                .items
+                .iter()
+                .filter(|item| item.state == ItemState::Synced)
+                .count(),
+            failed: view
+                .items
+                .iter()
+                .filter(|item| item.state == ItemState::Failed)
+                .count(),
+            paused: crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
+        };
+        let (status, _) = sync_status(
+            device.feature_transport_ready,
+            &device.name,
+            &view.phase,
+            &counts,
+        );
+        let state = if status == "Up to date" {
+            "IN SYNC".to_string()
+        } else {
+            status.to_uppercase()
+        };
+        let line = gtk::Box::builder().spacing(12).build();
+        let size = text(
+            &format!(
+                "{} OF {}",
+                crate::bucket_progress::size_words(view.bytes),
+                folders::limit_words(folders::limit())
+            )
+            .to_uppercase(),
+            &["dl-micro"],
+        );
+        size.set_hexpand(true);
+        size.set_xalign(0.0);
+        line.append(&size);
+        line.append(&text(&state, &["dl-micro"]));
+        region.append(&line);
     }
     accept_drops(&region, &device.id, Some(""));
     region
@@ -286,66 +306,6 @@ fn empty_card_actions(device: &str) -> gtk::Box {
     }
     row
 }
-
-/// One item of the strip: its picture (or a typed tile), its name under it;
-/// a click opens the Bucket.
-fn preview_tile(win: &DesklinkWindow, view: &PairView, item: &Item) -> gtk::Button {
-    let path = view.pair.root.join(&item.path);
-    let tile = crate::window::transfers::square_tile(88);
-    tile.add_css_class(&format!("dl-tint-{}", tint_for(&item.path, item.dir)));
-    if item.dir {
-        tile.add_overlay(&crate::window::transfers::folder_icon());
-    } else {
-        let kind = crate::thumbnails::kind_of(&path);
-        let key = std::fs::metadata(&path).ok().and_then(|metadata| {
-            Some(crate::thumbnails::cache_key(
-                &path,
-                metadata.modified().ok()?,
-                metadata.len(),
-            ))
-        });
-        crate::window::transfers::fill_preview(&tile, key.as_deref(), &path, &item.path, kind);
-    }
-    let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .build();
-    content.append(&tile);
-    let name = ellipsized(&item.path, &["caption"]);
-    name.set_ellipsize(strip_ellipsis(item.dir));
-    name.set_max_width_chars(11);
-    name.set_xalign(0.0);
-    content.append(&name);
-    let button = gtk::Button::builder()
-        .child(&content)
-        .css_classes(["files-strip-item"])
-        .tooltip_text(&item.path)
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(&format!(
-        "{}, in the Bucket. Open the Bucket",
-        item.path
-    ))]);
-    let weak = win.downgrade();
-    button.connect_clicked(move |_| {
-        if let Some(win) = weak.upgrade() {
-            set_open(&win, true);
-        }
-    });
-    button
-}
-
-/// Folder names keep their start ("Picture…"); file names keep the extension
-/// (middle ellipsis).
-fn strip_ellipsis(dir: bool) -> gtk::pango::EllipsizeMode {
-    if dir {
-        gtk::pango::EllipsizeMode::End
-    } else {
-        gtk::pango::EllipsizeMode::Middle
-    }
-}
-
-/// Items of the Bucket the Files page lists before Open.
-const OVERVIEW_ITEMS: usize = 8;
 
 /// Whether `device_id`'s phone has asked for a Bucket that is not on yet: the
 /// question "Turn on the Bucket?" waits for an answer.

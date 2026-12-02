@@ -400,9 +400,11 @@ impl DesklinkWindow {
         }
         // The serif title: Home's hero and Settings carry their own.
         if let Some(label) = imp.page_title.borrow().as_ref() {
+            // A terminal's name goes in the header, never over the page's own.
             let text = match page.as_str() {
-                "files" => "Your files".to_string(),
+                "files" => "Files".to_string(),
                 "notes" => "Notes".to_string(),
+                "terminals" => "Terminals".to_string(),
                 _ => title.clone(),
             };
             ui_kit::set_serif_title(label, &text);
@@ -417,6 +419,12 @@ impl DesklinkWindow {
         // button, Terminals its New terminal and Contacts the Dial pad and
         // Refresh (put there now, so the last page's never show); every
         // other page but All actions has none.
+        if !matches!(
+            page.as_str(),
+            "files" | "notes" | "notifications" | "terminals" | "contacts"
+        ) {
+            self.set_title_actions(&[]);
+        }
         match page.as_str() {
             "actions" | "files" => {}
             "notes" => {
@@ -456,6 +464,7 @@ impl DesklinkWindow {
     /// Built once.
     pub(super) fn build_header(&self) {
         let imp = self.imp();
+        ui_kit::accent::apply_look_flags(self);
         let slot = gtk::Box::builder().spacing(8).build();
         let bar = ui_kit::header_bar("", &[slot.clone().upcast()]);
         bar.set_hexpand(true);
@@ -490,7 +499,22 @@ impl DesklinkWindow {
         if let Some(bin) = imp.page_stack.parent().and_downcast::<adw::BreakpointBin>() {
             let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
             bin.set_child(Some(&column));
-            column.append(&title);
+            // The title and the page's own actions share a row (the canvas).
+            let row = gtk::Box::builder()
+                .spacing(8)
+                .valign(gtk::Align::End)
+                .css_classes(["dl-title-row"])
+                .build();
+            title.set_hexpand(true);
+            let actions = gtk::Box::builder()
+                .spacing(8)
+                .valign(gtk::Align::Center)
+                .margin_end(32)
+                .build();
+            row.append(&title);
+            row.append(&actions);
+            imp.title_actions.replace(Some(actions));
+            column.append(&row);
             column.append(&imp.page_stack.get());
         }
         imp.page_title.replace(Some(title));
@@ -573,6 +597,35 @@ impl DesklinkWindow {
         self.hide_for_narrow();
     }
 
+    /// Puts `actions` (the filled one last) at the end of the serif title's
+    /// row, in place of the last page's, and takes the header bar's away:
+    /// a header bar never carries a filled button. The same widgets again
+    /// change nothing.
+    pub(super) fn set_title_actions(&self, actions: &[gtk::Widget]) {
+        if !actions.is_empty() {
+            self.set_page_actions(&[]);
+        }
+        let slot = self.imp().title_actions.borrow().clone();
+        if let Some(slot) = slot {
+            let mut current = Vec::new();
+            let mut child = slot.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                current.push(widget);
+            }
+            if current.as_slice() != actions {
+                for widget in &current {
+                    slot.remove(widget);
+                }
+                for action in actions {
+                    slot.append(action);
+                }
+            }
+            slot.set_visible(!actions.is_empty());
+        }
+        self.hide_for_narrow();
+    }
+
     /// The words of header actions marked `narrow-hide` go on a narrow
     /// window, leaving the icon (the tooltip and the accessible name stay).
     pub(super) fn hide_for_narrow(&self) {
@@ -599,14 +652,18 @@ impl DesklinkWindow {
         // room for the title, the action, Find anything, the menu and the
         // window buttons (about 460 px): large text in a window that is not
         // compact.
-        let width = self.imp().content_header.width();
+        // (Now beside the serif title: room for the title, the view switch and
+        // New note, about 560 px.)
         let mut crowded = false;
-        for switcher in named_widgets(header, "tabs-switcher") {
-            // A hidden widget measures nothing: show it for the measure.
-            switcher.set_visible(true);
-            let wanted = switcher.measure(gtk::Orientation::Horizontal, -1).1;
-            crowded |= width > 0 && wanted + 460 > width;
-            switcher.set_visible(!compact && !crowded);
+        for (root, room) in [(header, 460), (pages, 560)] {
+            let width = root.width();
+            for switcher in named_widgets(root, "tabs-switcher") {
+                // A hidden widget measures nothing: show it for the measure.
+                switcher.set_visible(true);
+                let wanted = switcher.measure(gtk::Orientation::Horizontal, -1).1;
+                crowded |= width > 0 && wanted + room > width;
+                switcher.set_visible(!compact && !crowded);
+            }
         }
         for strip in named_widgets(pages, "tabs-strip") {
             strip.set_visible(compact || crowded);

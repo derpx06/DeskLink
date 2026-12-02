@@ -143,7 +143,15 @@ fn refresh(
         match fraction(row) {
             Some(fraction) => {
                 ui_kit::set_progress(&shown.bar, fraction);
-                shown.percent.set_label(&ui_kit::percent_text(fraction));
+                // The speed in mono, as the canvas has it; the percent until
+                // there is one.
+                shown.percent.set_label(&match rate.split_once(" · ") {
+                    _ if !shows_rate(row, held) || rate.is_empty() => {
+                        ui_kit::percent_text(fraction)
+                    }
+                    Some((speed, _)) => speed.to_uppercase(),
+                    None => rate.to_uppercase(),
+                });
             }
             None => {
                 shown.bar.pulse();
@@ -245,62 +253,60 @@ fn waiting_menu(device_id: &str, name: &str) -> gtk::MenuButton {
     button
 }
 
-/// A transfer moving now, as a row: its type, name and percent, a progress
-/// bar, what it is doing in words, and Cancel.
+/// A transfer moving now, as the canvas's dark card: SENDING or RECEIVING and
+/// its speed in mono, the name, a progress bar, what it is doing in words,
+/// and Cancel.
 pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
     let card = gtk::Box::builder()
-        .spacing(12)
-        .css_classes(["files-row", "moving"])
-        .build();
-    let glyph = ui_kit::icon(glyph_for(&row.name), 20);
-    glyph.add_css_class("files-glyph");
-    glyph.set_valign(gtk::Align::Start);
-    glyph.set_margin_top(2);
-    card.append(&glyph);
-    let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
+        .spacing(10)
+        .css_classes(["files-row", "moving", "dl-sending"])
         .build();
     let top = gtk::Box::builder().spacing(12).build();
-    let name = ellipsized(&row.name, &["files-name"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    name.set_hexpand(true);
-    top.append(&name);
+    let eyebrow = text(
+        if row.incoming { "RECEIVING" } else { "SENDING" },
+        &["dl-micro"],
+    );
+    eyebrow.set_hexpand(true);
+    eyebrow.set_xalign(0.0);
+    top.append(&eyebrow);
     let percent = gtk::Label::builder()
         .xalign(1.0)
-        .css_classes(["dl-progress-text"])
+        .css_classes(["dl-micro"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
     top.append(&percent);
-    words.append(&top);
+    card.append(&top);
+    let name = ellipsized(&row.name, &["files-name", "dl-sending-name"]);
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    card.append(&name);
     let bar = ui_kit::progress(0.0);
     bar.update_property(&[gtk::accessible::Property::Label(&row.name)]);
-    words.append(&bar);
+    card.append(&bar);
     // Wraps rather than ellipsizes: direction, lane, progress and rate do not
     // fit one line, and the lane ("fast, over Wi-Fi") was the part cut off.
     let subtitle = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .css_classes(["dl-secondary", "numeric"])
+        .css_classes(["dl-secondary", "numeric", "dl-sending-words"])
         .build();
-    words.append(&subtitle);
+    card.append(&subtitle);
     let pill = ui_kit::status_pill(Status::Idle, "Paused");
     pill.set_visible(false);
-    words.append(&pill);
-    card.append(&words);
+    pill.set_halign(gtk::Align::Start);
+    card.append(&pill);
+    let buttons = gtk::Box::builder().spacing(8).build();
     if crate::device_links::daemon::file_transfer::is_waiting_row(&row.id) {
-        card.append(&waiting_menu(&row.device_id, &row.name));
+        buttons.append(&waiting_menu(&row.device_id, &row.name));
     }
     // A file still being copied has no transfer to cancel yet.
     if !row.preparing {
-        let cancel = ui_kit::button(ButtonKind::Text, "Cancel", None);
-        cancel.set_tooltip_text(Some("Cancel this transfer"));
-        cancel.set_valign(gtk::Align::Center);
-        // The words end where the list does, not at the button's padding.
-        cancel.add_css_class("dl-end-link");
+        let cancel = gtk::Button::builder()
+            .label("Cancel")
+            .css_classes(["dl-sending-cancel"])
+            .tooltip_text("Cancel this transfer")
+            .build();
         cancel.update_property(&[gtk::accessible::Property::Label(&format!(
             "Cancel {} {}",
             if row.incoming { "receiving" } else { "sending" },
@@ -320,8 +326,9 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
                 transfer_id.clone(),
             ));
         });
-        card.append(&cancel);
+        buttons.append(&cancel);
     }
+    card.append(&buttons);
     card.update_property(&[gtk::accessible::Property::Label(&format!(
         "{}, {}",
         row.name,

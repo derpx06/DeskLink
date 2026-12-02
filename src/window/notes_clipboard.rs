@@ -116,7 +116,8 @@ impl Page {
 
     /// Puts the tab switcher and the tab's action in the header bar.
     pub(super) fn install_actions(&self, win: &DesklinkWindow) {
-        win.set_page_actions(&self.header);
+        // At the end of the serif title, the filled action last (the canvas).
+        win.set_title_actions(&self.header);
     }
 
     pub(super) fn new(win: &DesklinkWindow) -> Self {
@@ -333,6 +334,7 @@ mod tests {
     /// anything, Ctrl+3). (Needs a display.)
     #[test]
     fn the_header_switches_the_tabs_and_shows_the_tabs_action() {
+        use adw::subclass::prelude::ObjectSubclassIsExt;
         crate::test_display::run(|| {
             let resources = crate::load_resources().expect("the bundled resources");
             gtk::gio::resources_register(&resources);
@@ -396,9 +398,14 @@ mod tests {
             assert_eq!(chosen(&switcher).as_deref(), Some("Notes"));
             assert_eq!(action.visible_child_name().as_deref(), Some("notes"));
 
-            // The window puts them in its header bar.
+            // The window puts them at the end of the serif title.
             page.install_actions(&window);
-            assert!(window.header_has_actions());
+            assert!(window
+                .imp()
+                .title_actions
+                .borrow()
+                .as_ref()
+                .is_some_and(|slot| slot.first_child().is_some()));
         });
     }
 

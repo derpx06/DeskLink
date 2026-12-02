@@ -1232,7 +1232,16 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
     let _shelf = notes_with_one();
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
-        let header = window.imp().content_header.get();
+        // The pages' actions sit at the end of the serif title now.
+        let header = window.imp().main_stack.get();
+        let titled = || {
+            window
+                .imp()
+                .title_actions
+                .borrow()
+                .as_ref()
+                .is_some_and(|slot| slot.first_child().is_some())
+        };
         let title = window
             .imp()
             .header_title
@@ -1248,7 +1257,7 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
         spin();
         assert_eq!(title.label(), "Notifications");
         assert!(!in_header("tabs-switcher"), "Notifications: no switcher");
-        assert!(window.header_has_actions(), "Notifications: Clear all");
+        assert!(titled(), "Notifications: Clear all");
         assert!(window.show_page("terminals"));
         spin();
         assert_eq!(title.label(), "Terminals");
@@ -1260,14 +1269,11 @@ fn the_header_holds_the_actions_of_the_page_shown_and_no_others() {
             !in_header("new-terminal"),
             "Contacts: not the Terminals page's action"
         );
-        assert!(
-            window.header_has_actions(),
-            "Contacts: Dial pad and Refresh"
-        );
+        assert!(titled(), "Contacts: Dial pad and Refresh");
         assert!(window.show_page("home"));
         spin();
         assert!(
-            !window.header_has_actions(),
+            !titled() && !window.header_has_actions(),
             "Home: nothing from the pages before"
         );
         window.close();

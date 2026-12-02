@@ -53,16 +53,6 @@ pub(in crate::window) fn card_tile() -> gtk::Overlay {
     overlay
 }
 
-/// A square picture tile of `size` px (the Bucket card's preview strip).
-pub(in crate::window) fn square_tile(size: i32) -> gtk::Overlay {
-    let tile = card_tile();
-    if let Some(base) = tile.child() {
-        base.set_size_request(size, size);
-        base.set_hexpand(false);
-    }
-    tile
-}
-
 /// What names a [`thumb_tile`].
 const TILE: &str = "files-thumb";
 
@@ -85,26 +75,6 @@ fn placeholder(overlay: &gtk::Overlay, name: &str) -> gtk::Widget {
     } else {
         type_icon(name).upcast()
     }
-}
-
-/// The typed tile of a folder: its glyph over the word FOLDER.
-pub(in crate::window) fn folder_icon() -> gtk::Box {
-    let icon = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .build();
-    icon.append(
-        &gtk::Image::builder()
-            .icon_name("desklink-folder-symbolic")
-            .pixel_size(40)
-            .css_classes(["files-glyph"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    icon.append(&text("FOLDER", &["dl-caption", "type-label"]));
-    icon
 }
 
 /// A typed glyph for a file with no picture: a PDF, a document.
@@ -401,35 +371,65 @@ pub(super) fn file_row(
     key: Option<&str>,
     device: &str,
     viewable: &Rc<Vec<LoggedFile>>,
+    list: bool,
 ) -> gtk::Overlay {
     let kind = crate::thumbnails::kind_of(&entry.path);
+    // A card (the picture over the words) or, in the list, a row (a small
+    // picture beside them).
     let content = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
+        .orientation(if list {
+            gtk::Orientation::Horizontal
+        } else {
+            gtk::Orientation::Vertical
+        })
+        .spacing(if list { 14 } else { 0 })
         .build();
     let tile = card_tile();
+    if list {
+        if let Some(base) = tile.child() {
+            base.set_size_request(56, 56);
+            base.set_hexpand(false);
+        }
+        tile.set_valign(gtk::Align::Center);
+    }
     fill_preview(&tile, key, &entry.path, &entry.name, kind);
+    // The extension, in mono, on the picture's corner.
+    let extension = std::path::Path::new(&entry.name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("file")
+        .to_uppercase();
+    if !list {
+        let badge = text(&extension, &["dl-ext-badge"]);
+        badge.set_halign(gtk::Align::Start);
+        badge.set_valign(gtk::Align::End);
+        tile.add_overlay(&badge);
+    }
     content.append(&tile);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
+        .valign(gtk::Align::Center)
+        .hexpand(list)
+        .css_classes(["dl-file-words"])
         .build();
     let name = ellipsized(&entry.name, &["files-name"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     words.append(&name);
+    // "3.1 MB · 12 MIN AGO", in mono; who it was with is in the tooltip.
     words.append(&ellipsized(
-        &format!("{} {device}", if entry.incoming { "From" } else { "To" }),
-        &["dl-secondary"],
-    ));
-    words.append(&ellipsized(
-        &size_and_time(entry),
-        &["dl-secondary", "numeric"],
+        &size_and_time(entry).to_uppercase(),
+        &["dl-micro"],
     ));
     content.append(&words);
     let button = gtk::Button::builder()
         .child(&content)
-        .css_classes(["files-cardbtn"])
-        .tooltip_text(&entry.name)
+        .css_classes(["files-cardbtn", "dl-file-card"])
+        .tooltip_text(format!(
+            "{} ({} {device})",
+            entry.name,
+            if entry.incoming { "from" } else { "to" }
+        ))
         .build();
     let verb = if entry.incoming { "received" } else { "sent" };
     let place = if entry.incoming {

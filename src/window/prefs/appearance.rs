@@ -155,9 +155,39 @@ fn colour(name: &str, dark: bool) -> gtk::gdk::RGBA {
 
 /// [`colour`] in a theme: the system look (`matched`) or Mango.
 fn colour_in(theme: tokens::Theme, name: &str, dark: bool) -> gtk::gdk::RGBA {
-    tokens::value_th(theme, &accent::choice(), name, dark, false)
-        .and_then(|value| gtk::gdk::RGBA::parse(value).ok())
-        .unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
+    let choice = accent::choice();
+    let value = tokens::value_th(theme, &choice, name, dark, false);
+    // The shell's tints are `mix(#base, @dl_accent, amount)`: worked out here
+    // over the accent in force, so a Tinted preview carries the tint it will have.
+    let mixed = value
+        .and_then(|value| value.strip_prefix("mix(")?.strip_suffix(')'))
+        .and_then(|inner| {
+            let mut parts = inner.split(',').map(str::trim);
+            let (base, amount) = (parts.next()?, parts.nth(1)?);
+            let accent_hex = tokens::value_th(theme, &choice, "dl_accent", dark, false)?;
+            Some(accent::to_hex(accent::mix(
+                accent::parse_hex(base),
+                accent::parse_hex(accent_hex),
+                amount.parse().ok()?,
+            )))
+        });
+    let parsed = match &mixed {
+        Some(hex) => gtk::gdk::RGBA::parse(hex.as_str()).ok(),
+        None => value.and_then(|value| gtk::gdk::RGBA::parse(value).ok()),
+    };
+    let mut colour = parsed.unwrap_or(gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0));
+    // A tinted theme's cards carry a breath of the accent too.
+    if theme == tokens::Theme::Classic && matches!(name, "dl_surface" | "dl_surface_2") {
+        if let Some(hex) = tokens::value_th(theme, &choice, "dl_accent", dark, false) {
+            let amount = if name == "dl_surface" { 0.03 } else { 0.045 };
+            let base = [colour.red(), colour.green(), colour.blue()].map(f64::from);
+            let tinted = accent::mix(base, accent::parse_hex(hex), amount);
+            if let Ok(c) = gtk::gdk::RGBA::parse(accent::to_hex(tinted).as_str()) {
+                colour = c;
+            }
+        }
+    }
+    colour
 }
 
 fn paint(cr: &gtk::cairo::Context, colour: &gtk::gdk::RGBA) {
@@ -185,7 +215,7 @@ fn fill_round(cr: &gtk::cairo::Context, rect: (f64, f64, f64, f64), r: f64, c: &
     let _ = cr.fill();
 }
 
-const CARD: (i32, i32) = (150, 92);
+const CARD: (i32, i32) = (80, 60);
 
 /// A miniature window (sidebar and a page with a card and a button) in one
 /// style's palette and the accent in force.
@@ -389,6 +419,17 @@ fn flow(column_spacing: u32) -> gtk::FlowBox {
         .build()
 }
 
+/// Equal cards in one line of `per_line` (fewer when the window is narrower
+/// than they can be): the same width, the same height, a 12 px gap.
+fn uniform_grid(per_line: u32) -> gtk::FlowBox {
+    let grid = flow(12);
+    grid.set_homogeneous(true);
+    grid.set_row_spacing(12);
+    grid.set_max_children_per_line(per_line);
+    grid.set_min_children_per_line(per_line.min(2));
+    grid
+}
+
 fn add_choice(flow: &gtk::FlowBox, choice: &impl IsA<gtk::Widget>) {
     flow.append(choice);
     if let Some(child) = flow.last_child() {
@@ -456,9 +497,7 @@ pub(super) fn arrows_choose(container: &impl IsA<gtk::Widget>) {
 pub(in crate::window) fn appearance_row() -> adw::PreferencesRow {
     follow_style();
     let current = load_appearance();
-    let cards = flow(14);
-    // Cards wrap evenly: 2 + 2, not 3 + 1.
-    ui_kit::grid::follow_balanced(&cards);
+    let cards = uniform_grid(3);
     cards.set_margin_top(12);
     cards.update_property(&[gtk::accessible::Property::Label("Style")]);
     let mut first: Option<gtk::CheckButton> = None;
@@ -466,6 +505,7 @@ pub(in crate::window) fn appearance_row() -> adw::PreferencesRow {
         let area = gtk::DrawingArea::builder()
             .content_width(CARD.0)
             .content_height(CARD.1)
+            .hexpand(true)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         area.set_draw_func(move |area, cr, w, h| draw_style(area, cr, w, h, id));
@@ -495,6 +535,7 @@ pub(in crate::window) fn appearance_row() -> adw::PreferencesRow {
             &gtk::Label::builder()
                 .label(name)
                 .css_classes(["dl-theme-caption"])
+                .halign(gtk::Align::Center)
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
         );
@@ -537,8 +578,8 @@ fn swatch_colours(id: &str, dark: bool) -> Option<(gtk::gdk::RGBA, gtk::gdk::RGB
     Some((parse(&set[0]), parse(&set[1])))
 }
 
-const DISC: f64 = 34.0;
-const RING: f64 = 5.0;
+const DISC: f64 = 36.0;
+const RING: f64 = 3.0;
 
 fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected: bool, rtl: bool) {
     use std::f64::consts::TAU;
@@ -546,8 +587,9 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
     let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
     let r = DISC / 2.0;
     let custom = id == accent::CUSTOM;
-    if custom && accent::custom_hex().is_none() {
-        // No colour yet: a colour wheel, a small picker mark in the middle.
+    if custom {
+        // The colour wheel, always (never a fixed colour): a chosen colour is
+        // the dot in its middle.
         for step in 0..72 {
             let (a0, a1) = (
                 f64::from(step) * TAU / 72.0,
@@ -560,9 +602,21 @@ fn draw_swatch(cr: &gtk::cairo::Context, (w, h): (i32, i32), id: &str, selected:
             cr.close_path();
             let _ = cr.fill();
         }
-        cr.arc(cx, cy, 5.0, 0.0, TAU);
+        let dot = accent::custom_hex()
+            .and_then(|hex| gtk::gdk::RGBA::parse(hex.as_str()).ok())
+            .unwrap_or(gtk::gdk::RGBA::WHITE);
+        cr.arc(cx, cy, 8.0, 0.0, TAU);
+        paint(cr, &dot);
+        let _ = cr.fill_preserve();
+        cr.set_line_width(2.0);
         cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
-        let _ = cr.fill();
+        let _ = cr.stroke();
+        if selected {
+            cr.set_line_width(2.0);
+            cr.arc(cx, cy, r + 3.0, 0.0, TAU);
+            paint(cr, &colour("dl_text", dark));
+            let _ = cr.stroke();
+        }
         return;
     }
     let mark;
@@ -675,9 +729,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
     line.add_css_class("dl-match-row");
     line.set_margin_top(16);
     body.append(&line);
-    let cards = flow(14);
-    // Cards wrap evenly: 2 + 2, not 3 + 1.
-    ui_kit::grid::follow_balanced(&cards);
+    let cards = uniform_grid(4);
     cards.set_margin_top(12);
     cards.update_property(&[gtk::accessible::Property::Label("Theme")]);
     let mut first: Option<gtk::CheckButton> = None;
@@ -687,6 +739,7 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         let area = gtk::DrawingArea::builder()
             .content_width(CARD.0)
             .content_height(CARD.1)
+            .hexpand(true)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
         area.set_draw_func(move |_, cr, w, h| {
@@ -717,8 +770,14 @@ fn theme_row(swatches: &gtk::FlowBox, following: &gtk::Label) -> gtk::Box {
         column.append(&overlay);
         column.append(
             &gtk::Label::builder()
-                .label(theme.name())
+                // The canvas's short names; the full one is the accessible name.
+                .label(match theme.name() {
+                    "Paper and graphite" => "Paper",
+                    "System look" => "System",
+                    name => name,
+                })
                 .css_classes(["dl-theme-caption"])
+                .halign(gtk::Align::Center)
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build(),
         );
@@ -827,8 +886,10 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
         "Used for buttons, selection and links",
         None,
     ));
+    // One tight wrapping row: 36 px discs, a 12 px gap (a 3 px ring each side).
     let swatches = flow(2);
-    ui_kit::grid::follow_balanced(&swatches);
+    swatches.set_halign(gtk::Align::Start);
+    swatches.set_hexpand(false);
     swatches.set_margin_top(8);
     swatches.update_property(&[gtk::accessible::Property::Label("Accent colour")]);
     let mut first: Option<gtk::CheckButton> = None;
@@ -958,24 +1019,6 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     NOTES.with(|list| list.borrow_mut().push(note.downgrade()));
     body.append(&note);
     body.append(&theme_row(&swatches, &following));
-    // Density: comfortable rows, or compact ones.
-    let density = adw::SwitchRow::builder()
-        .title("Compact density")
-        .subtitle("Tighter rows in lists and the sidebar")
-        .active(accent::load_compact())
-        .build();
-    density.add_css_class("dl-density-row");
-    density.connect_active_notify(|row| {
-        accent::save_compact(row.is_active());
-        crate::application::reload_styles();
-    });
-    let density_box = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list", "dl-row-group"])
-        .margin_top(16)
-        .build();
-    density_box.append(&density);
-    body.append(&density_box);
     // The sample is what the accent does to the controls, in the accent in
     // force right now (the styles carry it: nothing here is coloured by hand).
     let sample = gtk::Box::builder()
@@ -1068,4 +1111,30 @@ pub(super) fn tabs(
     }
     arrows_choose(&row);
     (row, buttons)
+}
+
+/// "Serif titles" and "Compact density" (the canvas's Appearance): two
+/// plain switches in the group, like every other row of it.
+pub(in crate::window) fn look_rows() -> [adw::SwitchRow; 2] {
+    let serif = adw::SwitchRow::builder()
+        .title("Serif titles")
+        .subtitle("Big names and headings")
+        .active(accent::load_flag("serif", true))
+        .build();
+    serif.connect_active_notify(|row| {
+        accent::save_flag("serif", row.is_active());
+        if let Some(window) = row.root() {
+            accent::apply_look_flags(&window);
+        }
+    });
+    let density = adw::SwitchRow::builder()
+        .title("Compact density")
+        .subtitle("Tighter rows for small windows")
+        .active(accent::load_compact())
+        .build();
+    density.connect_active_notify(|row| {
+        accent::save_compact(row.is_active());
+        crate::application::reload_styles();
+    });
+    [serif, density]
 }
