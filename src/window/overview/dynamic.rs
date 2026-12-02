@@ -99,30 +99,6 @@ pub(super) fn drawing_scale(width: i32) -> f64 {
     1.0 + 0.55 * t.clamp(0.0, 1.0)
 }
 
-/// How the hero is arranged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub(super) enum HeroMode {
-    /// The drawing left, the words right.
-    Side,
-    /// The drawing above the words.
-    Stacked,
-    /// No drawing, a small battery and link chip instead.
-    Chip,
-}
-
-/// The arrangement for a hero `width` px wide (and large text): side by side
-/// from 600 px, stacked from 340, the chip under that; large text stacks.
-pub(super) fn hero_mode(width: i32, large: bool) -> HeroMode {
-    if width < 340 {
-        HeroMode::Chip
-    } else if large || width < 600 {
-        HeroMode::Stacked
-    } else {
-        HeroMode::Side
-    }
-}
-
 /// The notification cards drawn on the phone's screen: at most two, each the
 /// app and the first words. The privacy rule: none unless this computer
 /// shows this phone's notifications (the switch is on) and the link is live;
@@ -234,21 +210,6 @@ mod tests {
         assert!((drawing_scale(760) - 1.275).abs() < 1e-9);
         assert!((drawing_scale(1100) - 1.55).abs() < 1e-9);
         assert_eq!(drawing_scale(2000), 1.55);
-    }
-
-    #[test]
-    fn the_hero_reflows_by_width_and_text_size() {
-        assert_eq!(
-            [1200, 600, 599, 340, 339].map(|w| hero_mode(w, false)),
-            [
-                HeroMode::Side,
-                HeroMode::Side,
-                HeroMode::Stacked,
-                HeroMode::Stacked,
-                HeroMode::Chip
-            ]
-        );
-        assert_eq!(hero_mode(1200, true), HeroMode::Stacked);
     }
 
     #[test]

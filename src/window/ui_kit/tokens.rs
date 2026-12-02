@@ -15,9 +15,9 @@
 pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     // bg (content), side, surface (groups, panels), raised (buttons, fills).
     ("dl_bg", "#F7F5F2", "#121110"),
-    ("dl_sidebar", "#EFECE7", "#0D0C0B"),
-    ("dl_surface", "#FFFDFB", "#1A1816"),
-    ("dl_surface_2", "#EFECE7", "#232120"),
+    ("dl_sidebar", "#F1EEE9", "#171615"),
+    ("dl_surface", "#FFFFFF", "#1C1B19"),
+    ("dl_surface_2", "#E8E4DD", "#262422"),
     // An inner split view's list (Notes): between the sidebar and the window.
     ("dl_sidebar_2", "#F3F0EB", "#0F0E0D"),
     // line: the hairline, decorative. outline: fields, the switch's off
@@ -30,9 +30,9 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ),
     ("dl_outline", "#8C867D", "#77716A"),
     // text, text2, text3; text_faint is for glyphs only, never text.
-    ("dl_text", "#1C1A17", "#EDEAE5"),
-    ("dl_text_dim", "#55504A", "#B8B2A9"),
-    ("dl_hint", "#6B655C", "#8F897F"),
+    ("dl_text", "#1B1916", "#EDEAE5"),
+    ("dl_text_dim", "#55504A", "#BDB8B0"),
+    ("dl_hint", "#6B655C", "#948E86"),
     ("dl_text_faint", "#8f8f97", "#747477"),
     // inverse / onInverse: the toast.
     ("dl_inverse", "#2B2824", "#E9E5DF"),
@@ -45,11 +45,23 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_on_accent", "#FFFFFF", "#0F1659"),
     ("dl_accent_text", "#3b47d1", "#A9B4FF"),
     ("dl_accent_fill", "#3b47d1", "#7F8CF5"),
-    ("dl_accent_container", "#E4E6FA", "#262B6B"),
+    ("dl_accent_container", "#E6E8FB", "#262A52"),
     ("dl_on_accent_container", "#1B2270", "#DDE1FF"),
+    // The Home hero tile (canvas): the accent-blue gradient, its shadow, the
+    // little phone drawn on it. The same in both styles but the end colour.
+    ("dl_hero_1", "#5560E8", "#5560E8"),
+    ("dl_hero_2", "#2E37B4", "#2A33A8"),
+    (
+        "dl_hero_shadow",
+        "rgba(59,71,209,0.32)",
+        "rgba(60,72,220,0.38)",
+    ),
+    ("dl_hero_ink", "#10122E", "#10122E"),
+    ("dl_hero_screen_1", "#8C97FF", "#8C97FF"),
+    ("dl_hero_screen_2", "#3B47D1", "#3B47D1"),
     // ok = connected, done.
-    ("dl_success", "#17784A", "#5CCB8E"),
-    ("dl_success_text", "#17784A", "#5CCB8E"),
+    ("dl_success", "#1E7A4F", "#6FD3A0"),
+    ("dl_success_text", "#17784A", "#6FD3A0"),
     ("dl_success_container", "#e2eee9", "#1a2b20"),
     ("dl_on_success_container", "#0a6b42", "#82cb9b"),
     // warn = waiting on you.
@@ -99,7 +111,7 @@ pub(crate) const TOKENS: &[(&str, &str, &str)] = &[
     ("dl_av_text", "#ffffff", "#ffffff"),
     // The edge of cards, tiles and fields: the hairline, a solid line in
     // high contrast (see HIGH_CONTRAST below).
-    ("dl_edge", "#E4E0D9", "#312E2A"),
+    ("dl_edge", "#E3DFD8", "#2E2C29"),
     // Text on a solid status fill (libadwaita's success/warning fills).
     ("dl_on_fill", "#ffffff", "#161618"),
     // Flat: a card has no shadow in either style.
@@ -234,8 +246,8 @@ pub(crate) fn look() -> Theme {
 /// from a faintly lighter top left to the deepest corner, and the panel.
 pub(crate) const NEUTRAL: &[(&str, &str, &str)] = &[
     ("dl_panel", "#F7F5F2", "#121110"),
-    ("dl_window_tint", "#EFECE7", "#0D0C0B"),
-    ("dl_window_tint_2", "#EFECE7", "#0D0C0B"),
+    ("dl_window_tint", "#F1EEE9", "#171615"),
+    ("dl_window_tint_2", "#F1EEE9", "#171615"),
 ];
 
 /// Mango (`docs/DESIGN-TOKENS.md`): replaces the neutral value of a token
@@ -1014,17 +1026,17 @@ mod tests {
         let blue = super::super::accent::derive("#3b47d1", true);
         for (name, light, dark) in [
             ("window_bg_color", "#F7F5F2", "#121110"),
-            ("sidebar_bg_color", "#EFECE7", "#0D0C0B"),
+            ("sidebar_bg_color", "#F1EEE9", "#171615"),
             ("secondary_sidebar_bg_color", "#F3F0EB", "#0F0E0D"),
             ("accent_bg_color", "#3b47d1", blue[0].as_str()),
             ("accent_color", "#3b47d1", blue[2].as_str()),
             ("error_color", "#B3261E", "#FF8A80"),
             ("warning_color", "#8A5700", "#EDB64A"),
-            ("text_dim", "#55504A", "#B8B2A9"),
-            ("text_faint", "#6B655C", "#8F897F"),
-            ("mint", "#17784A", "#5CCB8E"),
+            ("text_dim", "#55504A", "#BDB8B0"),
+            ("text_faint", "#6B655C", "#948E86"),
+            ("mint", "#1E7A4F", "#6FD3A0"),
             ("coral", "#a84300", "#eca56f"),
-            ("surface_2", "#EFECE7", "#232120"),
+            ("surface_2", "#E8E4DD", "#262422"),
             ("terminal_bg", "#0e0f11", "#0e0f11"),
         ] {
             assert_eq!(resolve(name, false, false), Some(light), "{name}");
@@ -1327,6 +1339,7 @@ mod tests {
             ("files-ui.css", include_str!("../../files-ui.css")),
             ("ui-kit.css", include_str!("../../ui-kit.css")),
             ("wave-c.css", include_str!("../../wave-c.css")),
+            ("home.css", include_str!("../../home.css")),
         ] {
             for (at, _) in css.match_indices('#') {
                 let hex = &css[at..(at + 7).min(css.len())];

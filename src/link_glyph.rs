@@ -1,13 +1,11 @@
-//! Small drawn widgets shared by the window: the battery ring and the coral
+//! Small drawn widgets shared by the window: the coral
 //! presence dot, and the words for a device's state ([`Presentation`]).
 //!
 //! [`LinkState::of`] decides what the glyph says and has no GTK in it, so it
 //! is unit-tested.
 
 use adw::prelude::*;
-use gtk::cairo;
 
-use crate::application::token_color;
 use crate::device_links::device::{DeviceStatus, DeviceView};
 use crate::window::ui_kit::Status;
 
@@ -267,64 +265,6 @@ impl Presentation {
             crate::bidi::strip_isolates(&format!("{} {}", self.word, self.detail))
         }
     }
-}
-
-fn set_colour(cr: &cairo::Context, colour: &gtk::gdk::RGBA, alpha: f64) {
-    cr.set_source_rgba(
-        f64::from(colour.red()),
-        f64::from(colour.green()),
-        f64::from(colour.blue()),
-        f64::from(colour.alpha()) * alpha,
-    );
-}
-
-/// The battery as a 28 px ring, mint for the charge, with a bolt while
-/// charging.
-pub(crate) fn battery_ring(percent: i64, charging: bool) -> gtk::DrawingArea {
-    let label = if charging {
-        format!("Battery {percent}%, charging")
-    } else {
-        format!("Battery {percent}%")
-    };
-    let area = gtk::DrawingArea::builder()
-        .content_width(28)
-        .content_height(28)
-        .valign(gtk::Align::Center)
-        .accessible_role(gtk::AccessibleRole::Img)
-        .build();
-    area.update_property(&[gtk::accessible::Property::Label(&label)]);
-    let fraction = (percent.clamp(0, 100) as f64) / 100.0;
-    area.set_draw_func(move |_, cr, width, height| {
-        let (cx, cy) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
-        let radius = cx.min(cy) - 1.5;
-        let start = -std::f64::consts::FRAC_PI_2;
-        cr.set_line_width(3.0);
-        set_colour(cr, &token_color("surface_2"), 1.0);
-        cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
-        let _ = cr.stroke();
-        let mint = token_color("mint");
-        set_colour(cr, &mint, 1.0);
-        cr.arc(
-            cx,
-            cy,
-            radius,
-            start,
-            start + fraction * std::f64::consts::TAU,
-        );
-        let _ = cr.stroke();
-        if charging {
-            // A bolt, 10 px tall, centred.
-            cr.move_to(cx + 1.0, cy - 5.5);
-            cr.line_to(cx - 3.0, cy + 1.0);
-            cr.line_to(cx - 0.2, cy + 1.0);
-            cr.line_to(cx - 1.0, cy + 5.5);
-            cr.line_to(cx + 3.0, cy - 1.0);
-            cr.line_to(cx + 0.2, cy - 1.0);
-            cr.close_path();
-            let _ = cr.fill();
-        }
-    });
-    area
 }
 
 /// The 6 px coral dot: another device is using this right now.

@@ -17,47 +17,6 @@ use super::media::{art, clock, media_controls, media_to_show, seek_scale, shown_
 use super::media::{track_source, track_title, volume_scale};
 use super::*;
 
-/// The strip's chevron. It also wires the strip's face (`head`) to open the
-/// player on a click; the chevron is the keyboard's way in (Enter, Space).
-pub(super) fn expand_button(
-    panel: &gtk::Box,
-    head: &gtk::Box,
-    daemon: &DaemonHandle,
-    device: &DeviceView,
-) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .icon_name("desklink-expand-less-symbolic")
-        .tooltip_text("Open player")
-        .valign(gtk::Align::Center)
-        .css_classes(["circular", "flat", "dl-np-expand"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label("Open player")]);
-    button.set_widget_name("np-expand");
-    let open: Rc<dyn Fn()> = {
-        // The track as the page was built with it (the page is built again
-        // when the track, the state or the link changes; the time moves on).
-        let (panel, daemon, device) = (panel.downgrade(), daemon.clone(), device.clone());
-        Rc::new(move || {
-            let Some(panel) = panel.upgrade() else {
-                return;
-            };
-            open_window(&panel, &daemon, &device);
-        })
-    };
-    {
-        let open = open.clone();
-        button.connect_clicked(move |_| open());
-    }
-    head.set_cursor_from_name(Some("pointer"));
-    let click = gtk::GestureClick::new();
-    click.connect_released(move |gesture, _, _, _| {
-        gesture.set_state(gtk::EventSequenceState::Claimed);
-        open();
-    });
-    head.add_controller(click);
-    button
-}
-
 thread_local! {
     /// The one player window (a second click raises it).
     static WINDOW: RefCell<Option<gtk::glib::WeakRef<adw::Window>>> = const { RefCell::new(None) };
@@ -70,7 +29,11 @@ fn track_key(device: &DeviceView) -> Option<(String, String, bool)> {
 }
 
 /// Opens the player window for `device` (or raises it).
-fn open_window(anchor: &gtk::Box, daemon: &DaemonHandle, device: &DeviceView) {
+pub(super) fn open_window(
+    anchor: &impl IsA<gtk::Widget>,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) {
     if let Some(existing) = WINDOW.with(|slot| slot.borrow().as_ref().and_then(|w| w.upgrade())) {
         existing.present();
         return;
@@ -427,19 +390,19 @@ mod tests {
         });
     }
 
-    /// The strip has its chevron, named for the keyboard and a screen reader.
+    /// The card's title opens the player, named for the keyboard and a screen reader.
     #[test]
-    fn the_strip_has_an_open_player_button() {
+    fn the_card_has_an_open_player_button() {
         crate::test_display::run(|| {
             let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
             let device = playing("Kesariya", true, true);
-            let panel = now_playing_panel(&daemon, &device, false).expect("the strip");
+            let panel = now_playing_card(&daemon, &device).expect("the card");
             let tips: Vec<String> = named_widgets(panel.upcast_ref(), "")
                 .into_iter()
                 .filter_map(|w| w.downcast::<gtk::Button>().ok())
                 .filter_map(|b| b.tooltip_text().map(|t| t.to_string()))
                 .collect();
-            assert!(tips.contains(&"Open player".to_string()), "{tips:?}");
+            assert!(tips.contains(&"Open Now playing".to_string()), "{tips:?}");
         });
     }
 }

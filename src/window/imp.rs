@@ -304,7 +304,6 @@ impl ObjectImpl for DesklinkWindow {
                 if let Some(window) = window.upgrade() {
                     // Home's grid and device card follow the page's width.
                     window.apply_layout();
-                    window.apply_tile_columns();
                 }
             });
         });

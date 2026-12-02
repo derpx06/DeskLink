@@ -1,0 +1,146 @@
+/* Home, as the canvas draws it. Loaded after ui-kit.css; every colour is a
+ * token (white and black are neutral overlays). Sizes are the canvas's. */
+
+/* ── Home, as the canvas draws it (sizes in em of the 14 px base) ────────── */
+/* The accent's soft glow at the pane's top right, behind everything. */
+.dl-panel {
+  background-image: radial-gradient(circle 280px at 87% 80px, alpha(@dl_accent_fill, 0.17), transparent);
+}
+window.dl-collapsed .dl-panel { background-image: none; }
+.overview-page { margin: 0 36px; }
+.home-status { font-family: "Geist Mono", monospace; }
+.home-status-words, .home-chip-words {
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.786em;
+  letter-spacing: 1.2px;
+  color: @dl_text_dim;
+}
+.home-chip-words { letter-spacing: 0.6px; }
+.home-chip {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.home-chip image { -gtk-icon-size: 16px; color: @dl_success; }
+button.home-round {
+  min-width: 36px; min-height: 36px; padding: 0;
+  border: none; border-radius: 18px;
+  background-image: none; background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+}
+button.home-round:hover { background-color: mix(@dl_surface, @dl_text, 0.06); }
+button.home-round image { -gtk-icon-size: 18px; }
+.home-title { font-size: 4.857em; line-height: 1; letter-spacing: -2px; font-weight: 400; }
+.home-sub { font-size: 1.07em; color: @dl_text_dim; }
+
+/* The hero tile. */
+button.home-hero {
+  min-height: 0; padding: 20px;
+  border: none; border-radius: 28px;
+  color: white;
+  background-color: transparent;
+  background-image: radial-gradient(circle 95px at 88% 20%, alpha(white, 0.28), transparent),
+                    linear-gradient(155deg, @dl_hero_1, @dl_hero_2);
+  box-shadow: 0 20px 40px @dl_hero_shadow;
+}
+button.home-hero:hover { filter: brightness(1.04); }
+.home-hero-title { font-size: 1.5em; font-weight: 600; letter-spacing: -0.3px; }
+.home-hero-sub { font-size: 0.93em; opacity: 0.85; margin-top: 2px; }
+.home-hero-open {
+  margin-top: 12px; min-height: 30px; padding: 0 14px; border-radius: 15px;
+  background-color: alpha(white, 0.2); font-size: 0.893em; font-weight: 600;
+}
+.home-hero-open image { -gtk-icon-size: 14px; }
+.home-mock {
+  min-width: 62px; min-height: 126px; padding: 4px; margin: 2px 2px 0 0;
+  border-radius: 16px; background-color: @dl_hero_ink;
+  box-shadow: 0 14px 28px alpha(black, 0.4);
+  transform: rotate(6deg);
+}
+.home-mock-screen {
+  border-radius: 12px; padding: 8px 6px;
+  background-image: linear-gradient(170deg, @dl_hero_screen_1, @dl_hero_screen_2 70%);
+}
+.home-mock-bar { min-width: 26px; min-height: 5px; border-radius: 3px; background-color: alpha(white, 0.7); }
+.home-mock-block { margin-top: 8px; min-height: 30px; border-radius: 7px; background-color: alpha(white, 0.22); }
+.home-mock-row { margin-top: 5px; }
+.home-mock-cell { min-height: 18px; border-radius: 5px; background-color: alpha(white, 0.16); }
+
+/* The Quick panel: a drop strip and a row of chips. */
+.dl-quick-panel { padding: 16px 16px 16px 18px; border-radius: 28px; }
+.home-q-head { margin: 0; }
+.dl-quick-title { font-size: 1.786em; letter-spacing: -0.4px; }
+.home-q-note {
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.75em; letter-spacing: 1px; color: @dl_hint;
+}
+button.home-q {
+  min-width: 0; min-height: 46px; padding: 0 14px;
+  border: none; border-radius: 23px;
+  background-image: none; background-color: @dl_surface_2;
+  box-shadow: none; color: @dl_text;
+}
+button.home-q:hover { background-color: mix(@dl_surface_2, @dl_text, 0.06); }
+button.home-q:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+button.home-q image { -gtk-icon-size: 20px; }
+.home-q-label { font-size: 0.964em; font-weight: 600; }
+button.home-q.lead {
+  min-height: 62px; padding: 0 12px; border-radius: 20px;
+  background-color: @dl_accent_container; color: @dl_accent_text;
+  box-shadow: inset 0 0 0 1.5px alpha(@dl_accent_fill, 0.3);
+}
+button.home-q.lead:hover { background-color: mix(@dl_accent_container, @dl_accent_fill, 0.08); }
+button.home-q.lead.drop-target { box-shadow: inset 0 0 0 2px @dl_accent_fill; }
+button.home-q.lead .home-q-label { font-size: 1em; color: @dl_accent_text; }
+.home-q-hint { font-size: 0.857em; font-weight: 400; color: @dl_text_dim; }
+.home-q-disc { min-width: 38px; min-height: 38px; border-radius: 19px; background-color: @dl_accent; color: @dl_on_accent; }
+.home-q-disc image { -gtk-icon-size: 19px; color: @dl_on_accent; margin: 9px; }
+.home-q-choose {
+  min-height: 34px; padding: 0 16px; border-radius: 17px;
+  background-color: @dl_accent; color: @dl_on_accent; font-size: 0.93em; font-weight: 600;
+}
+button.home-q.dl-unavailable { opacity: 0.55; }
+
+/* The two cards. */
+.home-widget, .home-notif-card { padding: 6px 0; border-radius: 24px; }
+.home-widget > :not(.home-widget-head), .home-notif-card > :not(.home-widget-head) { margin: 0; }
+.home-widget-head { padding: 12px 18px 4px; min-height: 0; }
+.home-widget-title, .home-shelf-title { font-size: 1.786em; letter-spacing: -0.4px; }
+.home-widget .dl-end-link { font-size: 0.93em; font-weight: 600; color: @dl_accent_text; padding: 0; min-height: 0; }
+.home-notif-row { padding: 9px 18px; }
+.home-notif-row + .home-notif-row { border-top: 1px solid @dl_edge; }
+.home-notif-line .heading { font-size: 1em; font-weight: 600; }
+.home-av, .home-av-plate { min-width: 34px; min-height: 34px; border-radius: 11px; font-size: 0.93em; }
+.home-when { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.75em; color: @dl_hint; }
+.home-rows button.home-row { padding: 10px 18px; border-radius: 0; }
+.home-rows button.home-row + button.home-row { border-top: 1px solid @dl_edge; }
+.home-rows .heading { font-size: 1em; font-weight: 600; }
+.home-empty { margin: 8px 18px; }
+.home-widget > button.dl-btn { margin: 8px 18px; }
+
+/* The setup pill. */
+button.home-pill {
+  min-height: 50px; padding: 0 16px 0 9px;
+  border: none; border-radius: 25px;
+  background-image: none; background-color: @dl_accent_container;
+  box-shadow: none; color: @dl_accent_text;
+}
+button.home-pill:hover { background-color: mix(@dl_accent_container, @dl_accent_fill, 0.08); }
+.home-pill-words { font-size: 1em; font-weight: 600; color: @dl_accent_text; }
+.home-pill image { -gtk-icon-size: 18px; color: @dl_accent_text; }
+.home-steps { margin-top: 10px; }
+
+/* The Now playing card: 68 px, a square cover, the timeline, three buttons. */
+.home-np { min-height: 68px; padding: 0 18px 0 12px; border-radius: 24px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.home-np .album-art, .home-np .album-art picture { border-radius: 0; box-shadow: none; border: none; }
+.home-np-title { font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif; font-size: 1.43em; letter-spacing: -0.3px; line-height: 1.1; }
+button.home-np-open { padding: 0; min-height: 0; min-width: 0; background: none; box-shadow: none; }
+.home-np scale.home-seek { min-height: 4px; padding: 0; }
+.home-np scale.home-seek trough { min-height: 4px; border-radius: 2px; background-color: alpha(@dl_accent_fill, 0.3); }
+.home-np scale.home-seek highlight { min-height: 4px; border-radius: 2px; background-color: @dl_accent; }
+.home-np scale.home-seek slider { min-width: 0; min-height: 0; margin: 0; padding: 0; background: none; border: none; box-shadow: none; opacity: 0; }
+.home-np button.circular { min-width: 34px; min-height: 34px; padding: 0; background: none; box-shadow: none; color: @dl_text; }
+.home-np button.circular.play-button { min-width: 42px; min-height: 42px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }

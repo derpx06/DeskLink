@@ -19,84 +19,6 @@ pub(super) fn media_to_show(
         .filter(|media| media.is_playing || !media.title.is_empty())
 }
 
-/// The phone's music, as the strip inside the device card: the cover (a
-/// tinted tile when the phone sent none), the title, "artist · app", the
-/// controls, and under them the timeline with both times when the length is
-/// known. The player's volume sits in a small popover.
-pub(super) fn now_playing_panel(
-    daemon: &DaemonHandle,
-    device: &DeviceView,
-    stacked: bool,
-) -> Option<gtk::Box> {
-    let media = media_to_show(device)?;
-    let panel = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .css_classes(["dl-now-playing", "now-playing"])
-        .build();
-    panel.set_widget_name("now-playing");
-    let top = gtk::Box::builder().spacing(12).build();
-    // The cover and the words are the strip's face: a click on them opens the
-    // player (`player`), as its chevron does.
-    let head = gtk::Box::builder()
-        .spacing(12)
-        .hexpand(true)
-        .css_classes(["dl-np-head"])
-        .build();
-    head.append(&art(64, media.album_art.as_ref()));
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(1)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    let title = ellipsized(&track_title(media), &["dl-np-title"]);
-    title.set_width_chars(8);
-    words.append(&title);
-    let source = ellipsized(
-        &track_source(media, &device.name),
-        &["dl-secondary", "caption"],
-    );
-    source.set_width_chars(8);
-    words.append(&source);
-    head.append(&words);
-    top.append(&head);
-    // Narrow (the preview above the words): the title and the artist get the
-    // whole line, the controls their own row under it.
-    let keys = if stacked {
-        gtk::Box::builder()
-            .spacing(4)
-            .halign(gtk::Align::Center)
-            .build()
-    } else {
-        top.clone()
-    };
-    let controls = media_controls(daemon, device, &media.player, media.is_playing);
-    keys.append(&controls);
-    if let Some(volume) = media.volume {
-        keys.append(&volume_button(daemon, device, &media.player, volume));
-    }
-    top.append(&super::player::expand_button(&panel, &head, daemon, device));
-    panel.append(&top);
-    if stacked {
-        panel.append(&keys);
-    }
-    if let Some(length) = media.length.filter(|l| *l > 0) {
-        let progress = gtk::Box::builder().spacing(10).build();
-        let at = shown_position(media, std::time::Instant::now());
-        let pos = text(&clock(at), &["dl-mono", "caption", "dl-secondary"]);
-        pos.set_widget_name(&format!("media-pos:{}", device.id));
-        progress.append(&pos);
-        progress.append(&seek_scale(daemon, device, media, &pos, at, length));
-        progress.append(&text(
-            &clock(length),
-            &["dl-mono", "caption", "dl-secondary"],
-        ));
-        panel.append(&progress);
-    }
-    Some(panel)
-}
-
 /// The track's title; "Playing" when the player gave none.
 pub(super) fn track_title(media: &crate::device_links::device::MediaStatus) -> String {
     if media.title.is_empty() {
@@ -157,26 +79,6 @@ pub(super) fn volume_scale(
         gtk::glib::Propagation::Proceed
     });
     scale
-}
-
-fn volume_button(
-    daemon: &DaemonHandle,
-    device: &DeviceView,
-    player: &str,
-    volume: i64,
-) -> gtk::MenuButton {
-    let scale = volume_scale(daemon, device, player, volume);
-    let popover = gtk::Popover::builder().child(&scale).build();
-    popover.add_css_class("dl-popover");
-    let button = gtk::MenuButton::builder()
-        .icon_name("desklink-volume-up-symbolic")
-        .tooltip_text("Volume")
-        .valign(gtk::Align::Center)
-        .popover(&popover)
-        .css_classes(["circular", "flat"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label("Volume")]);
-    button
 }
 
 /// "1:12", "12:05", "1:02:03" for an hour or more.
@@ -401,4 +303,71 @@ pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::Phon
         );
     }
     art
+}
+
+/// The Now playing card (canvas): the cover (square), the track and who
+/// plays it, the timeline with both times, and previous, play and next. A
+/// click on the title opens the player window. `None` while the phone
+/// reports no media.
+pub(super) fn now_playing_card(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
+    let media = media_to_show(device)?;
+    let card = gtk::Box::builder()
+        .spacing(14)
+        .css_classes(["home-np"])
+        .build();
+    card.set_widget_name("home-w-media");
+    card.append(&art(44, media.album_art.as_ref()));
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .width_request(190)
+        .build();
+    let title = ellipsized(&track_title(media), &["home-np-title"]);
+    title.set_xalign(0.0);
+    let open = gtk::Button::builder()
+        .child(&title)
+        .css_classes(["flat", "home-np-open"])
+        .tooltip_text("Open Now playing")
+        .halign(gtk::Align::Start)
+        .build();
+    open.update_property(&[gtk::accessible::Property::Label("Open Now playing")]);
+    {
+        let (daemon, id) = (daemon.clone(), device.id.clone());
+        open.connect_clicked(move |button| {
+            if let Some(device) = daemon.devices().into_iter().find(|d| d.id == id) {
+                super::player::open_window(button, &daemon, &device);
+            }
+        });
+    }
+    words.append(&open);
+    words.append(&ellipsized(
+        &track_source(media, &device.name),
+        &["dl-secondary", "caption"],
+    ));
+    card.append(&words);
+    let line = gtk::Box::builder()
+        .spacing(10)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    if let Some(length) = media.length.filter(|length| *length > 0) {
+        let at = shown_position(media, std::time::Instant::now());
+        let pos = text(&clock(at), &["home-when"]);
+        pos.set_widget_name(&format!("media-pos:{}", device.id));
+        let scale = seek_scale(daemon, device, media, &pos, at, length);
+        scale.add_css_class("home-seek");
+        let left = text(&format!("-{}", clock(length - at)), &["home-when"]);
+        left.set_widget_name(&format!("media-left:{}", device.id));
+        line.append(&pos);
+        line.append(&scale);
+        line.append(&left);
+    }
+    card.append(&line);
+    card.append(&media_controls(
+        daemon,
+        device,
+        &media.player,
+        media.is_playing,
+    ));
+    Some(card)
 }

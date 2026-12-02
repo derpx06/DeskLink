@@ -1,22 +1,9 @@
-//! Home's quick actions: one row of buttons (the column count by width when
-//! it wraps), each with what it needs, the More button, and handing off to
-//! the phone.
+//! Home's Quick panel (canvas): the drop strip and the chips, each with what
+//! it needs, and handing off to the phone.
 //!
 //! Sibling edges: `links` (the send-link dialog).
 
 use super::*;
-
-/// The gap between tiles, px.
-const TILE_GAP: i32 = 12;
-
-/// How many tiles a row of `width` px holds when each needs `tile` px: five
-/// (the whole Quick row), three or two.
-pub(in crate::window) fn tile_columns(width: i32, tile: i32) -> u32 {
-    [5, 3]
-        .into_iter()
-        .find(|&n| n * tile.max(1) + (n - 1) * TILE_GAP <= width)
-        .unwrap_or(2) as u32
-}
 
 /// What a quick action does, for a screen reader (its label is its name).
 fn describe(button: &gtk::Button, hint: &str) {
@@ -44,37 +31,69 @@ pub(super) fn unavailable(control: &gtk::Button, need: &Need) {
     control.connect_clicked(move |control| crate::window::requirements::explain(control, &need));
 }
 
-/// The six quick actions: Phone screen, Insert, Sound, Ring phone, Hand off
-/// and More. A row of six, three by two, or two by three, by the page's
-/// width (`apply_tile_columns`).
-pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox {
+/// The Quick panel's body (canvas): a drop-zone strip ("Drop files here to
+/// send", a Choose pill) and one row of pill chips, Clipboard, Photo, Ring
+/// and Lock, for what this build and the phone can do, sharing the row.
+pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let kind = device_type_label(&device.device_type);
-    let flow = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(true)
+    let root = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
         .hexpand(true)
-        .halign(gtk::Align::Fill)
-        .min_children_per_line(2)
-        .max_children_per_line(5)
-        .column_spacing(TILE_GAP as u32)
-        .row_spacing(TILE_GAP as u32)
         .build();
-    flow.set_widget_name("tile-row");
-    let add = |tile: &gtk::Button| {
-        tile.set_hexpand(true);
-        flow.append(tile);
-        if let Some(cell) = tile.parent() {
-            cell.set_focusable(false);
-        }
-    };
+    root.set_widget_name("tile-row");
     let phone = PhoneFacts::from_device(device);
     let blocked = |feature| blocker(feature, &phone);
-    // The dock: Send files, Clipboard, the phone's screen, Ring, Hand off, All.
     if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
-        let send = quick_tile("desklink-upload-file-symbolic", "Send files", "grey");
-        send.set_tooltip_text(Some(&format!("Send files to {} (Ctrl+O)", device.name)));
-        // The lead tile is the accent's tint (canvas), not a filled button.
-        send.add_css_class("lead");
+        let disc = gtk::Box::builder()
+            .valign(gtk::Align::Center)
+            .css_classes(["home-q-disc"])
+            .build();
+        disc.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-arrow-upward-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        let words = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        words.append(
+            &gtk::Label::builder()
+                .label("Drop files here to send")
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["home-q-label"])
+                .build(),
+        );
+        // The line under the name; `unavailable` swaps it for the reason.
+        words.append(
+            &gtk::Label::builder()
+                .label("or choose them from this computer")
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["home-q-hint", "dl-tile-hint"])
+                .build(),
+        );
+        let content = gtk::Box::builder().spacing(14).build();
+        content.append(&disc);
+        content.append(&words);
+        content.append(
+            &gtk::Label::builder()
+                .label("Choose")
+                .valign(gtk::Align::Center)
+                .css_classes(["home-q-choose"])
+                .build(),
+        );
+        let send = gtk::Button::builder()
+            .css_classes(["home-q", "lead"])
+            .child(&content)
+            .tooltip_text(format!("Send files to {} (Ctrl+O)", device.name))
+            .build();
+        send.set_widget_name("home-q-send");
+        send.update_property(&[gtk::accessible::Property::Label("Send files")]);
         match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
             Some(need) => unavailable(&send, &need),
             None => {
@@ -82,11 +101,34 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
                 send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
             }
         }
-        add(&send);
+        // A real drop target: files dropped on the strip go to this device.
+        {
+            let (daemon, id, strip) = (daemon.clone(), device.id.clone(), send.downgrade());
+            super::super::accept_dropped_files_hover(
+                &send,
+                move || Some((daemon.clone(), id.clone())),
+                move |over| {
+                    if let Some(strip) = strip.upgrade() {
+                        if over {
+                            strip.add_css_class("drop-target");
+                        } else {
+                            strip.remove_css_class("drop-target");
+                        }
+                    }
+                },
+            );
+        }
+        root.append(&send);
     }
+    let chips = gtk::Box::builder()
+        .spacing(8)
+        .homogeneous(true)
+        .hexpand(true)
+        .build();
+    chips.set_widget_name("home-q-chips");
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
     if desktop_sends(clipboard_type) {
-        let clip = quick_tile("desklink-content-paste-symbolic", "Clipboard", "grey");
+        let clip = chip("desklink-content-paste-symbolic", "Clipboard");
         clip.set_tooltip_text(Some(&format!(
             "Send this computer's clipboard to {}",
             device.name
@@ -101,14 +143,22 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
                 });
             }
         }
-        add(&clip);
+        chips.append(&clip);
+    }
+    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
+        let photo = chip("desklink-photo-camera-symbolic", "Photo");
+        photo.set_tooltip_text(Some(&format!(
+            "A photo, scan or QR code from {}'s camera",
+            device.name
+        )));
+        match blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST)) {
+            Some(need) => unavailable(&photo, &need),
+            None => crate::window::insert::attach_menu(daemon, device, &photo),
+        }
+        chips.append(&photo);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
-        let ring = quick_tile(
-            "desklink-ring-volume-symbolic",
-            &format!("Ring {}", kind.to_lowercase()),
-            "grey",
-        );
+        let ring = chip("desklink-ring-volume-symbolic", "Ring");
         describe(&ring, "Find it");
         ring.set_tooltip_text(Some(&format!("Ring {kind}")));
         match blocked(Feature::Send(PACKET_TYPE_FINDMYPHONE_REQUEST)) {
@@ -121,54 +171,54 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
                 });
             }
         }
-        add(&ring);
+        chips.append(&ring);
     }
-    // Walk away: lock here, carry on from the phone, in the newest terminal.
-    // (Hand off and the phone's screen: the screen is in All actions and the
-    // palette; the Quick panel is icons only, tooltips carry the words.)
-    let hand_off = quick_tile("desklink-lock-symbolic", "Hand off", "grey");
-    describe(&hand_off, "Continue on phone");
-    hand_off.set_tooltip_text(Some(&format!(
-        "Hand off: lock this computer and open the newest terminal on {}",
-        device.name
-    )));
-    match blocked(Feature::HandOff) {
-        Some(need) => unavailable(&hand_off, &need),
-        // Drawn as usable with or without an open terminal: with none, the
-        // click offers to start one (no terminal is not a blocker).
-        None => {
-            let name = device.name.clone();
-            hand_off.connect_clicked(move |button| {
-                if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                    self::hand_off(&window, &name);
-                }
-            });
+    if desktop_sends(PACKET_TYPE_LOCK_REQUEST) {
+        let lock = chip("desklink-lock-symbolic", "Lock");
+        lock.set_tooltip_text(Some(&format!("Lock {kind}")));
+        match blocked(Feature::Send(PACKET_TYPE_LOCK_REQUEST)) {
+            Some(need) => unavailable(&lock, &need),
+            None => {
+                lock.connect_clicked(|button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        window.quick_action(QuickAction::Lock);
+                    }
+                });
+            }
         }
+        chips.append(&lock);
     }
-    add(&hand_off);
-    add(&all_actions_tile());
-    // Icon only: the tooltip (and the accessible name) carry the word.
-    let mut child = flow.first_child();
-    while let Some(cell) = child {
-        child = cell.next_sibling();
-        if let Some(button) = cell.first_child().and_downcast::<gtk::Button>() {
-            icon_only(&button);
-        }
-    }
-
-    flow
+    chips.set_visible(chips.first_child().is_some());
+    root.append(&chips);
+    root
 }
 
-/// "All actions": the page that has every action (Lock, nudge, send a link
-/// and the rest).
-fn all_actions_tile() -> gtk::Button {
-    let all = quick_tile("desklink-more-horiz-symbolic", "All actions", "grey");
-    all.set_widget_name("home-see-all");
-    describe(&all, "Every action DeskLink has for this device");
-    all.set_tooltip_text(Some("Every action DeskLink has for this device"));
-    all.set_action_name(Some("win.show-page"));
-    all.set_action_target_value(Some(&"actions".to_variant()));
-    all
+/// A pill chip: the icon and its name, centred.
+fn chip(icon: &str, label: &str) -> gtk::Button {
+    let content = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .build();
+    content.append(
+        &gtk::Image::builder()
+            .icon_name(icon)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    content.append(
+        &gtk::Label::builder()
+            .label(label)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["home-q-label"])
+            .build(),
+    );
+    let button = gtk::Button::builder()
+        .css_classes(["home-q"])
+        .child(&content)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
 }
 
 /// The small prompt Hand off shows with no open terminal: (heading, body,
@@ -230,27 +280,4 @@ pub(super) fn desktop_sends(packet: &str) -> bool {
         .outgoing_capabilities()
         .iter()
         .any(|capability| capability == packet)
-}
-
-/// Hides a quick tile's word (the kit builds icon plus label).
-fn icon_only(button: &gtk::Button) {
-    let mut stack = vec![button.clone().upcast::<gtk::Widget>()];
-    while let Some(widget) = stack.pop() {
-        if widget.has_css_class("dl-quick-label") {
-            widget.set_visible(false);
-        }
-        let mut child = widget.first_child();
-        while let Some(next) = child {
-            child = next.next_sibling();
-            stack.push(next);
-        }
-    }
-    button.add_css_class("dl-quick-icon");
-    // The tile's mark sits in the middle of its square.
-    if let Some(content) = button.child() {
-        content.set_valign(gtk::Align::Center);
-        if let Some(mark) = content.first_child() {
-            mark.set_valign(gtk::Align::Center);
-        }
-    }
 }

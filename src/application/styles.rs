@@ -13,7 +13,13 @@ use super::*;
 /// come from the token provider (`palette_css`, `APPLICATION + 1`, so it
 /// replaces `style.css`'s fallbacks) and the accent from the provider above
 /// the user's own (`accent_css`, `USER + 1`).
-pub(crate) const STYLESHEETS: &[&str] = &["style.css", "ui-kit.css", "files-ui.css", "wave-c.css"];
+pub(crate) const STYLESHEETS: &[&str] = &[
+    "style.css",
+    "ui-kit.css",
+    "files-ui.css",
+    "wave-c.css",
+    "home.css",
+];
 
 /// A token's colour in the current style, for widgets that draw themselves
 /// (the link glyph, the battery ring). Unknown names are opaque grey.

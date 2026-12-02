@@ -548,48 +548,6 @@ fn rubber_band(page: &gtk::Box) {
     page.add_controller(drag);
 }
 
-/// One recent Bucket item as Home's shelf shows it.
-pub(crate) struct RecentFile {
-    pub name: String,
-    pub subtitle: String,
-    pub dir: bool,
-    pub path: std::path::PathBuf,
-    /// Milliseconds since the epoch.
-    pub modified: i64,
-}
-
-/// The newest `count` top-level items of `device`'s Bucket (none when it is
-/// off), each with its name, "From ... · size" words and where it is.
-pub(super) fn recent_files(device: &DeviceView, count: usize) -> Option<Vec<RecentFile>> {
-    let view = bucket_of(&device.id).filter(|view| view.phase != Phase::Offered)?;
-    let mut recent: Vec<&Item> = view
-        .items
-        .iter()
-        .filter(|item| !item.path.contains('/'))
-        .collect();
-    recent.sort_by_key(|item| std::cmp::Reverse(item.mtime));
-    Some(
-        recent
-            .into_iter()
-            .take(count)
-            .map(|item| {
-                let from = tiles::from_words(item, device);
-                RecentFile {
-                    name: item.path.clone(),
-                    subtitle: if item.dir {
-                        format!("Folder · {from}")
-                    } else {
-                        format!("{from} · {}", crate::bucket_progress::size_words(item.size))
-                    },
-                    dir: item.dir,
-                    path: view.pair.root.join(&item.path),
-                    modified: item.mtime,
-                }
-            })
-            .collect(),
-    )
-}
-
 fn menu_item(label: &str) -> gtk::Button {
     let button = ui_kit::button(ButtonKind::Text, label, None);
     if let Some(label) = button.child().and_downcast::<gtk::Label>() {

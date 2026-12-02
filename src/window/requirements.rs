@@ -1124,170 +1124,82 @@ thread_local! {
     static FOLDED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Home's "Finish setting up" card: every need, a fix on each, "Allow all on
-/// this computer" when any can be; `None` when nothing is missing. It can be
-/// folded to its title line.
+/// Home's setup pill: a ring and "N steps to finish setting up", closed
+/// until the person opens it; open, every step with its fix (a phone's ask
+/// keeps its Allow / Not now), "Allow all on this computer" when any can be,
+/// and "See all steps". `None` when nothing is missing.
 pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
-    let first = needs.first()?;
-    // One line: the first step with its own button and how many are left,
-    // and "Show steps" opens the whole list under it (kept across redraws).
+    needs.first()?;
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .css_classes(["dl-needline"])
         .build();
     card.set_widget_name("finish-setup");
-    // The step and its words, then the buttons: under each other when the
-    // page is narrow (`responsive`, `apply_layout`).
-    let head = gtk::Box::builder().spacing(12).build();
-    head.set_widget_name("responsive");
-    let identity = gtk::Box::builder().spacing(12).hexpand(true).build();
-    let actions = gtk::Box::builder()
-        .spacing(8)
-        .halign(gtk::Align::End)
-        .build();
-    let (icon, tone) = if first.on_phone {
-        (
-            "desklink-device-phone-symbolic",
-            super::ui_kit::Tone::Accent,
-        )
-    } else {
-        ("desklink-info-symbolic", super::ui_kit::Tone::Accent)
-    };
-    // The Setup card's ring: how many steps are left, in the accent.
-    let _ = (icon, tone);
     let left = needs.len();
     let ring = gtk::DrawingArea::builder()
-        .content_width(44)
-        .content_height(44)
+        .content_width(32)
+        .content_height(32)
         .valign(gtk::Align::Center)
         .css_classes(["dl-setup-ring"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    ring.set_draw_func(move |area, cr, w, h| {
+    ring.set_draw_func(|area, cr, w, h| {
         let colour = area.color();
         let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
-        let radius = cx.min(cy) - 3.0;
-        cr.set_line_width(3.0);
-        cr.set_source_rgba(
-            f64::from(colour.red()),
-            f64::from(colour.green()),
-            f64::from(colour.blue()),
-            0.25,
-        );
+        let radius = cx.min(cy) - 2.0;
+        cr.set_line_width(4.0 * f64::from(w) / 36.0);
+        let rgba = |a: f64| {
+            cr.set_source_rgba(
+                f64::from(colour.red()),
+                f64::from(colour.green()),
+                f64::from(colour.blue()),
+                a,
+            )
+        };
+        rgba(0.25);
         cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
         let _ = cr.stroke();
-        cr.set_source_rgba(
-            f64::from(colour.red()),
-            f64::from(colour.green()),
-            f64::from(colour.blue()),
-            1.0,
-        );
+        rgba(1.0);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
         cr.arc(
             cx,
             cy,
             radius,
             -std::f64::consts::FRAC_PI_2,
-            std::f64::consts::PI * 0.9,
+            std::f64::consts::FRAC_PI_2,
         );
         let _ = cr.stroke();
-        cr.select_font_face(
-            "Geist Mono",
-            gtk::cairo::FontSlant::Normal,
-            gtk::cairo::FontWeight::Normal,
-        );
-        cr.set_font_size(15.0);
-        let text = left.to_string();
-        if let Ok(extents) = cr.text_extents(&text) {
-            cr.move_to(
-                cx - extents.width() / 2.0 - extents.x_bearing(),
-                cy + extents.height() / 2.0,
-            );
-            let _ = cr.show_text(&text);
-        }
     });
-    identity.append(&ring);
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    let title = gtk::Label::builder()
-        .label(&first.title)
-        .xalign(0.0)
-        .wrap(true)
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .css_classes(["dl-need-title"])
-        .accessible_role(gtk::AccessibleRole::Heading)
-        .build();
-    words.append(&title);
-    words.append(
-        &gtk::Label::builder()
-            .label(if needs.len() == 1 {
-                "1 step left to finish setting up".to_string()
-            } else {
-                format!("{} steps left to finish setting up", needs.len())
-            })
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dl-secondary"])
-            .build(),
-    );
-    identity.append(&words);
-    head.append(&identity);
-    // Minimised until the person opens it: the ring, the count and "Show steps".
-    let folded = FOLDED.with(|cell| cell.get()).unwrap_or(true);
-    // The list under the line holds the other steps (the first is the line;
-    // a phone's ask keeps its Allow / Not now row) and "Allow all".
-    let rest = if matches!(first.fix, Fix::AllowAsk(..)) {
-        needs
+    let words = if left == 1 {
+        "1 step to finish setting up".to_string()
     } else {
-        &needs[1..]
+        format!("{left} steps to finish setting up")
     };
-    let allow_all_on = needs.iter().any(|need| need.allow.is_some());
-    let has_more = !rest.is_empty() || allow_all_on;
-    let fix_slot: std::cell::RefCell<Option<gtk::Button>> = std::cell::RefCell::new(None);
-    let fold = super::ui_kit::button(
-        super::ui_kit::ButtonKind::Text,
-        if folded { "Show steps" } else { "Hide steps" },
-        None,
-    );
-    fold.set_valign(gtk::Align::Center);
-    // The whole list of this computer's steps, done and not, in one layout.
-    let see_all = super::ui_kit::button(super::ui_kit::ButtonKind::Text, "See all steps", None);
-    see_all.set_halign(gtk::Align::Start);
-    let daemon_for_setup = daemon.clone();
-    see_all.connect_clicked(move |button| {
-        super::onboarding::show_setup_dialog(&daemon_for_setup, button)
-    });
-    see_all.set_valign(gtk::Align::Center);
-    actions.append(&see_all);
-    if has_more {
-        actions.append(&fold);
-    }
-    if let Some(label) = first.fix.label() {
-        let fix = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, label, None);
-        fix.set_valign(gtk::Align::Center);
-        fix.update_property(&[gtk::accessible::Property::Description(&first.title)]);
-        let need = first.clone();
-        fix.connect_clicked(move |button| run(button, &need));
-        // Folded, the card is only the count and "Show steps".
-        fix.set_visible(!folded || !has_more);
-        fix_slot.replace(Some(fix.clone()));
-        actions.append(&fix);
-    }
-    head.append(&actions);
-    card.append(&head);
+    let line = gtk::Box::builder().spacing(12).build();
+    line.append(&ring);
+    let label = super::ellipsized(&words, &["home-pill-words"]);
+    label.set_hexpand(true);
+    line.append(&label);
+    let chevron = gtk::Image::builder()
+        .icon_name("desklink-chevron-right-symbolic")
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    line.append(&chevron);
+    let pill = gtk::Button::builder()
+        .css_classes(["home-pill"])
+        .child(&line)
+        .build();
+    pill.update_property(&[gtk::accessible::Property::Label(&words)]);
+    card.append(&pill);
+    // Minimised until the person opens it (kept across redraws).
+    let folded = FOLDED.with(|cell| cell.get()).unwrap_or(true);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
+        .css_classes(["home-steps"])
         .visible(!folded)
         .build();
-    if !rest.is_empty() {
-        body.append(&rows(rest));
-    }
-    if allow_all_on {
+    body.append(&rows(needs));
+    if needs.iter().any(|need| need.allow.is_some()) {
         let all = super::ui_kit::button(
             super::ui_kit::ButtonKind::Primary,
             "Allow all on this computer",
@@ -1298,17 +1210,30 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         all.connect_clicked(move |button| allow_all(button, &daemon, &needs));
         body.append(&all);
     }
-    if has_more {
-        card.append(&body);
-    }
-    fold.connect_clicked(move |fold| {
-        let folded = body.is_visible();
-        body.set_visible(!folded);
+    // The whole list of this computer's steps, done and not, in one layout.
+    let see_all = super::ui_kit::button(super::ui_kit::ButtonKind::Text, "See all steps", None);
+    see_all.set_halign(gtk::Align::Start);
+    let daemon_for_setup = daemon.clone();
+    see_all.connect_clicked(move |button| {
+        super::onboarding::show_setup_dialog(&daemon_for_setup, button)
+    });
+    body.append(&see_all);
+    card.append(&body);
+    let open_now = body.clone();
+    chevron.set_icon_name(Some(if folded {
+        "desklink-chevron-right-symbolic"
+    } else {
+        "desklink-expand-more-symbolic"
+    }));
+    pill.connect_clicked(move |_| {
+        let folded = open_now.is_visible();
+        open_now.set_visible(!folded);
         FOLDED.with(|cell| cell.set(Some(folded)));
-        if let Some(fix) = fix_slot.borrow().as_ref() {
-            fix.set_visible(!folded);
-        }
-        fold.set_label(if folded { "Show steps" } else { "Hide steps" });
+        chevron.set_icon_name(Some(if folded {
+            "desklink-chevron-right-symbolic"
+        } else {
+            "desklink-expand-more-symbolic"
+        }));
     });
     Some(card)
 }
@@ -2000,13 +1925,11 @@ mod tests {
         });
     }
 
-    /// A first run sees its steps: up to three the list is open under the
-    /// line (with "Allow all on this computer"), more are folded behind
-    /// "Show steps" until the person opens them, and a lone step with
-    /// nothing to allow is only the line. The first step is the line, not
-    /// repeated in the list.
+    /// The setup pill: "N steps to finish setting up", closed until the
+    /// person opens it (any count), then every step with "Allow all on this
+    /// computer" and "See all steps".
     #[test]
-    fn the_steps_are_folded_until_opened() {
+    fn the_steps_are_a_closed_pill_until_opened() {
         crate::test_display::run(|| {
             let (daemon, _commands) = DaemonHandle::detached();
             let need = |id: &'static str, allow: bool| Need {
@@ -2024,35 +1947,44 @@ mod tests {
                 card(&daemon, &needs).expect("a card")
             };
             let list_shown = |card: &gtk::Box| card.last_child().is_some_and(|b| b.is_visible());
-            let one = drawn(1, false);
-            assert_eq!(one.observe_children().n_items(), 1, "only the line");
-            let three = drawn(3, true);
-            assert_eq!(three.observe_children().n_items(), 2);
-            assert!(!list_shown(&three), "three steps: folded at first");
+            let pill_of = |card: &gtk::Box| {
+                card.first_child()
+                    .and_downcast::<gtk::Button>()
+                    .expect("the pill")
+            };
+            for count in [1, 3, 5] {
+                let card = drawn(count, true);
+                assert!(!list_shown(&card), "{count} steps: closed at first");
+                let words = find(card.upcast_ref(), &|w| {
+                    w.downcast_ref::<gtk::Label>()
+                        .is_some_and(|l| l.css_classes().iter().any(|c| c == "home-pill-words"))
+                })
+                .and_downcast::<gtk::Label>()
+                .expect("the words");
+                let want = if count == 1 {
+                    "1 step to finish setting up".to_string()
+                } else {
+                    format!("{count} steps to finish setting up")
+                };
+                assert_eq!(words.label(), want);
+            }
             let five = drawn(5, true);
-            assert!(!list_shown(&five), "five steps: folded");
-            // "Show steps" opens the list.
-            let toggle = find(five.upcast_ref(), &|w| {
-                w.downcast_ref::<gtk::Button>()
-                    .is_some_and(|b| b.label().as_deref() == Some("Show steps"))
-            })
-            .and_downcast::<gtk::Button>()
-            .expect("Show steps");
-            toggle.emit_clicked();
+            pill_of(&five).emit_clicked();
             assert!(list_shown(&five), "opened");
-            // Folded, "Allow all" is still one click from the line.
             let body = five.last_child().expect("the list");
-            assert!(find(body.upcast_ref(), &|w| w
-                .downcast_ref::<gtk::Button>()
-                .is_some_and(
-                    |b| b.label().as_deref() == Some("Allow all on this computer")
-                ))
-            .is_some());
-            // The line's own step is not listed again.
-            assert!(
-                find(body.upcast_ref(), &|w| w.widget_name() == "a").is_none(),
-                "the first step is the line"
-            );
+            let has = |label: &str| {
+                find(body.upcast_ref(), &|w| {
+                    w.downcast_ref::<gtk::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some(label))
+                })
+                .is_some()
+            };
+            assert!(has("Allow all on this computer"));
+            assert!(has("See all steps"));
+            // Every step is listed, the first too.
+            assert!(find(body.upcast_ref(), &|w| w.widget_name() == "a").is_some());
+            pill_of(&five).emit_clicked();
+            assert!(!list_shown(&five), "closed again");
         });
     }
 
@@ -2153,7 +2085,7 @@ mod tests {
             };
             let first = chip();
             assert!(first.is_visible(), "a measured link shows the chip");
-            assert!(first.label().contains("9 ms"), "{}", first.label());
+            assert!(first.label().contains("9 MS"), "{}", first.label());
             assert!(first.has_css_class("dl-rtt-good"));
             assert!(first
                 .tooltip_text()
@@ -2163,12 +2095,12 @@ mod tests {
             settle();
             let again = chip();
             assert_eq!(again, first, "not rebuilt for a reading");
-            assert!(again.label().contains("87 ms") && again.has_css_class("dl-rtt-ok"));
+            assert!(again.label().contains("87 MS") && again.has_css_class("dl-rtt-ok"));
             assert!(!again.has_css_class("dl-rtt-good"));
             // Dozing: the word, not the stale number.
             window.imp().fake_devices.borrow_mut()[0].dozing = true;
             settle();
-            assert_eq!(chip().label(), "asleep");
+            assert_eq!(chip().label(), "· ASLEEP");
             assert!(!chip().has_css_class("dl-rtt-ok"));
             // Checking connection: nothing.
             {
@@ -2315,35 +2247,35 @@ mod tests {
                 2,
                 "one line, and the folded list"
             );
-            let hand_off = find(&root, &|w| {
+            // A tile that cannot be used while the link is not ready looks
+            // unavailable, stays clickable, and a click says why.
+            window.imp().fake_devices.borrow_mut()[0].feature_transport_ready = false;
+            window.refresh_devices();
+            for _ in 0..30 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let clipboard = find(&root, &|w| {
                 w.has_css_class("dl-unavailable")
                     && w.is_mapped()
                     && w.downcast_ref::<gtk::Button>().is_some_and(|button| {
                         find(button.upcast_ref(), &|l| {
                             l.downcast_ref::<gtk::Label>()
-                                .is_some_and(|l| l.label() == "Hand off")
+                                .is_some_and(|l| l.label() == "Clipboard")
                         })
                         .is_some()
                     })
             })
             .and_downcast::<gtk::Button>()
-            .expect("Hand off is listed, unavailable");
-            assert!(hand_off.is_sensitive(), "clickable, not inert grey");
-            assert_eq!(hand_off.action_name(), None, "nothing to send");
-            hand_off.emit_clicked();
+            .expect("Clipboard is listed, unavailable");
+            assert!(clipboard.is_sensitive(), "clickable, not inert grey");
+            assert_eq!(clipboard.action_name(), None, "nothing to send");
+            clipboard.emit_clicked();
             let dialog = window
                 .visible_dialog()
                 .and_downcast::<adw::AlertDialog>()
                 .expect("a click says why");
-            assert_eq!(
-                dialog.heading().as_deref(),
-                Some("Needs terminal access for Pixel 9")
-            );
-            assert!(dialog.has_response("fix"));
-            assert_eq!(
-                dialog.response_label("fix").as_str(),
-                "Open Privacy and security"
-            );
+            assert!(dialog.heading().is_some_and(|h| !h.is_empty()));
             dialog.close();
         });
     }

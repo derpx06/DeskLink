@@ -44,6 +44,11 @@ fn main() {
 
     println!(
         "cargo:rerun-if-changed={}",
+        manifest_dir.join("src").join("home.css").display()
+    );
+
+    println!(
+        "cargo:rerun-if-changed={}",
         manifest_dir.join("src").join("icons").display()
     );
     println!(

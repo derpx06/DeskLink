@@ -603,57 +603,6 @@ impl DesklinkWindow {
         });
     }
 
-    /// Sets how many tiles the Home row holds from the page's width (the
-    /// page's margins off), now and once the layout has settled.
-    pub(super) fn apply_tile_columns(&self) {
-        let imp = self.imp();
-        for widget in named_widgets(imp.page_stack.upcast_ref(), "tile-row") {
-            // The width the row really has (one Home column of two on a big
-            // window), and how wide a tile is with its words on one line.
-            let width = widget
-                .parent()
-                .map(|column| column.width())
-                .unwrap_or_default();
-            if width <= 0 {
-                continue;
-            }
-            let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() else {
-                continue;
-            };
-            // All six on one line when their own widths fit (the buttons are
-            // not all the same width); else three, then two, by the widest.
-            let mut count = 0;
-            let mut child = widget.first_child();
-            while let Some(next) = child {
-                count += 1;
-                child = next.next_sibling();
-            }
-            flow.set_max_children_per_line(count.max(2));
-            let all = flow.measure(gtk::Orientation::Horizontal, -1).1;
-            let mut widest = 0;
-            let mut child = widget.first_child();
-            while let Some(next) = child {
-                widest = widest.max(next.measure(gtk::Orientation::Horizontal, -1).1);
-                child = next.next_sibling();
-            }
-            // In the three-column bento the card is taller than wide: three
-            // above two. Elsewhere the five sit in one row when they fit.
-            let bento = widget
-                .ancestor(gtk::Grid::static_type())
-                .is_some_and(|grid| grid.has_css_class("cols-12"));
-            let columns = if bento && width >= 330 {
-                3
-            } else if all <= width {
-                count.max(2)
-            } else {
-                overview::tile_columns(width, widest)
-            };
-            if flow.max_children_per_line() != columns {
-                flow.set_max_children_per_line(columns);
-            }
-        }
-    }
-
     /// Cards a line in a Files or Bucket grid: `normal`, or eight on a big
     /// window (a grid drawn while it is big starts so, not at the next resize).
     pub(super) fn card_columns(&self, normal: u32) -> u32 {
@@ -772,22 +721,6 @@ impl DesklinkWindow {
                 // Right-aligned beside the hero's name; under it when the
                 // hero stacks.
                 "hero-actions" => widget.set_halign(gtk::Align::Start),
-                // The device card: words and music side by side on a wide
-                // window, stacked otherwise (and when the text is large).
-                "device-layout" => {
-                    if let Some(card) = widget.downcast_ref::<gtk::Box>() {
-                        let side = overview::device_card_side_by_side(
-                            overview::content_width(self),
-                            compact,
-                            large,
-                        );
-                        card.set_orientation(if side {
-                            gtk::Orientation::Horizontal
-                        } else {
-                            gtk::Orientation::Vertical
-                        });
-                    }
-                }
                 // Notes: the list or the note, one at a time, when narrow;
                 // on a big window a wider list (the note keeps its measure).
                 "notes-split" => {
@@ -826,20 +759,6 @@ impl DesklinkWindow {
         if let Some(sidebar) = self.imp().sidebar.borrow().as_ref() {
             sidebar.set_rail(self, self.imp().rail.get());
         }
-        self.apply_tile_columns();
-        // Again on the next frames, once the new layout has its widths: when
-        // a breakpoint changes the columns, the width read now is the old one
-        // (an idle could still run before the new allocation).
-        let frames = std::cell::Cell::new(0);
-        self.add_tick_callback(move |window, _| {
-            window.apply_tile_columns();
-            frames.set(frames.get() + 1);
-            if frames.get() < 3 {
-                glib::ControlFlow::Continue
-            } else {
-                glib::ControlFlow::Break
-            }
-        });
     }
 
     /// Runs `refresh_devices` once the current handler has returned, e.g.

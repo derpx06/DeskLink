@@ -18,9 +18,7 @@ use adw::subclass::prelude::*;
 
 use super::requirements::{blocker, Feature, Need, PhoneFacts};
 use super::ui_kit::banner::{banner, BannerKind};
-use super::ui_kit::{
-    button, card as kit_card, icon_button as kit_icon_button, quick_tile, ButtonKind,
-};
+use super::ui_kit::{button, card as kit_card, icon_button as kit_icon_button, ButtonKind};
 use super::{
     can_send_feature, device_type_label, ellipsized, named_widgets, pick_and_send_files,
     session_summary, text, toast_from, wrapped, DesklinkWindow, QuickAction,
@@ -28,11 +26,12 @@ use super::{
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DesktopSession, DeviceStatus, DeviceView};
 use crate::device_links::packet::{
-    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_SHARE_REQUEST,
+    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST,
+    PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_SHARE_REQUEST,
 };
 use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;
-use crate::link_glyph::{battery_ring, LinkState, Presentation};
+use crate::link_glyph::{LinkState, Presentation};
 
 mod avatar;
 mod away;
@@ -52,24 +51,13 @@ use hero::*;
 use media::*;
 use tiles::*;
 
-/// Home's content width from which the device card puts the preview beside
-/// its words; narrower (or compact, or large text), the preview sits above.
-const DEVICE_CARD_SIDE_BY_SIDE: i32 = 520;
-
-/// Whether the device card is laid out preview-beside-words: when it has the
-/// page's width to itself (the two-column and narrower steps), not when it is
-/// one column of the three-column bento.
-pub(in crate::window) fn device_card_side_by_side(width: i32, compact: bool, large: bool) -> bool {
-    !compact && !large && (DEVICE_CARD_SIDE_BY_SIDE..studio::SIDE_FROM).contains(&width)
-}
-
 // The crate-facing surface (everything else stays inside).
 pub(crate) use links::link_to_send;
 
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use cards::preview_line;
 pub(super) use links::show_send_link_dialog;
-pub(super) use tiles::{hand_off, tile_columns};
+pub(super) use tiles::hand_off;
 
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
     let imp = win.imp();
@@ -152,7 +140,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(14)
-        .margin_top(16)
+        .margin_top(28)
         .margin_bottom(48)
         .css_classes(["overview-page"])
         .build();
@@ -184,24 +172,17 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {
             page.append(&reconnecting_row(device));
         }
-        // Studio: the hero (no box), then the dock and the shelves.
-        let wide = !imp.narrow.get()
-            && device_card_side_by_side(
-                balance::content_width(win),
-                imp.compact.get(),
-                super::refresh::large_text(),
-            );
-        let hero = hero(daemon, device, wide, balance::content_width(win));
-        hero.set_widget_name("home-w-device");
-        // What needs doing is one line (the first step, "N steps left", its
-        // button; the whole list opens under it), under the hero and Quick.
+        // The head (status, name), the hero beside Quick, the setup pill
+        // and the two cards: one grid.
+        let head = hero::head(daemon, device);
+        // What needs doing is one pill (collapsed; it opens the steps).
         // Away, nothing here can reach the phone: no steps.
         let setup = if away {
             None
         } else {
             super::requirements::card(daemon, &needs).map(|card| card.upcast::<gtk::Widget>())
         };
-        let shelves = studio::body(win, daemon, device, hero, setup);
+        let shelves = studio::body(win, daemon, device, head, setup);
         studio::relayout(
             &shelves,
             balance::content_width(win),
@@ -227,19 +208,11 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     show_round_trip(win, device);
 }
 
-/// What decides how Home is built for the window's size: whether the hero's
-/// drawing sits beside its words, the rows' columns and the hero's mode.
-/// Home is built again when it changes (the hero's own layout and the music
-/// strip are chosen when they are built).
+/// What decides how Home is built for the window's size: the columns.
 pub(in crate::window) fn arrangement_tag(win: &DesklinkWindow) -> String {
-    use adw::subclass::prelude::ObjectSubclassIsExt;
-    let imp = win.imp();
-    let (width, large) = (balance::content_width(win), super::refresh::large_text());
     format!(
-        "arr-{}-{}-{}",
-        u8::from(device_card_side_by_side(width, imp.compact.get(), large)),
-        studio::columns_for(width, 0, large),
-        dynamic::hero_mode(width, large) as u8
+        "arr-{}",
+        studio::columns_for(balance::content_width(win), 0, super::refresh::large_text())
     )
 }
 
@@ -373,10 +346,10 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
             let words = chip
                 .as_ref()
-                .map(|chip| chip.text.as_str())
+                .map(|chip| format!("· {}", chip.text.to_uppercase()))
                 .unwrap_or_default();
             if label.label() != words {
-                label.set_label(words);
+                label.set_label(&words);
             }
             // Set in place and only on change: the label is never rebuilt.
             for quality in crate::link_glyph::RttQuality::ALL {
@@ -398,19 +371,6 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
             }
             label.set_visible(chip.is_some());
         }
-    }
-}
-
-/// "charging", with the time to full when the phone knows it.
-fn charging_words(remaining_ms: Option<i64>) -> String {
-    match remaining_ms.map(|ms| (ms + 59_999) / 60_000) {
-        Some(minutes) if minutes > 0 && minutes < 60 => {
-            format!("charging, full in {minutes} min")
-        }
-        Some(minutes) if minutes >= 60 => {
-            format!("charging, full in {} h {} min", minutes / 60, minutes % 60)
-        }
-        _ => "charging".to_string(),
     }
 }
 

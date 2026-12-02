@@ -889,4 +889,3 @@ window.dl-player-window {
 .dl-palette > row:selected label, .dl-palette > row:selected .subtitle { color: @dl_on_accent_container; }
 .dl-palette-foot { font-family: "Geist Mono", monospace; font-size: 0.86em; }
 .dl-palette-foot label { font-family: "Geist Mono", monospace; }
-

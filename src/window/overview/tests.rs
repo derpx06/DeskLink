@@ -13,22 +13,6 @@ fn hand_off_with_no_terminal_offers_to_start_one() {
 }
 
 #[test]
-fn charging_says_when_the_phone_will_be_full() {
-    assert_eq!(charging_words(None), "charging");
-    assert_eq!(charging_words(Some(-1)), "charging");
-    assert_eq!(charging_words(Some(0)), "charging");
-    assert_eq!(
-        charging_words(Some(25 * 60_000)),
-        "charging, full in 25 min"
-    );
-    assert_eq!(charging_words(Some(30_000)), "charging, full in 1 min");
-    assert_eq!(
-        charging_words(Some(95 * 60_000)),
-        "charging, full in 1 h 35 min"
-    );
-}
-
-#[test]
 fn a_typed_link_gets_a_scheme_and_text_is_not_a_link() {
     assert_eq!(
         link_to_send("gnome.org/news").as_deref(),
@@ -89,16 +73,15 @@ fn only_web_addresses_and_site_names_become_links() {
     }
 }
 
-/// Five tiles in a row, then three above two, then two: from the width the row
-/// has and the width a tile needs.
+/// The italic words of the name: from the first word with a digit (the
+/// model), else the last word.
 #[test]
-fn the_tile_row_never_leaves_an_orphan() {
-    // Tiles of 140 px with 12 px gaps: five need 748, three 444.
-    assert_eq!(tile_columns(748, 140), 5);
-    assert_eq!(tile_columns(747, 140), 3);
-    assert_eq!(tile_columns(444, 140), 3);
-    assert_eq!(tile_columns(443, 140), 2);
-    assert_eq!(tile_columns(200, 140), 2, "two at least: the row wraps");
+fn the_name_puts_its_italic_on_the_model() {
+    assert_eq!(hero::title_words("realme 14 5G"), "realme |14 5G");
+    assert_eq!(hero::title_words("Xiaomi Pad 7"), "Xiaomi Pad |7");
+    assert_eq!(hero::title_words("Pixel"), "Pixel");
+    assert_eq!(hero::title_words("Aman's Phone"), "Aman's Phone");
+    assert_eq!(hero::title_words("7 Pro"), "7 Pro");
 }
 
 #[test]
@@ -197,7 +180,7 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         });
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
         let once = |device: &DeviceView| {
-            let band = hero(&daemon, device, false, 1200);
+            let band = hero::head(&daemon, device);
             let root = band.upcast_ref::<gtk::Widget>().clone();
             let (words, _) = words_and(&root, "");
             // The card's serif title (markup) says it; the mono line above is capitals.
@@ -245,7 +228,6 @@ fn an_away_tablet_says_so_once_and_nothing_reads_as_live() {
         assert!(words_and(&root, "dl-unavailable").1.is_empty());
         assert!(words_and(&root, "dl-stale").1.is_empty());
         assert_eq!(shape(&device), preview::Shape::Phone);
-        assert_eq!(named_widgets(&root, "device-preview").len(), 1);
     });
 }
 
@@ -359,10 +341,11 @@ fn track_times_read_as_clocks() {
     assert_eq!(clock(-5), "0:00");
 }
 
-/// The card shows the panel inside it (to the right when wide), and nothing
-/// when no player: it reflows without a gap. (Needs a display.)
+/// The Now playing card is its own slim card: none without a player, one
+/// with, carrying the title, who plays it, and the three buttons. (Needs a
+/// display.)
 #[test]
-fn the_device_card_holds_the_music_and_reflows_without_it() {
+fn the_now_playing_card_shows_only_while_the_phone_plays() {
     crate::test_display::run(|| {
         let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
         let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
@@ -371,37 +354,23 @@ fn the_device_card_holds_the_music_and_reflows_without_it() {
         device.connection_path = Some("lan".into());
         device.incoming_capabilities = vec![PACKET_TYPE_MPRIS_REQUEST.into()];
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
-        let silent = hero(&daemon, &device, true, 1200);
-        assert!(named_widgets(silent.upcast_ref(), "now-playing").is_empty());
-        // The preview and the identity; the music is the identity's last
-        // part, and with none there is nothing in its place.
-        assert_eq!(silent.observe_children().n_items(), 2);
-        let parts = |card: &gtk::Box| card.last_child().unwrap().observe_children().n_items();
-        let without = parts(&silent);
+        assert!(media::now_playing_card(&daemon, &device).is_none());
         device.media_status = Some(track("Kesariya", true));
-        let card = hero(&daemon, &device, true, 1200);
+        let card = media::now_playing_card(&daemon, &device).expect("the card");
+        assert_eq!(card.widget_name(), "home-w-media");
         let (words, _) = words_and(card.upcast_ref(), "");
         assert!(words.iter().any(|w| w == "Kesariya"), "{words:?}");
         assert!(words.iter().any(|w| w.starts_with("Arijit Singh")));
-        assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
+        // Previous, play and next.
         assert_eq!(
-            parts(&card),
-            without + 1,
-            "the music adds one strip, no gap"
+            words_and(card.upcast_ref(), "circular").1.len(),
+            3,
+            "three buttons"
         );
-        assert_eq!(
-            card.last_child()
-                .unwrap()
-                .last_child()
-                .unwrap()
-                .widget_name(),
-            "now-playing"
-        );
-        assert_eq!(card.orientation(), gtk::Orientation::Horizontal);
-        assert_eq!(
-            hero(&daemon, &device, false, 1200).orientation(),
-            gtk::Orientation::Vertical
-        );
+        // The head of Home no longer holds the player.
+        let head = hero::head(&daemon, &device);
+        assert!(named_widgets(head.upcast_ref(), "now-playing").is_empty());
+        assert!(named_widgets(head.upcast_ref(), "home-w-media").is_empty());
     });
 }
 
@@ -507,13 +476,6 @@ fn home_uses_a_big_window_and_fits_every_width() {
             );
             let (min, _, _, _) = grid.measure(gtk::Orientation::Horizontal, -1);
             assert!(min <= width, "{width} px: Home needs {min} px");
-            if let Some(tiles) = tiles.downcast_ref::<gtk::FlowBox>() {
-                let columns = tiles.max_children_per_line();
-                assert!(
-                    [5, 3, 2].contains(&columns),
-                    "{width} px: {columns} tiles a row"
-                );
-            }
         };
         for width in [360, 800, 1100] {
             let window = home_window("paired", width);
@@ -555,7 +517,6 @@ fn an_away_phone_gets_a_calm_home() {
         let window = home_window("unreachable", 1920);
         assert!(shown(&window, "tile-row").is_none(), "no tiles");
         assert!(shown(&window, "finish-setup").is_none(), "no setup steps");
-        assert!(shown(&window, "home-see-all").is_none(), "no See all link");
         assert_eq!(
             named_widgets(window.upcast_ref(), "hero-reconnect")
                 .iter()
@@ -568,7 +529,6 @@ fn an_away_phone_gets_a_calm_home() {
 
         let window = home_window("paired", 1920);
         assert!(shown(&window, "tile-row").is_some(), "back: the tiles");
-        assert!(shown(&window, "home-see-all").is_some(), "back: See all");
         assert!(
             shown(&window, "everything").is_none(),
             "the feature list is the All actions page's now"
@@ -598,22 +558,6 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
         let dpi = settings.gtk_xft_dpi();
         settings.set_gtk_xft_dpi((96.0 * 1024.0 * 0.75) as i32);
         let window = home_window("paired", 1280);
-        let tiles_fit = |window: &super::super::DesklinkWindow| {
-            let tiles = shown(window, "tile-row")
-                .and_downcast::<gtk::FlowBox>()
-                .expect("the tile row");
-            let column = tiles.parent().expect("its column").width();
-            // The widest tile decides (the dock's labels differ in length).
-            let tile = std::iter::successors(tiles.first_child(), |c| c.next_sibling())
-                .map(|child| child.measure(gtk::Orientation::Horizontal, -1).1)
-                .max()
-                .unwrap();
-            assert_eq!(
-                tiles.max_children_per_line(),
-                tile_columns(column, tile),
-                "columns from the width the row has now ({column} px)"
-            );
-        };
         // The grid's columns follow the page's width as it is now.
         let columns = |window: &super::super::DesklinkWindow| {
             let grid = shown(window, "home-studio").expect("the grid");
@@ -636,7 +580,6 @@ fn home_crosses_the_breakpoint_when_the_window_is_resized() {
                 )),
                 "{width} px"
             );
-            tiles_fit(&window);
         }
         window.close();
         settings.set_gtk_xft_dpi(dpi);
@@ -669,7 +612,6 @@ fn a_phone_the_ladder_gave_up_on_is_away_too() {
         });
         assert!(shown(&window, "tile-row").is_none(), "no tiles");
         assert!(shown(&window, "finish-setup").is_none(), "no setup steps");
-        assert!(shown(&window, "home-see-all").is_none(), "no See all link");
         assert!(shown(&window, "hero-actions").is_none(), "no greyed Send");
         window.close();
 
@@ -951,7 +893,6 @@ fn the_notes_card_lists_notes_and_opens_a_new_one_in_the_editor() {
         // Away: still readable and New note still works (desk data); the
         // card says it syncs when the phone is back.
         let window = home_window("unreachable", 1920);
-        assert!(shown(&window, "home-new-note").is_some());
         assert!(
             all_words(&window)
                 .iter()
@@ -962,12 +903,11 @@ fn the_notes_card_lists_notes_and_opens_a_new_one_in_the_editor() {
     });
 }
 
-/// A populated wide Home (Studio): twelve columns, the hero with the
-/// notifications beside it, the dock, Recent files and Notes side by side
-/// (7 + 5 of twelve, one height), then Terminals across the bottom; every
-/// card exactly once. (Needs a display.)
+/// A populated wide Home (canvas): the head, the hero (1 of 3) beside the
+/// Quick panel (2 of 3), the setup pill, then Notifications and Notes side
+/// by side; every card exactly once. (Needs a display.)
 #[test]
-fn the_wide_home_has_the_studio_rows_with_every_card_once() {
+fn the_wide_home_has_the_canvas_rows_with_every_card_once() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     let _shelf = fresh_notes();
     for body in [
@@ -989,14 +929,12 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
             let root = shown(&window, "home-studio")
                 .and_downcast::<gtk::Grid>()
                 .expect("Home's body");
-            // The test display is 1280 px, under the 1100 px page the twelve
-            // columns want: placed for the width asked for.
             studio::relayout(&root, width, false);
             spin();
             spin();
-            assert!(root.has_css_class("cols-12"), "{width}: twelve columns");
+            assert!(root.has_css_class("cols-12"), "{width}: wide");
             let all = named_widgets(window.upcast_ref(), "");
-            for card in ["notifications", "files", "notes", "terminals"] {
+            for card in ["notifications", "notes"] {
                 let class = format!("home-card-{card}");
                 assert_eq!(
                     all.iter().filter(|w| w.has_css_class(&class)).count(),
@@ -1004,26 +942,34 @@ fn the_wide_home_has_the_studio_rows_with_every_card_once() {
                     "{width}: the {card} card is there once"
                 );
             }
-            // The bento: hero 13, Quick 20; Notifications 13, files 10, notes 10.
+            // No device card, no files or terminals shelf any more.
+            for gone in ["home-w-files", "home-w-terminals", "device-preview"] {
+                assert!(shown(&window, gone).is_none(), "{width}: {gone}");
+            }
+            // Six units: hero 2, Quick 4; the two cards 3 and 3.
             let at = |name: &str| {
                 let cell = shown(&window, name).expect(name);
                 let (column, row, span, _) = root.query_child(&cell);
                 (column, row, span)
             };
-            assert_eq!(at("home-w-device"), (0, 0, 13), "{width}");
-            assert_eq!(at("home-w-quick"), (13, 0, 20), "{width}");
-            assert_eq!(at("home-w-notifications").2, 13, "{width}");
-            assert_eq!(at("home-w-files").0, 13, "{width}");
-            assert_eq!(at("home-w-notes").0, 23, "{width}");
+            let (head, hero, quick) = (at("home-w-head"), at("home-w-device"), at("home-w-quick"));
+            assert_eq!(head, (0, 0, 6), "{width}");
+            assert_eq!((hero.0, hero.2), (0, 2), "{width}");
+            assert_eq!((quick.0, quick.2, quick.1), (2, 4, hero.1), "{width}");
+            let (notifs, notes) = (at("home-w-notifications"), at("home-w-notes"));
+            assert_eq!((notifs.0, notifs.2, notes.0, notes.2), (0, 3, 3, 3));
+            assert_eq!(notifs.1, notes.1, "{width}: one row");
             window.close();
         }
     });
 }
 
-/// Under the width of three columns the Quick card is stacked under the hero;
-/// from it, beside the hero in the same row. (Needs a display.)
+/// Under the width the bento wants the Quick panel is stacked under the
+/// hero; from it, beside it in the same row; under the cards' width
+/// everything is one column, and Home never needs more than its window.
+/// (Needs a display.)
 #[test]
-fn the_quick_card_sits_beside_the_hero_only_in_the_wide_bento() {
+fn the_bento_reflows_with_the_width_and_never_overflows() {
     use adw::subclass::prelude::ObjectSubclassIsExt;
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
@@ -1037,17 +983,60 @@ fn the_quick_card_sits_beside_the_hero_only_in_the_wide_bento() {
         let root = shown(&window, "home-studio")
             .and_downcast::<gtk::Grid>()
             .expect("Home's body");
-        let quick = |root: &gtk::Grid| {
-            let cell = shown(&window, "home-w-quick").expect("the Quick card");
-            let (column, row, _, _) = root.query_child(&cell);
-            (column, row)
+        let place = |name: &str| {
+            let cell = shown(&window, name).expect(name);
+            let (column, row, span, _) = root.query_child(&cell);
+            (column, row, span)
         };
-        studio::relayout(&root, 900, false);
+        studio::relayout(&root, 700, false);
         spin();
-        assert_eq!(quick(&root), (0, 1), "stacked under the hero");
+        let (hero, quick) = (place("home-w-device"), place("home-w-quick"));
+        assert_eq!((quick.0, quick.2), (0, 6), "stacked, full width");
+        assert_eq!(quick.1, hero.1 + 1, "under the hero");
+        assert_eq!(place("home-w-notifications").2, 3, "cards still two");
         studio::relayout(&root, 1440, false);
         spin();
-        assert_eq!(quick(&root), (13, 0), "beside the hero");
+        assert_eq!(place("home-w-quick").1, place("home-w-device").1);
+        studio::relayout(&root, 500, false);
+        spin();
+        assert_eq!(place("home-w-notes").2, 6, "one column");
+        assert_ne!(place("home-w-notes").1, place("home-w-notifications").1);
+        let (min, _, _, _) = root.measure(gtk::Orientation::Horizontal, -1);
+        assert!(min <= 500, "Home needs {min} px at 500");
+        window.close();
+    });
+}
+
+/// Quick: the drop strip is always first, and the chips are the actions the
+/// phone can take, each a chip sharing the row.
+/// (Needs a display.)
+#[test]
+fn quick_has_the_drop_strip_and_one_chip_per_supported_action() {
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1280);
+        spin();
+        let panel = shown(&window, "tile-row").expect("the Quick body");
+        let strip = shown(&window, "home-q-send").expect("the drop strip");
+        assert!(strip.is_ancestor(&panel));
+        let chips = shown(&window, "home-q-chips").expect("the chips");
+        let labels: Vec<String> = std::iter::successors(chips.first_child(), |c| c.next_sibling())
+            .filter_map(|c| c.downcast::<gtk::Button>().ok())
+            .filter_map(|b| b.child())
+            .flat_map(|content| {
+                std::iter::successors(content.first_child(), |c| c.next_sibling())
+                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+                    .map(|l| l.label().to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(
+            ["Clipboard", "Photo", "Ring", "Lock"]
+                .iter()
+                .all(|name| labels.iter().any(|l| l == name)),
+            "{labels:?}"
+        );
+        // No device card, no Quiet, no Music.
+        assert!(!labels.iter().any(|l| l == "Quiet" || l == "Music"));
         window.close();
     });
 }
@@ -1542,52 +1531,6 @@ fn the_phone_screen_window_has_no_page_search_accelerator() {
     });
 }
 
-fn buttons_labelled(root: &gtk::Widget, label: &str, out: &mut Vec<gtk::Button>) {
-    if let Some(button) = root.downcast_ref::<gtk::Button>() {
-        if label.is_empty() || button.label().as_deref() == Some(label) {
-            out.push(button.clone());
-        }
-    }
-    let mut child = root.first_child();
-    while let Some(c) = child {
-        buttons_labelled(&c, label, out);
-        child = c.next_sibling();
-    }
-}
-
-/// The Terminals widget has "View all" in its head like Notes and
-/// Notifications, opening the Terminals page, and "New terminal" under its
-/// preview. The card exists only for a trusted phone (`overview::build`), so
-/// the link has no state of its own.
-#[test]
-fn the_terminals_card_has_a_view_all_link_to_the_terminals_page() {
-    crate::test_display::run(|| {
-        let window = home_window("paired", 1920);
-        let card = shown(&window, "home-card-terminals")
-            .or_else(|| {
-                named_widgets(window.upcast_ref(), "")
-                    .into_iter()
-                    .find(|w| w.has_css_class("home-card-terminals"))
-            })
-            .expect("the Terminals card");
-        let mut links = Vec::new();
-        buttons_labelled(&card, "View all", &mut links);
-        assert_eq!(links.len(), 1, "one View all");
-        assert_eq!(
-            links[0]
-                .action_target_value()
-                .and_then(|v| v.get::<String>()),
-            Some("terminals".to_string())
-        );
-        assert_eq!(links[0].action_name().as_deref(), Some("win.show-page"));
-        let mut new = Vec::new();
-        buttons_labelled(&card, "", &mut new);
-        new.retain(|b| b.action_name().as_deref() == Some("win.new-terminal"));
-        assert_eq!(new.len(), 1);
-        window.close();
-    });
-}
-
 #[test]
 fn the_track_line_names_the_artist_and_the_app() {
     let mut media = track("", true);
@@ -1603,45 +1546,4 @@ fn the_track_line_names_the_artist_and_the_app() {
         "Pixel 9",
         "no app: the device"
     );
-}
-
-/// The owner's music never showed on Home: the phone sends no player at all
-/// until its Music controls are turned on (off by default there, and they need
-/// notification access), and the card said nothing about it. Now the card
-/// says it, once, with the ask; and with the music on and playing, the strip
-/// is there and the line is not. (Needs a display.)
-#[test]
-fn the_card_says_when_the_phone_has_its_music_controls_off() {
-    crate::test_display::run(|| {
-        let info = crate::device_links::device_info::DeviceInfo::local(
-            "music-off-phone".into(),
-            "Pixel".into(),
-        );
-        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
-        device.status = DeviceStatus::Paired;
-        device.feature_transport_ready = true;
-        device.connection_path = Some("lan".into());
-        let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
-        let report = |media: bool| {
-            let mut packet = crate::device_links::packet::NetworkPacket::new(
-                crate::device_links::packet::PACKET_TYPE_SETTINGS,
-            );
-            packet.set("features", serde_json::json!({ "media": media }));
-            packet.set("prompts", "on");
-            crate::device_links::asks::on_phone_report(&device.id, &packet);
-        };
-        report(false);
-        let card = hero(&daemon, &device, true, 1200);
-        assert_eq!(
-            named_widgets(card.upcast_ref(), "device-media-off").len(),
-            1,
-            "off on the device: the card says so"
-        );
-        assert!(named_widgets(card.upcast_ref(), "now-playing").is_empty());
-        report(true);
-        device.media_status = Some(track("Kesariya", true));
-        let card = hero(&daemon, &device, true, 1200);
-        assert!(named_widgets(card.upcast_ref(), "device-media-off").is_empty());
-        assert_eq!(named_widgets(card.upcast_ref(), "now-playing").len(), 1);
-    });
 }
