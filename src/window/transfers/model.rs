@@ -122,6 +122,17 @@ fn class_of(name: &str) -> Class {
     }
 }
 
+/// The picture's tone on a card with no preview (`dl-ft-*` in files-ui.css).
+pub(in crate::window) fn tone_class(name: &str) -> &'static str {
+    match class_of(name) {
+        Class::Image => "dl-ft-image",
+        Class::Video => "dl-ft-video",
+        Class::Pdf => "dl-ft-pdf",
+        Class::Archive => "dl-ft-archive",
+        Class::Audio | Class::Document | Class::Other => "dl-ft-other",
+    }
+}
+
 /// The kit glyph for a file of this name.
 pub(in crate::window) fn glyph_for(name: &str) -> &'static str {
     match class_of(name) {
@@ -227,6 +238,18 @@ pub(in crate::window) fn when_words(now: &glib::DateTime, when: &glib::DateTime)
         near
     } else {
         format!("{day} {near}")
+    }
+}
+
+/// [`when_words`] for a card, which has no room for a clock time past today:
+/// "12 min ago", "Yesterday", "Friday".
+pub(in crate::window) fn when_short(now: &glib::DateTime, when: &glib::DateTime) -> String {
+    if now.difference(when).as_seconds() < 4 * 3600 {
+        return crate::window::history::time_label(now, when);
+    }
+    match crate::window::history::day_label(now, when) {
+        day if day == "Today" => crate::window::history::time_label(now, when),
+        day => day,
     }
 }
 

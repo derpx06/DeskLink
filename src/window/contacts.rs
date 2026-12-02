@@ -864,23 +864,28 @@ fn pick_a_contact() -> gtk::Widget {
     empty.root.upcast()
 }
 
-/// A heading and flat rows: "Phone", "Email", "Note".
-fn group(title: &str, rows: &[&adw::ActionRow]) -> gtk::Box {
+/// The canvas's fields card: one boxed list, a label at the start of each
+/// row and its value, in mono, at the end.
+fn fields_card(rows: &[&adw::ActionRow]) -> gtk::ListBox {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["dl-row-group", "dl-flat"])
+        .css_classes(["dl-row-group", "dl-flat", "dl-contact-fields"])
         .build();
     for row in rows {
         row.set_activatable(false);
         list.append(*row);
     }
-    let group = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .build();
-    group.append(&ui_kit::section_header(title));
-    group.append(&list);
-    group
+    list
+}
+
+/// A row's value: mono, selectable, at the end of the row.
+fn field_value(value: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(value)
+        .selectable(true)
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-contact-value"])
+        .build()
 }
 
 /// The contact's card: photo, name, Call on phone, Message and Copy for its
@@ -966,6 +971,7 @@ fn show_details(
             .selection_mode(gtk::SelectionMode::None)
             .min_children_per_line(1)
             .max_children_per_line(3)
+            .homogeneous(false)
             .column_spacing(8)
             .row_spacing(8)
             .halign(gtk::Align::Start)
@@ -980,13 +986,10 @@ fn show_details(
         let message = ui_kit::button(ButtonKind::Tonal, "Message", Some("desklink-chat-symbolic"));
         message.set_sensitive(can_call);
         message.connect_clicked(message_on_phone(first.number.clone()));
-        let copy = ui_kit::button(
-            ButtonKind::Tonal,
-            "Copy",
-            Some("desklink-content-copy-symbolic"),
-        );
+        // The canvas has two buttons; the copy is a round one beside them.
+        let copy = ui_kit::icon_button("desklink-content-copy-symbolic", "Copy number");
+        copy.set_valign(gtk::Align::Center);
         copy.update_property(&[gtk::accessible::Property::Label("Copy number")]);
-        copy.set_tooltip_text(Some("Copy number"));
         let number = first.number.clone();
         copy.connect_clicked(move |button| {
             button.clipboard().set_text(&number);
@@ -1011,71 +1014,58 @@ fn show_details(
             content.append(&reason);
         }
     }
-    if !contact.phones.is_empty() {
-        let several = contact.phones.len() > 1;
-        let rows: Vec<adw::ActionRow> = contact
-            .phones
-            .iter()
-            .map(|phone| {
-                // "property": the kind small above, the number as the value.
-                let row = adw::ActionRow::builder()
-                    .title(if phone.kind.is_empty() {
-                        "Phone"
-                    } else {
-                        phone.kind.as_str()
-                    })
-                    .subtitle(&phone.number)
-                    .use_markup(false)
-                    .subtitle_selectable(true)
-                    .build();
-                row.add_css_class("property");
-                // With several numbers each has its own three; with one they
-                // are the buttons above.
-                if several {
-                    let call = ui_kit::icon_button("desklink-call-symbolic", "Call");
-                    call.set_valign(gtk::Align::Center);
-                    call.set_sensitive(can_call);
-                    call.update_property(&[gtk::accessible::Property::Label(&format!(
-                        "Call {}",
-                        phone.number
-                    ))]);
-                    call.connect_clicked(call_on_phone(phone.number.clone()));
-                    let message =
-                        ui_kit::icon_button("desklink-chat-symbolic", "Message on the phone");
-                    message.set_valign(gtk::Align::Center);
-                    message.set_sensitive(can_call);
-                    message.update_property(&[gtk::accessible::Property::Label(&format!(
-                        "Message {} on the phone",
-                        phone.number
-                    ))]);
-                    message.connect_clicked(message_on_phone(phone.number.clone()));
-                    if !can_call {
-                        call.set_tooltip_text(Some(&why));
-                        message.set_tooltip_text(Some(&why));
-                    }
-                    row.add_suffix(&call);
-                    row.add_suffix(&message);
-                    row.add_suffix(&copy_button(phone.number.clone(), "number"));
-                }
-                row
+    let mut fields: Vec<adw::ActionRow> = Vec::new();
+    let several = contact.phones.len() > 1;
+    for phone in &contact.phones {
+        let row = adw::ActionRow::builder()
+            .title(if phone.kind.is_empty() {
+                "Phone"
+            } else {
+                phone.kind.as_str()
             })
-            .collect();
-        content.append(&group("Phone", &rows.iter().collect::<Vec<_>>()));
+            .use_markup(false)
+            .build();
+        row.add_suffix(&field_value(&phone.number));
+        // With several numbers each has its own three; with one they are the
+        // buttons above.
+        if several {
+            let call = ui_kit::icon_button("desklink-call-symbolic", "Call");
+            call.set_valign(gtk::Align::Center);
+            call.set_sensitive(can_call);
+            call.update_property(&[gtk::accessible::Property::Label(&format!(
+                "Call {}",
+                phone.number
+            ))]);
+            call.connect_clicked(call_on_phone(phone.number.clone()));
+            let message = ui_kit::icon_button("desklink-chat-symbolic", "Message on the phone");
+            message.set_valign(gtk::Align::Center);
+            message.set_sensitive(can_call);
+            message.update_property(&[gtk::accessible::Property::Label(&format!(
+                "Message {} on the phone",
+                phone.number
+            ))]);
+            message.connect_clicked(message_on_phone(phone.number.clone()));
+            if !can_call {
+                call.set_tooltip_text(Some(&why));
+                message.set_tooltip_text(Some(&why));
+            }
+            row.add_suffix(&call);
+            row.add_suffix(&message);
+            row.add_suffix(&copy_button(phone.number.clone(), "number"));
+        }
+        fields.push(row);
     }
-    if !contact.emails.is_empty() {
-        let rows: Vec<adw::ActionRow> = contact
-            .emails
-            .iter()
-            .map(|email| {
-                let row = adw::ActionRow::builder()
-                    .title(email)
-                    .use_markup(false)
-                    .build();
-                row.add_suffix(&copy_button(email.clone(), "address"));
-                row
-            })
-            .collect();
-        content.append(&group("Email", &rows.iter().collect::<Vec<_>>()));
+    for email in &contact.emails {
+        let row = adw::ActionRow::builder()
+            .title("Email")
+            .use_markup(false)
+            .build();
+        row.add_suffix(&field_value(email));
+        row.add_suffix(&copy_button(email.clone(), "address"));
+        fields.push(row);
+    }
+    if !fields.is_empty() {
+        content.append(&fields_card(&fields.iter().collect::<Vec<_>>()));
     }
     if let Some(note) = &contact.note {
         let label = text(note, &[]);
@@ -1229,7 +1219,7 @@ mod tests {
             let one = contacts::parse_vcard("u", "FN:Mara Lindqvist\nTEL:+46 70 123").unwrap();
             let pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
             show_details(&window, "d", true, "Pixel 9", &one, &pane);
-            assert_eq!(labels(&pane), ["Call on phone", "Copy", "Message"]);
+            assert_eq!(labels(&pane), ["Call on phone", "Copy number", "Message"]);
             let two =
                 contacts::parse_vcard("u", "FN:Mara\nTEL:+46 70 123\nTEL;TYPE=WORK:08-123 456")
                     .unwrap();
@@ -1240,7 +1230,7 @@ mod tests {
                     "Call",
                     "Call",
                     "Call on phone",
-                    "Copy",
+                    "Copy number",
                     "Copy number",
                     "Copy number",
                     "Message",

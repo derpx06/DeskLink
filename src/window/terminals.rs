@@ -314,7 +314,8 @@ impl Page {
             .spacing(12)
             .margin_top(8)
             .margin_bottom(28)
-            .css_classes(["page-margins"])
+            .margin_start(8)
+            .margin_end(8)
             .build();
         page.append(&access.root);
         page.append(&tools);
@@ -1023,10 +1024,9 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
     // The sessions as tabs (the canvas): a dot, the name; the open one chosen.
     let tabs = gtk::Box::builder()
         .spacing(8)
-        .margin_start(16)
         .margin_end(16)
         .margin_bottom(12)
-        .css_classes(["dl-term-tabs"])
+        .css_classes(["dl-term-tabs", "dl-term-edge"])
         .build();
     screen.append(&tabs);
 
@@ -1105,16 +1105,16 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         .build();
     // One line on a wide window; the name over the actions otherwise (the side
     // panel takes a share of a mid one).
+    bar.set_widget_name("term-bar");
     bar.append(&left);
     bar.append(&actions);
     let frame = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .vexpand(true)
         .hexpand(true)
-        .margin_start(16)
         .margin_end(16)
         .margin_bottom(16)
-        .css_classes(["dl-term-frame"])
+        .css_classes(["dl-term-frame", "dl-term-edge"])
         .build();
     // Inside the dark panel: its bar over the screen, the foot under it.
     frame.append(&bar);
@@ -1280,22 +1280,19 @@ fn size_words(info: &SessionInfo, known: &[(String, String)]) -> String {
 /// The panel's foot: who shares the terminal and who holds its size.
 fn fill_foot(parts: &Detail, device: &DeviceView, info: &SessionInfo, attached: &[String]) {
     let shared = attached.contains(&device.id);
-    parts.note.set_label(
-        &if shared {
-            format!(
-                "Shared with {} \u{b7} {}",
-                device.name,
-                if info.phone_size {
-                    "phone holds the size"
-                } else {
-                    "this computer holds the size"
-                }
-            )
-        } else {
-            "Only on this computer".to_string()
-        }
-        .to_uppercase(),
-    );
+    parts.note.set_label(&if shared {
+        format!(
+            "Shared with {} \u{b7} {}",
+            device.name,
+            if info.phone_size {
+                "phone holds the size"
+            } else {
+                "this computer holds the size"
+            }
+        )
+    } else {
+        "Only on this computer".to_string()
+    });
     parts.dot.set_css_classes(if shared {
         &["dl-dot", "ok"]
     } else {

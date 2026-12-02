@@ -258,6 +258,15 @@ fn tool_toggle(icon: &str, name: &str) -> gtk::ToggleButton {
     button
 }
 
+/// Where the last word of a title starts (a byte index), when there is more
+/// than one word.
+fn last_word_start(title: &str) -> Option<usize> {
+    let title = title.trim_end();
+    let at = title.rfind(char::is_whitespace)?;
+    let space = title[at..].chars().next().map_or(1, char::len_utf8);
+    (at + space < title.len()).then_some(at + space)
+}
+
 fn probe(class: &str) -> gtk::Label {
     gtk::Label::builder()
         .css_classes(["dl-md-probe", class])
@@ -419,7 +428,7 @@ impl Editor {
             .left_margin(20)
             .right_margin(20)
             .top_margin(8)
-            .bottom_margin(48)
+            .bottom_margin(96)
             .pixels_below_lines(3)
             .vexpand(true)
             .css_classes(["note-body"])
@@ -545,7 +554,6 @@ impl Editor {
         title_row.append(&icon_label);
         title_row.append(&title);
         top.append(&trash_bar);
-        top.append(&toolbar);
         top.append(&find_bar);
         top.append(&title_row);
         top.append(&meta_count);
@@ -566,7 +574,17 @@ impl Editor {
         column.append(&head);
         column.append(&cover);
         column.append(&clamp);
-        column.append(&edit_scroll);
+        // The formatting bar floats over the foot of the text, as the canvas has it.
+        let edit_area = gtk::Overlay::builder()
+            .child(&edit_scroll)
+            .vexpand(true)
+            .build();
+        toolbar.set_valign(gtk::Align::End);
+        toolbar.set_margin_bottom(24);
+        toolbar.set_margin_start(8);
+        toolbar.set_margin_end(8);
+        edit_area.add_overlay(&toolbar);
+        column.append(&edit_area);
         column.append(&probes);
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.append(&column);
@@ -685,6 +703,31 @@ impl Editor {
         }
     }
 
+    /// The title's last word in italics and the accent, as the canvas draws
+    /// a hero line (a one-word title stays plain).
+    fn style_title(&self) {
+        use gtk::pango;
+        let text = self.title.text();
+        let list = pango::AttrList::new();
+        if let Some(at) = last_word_start(&text) {
+            let mut italic = pango::AttrInt::new_style(pango::Style::Italic);
+            italic.set_start_index(at as u32);
+            list.insert(italic);
+            let accent = self.look.borrow().accent;
+            if accent.alpha() > 0.0 {
+                let channel = |value: f32| (value * 65535.0) as u16;
+                let mut colour = pango::AttrColor::new_foreground(
+                    channel(accent.red()),
+                    channel(accent.green()),
+                    channel(accent.blue()),
+                );
+                colour.set_start_index(at as u32);
+                list.insert(colour);
+            }
+        }
+        self.title.set_attributes(&list);
+    }
+
     fn read_look(&self) {
         let find = |class: &str| -> gdk::RGBA {
             let mut found = None;
@@ -712,6 +755,7 @@ impl Editor {
             colours: md::COLOURS.map(|name| find(&format!("dl-md-p-c-{name}"))),
         };
         self.look.replace(look);
+        self.style_title();
         self.ensure_tags(&self.body.buffer(), self.side.get());
     }
 
@@ -1054,6 +1098,7 @@ impl Editor {
         let weak = Rc::downgrade(self);
         self.title.connect_changed(move |_| {
             if let Some(editor) = weak.upgrade() {
+                editor.style_title();
                 editor.schedule_save();
             }
         });
@@ -2450,6 +2495,19 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The title's accent word is its last: none for one word, and it
+    /// survives trailing spaces and multi-byte letters.
+    #[test]
+    fn the_last_word_of_a_title_is_found() {
+        assert_eq!(last_word_start("Meeting 2026-11-20"), Some(8));
+        assert_eq!(last_word_start("Meeting"), None);
+        assert_eq!(last_word_start(""), None);
+        assert_eq!(last_word_start("Ideas  "), None);
+        assert_eq!(last_word_start("A calmer way "), Some(9));
+        assert_eq!(&"Åsa räv"["Åsa räv".len() - "räv".len()..], "räv");
+        assert_eq!(last_word_start("Åsa räv"), Some("Åsa ".len()));
+    }
 
     fn note(body: &str) -> Note {
         serde_json::from_value(serde_json::json!({

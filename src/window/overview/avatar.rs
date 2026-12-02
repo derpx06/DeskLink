@@ -9,7 +9,7 @@ use crate::device_links::device::DeviceNotification;
 
 /// The palette slot (0..6) of an app: a hash of its name, case folded, so it
 /// never changes between runs, windows or builds.
-pub(super) fn palette_slot(app: &str) -> usize {
+pub(in crate::window) fn palette_slot(app: &str) -> usize {
     // FNV-1a, 32 bit.
     let hash = app
         .trim()

@@ -161,7 +161,6 @@ impl Page {
             "Dismiss the notifications shown here, here and on the device",
         ));
         // "FROM REALME 14 5G · 5 NEW", in mono, at the start of the line.
-        count.set_halign(gtk::Align::Start);
         count.set_valign(gtk::Align::Center);
         count.set_xalign(0.0);
         count.set_css_classes(&["dl-micro"]);
@@ -906,7 +905,10 @@ pub(super) fn app_square(notification: &DeviceNotification) -> gtk::Widget {
                 .width_request(38)
                 .height_request(38)
                 .halign(gtk::Align::Start)
-                .css_classes(["dl-app-tile"])
+                .css_classes([
+                    "dl-app-tile".to_string(),
+                    format!("home-av-{}", super::overview::avatar::palette_slot(who)),
+                ])
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build();
             tile.upcast()
