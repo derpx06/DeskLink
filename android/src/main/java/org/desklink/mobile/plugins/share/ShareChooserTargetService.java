@@ -30,7 +30,7 @@ public class ShareChooserTargetService extends ChooserTargetService {
             if (d.isReachable() && d.isPaired()) {
                 
                 final String targetName = d.getName();
-                final Icon targetIcon = Icon.createWithResource(this, R.drawable.desklink_mark);
+                final Icon targetIcon = Icon.createWithResource(this, R.drawable.app_icon_color_round);
                 final float targetRanking = 1;
                 final ComponentName targetComponentName = new ComponentName(getPackageName(),
                         ShareActivity.class.getCanonicalName());

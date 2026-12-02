@@ -2,7 +2,7 @@
 <!-- Quick actions. The widget picker's picture before Android 12 (12+ draws the layout itself): the DeskLink mark, the computer and its state, five pill actions. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:width="276dp" android:height="120dp"><shape android:shape="rectangle"><solid android:color="@color/widget_bg" /><corners android:radius="24dp" /></shape></item>
-    <item android:width="24dp" android:height="24dp" android:left="14dp" android:top="14dp" android:drawable="@drawable/desklink_mark" />
+    <item android:width="24dp" android:height="24dp" android:left="14dp" android:top="14dp" android:drawable="@drawable/app_icon_color_round" />
     <item android:width="72dp" android:height="10dp" android:left="48dp" android:top="15dp"><shape android:shape="rectangle"><solid android:color="@color/widget_text" /><corners android:radius="5dp" /></shape></item>
     <item android:width="8dp" android:height="8dp" android:left="48dp" android:top="31dp"><shape android:shape="oval"><solid android:color="@color/widget_mint" /></shape></item>
     <item android:width="60dp" android:height="7dp" android:left="60dp" android:top="32dp"><shape android:shape="rectangle"><solid android:color="@color/widget_faint" /><corners android:radius="4dp" /></shape></item>

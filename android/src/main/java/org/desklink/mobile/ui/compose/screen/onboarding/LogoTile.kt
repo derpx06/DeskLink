@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -27,7 +28,6 @@ import org.desklink.mobile.ui.compose.tokens
 @Composable
 fun LogoTile(size: Dp, modifier: Modifier = Modifier, corner: Dp = size * 0.29f, mark: Dp = size * 0.6f) {
     val shape = RoundedCornerShape(corner)
-    Box(modifier.size(size).background(DeskLinkFixed.logoBg, shape).border(1.dp, tokens.hairline, shape), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.desklink_mark), contentDescription = null, modifier = Modifier.size(mark))
-    }
+    // The real launcher icon in full colour (the mark size is kept for callers that pass it).
+    Image(painterResource(R.drawable.app_icon_color), contentDescription = null, modifier = modifier.size(size).clip(shape).border(1.dp, tokens.hairline, shape))
 }

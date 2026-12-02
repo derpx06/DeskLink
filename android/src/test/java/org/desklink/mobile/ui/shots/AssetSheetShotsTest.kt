@@ -45,7 +45,7 @@ class AssetSheetShots : ShotTest() {
                     org.desklink.mobile.ui.compose.illustration.SpotIllustration(i, Modifier.width(200.dp))
                     Text(i.name, color = tokens.textDim, fontSize = 8.sp, softWrap = false, maxLines = 1)
                 }
-                for ((n, id) in names("desklink_mark", "splash_icon", "ic_launcher_foreground", "ic_launcher_background", "ic_notification", "widget_desk_preview", "widget_actions_preview", "widget_notes_preview", "widget_status_preview", "widget_terminals_preview", "widget_transfers_preview")) Column(Modifier.width(100.dp).padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                for ((n, id) in names("desklink_mark", "app_icon_color", "app_icon_color_round", "splash_icon", "ic_launcher_foreground", "ic_launcher_background", "ic_notification", "widget_desk_preview", "widget_actions_preview", "widget_notes_preview", "widget_status_preview", "widget_terminals_preview", "widget_transfers_preview")) Column(Modifier.width(100.dp).padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(72.dp)) { if (n == "ic_notification") Icon(painterResource(id), null, Modifier.size(72.dp), tint = tokens.text) else if (n.endsWith("_preview")) androidx.compose.ui.viewinterop.AndroidView({ c -> android.widget.ImageView(c).apply { setImageResource(id) } }, Modifier.size(72.dp)) else Image(painterResource(id), null, Modifier.size(72.dp)) }
                     Text(n, color = tokens.textDim, fontSize = 8.sp, softWrap = false, maxLines = 1)
                 }

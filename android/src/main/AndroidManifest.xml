@@ -107,7 +107,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <service
             android:name="org.desklink.mobile.BackgroundService"
             android:foregroundServiceType="connectedDevice"
-            android:icon="@drawable/desklink_mark"
+            android:icon="@mipmap/ic_launcher"
             android:enabled="true" />
         <service
             android:name="org.desklink.mobile.plugins.screen.PhoneScreenCaptureService"

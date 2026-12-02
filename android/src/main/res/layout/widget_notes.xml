@@ -36,7 +36,7 @@
                 android:layout_height="24dp"
                 android:layout_marginEnd="10dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/desklink_mark" />
+                android:src="@drawable/app_icon_color_round" />
 
             <TextView
                 android:layout_width="0dp"
