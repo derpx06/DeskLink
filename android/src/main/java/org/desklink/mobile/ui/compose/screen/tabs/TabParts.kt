@@ -67,6 +67,9 @@ object TabFonts {
     val mono: FontFamily = FontFamily(Font(R.font.geist_mono_regular, FontWeight.Normal), Font(R.font.geist_mono_medium, FontWeight.Medium))
 }
 
+/** False where the side rail already shows the app's mark: the page titles then leave their own out (two marks crowded the title). */
+val LocalTitleMark = androidx.compose.runtime.compositionLocalOf { true }
+
 /** The tab's title: a 40 sp serif, 500, tight tracking. */
 @Composable
 fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, italic: String? = null, mark: Boolean = false) {
@@ -80,7 +83,7 @@ fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, ital
     }
     val style = TextStyle(fontFamily = TabFonts.serif, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = (size + 4).sp, letterSpacing = (-0.03 * size).sp)
     // A tab's own header carries the app's mark, 32 dp at the start, as Home's greeting does; in a narrow pane or at a huge font the title keeps the room.
-    if (mark) {
+    if (mark && LocalTitleMark.current) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
             val room = maxWidth >= 300.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
             if (room) androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {

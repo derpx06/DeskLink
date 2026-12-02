@@ -259,7 +259,7 @@ fun TabsShell(
             Atmosphere(tone = tone)
             Row(Modifier.fillMaxSize()) {
                 CappedFontScale(1.2f) { Rail(nav.selected, badges, onSelect, onQuick) }
-                pages(Modifier.weight(1f).fillMaxHeight())
+                androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.screen.tabs.LocalTitleMark provides false) { pages(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
     } else {
