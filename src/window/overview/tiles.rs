@@ -196,7 +196,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
 /// A pill chip: the icon and its name, centred.
 fn chip(icon: &str, label: &str) -> gtk::Button {
     let content = gtk::Box::builder()
-        .spacing(8)
+        .spacing(6)
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build();

@@ -78,7 +78,7 @@ button.home-hero:hover { filter: brightness(1.04); }
   font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_hint;
 }
 button.home-q {
-  min-width: 0; min-height: 46px; padding: 0 14px;
+  min-width: 0; min-height: 46px; padding: 0 10px;
   border: none; border-radius: 23px;
   background-image: none; background-color: @dl_surface_2;
   box-shadow: none; color: @dl_text;

@@ -1299,3 +1299,76 @@ fn the_phone_screen_header_fits_and_its_buttons_answer() {
         settings.set_gtk_xft_dpi(dpi);
     });
 }
+
+/// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_main_window -- --ignored`
+/// saves the main window (the Home page) as `main-<mode>.png`.
+#[test]
+#[ignore]
+fn shot_main_window() {
+    crate::test_display::run(|| {
+        let Some(dir) = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let display = gtk::gdk::Display::default().expect("a display");
+        for name in [
+            "style.css",
+            "ui-kit.css",
+            "files-ui.css",
+            "wave-c.css",
+            "home.css",
+            "audit-c.css",
+        ] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        let palette = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.set_daemon(daemon);
+        let phone = debug_fake_device("paired", "Pixel 9");
+        let id = phone.id.clone();
+        {
+            use adw::subclass::prelude::ObjectSubclassIsExt;
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.imp().split_view.set_show_content(true);
+        }
+        window.set_default_size(1180, 760);
+        window.present();
+        for dark in [true, false] {
+            adw::StyleManager::default().set_color_scheme(if dark {
+                adw::ColorScheme::ForceDark
+            } else {
+                adw::ColorScheme::ForceLight
+            });
+            palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+            let context = glib::MainContext::default();
+            for _ in 0..150 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            if let Some(renderer) = window.renderer() {
+                let paintable = gtk::WidgetPaintable::new(Some(&window));
+                let snapshot = gtk::Snapshot::new();
+                paintable.snapshot(
+                    &snapshot,
+                    f64::from(window.width()),
+                    f64::from(window.height()),
+                );
+                if let Some(node) = snapshot.to_node() {
+                    let _ = renderer.render_texture(node, None).save_to_png(
+                        dir.join(format!("main-{}.png", if dark { "dark" } else { "light" })),
+                    );
+                }
+            }
+        }
+        window.close();
+    });
+}

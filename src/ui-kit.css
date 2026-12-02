@@ -793,7 +793,7 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 /* The bars are flat: the header is exactly the page's colour and the sidebar's
  * footer the sidebar's, no tint step and no hairline (the sidebar's own tone
  * is the only separation). */
-.dl-page-header { background-color: @dl_panel; box-shadow: none; }
+.dl-page-header { background: none; box-shadow: none; }
 .sidebar-footer { background: none; box-shadow: none; }
 .dl-quick-panel { padding: 16px; border-radius: 16px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
 .dl-quick-title { font-size: 1.43em; line-height: 1; }
