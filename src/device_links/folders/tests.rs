@@ -1307,7 +1307,7 @@ fn moving_into_a_folder_that_would_be_too_deep_is_refused_per_item() {
     );
     assert_eq!(
         take_report().unwrap(),
-        "2 items couldn't be moved: they would be more than 2 folders deep"
+        "2 items could not be moved: they would be more than 2 folders deep"
     );
     // Into a level-1 folder, a folder with no subfolders fits; one with them does not.
     worker.handle(Message::MoveItems {
@@ -1319,7 +1319,7 @@ fn moving_into_a_folder_that_would_be_too_deep_is_refused_per_item() {
     assert!(root.join("C/D").is_dir(), "C holds a folder: level 3");
     assert_eq!(
         take_report().unwrap(),
-        "1 item couldn't be moved: they would be more than 2 folders deep"
+        "1 item could not be moved: they would be more than 2 folders deep"
     );
     // Not into itself.
     worker.handle(Message::MoveItems {
@@ -1748,9 +1748,9 @@ fn what_an_add_left_out_is_said_plainly() {
         "This computer is low on disk space",
         "Only 500 items can be added at once; 5 were left out",
         "Only 5 GiB can be added at once; 1 were left out",
-        "2 items couldn't be moved",
+        "2 items could not be moved",
         "Hidden and temporary items don't sync, so they were left out (6)",
-        "2 items couldn't be copied",
+        "2 items could not be copied",
         "a.txt and 1 more were restored",
     ] {
         assert!(message.contains(part), "{part}: {message}");

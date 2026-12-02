@@ -856,7 +856,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
                 daemon.send(DaemonCommand::SetStartAtLogin(true));
                 window.show_feature_toast("Turning on start at login");
             }
-            None => window.show_feature_toast("DeskLink is not ready yet, try again"),
+            None => window.show_feature_toast("DeskLink is not ready yet. Try again"),
         },
         Fix::OpenSettings(index) => open_settings(&window, *index),
         Fix::AskGlide | Fix::AskGlideAgain => {

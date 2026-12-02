@@ -204,7 +204,7 @@ pub fn show_remote_control_dialog(
         .modal(false)
         .default_width(420)
         .default_height(900)
-        .title("Device Screen")
+        .title("Device screen")
         .css_classes(["remote-window"])
         .build();
     window.set_application(parent.as_ref().application().as_ref());
@@ -787,7 +787,7 @@ pub fn show_remote_control_dialog(
             let phone = title
                 .upgrade()
                 .map(|title| title.title().to_string())
-                .filter(|name| !name.is_empty() && name != "Device Screen")
+                .filter(|name| !name.is_empty() && name != "Device screen")
                 .unwrap_or_else(|| "the device".to_string());
             let typing = session_typing_refusal(device.as_str())
                 .filter(|(_, at)| at.elapsed() < TYPING_HINT_FOR)
@@ -1399,7 +1399,7 @@ impl StageTitle {
         root.append(&name);
         root.append(&line);
         let title = Self { root, name, line };
-        title.set_title("Device Screen");
+        title.set_title("Device screen");
         title
     }
 

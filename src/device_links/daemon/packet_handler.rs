@@ -1454,9 +1454,7 @@ pub(crate) fn lock_desktop() {
 /// `setLocked`) are the phone's state and are never acted on.
 pub(crate) fn lock_report_notice(packet: &NetworkPacket, phone: &str) -> Option<String> {
     (packet.get_bool("lockResult") == Some(false)).then(|| {
-        format!(
-            "Couldn\u{2019}t lock {phone}: turn on DeskLink\u{2019}s accessibility service there"
-        )
+        format!("Could not lock {phone}: turn on DeskLink\u{2019}s accessibility service there")
     })
 }
 
@@ -1519,9 +1517,7 @@ mod tests {
         };
         assert_eq!(
             report("lockResult", false).as_deref(),
-            Some(
-                "Couldn\u{2019}t lock Pixel: turn on DeskLink\u{2019}s accessibility service there"
-            )
+            Some("Could not lock Pixel: turn on DeskLink\u{2019}s accessibility service there")
         );
         assert_eq!(report("lockResult", true), None);
         assert_eq!(report("isLocked", false), None);

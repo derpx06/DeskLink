@@ -291,7 +291,7 @@ fn wait_for_phone(
     if !meta.is_file() {
         return Err("Only files can be sent".to_string());
     }
-    let mut waiting = WAITING.lock().map_err(|_| "Busy, try again".to_string())?;
+    let mut waiting = WAITING.lock().map_err(|_| "Busy. Try again".to_string())?;
     // The same file chosen again while the phone is away (same path, size and
     // time) is the same request: it waits once and is sent once.
     let (size, mtime) = (meta.len(), mtime_ns(&meta));

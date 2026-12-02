@@ -1525,7 +1525,10 @@ fn confirm_remove_duplicates(button: &gtk::Button) {
     dialog.connect_response(Some("remove"), move |_, _| {
         let removed = notes::remove_duplicate_copies();
         if let Some(window) = weak.upgrade() {
-            window.show_feature_toast(&format!("Removed {removed} duplicate copies"));
+            window.show_feature_toast(&format!(
+                "Removed {removed} duplicate {}",
+                if removed == 1 { "copy" } else { "copies" }
+            ));
         }
     });
     dialog.present(Some(&window));

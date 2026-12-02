@@ -907,7 +907,7 @@ export function fillMenu(menu, ctx) {
                 body.addMenuItem(row(card));
             }
             if (live.length > 1)
-                body.addAction('End Everything', () => invoke('', 'end-sessions'));
+                body.addAction('End everything', () => invoke('', 'end-sessions'));
             break;
         }
         case 'more':

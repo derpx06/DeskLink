@@ -561,12 +561,12 @@ pub(super) fn add_top_bar_rows(
                 .valign(gtk::Align::Center)
                 .build();
             off.update_property(&[gtk::accessible::Property::Label(
-                "Turn off the top-bar menu",
+                "Turn off the top bar menu",
             )]);
             off.connect_clicked(|button| match crate::shell_dbus::turn_off_extension() {
                 Ok(()) => {
                     button.set_sensitive(false);
-                    crate::window::toast_from(button, "Top-bar menu turned off");
+                    crate::window::toast_from(button, "Top bar menu turned off");
                 }
                 Err(error) => crate::window::toast_from(
                     button,
@@ -587,7 +587,7 @@ pub(super) fn add_top_bar_rows(
                 .label("Turn on")
                 .valign(gtk::Align::Center)
                 .build();
-            button.update_property(&[gtk::accessible::Property::Label("Turn on the top-bar menu")]);
+            button.update_property(&[gtk::accessible::Property::Label("Turn on the top bar menu")]);
             button.connect_clicked(crate::window::turn_on_top_bar_menu);
             menu.add_suffix(&button);
         }

@@ -154,7 +154,7 @@ impl DesklinkApplication {
                             |known| crate::peer_words::peer_label(&known.name, &known.device_type),
                         );
                     let notification = gio::Notification::new(&format!(
-                        "This screen couldn't be shown on {phone}"
+                        "This screen could not be shown on {phone}"
                     ));
                     notification.set_body(Some(&reason));
                     notification.set_priority(gio::NotificationPriority::High);

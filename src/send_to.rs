@@ -580,7 +580,7 @@ fn look_for_phone(
         Step::GiveUp => say(
             &app,
             "No phone is connected",
-            "Connect your phone to DeskLink first (or it does not support this).",
+            "Connect your phone to DeskLink first. It may not support this.",
         ),
     }
 }
@@ -671,7 +671,7 @@ fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
             let count = paths.len();
             let queued = crate::device_links::folders::import(&device, paths, "");
             gio::Notification::new(&match count {
-                _ if !queued => "Folder sync is busy, try again".to_string(),
+                _ if !queued => "Folder sync is busy. Try again".to_string(),
                 0 => "Nothing was added to the Bucket".to_string(),
                 1 => "Adding to the Bucket".to_string(),
                 count => format!("Adding {count} items to the Bucket"),

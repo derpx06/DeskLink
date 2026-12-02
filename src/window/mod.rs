@@ -714,7 +714,7 @@ pub(crate) fn folder_queued(queued: bool) {
             gio::Application::default().and_downcast::<crate::application::DesklinkApplication>()
         {
             app.main_window()
-                .show_feature_toast("Folder sync is busy, try again");
+                .show_feature_toast("Folder sync is busy. Try again");
         }
     }
 }

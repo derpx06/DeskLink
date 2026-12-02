@@ -200,7 +200,7 @@ fn pick_folder_dialog(
         .max_content_height(280)
         .propagate_natural_height(true)
         .build();
-    let dialog = crate::window::ui_kit::alert(Some("Move to Folder"), None);
+    let dialog = crate::window::ui_kit::alert(Some("Move to folder"), None);
     dialog.set_extra_child(Some(&scroll));
     dialog.add_responses(&[("cancel", "_Cancel"), ("move", "_Move")]);
     dialog.set_response_appearance("move", adw::ResponseAppearance::Suggested);

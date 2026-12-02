@@ -199,7 +199,7 @@ pub(super) fn history_rows(
         .build();
     if crate::device_links::daemon::clipboard::clipboard_unchecked() {
         let quiet = gtk::Label::builder()
-            .label("Clipboard not shared: couldn't check it.")
+            .label("Clipboard not shared: could not check it.")
             .xalign(0.0)
             .wrap(true)
             .css_classes(["dl-secondary"])

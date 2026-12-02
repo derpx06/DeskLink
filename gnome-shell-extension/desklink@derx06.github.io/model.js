@@ -341,7 +341,7 @@ export function sections(device, desk, extras = {}) {
             enabled: !!extras.linkInClipboard,
             note: extras.linkInClipboard ? '' : 'Copy a link first',
         });
-    add('send', 'document-send-symbolic', 'Send & share', [
+    add('send', 'document-send-symbolic', 'Send and share', [
         has(device, 'send-files') && act('send-files', 'Send files…', 'document-send-symbolic'),
         has(device, 'send-clipboard') && act('send-clipboard', 'Send clipboard', 'edit-paste-symbolic'),
         linkRow,
@@ -360,7 +360,7 @@ export function sections(device, desk, extras = {}) {
         soundSwitch(device, desk, 'phoneMic', 'Use the phone as microphone'),
         soundSwitch(device, desk, 'phoneSound', 'Play the phone\'s sound here'),
     ], (device.sound && (device.sound.deskSound || device.sound.phoneMic || device.sound.phoneSound)) ? 'On' : '');
-    add('notes', 'document-edit-symbolic', 'Notes & clipboard', [
+    add('notes', 'document-edit-symbolic', 'Notes and clipboard', [
         act('new-note', 'New note', 'document-edit-symbolic', {device: false}),
         ...(extras.snippets ?? []).slice(0, 5).map(snippet => ({
             kind: 'snippet', id: `snippet:${snippet.id}`, label: snippet.label, text: snippet.text,
@@ -382,7 +382,7 @@ export function sections(device, desk, extras = {}) {
         has(device, 'open-notifications') &&
             act('open-notifications', unread ? `Open notifications (${unread})` : 'Open notifications', 'mail-unread-symbolic'),
     ], unread);
-    add('calls', 'call-start-symbolic', 'Calls & contacts', [
+    add('calls', 'call-start-symbolic', 'Calls and contacts', [
         phoneSwitch(device, 'namesCallers', 'Name callers from its contacts'),
         has(device, 'open-contacts') && act('open-contacts', 'Contacts…', 'x-office-address-book-symbolic'),
     ]);
@@ -391,7 +391,7 @@ export function sections(device, desk, extras = {}) {
         has(device, 'open-terminals') && act('open-terminals', 'Open terminals', 'utilities-terminal-symbolic'),
         phoneSwitch(device, 'terminalAccess', 'Terminal access'),
     ], device.terminals > 0 ? `${device.terminals} attached` : '');
-    add('screen', 'video-display-symbolic', 'Screen & control', [
+    add('screen', 'video-display-symbolic', 'Screen and control', [
         has(device, 'show-screen') && act('show-screen', 'Show its screen…', 'video-display-symbolic'),
         has(device, 'lock') && act('lock', 'Lock the phone', 'system-lock-screen-symbolic'),
         has(device, 'end-sessions') && act('end-sessions', 'End what it is doing here', 'process-stop-symbolic'),
@@ -411,7 +411,7 @@ export function sections(device, desk, extras = {}) {
     const onCount = [device.settings?.terminalAccess, device.settings?.unlockNearby,
         device.settings?.galleryAccept, device.settings?.phoneKeepAwake, device.settings?.glide,
         desk?.deskMic].filter(Boolean).length;
-    add('privacy', 'channel-secure-symbolic', 'Privacy & security', [
+    add('privacy', 'channel-secure-symbolic', 'Privacy and security', [
         ...privacy,
         has(device, 'open-settings') && act('open-settings', 'All settings…', 'emblem-system-symbolic'),
         has(device, 'unpair') && act('unpair', `Unpair ${name}…`, 'edit-delete-symbolic', {danger: true}),

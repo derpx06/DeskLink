@@ -281,13 +281,13 @@ fn empty_card_actions(device: &str) -> gtk::Box {
     row.set_widget_name("responsive");
     let files = ui_kit::button(
         ButtonKind::Tonal,
-        "Add files",
+        "Add files…",
         Some("desklink-add-symbolic"),
     );
     files.set_tooltip_text(Some(ADD_FILES_TIP));
     let folder = ui_kit::button(
         ButtonKind::Tonal,
-        "Add folder",
+        "Add folder…",
         Some("desklink-folder-symbolic"),
     );
     folder.set_tooltip_text(Some(ADD_FOLDER_TIP));

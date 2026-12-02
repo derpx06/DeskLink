@@ -433,7 +433,7 @@ pub(in crate::window) fn debug_show(window: &DesklinkWindow, state: &str, source
                 Glyph::Refresh,
             ),
             note(
-                "Clearer Terminals",
+                "Clearer terminals",
                 "A plain message when the computer is offline.",
                 Glyph::Terminal,
             ),

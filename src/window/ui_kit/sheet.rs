@@ -482,7 +482,7 @@ pub(crate) fn present_empties(
         ),
         (
             K::UpdateFailed,
-            "Couldn't check for updates",
+            "Could not check for updates",
             "Check your connection and try again.",
         ),
         (

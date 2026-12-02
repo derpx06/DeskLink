@@ -226,7 +226,7 @@ impl Refusal {
             Refusal::NoteFull => {
                 "This note's attachment list is full (20 files or 300 MB). Duplicate the note to add more."
             }
-            Refusal::StoreFull => "Notes attachments use all of their 2 GB. Remove some first.",
+            Refusal::StoreFull => "Note attachments use all of their 2 GB. Remove some first.",
             Refusal::Unreadable => "That file could not be read.",
         }
     }

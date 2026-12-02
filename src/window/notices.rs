@@ -302,7 +302,7 @@ impl DesklinkWindow {
             5
         });
         if let Outcome::Received(path) = &done.outcome {
-            toast.set_button_label(Some("Show in Folder"));
+            toast.set_button_label(Some("Show in folder"));
             toast.set_action_name(Some("win.show-download"));
             toast.set_action_target_value(Some(&path.to_string_lossy().to_string().to_variant()));
         } else if let (Outcome::Failed(_), Some(source)) = (&done.outcome, &done.retry) {

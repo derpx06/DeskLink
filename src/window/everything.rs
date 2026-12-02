@@ -626,7 +626,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "top-bar",
         Group::Computer,
         "desklink-more-horiz-symbolic",
-        "Top-bar menu".into(),
+        "Top bar menu".into(),
         "DeskLink in GNOME's top bar: send files, ring or lock in one click.".into(),
         match facts.base.extension {
             None => (

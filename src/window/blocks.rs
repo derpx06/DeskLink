@@ -107,7 +107,7 @@ pub(super) fn pick_and_send_files(daemon: &DaemonHandle, id: &str, widget: &impl
     let Some(root) = widget.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    let dialog = send_files_dialog("Select Files to Send");
+    let dialog = send_files_dialog("Select files to send");
     let (daemon, id) = (daemon.clone(), id.to_string());
     dialog.open_multiple(Some(&root), gio::Cancellable::NONE, move |result| {
         let Ok(files) = result else {

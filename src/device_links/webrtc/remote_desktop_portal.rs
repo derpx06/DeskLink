@@ -273,7 +273,7 @@ pub(crate) fn plain_portal_error(error: &str) -> String {
         || lower.contains("pipewire")
         || lower.contains("invalidargument")
     {
-        return "This computer couldn't start screen sharing".to_string();
+        return "This computer could not start screen sharing".to_string();
     }
     // GStreamer's own words ("Failed to sync state with parent", a pad, an
     // element) mean nothing to the person holding the phone.
@@ -297,7 +297,7 @@ pub(crate) fn plain_portal_error(error: &str) -> String {
 }
 
 /// A capture that would not start, in words for the person holding the phone.
-pub(crate) const CAPTURE_FAILED: &str = "The computer couldn't start sharing its screen. Try again; if it keeps happening, restart DeskLink on the computer.";
+pub(crate) const CAPTURE_FAILED: &str = "The computer could not start sharing its screen. Try again; if it keeps happening, restart DeskLink on the computer.";
 
 /// The ScreenCast portal's `(AvailableSourceTypes, AvailableCursorModes)`;
 /// `None` when the portal does not answer.
@@ -1411,7 +1411,7 @@ mod tests {
         );
         assert_eq!(
             plain_portal_error("Desktop portal Start failed: GDBus.Error:org.freedesktop.portal.Error.Failed: boom"),
-            "This computer couldn't start screen sharing"
+            "This computer could not start screen sharing"
         );
         assert_eq!(
             plain_portal_error("The desktop share was cancelled"),

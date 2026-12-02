@@ -206,7 +206,7 @@ pub(super) struct Page {
     /// No sessions: start one (or, access off, why the phone cannot).
     empty: super::clipboard::EmptyState,
     off: super::clipboard::EmptyState,
-    /// "Open settings" on the banner and on the empty page: hidden when the peer cannot open terminals at all.
+    /// "Open Settings" on the banner and on the empty page: hidden when the peer cannot open terminals at all.
     settings_buttons: [gtk::Button; 2],
     /// A search that finds nothing.
     none: super::clipboard::EmptyState,
@@ -269,7 +269,7 @@ impl Page {
             Some("Turn it on under Privacy and security to open these on the device."),
         );
         access.root.set_visible(false);
-        let open_settings = ui_kit::button(ButtonKind::Tonal, "Open settings", None);
+        let open_settings = ui_kit::button(ButtonKind::Tonal, "Open Settings", None);
         open_settings.connect_clicked(open_privacy);
         access.add_action(&open_settings);
 
@@ -290,7 +290,7 @@ impl Page {
             "Terminal access is off",
             "Terminals still work here. Turn on access to open them from the device too.",
         );
-        let turn_on = ui_kit::button(ButtonKind::Primary, "Open settings", None);
+        let turn_on = ui_kit::button(ButtonKind::Primary, "Open Settings", None);
         turn_on.set_halign(gtk::Align::Center);
         turn_on.connect_clicked(open_privacy);
         off.root.append(&turn_on);
@@ -1744,7 +1744,7 @@ mod tests {
             assert_eq!(found, ["New terminal"]);
             let mut found = Vec::new();
             labels(page.off.root.upcast_ref(), &mut found);
-            assert_eq!(found, ["Open settings"]);
+            assert_eq!(found, ["Open Settings"]);
         });
     }
 

@@ -250,7 +250,7 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
 
 /// Shown after turning the menu on, when GNOME has to load it first.
 pub const RELOGIN_NOTE: &str =
-    "GNOME shows a newly added top-bar menu after you log out and back in (on X11, restarting GNOME Shell is enough).";
+    "GNOME shows a newly added top bar menu after you log out and back in (on X11, restarting GNOME Shell is enough).";
 
 /// On GNOME with no tray host and our extension not running, offers it in
 /// one notification ("Show" / "Not now") a little after start, until the user
@@ -263,15 +263,15 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
                 let notification = match turn_on_extension() {
                     Ok(false) => return,
                     Ok(true) => {
-                        let notification = gio::Notification::new("Top-bar menu turned on");
+                        let notification = gio::Notification::new("Top bar menu turned on");
                         notification.set_body(Some(RELOGIN_NOTE));
                         notification.add_button("Log out now", "app.log-out");
                         notification
                     }
                     Err(error) => {
-                        eprintln!("[Shell] Could not turn on the top-bar menu: {error}");
+                        eprintln!("[Shell] Could not turn on the top bar menu: {error}");
                         let notification = crate::application::desk_notification(
-                            "Could not turn on the top-bar menu",
+                            "Could not turn on the top bar menu",
                         );
                         notification.set_body(Some(&error));
                         notification
@@ -333,7 +333,7 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
         match install_extension_files(&user_extension_dir()) {
             Ok(true) => {
                 let notification =
-                    crate::application::desk_notification("DeskLink's top-bar menu was updated");
+                    crate::application::desk_notification("DeskLink's top bar menu was updated");
                 notification.set_body(Some(RELOGIN_NOTE));
                 notification.add_button("Log out now", "app.log-out");
                 app.send_notification(Some("shell-extension"), &notification);
@@ -447,7 +447,7 @@ pub fn turn_off_extension() -> Result<(), String> {
     Ok(())
 }
 
-/// "Turn on top-bar menu", only ever from the user's click: installs the
+/// "Turn on top bar menu", only ever from the user's click: installs the
 /// built-in extension for this user (when missing or outdated), turns user
 /// extensions on and enables it. `Ok(true)` when the Shell must be restarted
 /// (on Wayland: log out and back in) before it shows; activation is seen by
@@ -464,7 +464,7 @@ pub fn turn_on_extension_replacing() -> Result<bool, String> {
 
 fn turn_on(replace: bool) -> Result<bool, String> {
     if !extension_possible() {
-        return Err("The top-bar menu needs GNOME".into());
+        return Err("The top bar menu needs GNOME".into());
     }
     let backup = replace.then(|| {
         let at = std::time::SystemTime::now()

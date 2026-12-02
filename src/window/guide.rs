@@ -54,7 +54,7 @@ pub(super) struct Card {
 pub(super) struct Facts {
     /// The selected paired phone.
     pub phone: Option<PhoneFacts>,
-    /// DeskLink's top-bar menu; `None` where GNOME is not running.
+    /// DeskLink's top bar menu; `None` where GNOME is not running.
     pub extension: Option<ExtensionStatus>,
     /// The desktop's display settings can be opened.
     pub displays: bool,
@@ -330,7 +330,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     out.push(Card {
         id: "top-bar",
         icon: "desklink-more-horiz-symbolic",
-        title: "Top-bar menu",
+        title: "Top bar menu",
         how,
         not_now,
         buttons,
@@ -699,7 +699,7 @@ mod tests {
                 "Lock and unlock",
                 "Glide: the mouse moves onto the device",
                 "Widgets and Quick Settings tiles",
-                "Top-bar menu",
+                "Top bar menu",
                 "Can't connect?",
             ]
         );

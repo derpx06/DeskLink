@@ -265,7 +265,7 @@ impl Page {
         let open_downloads = open_downloads_button();
         let choose = ui_kit::button(
             ButtonKind::Primary,
-            "Add files",
+            "Add files…",
             Some("desklink-add-symbolic"),
         );
         mark_narrow(&choose);

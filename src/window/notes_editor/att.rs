@@ -909,10 +909,7 @@ impl Editor {
             }
         }
         if warn {
-            super::toast_from(
-                &self.body,
-                "Notes attachments are using most of their 2 GB.",
-            );
+            super::toast_from(&self.body, "Note attachments are using most of their 2 GB.");
         }
         if !lines.is_empty() {
             let edit = insert_edit(&self.text(), self.selection().1, &lines);

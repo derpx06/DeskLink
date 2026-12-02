@@ -276,7 +276,7 @@ impl DesklinkWindow {
                         ),
                         "Your device asked this computer to ring.",
                     );
-                    self.show_feature_toast(&format!("Find Phone request from {device_name}"));
+                    self.show_feature_toast(&format!("Find phone request from {device_name}"));
                 }
                 DaemonEvent::PairedByQr {
                     device_id,

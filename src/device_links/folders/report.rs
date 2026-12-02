@@ -100,7 +100,7 @@ impl Report {
         }
         if self.failed > 0 {
             parts.push(format!(
-                "{} couldn't be copied",
+                "{} could not be copied",
                 match self.failed {
                     1 => "1 item".to_string(),
                     count => format!("{count} items"),
@@ -109,7 +109,7 @@ impl Report {
         }
         if self.not_moved > 0 {
             parts.push(format!(
-                "{} couldn't be moved: they would be more than {MAX_BUCKET_DEPTH} folders deep",
+                "{} could not be moved: they would be more than {MAX_BUCKET_DEPTH} folders deep",
                 match self.not_moved {
                     1 => "1 item".to_string(),
                     count => format!("{count} items"),

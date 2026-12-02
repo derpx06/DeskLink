@@ -140,7 +140,7 @@ fn toolbar(device: &DeviceView) -> gtk::Box {
     let left = gtk::Box::builder().spacing(8).build();
     let add = ui_kit::button(
         ButtonKind::Primary,
-        "Add files",
+        "Add files…",
         Some("desklink-add-symbolic"),
     );
     add.set_valign(gtk::Align::Center);
@@ -149,7 +149,7 @@ fn toolbar(device: &DeviceView) -> gtk::Box {
     left.append(&add);
     let folder = ui_kit::button(
         ButtonKind::Tonal,
-        "Add folder",
+        "Add folder…",
         Some("desklink-folder-symbolic"),
     );
     folder.set_valign(gtk::Align::Center);

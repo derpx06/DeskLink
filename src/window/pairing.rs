@@ -933,7 +933,7 @@ pub(super) fn pair_idle_view(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
         let failed = banner(
             BannerKind::Error,
             "desklink-warning-symbolic",
-            &format!("Couldn't pair with {}", device.name),
+            &format!("Could not pair with {}", device.name),
             Some(&words),
         );
         failed.root.set_halign(gtk::Align::Center);
@@ -979,7 +979,7 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Box, Rc<Cell<bool>>) {
         .build();
     failed.append(
         &gtk::Label::builder()
-            .label("Couldn\u{2019}t make a code")
+            .label("Could not make a code")
             .wrap(true)
             .css_classes(["text-dim"])
             .vexpand(true)
@@ -1235,7 +1235,7 @@ mod welcome_tests {
                 }
             }
             assert!(
-                texts.iter().any(|t| t == "Couldn't pair with Pixel 9"),
+                texts.iter().any(|t| t == "Could not pair with Pixel 9"),
                 "{texts:?}"
             );
             assert!(texts.iter().any(|t| t == "Try again"), "{texts:?}");

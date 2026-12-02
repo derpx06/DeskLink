@@ -24,7 +24,7 @@ pub(in crate::window) fn show_send_link_dialog(
     list.append(&entry);
     list.set_width_request(340);
     let dialog = crate::window::ui_kit::alert(
-        Some("Send a Link"),
+        Some("Send a link"),
         Some(&format!("It opens on {device_name}.")),
     );
     dialog.add_responses(&[("cancel", "_Cancel"), ("send", "_Send")]);

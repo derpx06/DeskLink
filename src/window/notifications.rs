@@ -141,7 +141,7 @@ pub(super) struct Page {
     /// Why replies and dismissing are off (the phone is away), or nothing.
     offline: ui_kit::banner::Banner,
     clear: gtk::Button,
-    /// "Do not disturb: off": the desk's banners, shown when the desktop has the setting.
+    /// "Do Not Disturb: off": the desk's banners, shown when the desktop has the setting.
     dnd: gtk::ToggleButton,
     empty: clipboard::EmptyState,
     hidden: clipboard::EmptyState,
@@ -310,9 +310,9 @@ impl Page {
             if let Some(mut banners) = GnomeBanners::open() {
                 banners.set_shown(!quiet);
                 button.set_label(if quiet {
-                    "Do not disturb: on"
+                    "Do Not Disturb: on"
                 } else {
-                    "Do not disturb: off"
+                    "Do Not Disturb: off"
                 });
             }
         });
@@ -452,9 +452,9 @@ impl Page {
         if let Some(quiet) = quiet {
             self.dnd.set_active(quiet);
             self.dnd.set_label(if quiet {
-                "Do not disturb: on"
+                "Do Not Disturb: on"
             } else {
-                "Do not disturb: off"
+                "Do Not Disturb: off"
             });
         }
         // Nothing at all, or nothing the filter lets through: the empty state

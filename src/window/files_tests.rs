@@ -139,7 +139,7 @@ fn item(path: &str, dir: bool) -> Item {
 fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
     crate::test_display::run(|| {
         let (window, commands, id) = files_window();
-        assert_eq!(header_words(&window), ["Open received files", "Add files"]);
+        assert_eq!(header_words(&window), ["Open received files", "Add files…"]);
 
         // Narrow: the words go, the buttons and their names stay.
         window.imp().narrow.set(true);
@@ -279,13 +279,13 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
                 return Err(format!("every card's menu is shown: {opacities:?}"));
             }
             // The page has its own toolbar; the header keeps the menu only.
-            for words in ["Add files", "New folder"] {
+            for words in ["Add files…", "New folder"] {
                 if find(words).is_none() {
                     return Err(format!("the Bucket's toolbar has {words}"));
                 }
             }
             let header = header_words(&window);
-            if header.iter().any(|words| words == "Add files") {
+            if header.iter().any(|words| words == "Add files…") {
                 return Err(format!("the Bucket's own actions: {header:?}"));
             }
             let back = find("Files").ok_or("a breadcrumb that starts at Files")?;
@@ -294,7 +294,7 @@ fn opening_the_bucket_swaps_the_history_and_the_actions_and_files_goes_back() {
             if !sections() {
                 return Err("the history is back".into());
             }
-            if header_words(&window) != ["Open received files", "Add files"] {
+            if header_words(&window) != ["Open received files", "Add files…"] {
                 return Err(format!("the page's actions: {:?}", header_words(&window)));
             }
             Ok(())
