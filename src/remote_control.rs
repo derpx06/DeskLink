@@ -410,13 +410,15 @@ pub fn show_remote_control_dialog(
     header_tools.append(&fullscreen_button);
     header.pack_end(&header_tools);
     header.pack_end(&route_chip_box);
-    // The phone's keys sit over the picture's bottom edge and fade away when
-    // the pointer rests; moving it (or a key's focus) brings them back.
+    // The phone's keys sit in a bar below the picture, never over it (over it they
+    // covered the phone's own bottom controls). Full screen hides the bar with the
+    // header when the pointer rests; moving it (or a key's focus) brings both back.
+    keys.set_margin_top(6);
+    keys.set_margin_bottom(8);
     let keys_revealer = gtk::Revealer::builder()
-        .transition_type(gtk::RevealerTransitionType::Crossfade)
+        .transition_type(gtk::RevealerTransitionType::SlideUp)
         .transition_duration(100)
         .halign(gtk::Align::Center)
-        .valign(gtk::Align::End)
         .reveal_child(true)
         .child(&keys)
         .build();
@@ -484,7 +486,6 @@ pub fn show_remote_control_dialog(
     loading.append(&ask_again);
     let overlay = gtk::Overlay::builder().child(&picture).build();
     overlay.add_overlay(&loading);
-    overlay.add_overlay(&keys_revealer);
     let keys_pill = keys_revealer.downgrade();
     {
         let hover = Rc::new(Cell::new(false));
@@ -535,8 +536,8 @@ pub fn show_remote_control_dialog(
                     if hover.get() || focused {
                         return;
                     }
-                    revealer.set_reveal_child(false);
                     if window.upgrade().is_some_and(|w| w.is_fullscreen()) {
+                        revealer.set_reveal_child(false);
                         toolbar.set_reveal_top_bars(false);
                     }
                 });
@@ -580,6 +581,8 @@ pub fn show_remote_control_dialog(
         poke();
     }
     toolbar.set_content(Some(&overlay));
+    toolbar.add_bottom_bar(&keys_revealer);
+    toolbar.set_bottom_bar_style(adw::ToolbarStyle::Flat);
 
     // A screen the phone offered is already being started under its id.
     let restarter = Rc::new(RefCell::new(Restarter::default()));
