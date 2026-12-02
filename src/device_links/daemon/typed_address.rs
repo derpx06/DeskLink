@@ -61,7 +61,11 @@ fn split_port(input: &str) -> Result<(&str, Option<u16>), &'static str> {
             "" => (host, None),
             _ => (
                 host,
-                Some(after.strip_prefix(':').ok_or("Put the port after a colon")?),
+                Some(
+                    after
+                        .strip_prefix(':')
+                        .ok_or("Put the port after a colon")?,
+                ),
             ),
         }
     } else if input.matches(':').count() == 1 {
@@ -127,12 +131,12 @@ impl DaemonWorker {
             let fail = |why: String| mark_error(&devices, &id, why);
             let ips = match &target.host {
                 Host::Ip(ip) => vec![*ip],
-                Host::Name(name) => match (name.as_str(), target.port.unwrap_or(MIN_TCP_PORT))
-                    .to_socket_addrs()
-                {
-                    Ok(found) => found.map(|a| a.ip()).take(2).collect(),
-                    Err(_) => return fail(format!("Could not find {name} on this network")),
-                },
+                Host::Name(name) => {
+                    match (name.as_str(), target.port.unwrap_or(MIN_TCP_PORT)).to_socket_addrs() {
+                        Ok(found) => found.map(|a| a.ip()).take(2).collect(),
+                        Err(_) => return fail(format!("Could not find {name} on this network")),
+                    }
+                }
             };
             let info = match devices.lock() {
                 Ok(devices) => devices.get(&id).map(|device| {
@@ -201,22 +205,47 @@ mod tests {
 
     #[test]
     fn addresses_names_and_ports_are_read() {
-        assert_eq!(ok(" 192.168.1.5 ").host, Host::Ip("192.168.1.5".parse().unwrap()));
+        assert_eq!(
+            ok(" 192.168.1.5 ").host,
+            Host::Ip("192.168.1.5".parse().unwrap())
+        );
         assert_eq!(ok("192.168.1.5:1716").port, Some(1716));
         assert_eq!(ok("fd00::5").port, None);
         let v6 = ok("[fd00::5]:1720");
-        assert_eq!((v6.host, v6.port), (Host::Ip("fd00::5".parse().unwrap()), Some(1720)));
+        assert_eq!(
+            (v6.host, v6.port),
+            (Host::Ip("fd00::5".parse().unwrap()), Some(1720))
+        );
         let named = ok("Phone.Local:1730");
-        assert_eq!((named.host, named.port), (Host::Name("phone.local".into()), Some(1730)));
+        assert_eq!(
+            (named.host, named.port),
+            (Host::Name("phone.local".into()), Some(1730))
+        );
         assert_eq!(ok("my-phone.").host, Host::Name("my-phone".into()));
     }
 
     #[test]
     fn nonsense_gets_a_sentence_not_a_dial() {
         for bad in [
-            "", "   ", "300.1.1.1", "1.2.3", "a b", "http://x/y", "-x.local", "a..b",
-            "192.168.1.5:abc", "192.168.1.5:80", "192.168.1.5:99999", "[fd00::5", "[fd00::5]1716",
-            "127.0.0.1", "0.0.0.0", "::1", "224.0.0.1", "fe80::1", "under_score",
+            "",
+            "   ",
+            "300.1.1.1",
+            "1.2.3",
+            "a b",
+            "http://x/y",
+            "-x.local",
+            "a..b",
+            "192.168.1.5:abc",
+            "192.168.1.5:80",
+            "192.168.1.5:99999",
+            "[fd00::5",
+            "[fd00::5]1716",
+            "127.0.0.1",
+            "0.0.0.0",
+            "::1",
+            "224.0.0.1",
+            "fe80::1",
+            "under_score",
         ] {
             let error = parse(bad).expect_err(bad);
             assert!(error.len() > 10 && !error.contains("Err"), "{bad}: {error}");

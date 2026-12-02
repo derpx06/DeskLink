@@ -268,6 +268,8 @@ impl Onboarding {
                 Step::Look => {
                     let preview = crate::window::prefs::live_preview();
                     preview.add_css_class("ob-preview");
+                    // No width of its own: without one the card was a sliver.
+                    preview.set_content_width(260);
                     card.append(&preview);
                     // The choices are taller than the picture: it stays at the top.
                     outer.set_valign(gtk::Align::Start);
@@ -377,7 +379,14 @@ impl Onboarding {
             .build();
         brand.append(&name);
         content.append(&scroller);
-        content.append(&adw::Clamp::builder().maximum_size(1200).child(&bar).build());
+        // The same clamp as the page's, so Back and Next sit on the picture's edges.
+        content.append(
+            &adw::Clamp::builder()
+                .maximum_size(1200)
+                .tightening_threshold(700)
+                .child(&bar)
+                .build(),
+        );
         // The window-sized ground behind everything (the stages follow its size).
         let size = Rc::new(Cell::new((0, 0)));
         let stages = scenes.clone();

@@ -930,3 +930,232 @@ fn the_setup_styles_follow_the_accent_token() {
     }
     assert!(css.contains(".ob-setup-ring { color: @dl_accent_text; }"));
 }
+
+/// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_tour -- --ignored`
+/// saves every step of the Welcome tour, light and dark.
+#[test]
+#[ignore]
+fn shot_tour() {
+    let _held = crate::platform::TEST_REPORT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::test_display::run(|| {
+        let Some(dir) = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        crate::platform::set_report_for_tests(evaluate(&gnome_wayland()));
+        let display = gtk::gdk::Display::default().expect("a display");
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        for name in [
+            "style.css",
+            "ui-kit.css",
+            "files-ui.css",
+            "wave-c.css",
+            "home.css",
+            "audit-c.css",
+        ] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        let palette = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let (window, _commands) = window();
+        window.refresh_devices();
+        window.set_default_size(1000, 760);
+        window.present();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        let pump = |ms: u64| {
+            for _ in 0..ms / 10 {
+                while glib::MainContext::default().iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        for dark in [false, true] {
+            adw::StyleManager::default().set_color_scheme(if dark {
+                adw::ColorScheme::ForceDark
+            } else {
+                adw::ColorScheme::ForceLight
+            });
+            palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+            for step in 0..=LAST {
+                while tour.step() != step {
+                    tour.apply(if tour.step() < step {
+                        Nav::Next
+                    } else {
+                        Nav::Back
+                    });
+                }
+                pump(500);
+                if let Some(renderer) = window.renderer() {
+                    let paintable = gtk::WidgetPaintable::new(Some(&window));
+                    let snapshot = gtk::Snapshot::new();
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(window.width()),
+                        f64::from(window.height()),
+                    );
+                    if let Some(node) = snapshot.to_node() {
+                        let _ = renderer
+                            .render_texture(node, None)
+                            .save_to_png(dir.join(format!(
+                                "tour-{step:02}-{}.png",
+                                if dark { "dark" } else { "light" }
+                            )));
+                    }
+                }
+            }
+            while tour.step() != 0 {
+                tour.apply(Nav::Back);
+            }
+        }
+        crate::platform::clear_report_for_tests();
+    });
+}
+
+/// The tour's stylesheets and palette, as the app loads them, for the tests
+/// that measure what the CSS does (a test display has only GTK's own).
+fn load_app_styles() {
+    let display = gtk::gdk::Display::default().expect("a display");
+    let resources = crate::load_resources().expect("the bundled resources");
+    gio::resources_register(&resources);
+    for name in crate::application::STYLESHEETS {
+        let sheet = gtk::CssProvider::new();
+        sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+        gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+    }
+    let palette = gtk::CssProvider::new();
+    palette.load_from_string(&crate::window::ui_kit::tokens::css(false, true, false));
+    gtk::style_context_add_provider_for_display(&display, &palette, 601);
+}
+
+fn widgets_with(root: &gtk::Widget, class: &str) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(widget) = stack.pop() {
+        if widget.has_css_class(class) && widget.is_mapped() {
+            found.push(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    found
+}
+
+/// Every page of the tour: the picture's card is one width on all of the
+/// pages that have one (the words used to decide it), the look step's
+/// preview has a width at all, the body is clear of the title, "Wi-Fi" is
+/// not split across lines, and no page has two filled buttons. (Needs a
+/// display.)
+#[test]
+fn every_tour_page_has_one_card_width_a_gap_under_the_title_and_one_filled_button() {
+    let _held = crate::platform::TEST_REPORT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::test_display::run(|| {
+        crate::platform::set_report_for_tests(evaluate(&gnome_wayland()));
+        load_app_styles();
+        let (window, _commands) = window_with_tour();
+        window.set_default_size(1000, 760);
+        window.present();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        let pump = || {
+            for _ in 0..60 {
+                while glib::MainContext::default().iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(8));
+            }
+        };
+        let top = |w: &gtk::Widget| {
+            w.compute_point(&window, &gtk::graphene::Point::new(0.0, 0.0))
+                .map_or(0.0, |p| p.y())
+        };
+        let mut widths = Vec::new();
+        #[allow(clippy::needless_range_loop)]
+        for step in 1..=LAST {
+            while tour.step() != step {
+                tour.apply(if tour.step() < step {
+                    Nav::Next
+                } else {
+                    Nav::Back
+                });
+            }
+            pump();
+            let root = window.upcast_ref::<gtk::Widget>();
+            let mut filled = widgets_with(root, "dl-btn-primary");
+            filled.retain(|button| button.can_target());
+            assert_eq!(
+                filled.len(),
+                1,
+                "step {step}: one filled button, got {:?}",
+                filled
+                    .iter()
+                    .map(|w| (w.type_().name(), w.widget_name()))
+                    .collect::<Vec<_>>()
+            );
+            let card = &tour.scenes[step];
+            match ORDER[step] {
+                Step::Setup => {}
+                Step::Look => assert!(card.width() >= 200, "the preview has a width"),
+                _ => widths.push((step, card.width())),
+            }
+            if let (Some(title), Some(body)) = (
+                widgets_with(root, "ob-title").first(),
+                widgets_with(root, "ob-body").first(),
+            ) {
+                let gap = top(body) - (top(title) + f64::from(title.height()) as f32);
+                assert!(
+                    gap >= 8.0,
+                    "step {step}: {gap}px between the title and the body"
+                );
+                if ORDER[step] == Step::Privacy {
+                    let label = title.downcast_ref::<gtk::Label>().expect("the title");
+                    for line in label.layout().lines() {
+                        let text = label.layout().text();
+                        let line = &text[line.start_index() as usize
+                            ..(line.start_index() + line.length()) as usize];
+                        assert!(
+                            !line.trim_end_matches('\u{2060}').ends_with('-'),
+                            "{line:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            widths.windows(2).all(|pair| pair[0].1 == pair[1].1),
+            "one card width on every page: {widths:?}"
+        );
+        window.close();
+        crate::platform::clear_report_for_tests();
+    });
+}
+
+/// Every way out of the tour that is not "Next" lets go of it: Skip jumps to
+/// the setup, "Do this later" goes on from it, and "Take a look around"
+/// dismisses it. (Needs a display.)
+#[test]
+fn skip_later_and_look_around_each_let_go_of_the_tour() {
+    let _held = crate::platform::TEST_REPORT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::test_display::run(|| {
+        crate::platform::set_report_for_tests(evaluate(&gnome_wayland()));
+        let (window, _commands) = window_with_tour();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        tour.apply(Nav::Next);
+        tour.skip.emit_clicked();
+        assert_eq!(tour.step(), SETUP, "Skip lands on the setup");
+        tour.apply(Nav::Next);
+        assert_eq!(tour.step(), LAST, "and Continue goes on");
+        tour.all_set[2].emit_clicked();
+        let context = glib::MainContext::default();
+        while context.iteration(false) {}
+        assert!(window.imp().onboarding.borrow().is_none(), "dismissed");
+        window.close();
+        crate::platform::clear_report_for_tests();
+    });
+}

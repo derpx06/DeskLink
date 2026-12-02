@@ -377,7 +377,11 @@ pub(crate) fn hero(brand: &str, dark: bool) -> [String; 6] {
     HERO.map(|name| {
         let value = literal(name);
         if name == "dl_hero_shadow" {
-            let alpha = value.rsplit(',').next().unwrap_or("0.3").trim_end_matches(')');
+            let alpha = value
+                .rsplit(',')
+                .next()
+                .unwrap_or("0.3")
+                .trim_end_matches(')');
             let [r, g, b] = rgb.map(|c| (c * 255.0).round() as u8);
             return format!("rgba({r},{g},{b},{alpha})");
         }
@@ -398,7 +402,10 @@ pub(crate) fn hero(brand: &str, dark: bool) -> [String; 6] {
 pub(crate) fn hero_tokens(light_brand: &str, dark: bool) -> &'static [String; 6] {
     static CACHE: Mutex<Vec<(String, bool, &'static [String; 6])>> = Mutex::new(Vec::new());
     let mut cache = CACHE.lock().unwrap();
-    if let Some((_, _, set)) = cache.iter().find(|(h, d, _)| h == light_brand && *d == dark) {
+    if let Some((_, _, set)) = cache
+        .iter()
+        .find(|(h, d, _)| h == light_brand && *d == dark)
+    {
         return set;
     }
     let set: &'static [String; 6] = Box::leak(Box::new(hero(light_brand, dark)));

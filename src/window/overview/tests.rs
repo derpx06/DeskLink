@@ -1607,7 +1607,10 @@ fn the_away_card_takes_an_address_to_try() {
         let toggle = shown(&window, "add-address")
             .and_downcast::<gtk::Button>()
             .expect("Add by address");
-        assert!(toggle.has_css_class("dl-btn-tonal"), "not a second filled button");
+        assert!(
+            toggle.has_css_class("dl-btn-tonal"),
+            "not a second filled button"
+        );
         assert!(shown(&window, "address-entry").is_none(), "closed at first");
         toggle.emit_clicked();
         spin();
@@ -1632,7 +1635,10 @@ fn the_away_card_takes_an_address_to_try() {
         connect.emit_clicked();
         assert!(note.is_visible() && note.has_css_class("dl-field-error"));
         assert!(!note.label().is_empty());
-        assert!(commands.try_recv().is_err(), "nothing sent for a bad address");
+        assert!(
+            commands.try_recv().is_err(),
+            "nothing sent for a bad address"
+        );
 
         field.set_text(" 192.168.1.20:1716 ");
         connect.emit_clicked();

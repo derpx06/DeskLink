@@ -504,6 +504,8 @@ checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_ac
 /* A wrapped serif title: GTK's line-height multiplies the face's own line, which
    is about 1.36 x the size for Instrument Serif, so the board's 1.0 is 0.76. */
 .ob-hero, .pair-title, .ob-title, .away-title { line-height: 0.76; }
+/* The tight line box leaves the body touching the title: the board's gap. */
+.ob-title { margin-bottom: 12px; }
 .ob-hero { letter-spacing: -0.03em; }
 .dl-btn.ob-big { min-height: 52px; padding: 0 30px; border-radius: 999px; }
 .dl-btn-primary.ob-big { box-shadow: 0 14px 30px alpha(@dl_accent, 0.30); }

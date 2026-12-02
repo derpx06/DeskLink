@@ -733,6 +733,9 @@ pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
 /// Sets the text of a [`serif_title`] label (and keeps it for a restyle).
 pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
     label.set_widget_name(text);
+    // A word joiner after each hyphen of the accent words keeps "Wi-Fi" from
+    // breaking as "Wi-" / "Fi" (invisible, zero width).
+    let whole = |words: &str| glib::markup_escape_text(&words.replace('-', "-\u{2060}"));
     let manager = adw::StyleManager::default();
     let accent = tokens::value(
         "dl_accent_text",
@@ -746,7 +749,7 @@ pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
         label.set_markup(&format!(
             "{}<i><span foreground=\"{accent}\">{}</span></i>",
             glib::markup_escape_text(head),
-            glib::markup_escape_text(accent_words)
+            whole(accent_words)
         ));
         return;
     }
@@ -755,7 +758,7 @@ pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
         label.set_markup(&format!(
             "{}, <i><span foreground=\"{accent}\">{}</span></i>",
             glib::markup_escape_text(head),
-            glib::markup_escape_text(accent_words)
+            whole(accent_words)
         ));
         return;
     }
@@ -763,7 +766,7 @@ pub(crate) fn set_serif_title(label: &gtk::Label, text: &str) {
         Some((head, word)) => label.set_markup(&format!(
             "{} <i><span foreground=\"{accent}\">{}</span></i>",
             glib::markup_escape_text(head),
-            glib::markup_escape_text(word)
+            whole(word)
         )),
         None => label.set_markup(&glib::markup_escape_text(text)),
     }

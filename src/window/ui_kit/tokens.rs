@@ -1007,12 +1007,19 @@ mod tests {
                 );
             }
             let blue = value_with("system", "dl_hero_1", dark, false).unwrap();
-            for swatch in SWATCHES.iter().filter(|s| !s.hex.is_empty() && s.id != "ultramarine") {
+            for swatch in SWATCHES
+                .iter()
+                .filter(|s| !s.hex.is_empty() && s.id != "ultramarine")
+            {
                 let one = value_with(swatch.id, "dl_hero_1", dark, false).unwrap();
                 assert_ne!(one, blue, "{} re-tints the tile", swatch.id);
                 for end in ["dl_hero_1", "dl_hero_2"] {
                     let end = value_with(swatch.id, end, dark, false).unwrap();
-                    assert!(contrast(parse_hex(end), white) >= 4.0, "{}: {end}", swatch.id);
+                    assert!(
+                        contrast(parse_hex(end), white) >= 4.0,
+                        "{}: {end}",
+                        swatch.id
+                    );
                 }
                 assert!(value_with(swatch.id, "dl_hero_shadow", dark, false)
                     .unwrap()
@@ -1027,7 +1034,10 @@ mod tests {
         // A custom colour, even a pale yellow, gives a tile white can sit on.
         for dark in [false, true] {
             let tile = super::super::accent::hero("#f5d90a", dark);
-            assert_ne!(tile[1], value_with("system", "dl_hero_2", dark, false).unwrap());
+            assert_ne!(
+                tile[1],
+                value_with("system", "dl_hero_2", dark, false).unwrap()
+            );
             for end in &tile[..2] {
                 assert!(contrast(parse_hex(end), white) >= 4.0, "{end}");
             }
