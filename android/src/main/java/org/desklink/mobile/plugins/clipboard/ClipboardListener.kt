@@ -296,9 +296,18 @@ class ClipboardListener private constructor(ctx: Context) {
         cm.setPrimaryClip(ClipData.newUri(context.contentResolver, "DeskLink", uri))
     }
 
-    /** The desk's copy: put on this phone's clipboard, and never sent back. */
+    /** The text the desk last put on this clipboard: the same text arriving again is not put again. */
+    private var lastRemoteText: String? = null
+
+    /**
+     * The desk's copy: put on this phone's clipboard, and never sent back. The same text again (a resend after a reconnect, a
+     * repeated copy) is left alone: setting the clip again made the keyboard's clipboard strip and Android's paste notice show
+     * it again and again.
+     */
     fun setText(text: String?) {
         if (text == null) return
+        if (text == lastRemoteText && text == currentContent) return
+        lastRemoteText = text
         remoteSetAt = SystemClock.elapsedRealtime()
         updateTimestamp = System.currentTimeMillis()
         currentContent = text

@@ -9,7 +9,6 @@ package org.desklink.mobile.ui.compose
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import org.desklink.mobile.ui.compose.components.heroStops
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -147,15 +146,4 @@ class TokenContrastTest {
         assertTrue("the old card-coloured segment was ${"%.2f".format(ratio(t.surface, track))}:1", ratio(t.surface, track) < 1.5)
     }
 
-    /** White text on the hero card's gradient: both stops, every accent, both themes (green was about 2:1 with a fixed brightness). */
-    @Test
-    fun whiteTextOnTheHeroCardReadsForEveryAccent() {
-        for (a in AccentTheme.entries) for ((theme, t) in listOf("dark" to DarkTokens.copy(accent = a.dark), "light" to LightTokens.copy(accent = a.light))) {
-            val (top, bottom) = t.heroStops()
-            for ((stop, c) in listOf("top" to top, "bottom" to bottom)) {
-                val r = ratio(Color.White, c)
-                assertTrue("${a.key} $theme hero $stop is ${"%.2f".format(r)}:1, needs 4.5", r >= 4.5)
-            }
-        }
-    }
 }

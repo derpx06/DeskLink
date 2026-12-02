@@ -148,4 +148,28 @@ class ClipboardListenerTest {
         listener.clipChangedForTest() // the system's change callback
         assertTrue("a copy newer than the desk's reconnect packet wins", listener.newestLocalCopy() > before)
     }
+
+    /** The desk's copy arriving twice puts it on the clipboard once: the keyboard's strip showed it again and again. */
+    @Test
+    fun theSameCopyFromTheDeskIsPutOnTheClipboardOnce() {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        var changes = 0
+        val watch = ClipboardManager.OnPrimaryClipChangedListener { changes++ }
+        cm.addPrimaryClipChangedListener(watch)
+        try {
+            listener.setText("services-" + System.nanoTime())
+            val text = cm.primaryClip!!.getItemAt(0).text.toString()
+            ShadowLooper.idleMainLooper()
+            val first = changes
+            listener.setText(text)
+            listener.setText(text)
+            ShadowLooper.idleMainLooper()
+            assertEquals("the same text is not set again", first, changes)
+            listener.setText("something else")
+            ShadowLooper.idleMainLooper()
+            assertEquals("a different text is", first + 1, changes)
+        } finally {
+            cm.removePrimaryClipChangedListener(watch)
+        }
+    }
 }
