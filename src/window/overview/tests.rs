@@ -1053,7 +1053,7 @@ fn stacked_home_puts_the_actions_above_the_notifications() {
             std::iter::successors(root.first_child(), |c| c.next_sibling())
                 .position(|child| is(&child))
         };
-        let dock = |w: &gtk::Widget| w.is::<gtk::FlowBox>();
+        let dock = |w: &gtk::Widget| w.has_css_class("dl-quick-panel");
         let card = |w: &gtk::Widget| w.has_css_class("home-card-notifications");
         studio::relayout(&root, 900, false);
         spin();

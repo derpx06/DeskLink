@@ -333,7 +333,7 @@ impl DesklinkWindow {
                 true => PAIR_FIRST_TITLE,
             })
             .content_width(520)
-            .content_height(if with_qr { 680 } else { 440 })
+            .content_height(if with_qr { 760 } else { 440 })
             .build();
         let toolbar = adw::ToolbarView::new();
         let header = adw::HeaderBar::new();
@@ -368,9 +368,23 @@ impl DesklinkWindow {
             title.set_halign(gtk::Align::Center);
             title.set_justify(gtk::Justification::Center);
             section.prepend(&title);
+            // The two devices that are about to be joined, in the device art.
+            let pair = gtk::Box::builder()
+                .spacing(12)
+                .halign(gtk::Align::Center)
+                .build();
+            pair.append(&super::ui_kit::device_art::device_art("laptop", 56));
+            pair.append(
+                &gtk::Label::builder()
+                    .label("· · ·")
+                    .css_classes(["dl-secondary"])
+                    .build(),
+            );
+            pair.append(&super::ui_kit::device_art::device_art("phone", 56));
+            section.prepend(&pair);
             section.append(
                 &gtk::Label::builder()
-                    .label("Scan with DeskLink on your device.")
+                    .label("Scan with DeskLink on your device. The code is good for 5 minutes.")
                     .wrap(true)
                     .justify(gtk::Justification::Center)
                     .css_classes(["text-dim"])

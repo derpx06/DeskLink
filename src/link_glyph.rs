@@ -251,7 +251,7 @@ impl Presentation {
                 status: Status::Err,
                 word: "Can't reach",
                 card: "Can't reach",
-                detail: format!("Check that {} is on and on your network", device.name),
+                detail: format!("Check both devices are on the same Wi-Fi and that DeskLink is open on {}. We keep trying.", device.name),
                 short: "Not on your network".to_string(),
             },
         }
@@ -432,7 +432,10 @@ mod tests {
         phone.status = DeviceStatus::Unreachable;
         let away = Presentation::of(&phone);
         assert_eq!((away.status, away.word), (Status::Err, "Can't reach"));
-        assert_eq!(away.detail, "Check that Pixel is on and on your network");
+        assert_eq!(
+            away.detail,
+            "Check both devices are on the same Wi-Fi and that DeskLink is open on Pixel. We keep trying."
+        );
 
         phone.trusted = false;
         phone.status = DeviceStatus::PairRequestedByPeer;
