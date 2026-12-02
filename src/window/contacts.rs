@@ -393,8 +393,8 @@ fn empty_words(phone: &str, step: bool, reachable: bool) -> String {
         format!("{phone} is away. Its contacts show here once it is back and shares them.")
     } else {
         format!(
-            "{phone}'s contacts show here once it shares them. They are kept here encrypted, \
-             and removed when you unpair."
+            "Allow contacts on {phone} and they sync over your Wi-Fi. They are kept here \
+             encrypted, and removed when you unpair."
         )
     }
 }
@@ -535,7 +535,7 @@ impl Page {
         let empty = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::Contacts,
             "No contacts yet",
-            "Contacts from the phone show here.",
+            "Allow contacts on your phone and they sync over your Wi-Fi.",
         );
         let ask = ui_kit::button(ButtonKind::Tonal, "Ask the phone", None);
         ask.set_halign(gtk::Align::Center);
@@ -1336,7 +1336,7 @@ mod tests {
             no_match_words(" zed "),
             "No contacts match \u{201c}zed\u{201d}"
         );
-        assert!(empty_words("Pixel 9", false, true).starts_with("Pixel 9's contacts show here"));
+        assert!(empty_words("Pixel 9", false, true).starts_with("Allow contacts on Pixel 9"));
         assert_eq!(
             empty_words("Pixel 9", false, false),
             "Pixel 9 is away. Its contacts show here once it is back and shares them."

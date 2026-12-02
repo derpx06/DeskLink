@@ -1663,8 +1663,8 @@ impl Page {
         items.set_placeholder(Some(&none_items.root));
         let blank = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::Notes,
-            "No notes yet",
-            "Notes you write here also appear on your device, and the other way round.",
+            "A blank page",
+            "Notes you write here appear on your other devices, and the other way round.",
         );
         let first = ui_kit::button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
         first.set_halign(gtk::Align::Center);

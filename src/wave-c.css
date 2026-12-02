@@ -153,7 +153,7 @@ button.dl-term-card:focus-visible { outline: 2px solid @dl_accent_text; outline-
 .dl-term-line { font-family: "JetBrains Mono", monospace; font-size: 0.93em; color: @dl_terminal_fg; }
 button.dl-term-card.ended .dl-term-line { color: @dl_terminal_dim; }
 button.dl-term-card.ended .dl-term-name { color: @dl_text_dim; }
-.dl-term-empty { background-color: @dl_surface; border-radius: 16px; padding: 36px 24px; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-term-empty { padding: 36px 24px; }
 .dl-term-name { font-weight: 600; }
 /* The header's New terminal: the one accent fill, like every primary button. */
 splitbutton.dl-split > button,
@@ -474,3 +474,54 @@ checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_ac
 .dl-prefs-dialog viewswitcherbar button.toggle,
 .dl-prefs-dialog viewswitcher button.toggle { padding-left: 2px; padding-right: 2px; min-width: 0; }
 .dl-prefs-dialog viewswitcherbar button.toggle label { font-size: 0.86em; }
+
+/* ── Screens audit A: welcome, pair a first device, pairing, system check,
+      offline, empty states ──────────────────────────────────────────────
+   These sit last because GTK lets a later stylesheet win over an earlier one
+   whatever the selectors' weight (`.dl-btn` in ui-kit.css beat `.dl-btn.ob-big`
+   in style.css, and `.dl-serif` its letter-spacing). */
+/* A wrapped serif title: GTK's line-height multiplies the face's own line, which
+   is about 1.36 x the size for Instrument Serif, so the board's 1.0 is 0.76. */
+.ob-hero, .pair-title, .ob-title, .away-title { line-height: 0.76; }
+.ob-hero { letter-spacing: -0.03em; }
+.dl-btn.ob-big { min-height: 52px; padding: 0 30px; border-radius: 999px; }
+.dl-btn-primary.ob-big { box-shadow: 0 14px 30px alpha(@dl_accent, 0.30); }
+.ob-arrow { font-size: 0.79em; color: @dl_hint; }
+.ob-art-card { transform: rotate(-4deg); animation: ob-float-a 5s ease-in-out infinite; }
+.ob-art-phone { border-radius: 34px; transform: rotate(5deg); animation: ob-float-b 6s ease-in-out infinite; }
+.ob-art-screen { border-radius: 26px; }
+.ob-art-phone { box-shadow: 0 34px 64px alpha(black, 0.38); }
+@keyframes ob-float-a { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(-4deg); } }
+@keyframes ob-float-b { 0%, 100% { transform: translateY(0) rotate(5deg); } 50% { transform: translateY(-8px) rotate(5deg); } }
+/* Pair your first device: the sidebar greyed beside the page, two soft glows. */
+.ghost-side { padding: 16px 14px; background-color: @dl_sidebar; }
+.ghost-card { padding: 12px; border-radius: 18px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; border: 1px dashed @dl_outline; }
+.ghost-tile { min-width: 40px; min-height: 40px; border-radius: 13px; background-color: @dl_surface_2; color: @dl_hint; }
+.ghost-name { font-weight: 600; }
+.ghost-find { min-height: 38px; padding: 0 12px; border-radius: 999px; background-color: @dl_surface_2; color: @dl_hint; }
+.ghost-keys { padding: 2px 7px; border-radius: 7px; background-color: @dl_surface; color: @dl_text_dim; }
+.ghost-pages { opacity: 0.45; }
+.ghost-page { min-height: 40px; padding: 0 12px; border-radius: 999px; color: @dl_text_dim; font-weight: 500; }
+.ghost-glyph { min-width: 19px; min-height: 19px; border-radius: 6px; background-color: alpha(@dl_text, 0.14); }
+.welcome-ground {
+  background-image:
+    radial-gradient(circle 300px at 100% 0%, alpha(@dl_accent_fill, 0.16), transparent),
+    radial-gradient(circle 280px at 0% 100%, @dl_card_glow, transparent);
+}
+/* The pairing dialog: the code in a rounded white card, quiet buttons. */
+.qr-card { padding: 16px; border-radius: 24px; box-shadow: 0 20px 44px alpha(@dl_accent, 0.20), inset 0 0 0 1px @dl_edge; }
+.dl-btn.pair-chip { min-height: 32px; min-width: 0; padding: 0 14px; background-color: @dl_surface; color: @dl_text; box-shadow: inset 0 0 0 1px @dl_edge; font-weight: 600; }
+.dl-btn.pair-chip:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
+/* System check: the board's green and amber, a card of paper on a white sheet. */
+.sc-page { background-color: @dl_surface; }
+.sc-list { border-radius: 22px; }
+.sc-dot { border-radius: 4px; }
+.sc-dot.ok { background-color: @dl_success; }
+.sc-dot.limited { background-color: @dl_warn; }
+.sc-chip.ok { background-color: @dl_success_container; color: @dl_on_success_container; }
+.sc-chip.limited { background-color: @dl_warn_container; color: @dl_on_warn_container; }
+.dl-btn.sc-action { min-height: 28px; min-width: 0; padding: 0 14px; background-color: @dl_accent_container; color: @dl_on_accent_container; font-weight: 600; }
+/* Offline: the device's outline sits on a 30 px tile. */
+.away-art { border-radius: 30px; opacity: 1; }
+/* Empty states: the board's 28 px tile. */
+.dl-empty-tile { border-radius: 28px; }

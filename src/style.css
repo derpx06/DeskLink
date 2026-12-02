@@ -902,13 +902,26 @@ row.dl-update-note .subtitle { font-size: 0.93em; }
 .dl-need.dl-need-compact { padding: 8px 12px; }
 
 
-/* The starting screen. */
-.dl-splash { background-color: @dl_bg; opacity: 1; transition: opacity 300ms ease; }
+/* The starting screen (the board's "Splash"): the window's ground with an
+   accent glow top left and a warm one bottom right, the mark breathing, a
+   bar that slides. */
+.dl-splash {
+  background-color: @dl_bg;
+  background-image:
+    radial-gradient(circle 440px at 14% 6%, alpha(@dl_accent_fill, 0.20), transparent),
+    radial-gradient(circle 400px at 90% 98%, @dl_card_glow, transparent);
+  opacity: 1;
+  transition: opacity 300ms ease;
+}
 .dl-splash.gone { opacity: 0; }
-.dl-splash-name { font-size: 4em; line-height: 1; letter-spacing: -0.02em; }
-.dl-splash-line { color: @dl_text_dim; letter-spacing: 0.08em; }
-@keyframes splash-pulse { from { opacity: 0.55; } to { opacity: 1; } }
-.dl-splash-mark { animation: splash-pulse 900ms ease-in-out infinite alternate; }
+.dl-splash-name { font-size: 4em; line-height: 0.76; letter-spacing: -0.02em; }
+.dl-splash-sub { color: @dl_text_dim; }
+.dl-splash-line { color: @dl_hint; letter-spacing: 0.08em; }
+.dl-splash-track { min-height: 5px; border-radius: 3px; background-color: @dl_surface_2; }
+.dl-splash-fill { min-height: 5px; border-radius: 3px; background-image: linear-gradient(90deg, @dl_accent_fill, @dl_accent); animation: splash-slide 1.6s ease-in-out infinite; }
+@keyframes splash-slide { from { transform: translateX(-90px); } to { transform: translateX(202px); } }
+@keyframes splash-pulse { from { transform: scale(1); } to { transform: scale(1.04); } }
+.dl-splash-mark { animation: splash-pulse 1500ms ease-in-out infinite alternate; }
 
 /* ── Phone screen window (canvas 19): serif name, mono line, Sound pill ─── */
 .remote-window .stage-name { font-size: 1.43em; line-height: 1; letter-spacing: -0.02em; }

@@ -268,12 +268,9 @@ fn a_failure_reads_as_a_sentence_and_an_empty_page_says_why() {
     let (title, body) = empty_words(Filter::All, false, "Pixel 9");
     assert_eq!(title, "No files yet");
     assert!(body.contains("Pixel\u{a0}9"), "{body}");
-    // It teaches both ways in.
-    assert!(
-        body.contains("Drop files anywhere in this window"),
-        "{body}"
-    );
-    assert!(body.contains("Ctrl+V"), "{body}");
+    // It says where a file comes from, and that it shows up at once.
+    assert!(body.starts_with("Drop a file here"), "{body}");
+    assert!(body.contains("shows up in a second"), "{body}");
     // A chip with nothing under it is not "no files yet".
     let (title, _) = empty_words(Filter::Documents, true, "Pixel 9");
     assert_eq!(title, "No documents");

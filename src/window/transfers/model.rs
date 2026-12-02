@@ -192,10 +192,9 @@ pub(super) fn empty_words(filter: Filter, any: bool, device: &str) -> (String, S
     if filter == Filter::All || !any {
         (
             "No files yet".to_string(),
+            // The name never breaks across lines ("Pixel" / "9").
             format!(
-                "Files you send to {} or get from it show up here for 30 days. Drop files \
-                 anywhere in this window to send them, or press Ctrl+V.",
-                // The name never breaks across lines ("Pixel" / "9").
+                "Drop a file here or send one from {}. It shows up in a second.",
                 device.replace(' ', "\u{a0}")
             ),
         )

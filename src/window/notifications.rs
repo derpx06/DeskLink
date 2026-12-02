@@ -224,8 +224,8 @@ impl Page {
             .build();
         let empty = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::NotificationsQuiet,
-            "You're all caught up",
-            "Your device's notifications show up here.",
+            "All quiet",
+            "New notifications land here. You can reply without picking up the device.",
         );
         let hidden = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::NotificationsOff,
@@ -470,7 +470,7 @@ impl Page {
             (false, _) if no_access => {
                 format!("Turn on notification access in DeskLink on {}", device.name)
             }
-            (false, _) => "You're all caught up".to_string(),
+            (false, _) => "All quiet".to_string(),
         });
         self.empty.body.set_label(&if filtered_out {
             "Choose All to see every notification.".to_string()
@@ -751,10 +751,10 @@ fn empty_line(phone: &str, connected: bool, access: Option<bool>) -> String {
         format!("Turn on notification access in DeskLink on {phone}.")
     } else if connected {
         format!(
-            "{phone}'s notifications show up here. Nothing arriving? Allow notification access in DeskLink on {phone}."
+            "{phone}'s notifications land here, and you can reply from this computer. Nothing arriving? Allow notification access in DeskLink on {phone}."
         )
     } else {
-        format!("{phone}'s notifications show up here.")
+        format!("{phone}'s notifications land here once it is back.")
     }
 }
 
@@ -2008,7 +2008,7 @@ mod tests {
         });
     }
 
-    /// Nothing at all says "You're all caught up"; with no access on the
+    /// Nothing at all says "All quiet"; with no access on the
     /// phone the title is the fix; the filter and Clear all are for a list
     /// with something in it. (Needs a display.)
     #[test]
@@ -2027,7 +2027,7 @@ mod tests {
             let page = Page::new(&window);
             page.update(&window, &daemon, &device);
             assert!(page.empty.root.is_visible());
-            assert_eq!(page.empty.title.label(), "You're all caught up");
+            assert_eq!(page.empty.title.label(), "All quiet");
             assert!(!page.bar.is_visible() && !page.clear.is_visible());
             device.notification_access = Some(false);
             page.update(&window, &daemon, &device);

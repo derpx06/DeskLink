@@ -62,17 +62,32 @@ pub(crate) fn svg(kind: &str, px: i32, fill: &str, line: &str, ink: &str) -> Str
     )
 }
 
-fn render(kind: &str, px: i32) -> Option<gdk::Texture> {
+/// The outline alone, dashed and grey: a device that is not here (the
+/// Offline board). No fill and no ink detail.
+pub(crate) fn svg_away(kind: &str, px: i32, line: &str) -> String {
+    let (_, l, _) = paths(kind);
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{px}\" height=\"{px}\" viewBox=\"0 0 120 120\" \
+         fill=\"none\" stroke=\"{line}\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" \
+         stroke-dasharray=\"3 7\"><path d=\"{l}\"/></svg>"
+    )
+}
+
+fn render(kind: &str, px: i32, away: bool) -> Option<gdk::Texture> {
     let manager = adw::StyleManager::default();
     let (dark, high) = (manager.is_dark(), manager.is_high_contrast());
     let colour = |name| tokens::value(name, dark, high).filter(|v| v.starts_with('#'));
-    let text = svg(
-        kind,
-        px * 2,
-        colour("dl_accent_container")?,
-        colour("dl_accent_text")?,
-        colour("dl_text")?,
-    );
+    let text = if away {
+        svg_away(kind, px * 2, colour("dl_outline")?)
+    } else {
+        svg(
+            kind,
+            px * 2,
+            colour("dl_accent_container")?,
+            colour("dl_accent_text")?,
+            colour("dl_text")?,
+        )
+    };
     let stream =
         gtk::gio::MemoryInputStream::from_bytes(&gtk::glib::Bytes::from_owned(text.into_bytes()));
     let pixbuf = gtk::gdk_pixbuf::Pixbuf::from_stream(&stream, gtk::gio::Cancellable::NONE).ok()?;
@@ -83,6 +98,15 @@ fn render(kind: &str, px: i32) -> Option<gdk::Texture> {
 /// peer reports ("phone", "tablet", "laptop", "desktop", "tv"); anything
 /// else is the phone.
 pub(crate) fn device_art(kind: &str, px: i32) -> gtk::Image {
+    drawn(kind, px, false)
+}
+
+/// [`device_art`] for a device that cannot be reached: dashed and grey.
+pub(crate) fn device_art_away(kind: &str, px: i32) -> gtk::Image {
+    drawn(kind, px, true)
+}
+
+fn drawn(kind: &str, px: i32, away: bool) -> gtk::Image {
     let image = gtk::Image::builder()
         .pixel_size(px)
         .accessible_role(gtk::AccessibleRole::Presentation)
@@ -92,7 +116,7 @@ pub(crate) fn device_art(kind: &str, px: i32) -> gtk::Image {
     let draw = {
         let kind = kind.clone();
         move |image: &gtk::Image| {
-            if let Some(texture) = render(&kind, px) {
+            if let Some(texture) = render(&kind, px, away) {
                 image.set_paintable(Some(&texture));
             }
         }
@@ -127,6 +151,8 @@ mod tests {
             assert_eq!(text.matches("<path").count(), 3, "{kind}");
             assert!(text.contains("stroke-width=\"3\""), "{kind}");
         }
+        let away = svg_away("phone", 70, "#8c867d");
+        assert!(away.contains("stroke-dasharray") && away.matches("<path").count() == 1);
         assert_eq!(stroke(150), 2.4);
         assert_eq!(stroke(16), 6.0);
     }

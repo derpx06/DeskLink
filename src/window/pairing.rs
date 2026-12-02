@@ -125,24 +125,121 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
     looking.append(&super::ui_kit::status_dot(super::ui_kit::Status::Idle));
     looking.append(&text(WELCOME_SEARCHING, &["dl-micro"]));
     column.append(&looking);
-    body.append(
-        &gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .propagate_natural_height(false)
-            .child(
-                &adw::Clamp::builder()
-                    .maximum_size(600)
-                    .tightening_threshold(480)
-                    .vexpand(true)
-                    .child(&column)
-                    .build(),
-            )
-            .build(),
-    );
+    let ground = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .hexpand(true)
+        .vexpand(true)
+        .propagate_natural_height(false)
+        .css_classes(["welcome-ground"])
+        .child(
+            &adw::Clamp::builder()
+                .maximum_size(600)
+                .tightening_threshold(480)
+                .vexpand(true)
+                .child(&column)
+                .build(),
+        )
+        .build();
+    // The board has the window's sidebar greyed out beside the page; it gives
+    // way when the window is narrow.
+    let side = ghost_sidebar();
+    let layout = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    layout.append(&side);
+    layout.append(&ground);
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        760.0,
+        adw::LengthUnit::Px,
+    ));
+    narrow.add_setter(&side, "visible", Some(&false.to_value()));
+    let bin = adw::BreakpointBin::builder()
+        .width_request(320)
+        .height_request(300)
+        .vexpand(true)
+        .child(&layout)
+        .build();
+    bin.add_breakpoint(narrow);
+    body.append(&bin);
     // The code is made only when the pairing dialog is shown.
     let _ = daemon;
     Rc::new(Cell::new(false))
+}
+
+/// The sidebar of a window with no device, drawn still and out of the way
+/// (the board's "3 Pair your first device"): a dashed "No device yet" card,
+/// the search pill and the pages, dimmed. Decoration: nothing here can be
+/// pressed or announced.
+fn ghost_sidebar() -> gtk::Box {
+    let side = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .width_request(232)
+        .hexpand(false)
+        .halign(gtk::Align::Start)
+        .can_target(false)
+        .css_classes(["ghost-side"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    side.set_focusable(false);
+    let card = gtk::Box::builder()
+        .spacing(12)
+        .css_classes(["ghost-card"])
+        .build();
+    let tile = gtk::CenterBox::builder()
+        .css_classes(["ghost-tile"])
+        .center_widget(&gtk::Image::from_icon_name("desklink-add-symbolic"))
+        .build();
+    card.append(&tile);
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .build();
+    words.append(&text("No device yet", &["ghost-name"]));
+    words.append(&text("Pair your first one", &["dl-secondary"]));
+    card.append(&words);
+    side.append(&card);
+    let find = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["ghost-find"])
+        .build();
+    find.append(&gtk::Image::from_icon_name("desklink-search-symbolic"));
+    let label = text("Find anything", &[]);
+    label.set_hexpand(true);
+    label.set_xalign(0.0);
+    find.append(&label);
+    let keys = text("Ctrl K", &["dl-mono", "ghost-keys"]);
+    keys.set_valign(gtk::Align::Center);
+    find.append(&keys);
+    side.append(&find);
+    let pages = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .margin_top(4)
+        .css_classes(["ghost-pages"])
+        .build();
+    for name in [
+        "Home",
+        "Files",
+        "Notes",
+        "Notifications",
+        "Terminals",
+        "Contacts",
+    ] {
+        let row = gtk::Box::builder()
+            .spacing(12)
+            .css_classes(["ghost-page"])
+            .build();
+        row.append(
+            &gtk::Box::builder()
+                .valign(gtk::Align::Center)
+                .css_classes(["ghost-glyph"])
+                .build(),
+        );
+        row.append(&text(name, &[]));
+        pages.append(&row);
+    }
+    side.append(&pages);
+    side
 }
 
 /// "Get the phone app": where to install DeskLink for Android (the release
@@ -323,6 +420,7 @@ impl DesklinkWindow {
         expiry.set_halign(gtk::Align::Center);
         left.append(&expiry);
         let fresh = button(ButtonKind::Outline, "New code", None);
+        fresh.add_css_class("pair-chip");
         fresh.set_halign(gtk::Align::Center);
         fresh.connect_clicked({
             let daemon = daemon.clone();
@@ -338,9 +436,7 @@ impl DesklinkWindow {
             .css_classes(["pair-right"])
             .build();
         right.append(&text(&title.to_uppercase(), &["dl-micro"]));
-        let heading = super::ui_kit::serif_title("Scan this with |your phone.", "pair-title");
-        // Wraps at the width the column has, never held wide by one line.
-        heading.set_max_width_chars(14);
+        let heading = super::ui_kit::serif_title("Scan this with\n|your phone.", "pair-title");
         right.append(&heading);
         let steps = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -380,6 +476,7 @@ impl DesklinkWindow {
             .build();
         address.set_direction(gtk::TextDirection::Ltr);
         let copy = button(ButtonKind::Outline, "Copy", None);
+        copy.add_css_class("pair-chip");
         copy.set_valign(gtk::Align::Center);
         copy.connect_clicked({
             let address = address.clone();
@@ -425,7 +522,13 @@ impl DesklinkWindow {
         note.set_hexpand(true);
         note.set_valign(gtk::Align::Center);
         foot.append(&note);
-        let close = button(ButtonKind::Outline, "Close", None);
+        // "Close  Esc": quiet, with the key it answers to.
+        let close = button(ButtonKind::Tonal, "Close", None);
+        let face = gtk::Box::builder().spacing(8).build();
+        face.append(&gtk::Label::new(Some("Close")));
+        face.append(&text("Esc", &["dl-mono", "ob-arrow"]));
+        close.set_child(Some(&face));
+        close.update_property(&[gtk::accessible::Property::Label("Close")]);
         close.connect_clicked({
             let dialog = dialog.clone();
             move |_| {
