@@ -112,7 +112,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
             window.show_discovery_dialog(true);
         }
     });
-    app.connect_clicked(|app| present_app_dialog(app));
+    app.connect_clicked(present_app_dialog);
     buttons.append(&codes);
     buttons.append(&app);
     column.append(&buttons);
@@ -392,7 +392,10 @@ impl DesklinkWindow {
             .orientation(gtk::Orientation::Vertical)
             .hexpand(true)
             .build();
-        lines.append(&text("Or type its address", &["dl-secondary", "dl-caption"]));
+        lines.append(&text(
+            "Or type its address",
+            &["dl-secondary", "dl-caption"],
+        ));
         lines.append(&address);
         let address_box = gtk::Box::builder()
             .spacing(12)
@@ -440,18 +443,24 @@ impl DesklinkWindow {
             620.0,
             adw::LengthUnit::Px,
         ));
-        narrow.add_setter(&layout, "orientation", Some(&gtk::Orientation::Vertical.to_value()));
+        narrow.add_setter(
+            &layout,
+            "orientation",
+            Some(&gtk::Orientation::Vertical.to_value()),
+        );
         let bin = adw::BreakpointBin::builder()
             .width_request(320)
             .height_request(280)
             .child(&layout)
             .build();
         bin.add_breakpoint(narrow);
-        dialog.set_child(Some(&gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .child(&bin)
-            .build()));
+        dialog.set_child(Some(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .child(&bin)
+                .build(),
+        ));
 
         // The address follows the code (it comes from the daemon a moment
         // after the dialog opens).

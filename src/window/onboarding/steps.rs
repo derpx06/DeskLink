@@ -152,11 +152,7 @@ pub(in crate::window) const ORDER: [Step; 12] = [
 pub(in crate::window) const SETUP: usize = ORDER.len() - 2;
 /// The last step, "You're all set".
 pub(in crate::window) const LAST: usize = ORDER.len() - 1;
-pub(in crate::window) const SETUP_KICKER: &str = "Set up";
 pub(in crate::window) const SETUP_TITLE: &str = "Set up this computer";
-pub(in crate::window) const SETUP_BODY: &str =
-    "DeskLink checked what it needs on this computer. Fix what \
-    you like now, or later in Settings. You can go on either way.";
 
 /// The title a step's progress bar and "Step n of m" announce.
 pub(in crate::window) fn step_title(step: Step) -> &'static str {

@@ -771,7 +771,7 @@ mod tests {
     use crate::window::onboarding::steps::ORDER;
     use crate::window::ui_kit::illustration::STILL_T;
 
-    const KINDS: [Kind; 10] = [
+    const KINDS: [Kind; 9] = [
         Kind::Welcome,
         Kind::Screens,
         Kind::Share,

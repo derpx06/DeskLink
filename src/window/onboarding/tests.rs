@@ -170,7 +170,7 @@ fn the_words_are_plain() {
         .iter()
         .flat_map(|page| [page.kicker, page.title, page.body])
         .collect();
-    all.extend([SETUP_KICKER, SETUP_TITLE, SETUP_BODY]);
+    all.extend([SETUP_TITLE]);
     all.extend([GLANCE_TITLE, GLANCE_BODY, GLANCE_PAIR, GLANCE_START]);
     // The computer's own steps (desktop-only) follow the same rules.
     for page in &DESKTOP_TOUR {
@@ -658,7 +658,7 @@ fn check_again_keeps_the_keyboard_focus() {
         let focus = || gtk::prelude::RootExt::focus(&window);
         before.grab_focus();
         assert_eq!(focus().as_ref(), Some(before.upcast_ref()));
-        let polls = tour.poll.get();
+        let polls = tour.setup.poll.get();
         before.emit_clicked();
         before.emit_clicked();
         let after = find_again();
@@ -669,7 +669,7 @@ fn check_again_keeps_the_keyboard_focus() {
             "the focus followed it"
         );
         // One poll per click; only the newest keeps running.
-        assert_eq!(tour.poll.get(), polls + 2);
+        assert_eq!(tour.setup.poll.get(), polls + 2);
         crate::platform::clear_report_for_tests();
         window.close();
     });

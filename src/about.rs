@@ -39,7 +39,7 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
     });
     let about = adw::AboutDialog::builder()
         .application_name("DeskLink")
-        .application_icon("derx06.desklink.com")
+        .application_icon("desklink-mark")
         .developer_name(DEVELOPER)
         .version(VERSION)
         .release_notes_version(VERSION)

@@ -1254,6 +1254,15 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         None,
     );
     fold.set_valign(gtk::Align::Center);
+    // The whole list of this computer's steps, done and not, in one layout.
+    let see_all = super::ui_kit::button(super::ui_kit::ButtonKind::Text, "See all steps", None);
+    see_all.set_halign(gtk::Align::Start);
+    let daemon_for_setup = daemon.clone();
+    see_all.connect_clicked(move |button| {
+        super::onboarding::show_setup_dialog(&daemon_for_setup, button)
+    });
+    see_all.set_valign(gtk::Align::Center);
+    actions.append(&see_all);
     if has_more {
         actions.append(&fold);
     }
@@ -1324,6 +1333,10 @@ mod tests {
     /// instruction is listed here with what goes with it, or why nothing can
     /// (tested: `every_instruction_to_do_it_by_hand_has_its_action`).
     const BY_HAND: &[(&str, &str)] = &[
+        (
+            "Open DeskLink on your phone",
+            "the pairing dialog's first step and the first page's sentence; the page has Show pairing code and Get the phone app",
+        ),
         // The quit notice and the tour's last page are statements, not
         // instructions to do something by hand: the notice has its End all
         // terminals button and the page its three exits.
@@ -1409,16 +1422,8 @@ mod tests {
         // Pairing: the phone scans the code shown here; the window's Accept
         // answers a phone's request.
         (
-            "Open DeskLink on your device and scan this code.",
-            "pairing: the code beside it",
-        ),
-        (
             "Open DeskLink on your device, on the same Wi-Fi",
             "pairing: the code beside it",
-        ),
-        (
-            "\"Open DeskLink on your device\",",
-            "pairing: the welcome page's first step, the code beside it",
         ),
         (
             "Approve this phone in DeskLink on the computer first",

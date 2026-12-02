@@ -29,7 +29,7 @@ pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> W
     let brand = gtk::Box::builder().spacing(12).build();
     brand.append(
         &gtk::Image::builder()
-            .icon_name("derx06.desklink.com")
+            .icon_name("desklink-mark")
             .pixel_size(46)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),

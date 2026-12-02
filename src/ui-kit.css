@@ -284,12 +284,12 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-empty-tile {
   min-width: 84px;
   min-height: 84px;
-  border-radius: 28px;
+  border-radius: 24px;
   background-color: mix(@dl_surface, @dl_accent, 0.14);
   color: @dl_accent_text;
   box-shadow: 0 0 56px alpha(@dl_accent, 0.2);
 }
-.dl-empty-title.dl-empty-serif { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 2.14em; line-height: 1.05; letter-spacing: -0.02em; }
+.dl-empty-title.dl-empty-serif { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 2em; line-height: 1.05; letter-spacing: -0.02em; }
 .dl-empty-title { font-size: 1.13em; font-weight: 600; }
 .dl-empty-body { font-size: 0.93em; color: @dl_text_dim; }
 

@@ -106,6 +106,10 @@ fn every_icon_file_is_registered_and_every_entry_has_a_file() {
     }
     for entry in std::fs::read_dir(&dir).unwrap().flatten() {
         let file = entry.file_name().to_string_lossy().to_string();
+        // The full-colour glyph of the app (`apps/`), not a symbolic.
+        if file == "desklink-mark.svg" {
+            continue;
+        }
         if let Some(name) = file.strip_suffix(".svg") {
             assert!(
                 bundled.iter().any(|b| b == name),

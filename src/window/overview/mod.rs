@@ -35,6 +35,7 @@ use crate::device_links::webrtc::transfer_board::TransferRow;
 use crate::link_glyph::{battery_ring, LinkState, Presentation};
 
 mod avatar;
+mod away;
 mod balance;
 mod cards;
 mod dynamic;
