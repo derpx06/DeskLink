@@ -29,6 +29,8 @@ mod scenes;
 mod setup;
 mod steps;
 use scenes::*;
+#[cfg(test)]
+use setup::dialog_content;
 pub(super) use setup::{show_dialog as show_setup_dialog, SetupView};
 #[cfg(test)]
 pub(super) use steps::SETUP_TITLE;

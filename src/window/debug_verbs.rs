@@ -265,6 +265,12 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             };
             onboarding::DEBUG_EXTENSION.with(|slot| slot.replace(fake));
         }
+        // "setup-dialog": Home's "See all steps" dialog.
+        "setup-dialog" => {
+            if let Some(daemon) = win.daemon() {
+                onboarding::show_setup_dialog(&daemon, win);
+            }
+        }
         "open-switcher" => win.imp().device_card.popup(),
         // "no-needs on|off": a computer with nothing missing (Home with no
         // "Finish setting up" line).
