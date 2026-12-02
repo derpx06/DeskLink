@@ -148,8 +148,23 @@ pub(crate) fn tray_icon(devices: &[DeviceView]) -> &'static str {
     }
 }
 
-/// A connected phone's entries: its call, actions, music, notifications.
-fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
+/// Longest title the Now playing row shows.
+const TITLE_MAX: usize = 32;
+
+/// `text` cut to `max` characters, with an ellipsis when it was longer.
+fn ellipsize(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
+    cut.truncate(cut.trim_end().len());
+    cut.push('…');
+    cut
+}
+
+/// A connected phone's top-level entries: its call, primary actions, and
+/// one Now playing row.
+fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
     let mut menu = Vec::new();
     if let Some(status) = phone.call_status.as_ref() {
         menu.push(TrayEntry::Label(call_line(status)));
@@ -203,7 +218,7 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         );
     }
     menu.push(
-        TrayEntry::action("Send files…", format!("send-files:{}", phone.id))
+        TrayEntry::action("Send files", format!("send-files:{}", phone.id))
             .icon("document-send-symbolic"),
     );
     menu.push(
@@ -211,38 +226,41 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
             .icon("edit-paste-symbolic"),
     );
     menu.push(
-        TrayEntry::action(
-            format!("Ring {}", crate::peer_words::peer_noun(&phone.device_type)),
-            format!("ring:{}", phone.id),
-        )
-        .icon("audio-volume-high-symbolic"),
+        TrayEntry::action("Ring", format!("ring:{}", phone.id)).icon("audio-volume-high-symbolic"),
     );
     menu.push(
-        TrayEntry::action(
-            format!("Lock {}", crate::peer_words::peer_noun(&phone.device_type)),
-            format!("lock:{}", phone.id),
-        )
-        .icon("system-lock-screen-symbolic"),
+        TrayEntry::action("Lock", format!("lock:{}", phone.id)).icon("system-lock-screen-symbolic"),
     );
     if let Some(media) = phone
         .media_status
         .as_ref()
         .filter(|media| !media.title.is_empty())
     {
-        let playing = if media.artist.is_empty() {
-            media.title.clone()
-        } else {
-            format!("{} — {}", media.title, media.artist)
-        };
+        let title = ellipsize(&media.title, TITLE_MAX);
         menu.push(
-            TrayEntry::action(playing, format!("media-play-pause:{}", phone.id)).icon(
-                if media.is_playing {
-                    "media-playback-pause-symbolic"
-                } else {
-                    "media-playback-start-symbolic"
-                },
-            ),
+            TrayEntry::action(
+                format!("Now playing: {title}"),
+                format!("media-play-pause:{}", phone.id),
+            )
+            .icon(if media.is_playing {
+                "media-playback-pause-symbolic"
+            } else {
+                "media-playback-start-symbolic"
+            }),
         );
+    }
+    menu
+}
+
+/// The phone-specific part of More: next track, insert, files, sound,
+/// notifications.
+fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
+    let mut menu = Vec::new();
+    if phone
+        .media_status
+        .as_ref()
+        .is_some_and(|media| !media.title.is_empty())
+    {
         menu.push(
             TrayEntry::action("Next track", format!("media-next:{}", phone.id))
                 .icon("media-skip-forward-symbolic"),
@@ -309,10 +327,6 @@ fn phone_section(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
             .icon("preferences-system-notifications-symbolic"),
         );
     }
-    menu.push(
-        TrayEntry::action("Settings…", format!("settings:{}", phone.id))
-            .icon("emblem-system-symbolic"),
-    );
     menu
 }
 
@@ -382,8 +396,9 @@ pub(crate) fn entries(
         });
         menu.push(TrayEntry::Separator);
     }
-    // The first connected phone's actions are in the menu itself; any other
-    // phone's in its own submenu, so two phones still fit on screen.
+    // One row per phone. The first connected phone is the selected one: its
+    // header, then its actions here; every other connected phone collapses
+    // to one submenu row with the primary actions.
     let first_ready = phones
         .iter()
         .position(|phone| phone.feature_transport_ready);
@@ -412,14 +427,22 @@ pub(crate) fn entries(
                 label: header,
                 icon,
             });
-            menu.extend(phone_section(phone, settings));
+            menu.extend(phone_primary(phone, settings));
         } else {
+            let mut children = phone_primary(phone, settings);
+            children.push(TrayEntry::Separator);
+            children.push(
+                TrayEntry::action("Settings…", format!("settings:{}", phone.id))
+                    .icon("emblem-system-symbolic"),
+            );
             menu.push(TrayEntry::Submenu {
                 label: header,
-                children: phone_section(phone, settings),
+                children,
                 icon,
             });
         }
+    }
+    if !phones.is_empty() {
         menu.push(TrayEntry::Separator);
     }
 
@@ -446,7 +469,11 @@ pub(crate) fn entries(
         menu.push(TrayEntry::Separator);
     }
 
-    menu.push(TrayEntry::Toggle {
+    let mut more = Vec::new();
+    if let Some(phone) = first_ready.map(|index| phones[index]) {
+        more.extend(phone_more(phone, settings));
+    }
+    more.push(TrayEntry::Toggle {
         label: "Keep awake".into(),
         action: if settings.stay_awake {
             "keep-awake-off"
@@ -457,7 +484,7 @@ pub(crate) fn entries(
         on: settings.stay_awake,
         icon: "weather-clear-night-symbolic".into(),
     });
-    menu.push(TrayEntry::Toggle {
+    more.push(TrayEntry::Toggle {
         label: "Clipboard sync".into(),
         action: if settings.clipboard_sync {
             "clipboard-off"
@@ -469,10 +496,10 @@ pub(crate) fn entries(
         icon: "edit-copy-symbolic".into(),
     });
     if hand_off {
-        menu.push(TrayEntry::action("Lock and hand off", "lock-hand-off").icon("send-to-symbolic"));
+        more.push(TrayEntry::action("Lock and hand off", "lock-hand-off").icon("send-to-symbolic"));
     }
     if !recent.is_empty() {
-        menu.push(TrayEntry::Submenu {
+        more.push(TrayEntry::Submenu {
             label: "Recent files".into(),
             icon: "document-open-recent-symbolic".into(),
             children: recent
@@ -495,7 +522,7 @@ pub(crate) fn entries(
     // Snippets (F6): copied on click. And a new note, from anywhere.
     let snippets = crate::device_links::notes::snippets();
     if !snippets.is_empty() {
-        menu.push(TrayEntry::Submenu {
+        more.push(TrayEntry::Submenu {
             label: "Snippets".into(),
             icon: "view-pin-symbolic".into(),
             children: snippets
@@ -509,22 +536,33 @@ pub(crate) fn entries(
         });
     }
     if !phones.is_empty() {
-        menu.push(TrayEntry::action("New note", "new-note").icon("document-edit-symbolic"));
+        more.push(TrayEntry::action("New note", "new-note").icon("document-edit-symbolic"));
     }
-    // The app, a pause, Quit: the order of the top-bar menu's footer.
+    let settings_phone = first_ready
+        .map(|index| phones[index])
+        .or_else(|| phones.first().copied());
+    if let Some(phone) = settings_phone {
+        more.push(TrayEntry::Separator);
+        more.push(
+            TrayEntry::action("Settings", format!("settings:{}", phone.id))
+                .icon("emblem-system-symbolic"),
+        );
+    }
+    more.extend(pause_entry(&phones, settings));
+    menu.push(TrayEntry::Submenu {
+        label: "More".into(),
+        icon: "view-more-symbolic".into(),
+        children: more,
+    });
+    // The footer: the app and Quit; everything else is in More.
     menu.push(TrayEntry::Separator);
     menu.push(TrayEntry::action("Open DeskLink", "open").icon("focus-windows-symbolic"));
-    menu.extend(pause_entry(&phones, settings));
     menu.push(TrayEntry::action("Quit", "quit").icon("application-exit-symbolic"));
     menu
 }
 
 /// "Pause notifications" (or "Resume") for the first connected phone: the
-/// top bar's footer button, the same per-phone switch. The order matches the
-/// extension footer (Open DeskLink, [Settings,] Pause notifications) except
-/// that the tray has no Settings item: its Open DeskLink already leads to the
-/// window, and a tray menu stays short; Quit is tray-only (a shell extension
-/// has no business quitting the app).
+/// top bar's footer button, the same per-phone switch. It sits in More.
 fn pause_entry(phones: &[&DeviceView], settings: &AppSettings) -> Option<TrayEntry> {
     let phone = phones.iter().find(|phone| phone.feature_transport_ready)?;
     let shown = settings.shows_notifications(&phone.id);
@@ -868,7 +906,7 @@ mod tests {
         report.set("allowed", false);
         report.set("reason", "accessibility");
         crate::device_links::glide::on_phone_packet("tray-service", &report);
-        let menu = phone_section(&device, &settings);
+        let menu = phone_primary(&device, &settings);
         let words = crate::device_links::glide::service_words(&device.name);
         assert!(menu
             .iter()
@@ -890,7 +928,7 @@ mod tests {
                 })
                 .collect()
         };
-        let menu = phone_section(&ready, &AppSettings::default());
+        let menu = phone_more(&ready, &AppSettings::default());
         assert!(!actions(&menu).contains(&"open-bucket:tray-bucket".to_string()));
         folders::debug_show(
             vec![PairView {
@@ -923,7 +961,7 @@ mod tests {
             preparing: false,
             paused: false,
         }]);
-        let menu = phone_section(&ready, &AppSettings::default());
+        let menu = phone_more(&ready, &AppSettings::default());
         assert!(labels(&menu).contains(&format!(
             "Syncing 1 file · {} of {}",
             crate::bucket_progress::size_words(1_100_000_000),
@@ -931,7 +969,7 @@ mod tests {
         )));
         assert!(actions(&menu).contains(&"open-bucket:tray-bucket".to_string()));
         crate::bucket_progress::sample_for_test(Vec::new());
-        let menu = phone_section(&ready, &AppSettings::default());
+        let menu = phone_more(&ready, &AppSettings::default());
         assert!(!labels(&menu)
             .iter()
             .any(|label| label.starts_with("Syncing")));
@@ -1043,9 +1081,10 @@ mod tests {
         assert!(pause_entry(&[&phone("p2", false)], &AppSettings::default()).is_none());
 
         let menu = entries(&[ready], &AppSettings::default(), &[], false);
-        let tail: Vec<String> = menu.iter().rev().take(3).rev().map(label).collect();
-        assert_eq!(tail, ["Open DeskLink", "Pause notifications", "Quit"]);
-        assert!(menu.iter().any(|entry| label(entry) == "Send files…"));
+        let tail: Vec<String> = menu.iter().rev().take(2).rev().map(label).collect();
+        assert_eq!(tail, ["Open DeskLink", "Quit"]);
+        assert!(actions(&menu).contains(&"notifications-off:p1".to_string()));
+        assert!(menu.iter().any(|entry| label(entry) == "Send files"));
     }
 
     #[test]
@@ -1115,5 +1154,41 @@ mod tests {
             .windows(2)
             .any(|pair| pair[0] == TrayEntry::Separator && pair[1] == TrayEntry::Separator));
         assert_eq!(file_icon("notes.pdf"), "x-office-document-symbolic");
+    }
+
+    #[test]
+    fn a_long_title_is_cut_and_extra_phones_collapse_to_one_row() {
+        assert_eq!(ellipsize("short", TITLE_MAX), "short");
+        let cut = ellipsize(&"é".repeat(60), TITLE_MAX);
+        assert_eq!(cut.chars().count(), TITLE_MAX);
+        assert!(cut.ends_with('…'));
+
+        let menu = entries(
+            &[phone("a", true), phone("b", true), phone("c", true)],
+            &AppSettings::default(),
+            &[],
+            false,
+        );
+        let headers = menu
+            .iter()
+            .filter(|entry| matches!(entry, TrayEntry::Header { .. }))
+            .count();
+        assert_eq!(headers, 1, "only the selected phone has an open section");
+        let rows: Vec<&TrayEntry> = menu
+            .iter()
+            .filter(|entry| {
+                matches!(entry, TrayEntry::Submenu { label, .. } if label.starts_with("Phone "))
+            })
+            .collect();
+        assert_eq!(rows.len(), 2);
+        // The top level holds one Ring, the selected phone's.
+        let top_rings = menu
+            .iter()
+            .filter(|entry| matches!(entry, TrayEntry::Action { action, .. } if action.starts_with("ring:")))
+            .count();
+        assert_eq!(top_rings, 1);
+        assert!(menu
+            .iter()
+            .any(|entry| matches!(entry, TrayEntry::Submenu { label, .. } if label == "More")));
     }
 }
