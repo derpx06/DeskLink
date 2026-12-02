@@ -7,32 +7,12 @@
 
 use super::*;
 
-/// The very first screen: what DeskLink does and how to start, at a glance.
-/// The phone's first screen says the same words.
-pub(in crate::window) const GLANCE_KICKER: &str = "Welcome to DeskLink";
+/// The very first screen, as the board has it ("2 Welcome"): the serif line,
+/// one sentence, and the two ways on.
 pub(in crate::window) const GLANCE_TITLE: &str = "Your phone, on your desk.";
-pub(in crate::window) const GLANCE_LINES: [(&str, &str); 3] = [
-    (
-        "desklink-desktop-windows-symbolic",
-        "See and control one screen from the other",
-    ),
-    (
-        "desklink-upload-file-symbolic",
-        "Send files, and copy on one, paste on the other",
-    ),
-    (
-        "desklink-notifications-symbolic",
-        "Phone notifications and terminals on both",
-    ),
-];
-pub(in crate::window) const GLANCE_STEPS_TITLE: &str = "Start in 3 steps";
-pub(in crate::window) const GLANCE_STEPS: [&str; 3] = [
-    "Install DeskLink on both",
-    "Pair once with a code",
-    "Done: they connect on their own",
-];
-pub(in crate::window) const GLANCE_FOOTER: &str =
-    "No account. Only your paired devices can connect.";
+pub(in crate::window) const GLANCE_BODY: &str =
+    "Files, clipboard, screen and terminals, between your devices. Private, on your Wi-Fi.";
+pub(in crate::window) const GLANCE_PAIR: &str = "Pair a phone";
 pub(in crate::window) const GLANCE_START: &str = "Take the tour";
 
 /// One page of the tour: the small line above the title, the title, the body.

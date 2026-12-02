@@ -31,15 +31,13 @@ use scenes::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use draw::{picture, Kind};
-#[cfg(test)]
-pub(super) use steps::GLANCE_START;
 pub(super) use steps::{
     go, key_nav, next_label, segment_count, setup_rows, show_on_start, step_title, DeskPage, Fix,
     Nav, SetupFacts, SetupRow, Step, ALL_SET_AROUND, ALL_SET_BODY, ALL_SET_KICKER, ALL_SET_PAIR,
-    ALL_SET_REPLAY, ALL_SET_SETTINGS, ALL_SET_TITLE, DESKTOP_KEYS, DESKTOP_TOUR, GLANCE_FOOTER,
-    GLANCE_KICKER, GLANCE_LINES, GLANCE_STEPS, GLANCE_STEPS_TITLE, GLANCE_TITLE, LAST, LOOK_BODY,
-    LOOK_KICKER, LOOK_TITLE, ORDER, PRIVACY_BODY, PRIVACY_KICKER, PRIVACY_TITLE, SETUP, SETUP_BODY,
-    SETUP_KICKER, SETUP_TITLE, TOUR,
+    ALL_SET_REPLAY, ALL_SET_SETTINGS, ALL_SET_TITLE, DESKTOP_KEYS, DESKTOP_TOUR, GLANCE_BODY,
+    GLANCE_PAIR, GLANCE_START, GLANCE_TITLE, LAST, LOOK_BODY, LOOK_KICKER, LOOK_TITLE, ORDER,
+    PRIVACY_BODY, PRIVACY_KICKER, PRIVACY_TITLE, SETUP, SETUP_BODY, SETUP_KICKER, SETUP_TITLE,
+    TOUR,
 };
 
 /// How the tour was left: by Done or Skip, or by one of the three buttons of
@@ -118,6 +116,11 @@ pub(super) struct Onboarding {
     pub left_by: Cell<Exit>,
     /// "You're all set": Pair a phone, Open Settings, Take a look around.
     all_set: [gtk::Button; 3],
+    /// The welcome's own buttons and page dots (the bottom bar and the
+    /// header's progress give way to them on that page).
+    welcome: Welcome,
+    bottom: gtk::Box,
+    progress: adw::Clamp,
     /// Set when it is torn down: the setup poll stops.
     closed: Rc<Cell<bool>>,
     /// The latest setup poll: an older one (an earlier Check again) stops.
@@ -227,13 +230,16 @@ impl Onboarding {
             .build();
         let mut scenes = Vec::new();
         let mut all_set = None;
+        let mut welcome = None;
         for (index, step) in ORDER.iter().enumerate() {
             let (outer, card) = stage_card();
             scenes.push(card.clone());
             let name = index.to_string();
             match *step {
                 Step::Glance => {
-                    stack.add_named(&glance_page(&narrow_set, &outer), Some(&name));
+                    let page = glance_page(&narrow_set);
+                    stack.add_named(&page.page, Some(&name));
+                    welcome = Some(page);
                 }
                 Step::Shared(i) => {
                     let page = &TOUR[i];
@@ -280,6 +286,7 @@ impl Onboarding {
             }
         }
         let all_set = all_set.expect("the last step");
+        let welcome = welcome.expect("the welcome");
 
         let titles: Vec<&str> = ORDER
             .iter()
@@ -419,6 +426,9 @@ impl Onboarding {
             on_leave: RefCell::new(Some(Box::new(on_leave))),
             left_by: Cell::new(Exit::Done),
             all_set,
+            welcome,
+            bottom: bar,
+            progress,
             closed: Rc::new(Cell::new(false)),
             poll: Cell::new(0),
         });
@@ -476,6 +486,30 @@ impl Onboarding {
             }
         });
         this.root.add_controller(keys);
+        this.welcome.pair.connect_clicked({
+            let weak = Rc::downgrade(&this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.leave_with(Exit::Pair);
+                }
+            }
+        });
+        this.welcome.tour.connect_clicked({
+            let weak = Rc::downgrade(&this);
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.show(1);
+                }
+            }
+        });
+        for (dot, step) in this.welcome.dots.iter().zip([0, 1, SETUP]) {
+            let weak = Rc::downgrade(&this);
+            dot.connect_clicked(move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.show(step);
+                }
+            });
+        }
         for (button, exit) in this
             .all_set
             .iter()
@@ -572,6 +606,9 @@ impl Onboarding {
             }
             segment.update_state(&[gtk::accessible::State::Selected(Some(index == step))]);
         }
+        // The welcome has its own two buttons and its page dots.
+        self.bottom.set_visible(step > 0);
+        self.progress.set_visible(step > 0);
         self.back.set_visible(step > 0);
         self.skip.set_visible(step < SETUP);
         let words = next_label(step, self.for_pairing);
