@@ -124,8 +124,8 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
   min-height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
+  background-color: @dl_surface_2;
+  box-shadow: none;
   font-size: 0.87em;
   font-weight: 600;
 }

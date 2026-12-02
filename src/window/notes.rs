@@ -326,7 +326,7 @@ impl Inner {
         spoken.join(", ")
     }
 
-    /// A note's foot line: its reminder chip, and when it changed.
+    /// A note's foot line: its reminder chip, when it has one.
     fn foot(note: &Note, local: &local::Local) -> (gtk::Box, Option<String>) {
         let foot = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -344,14 +344,17 @@ impl Inner {
             label.set_halign(gtk::Align::Start);
             foot.append(&label);
         }
-        foot.append(
-            &gtk::Label::builder()
-                .label(modified_words(note.modified))
-                .halign(gtk::Align::End)
-                .css_classes(["dl-secondary", "dl-when"])
-                .build(),
-        );
+        foot.set_visible(chip.is_some());
         (foot, chip.map(|(words, _)| words))
+    }
+
+    /// When the note changed, in mono.
+    fn when_label(note: &Note) -> gtk::Label {
+        gtk::Label::builder()
+            .label(modified_words(note.modified))
+            .halign(gtk::Align::End)
+            .css_classes(["dl-secondary", "dl-when"])
+            .build()
     }
 
     /// A note's card in the list beside the editor.
@@ -371,15 +374,15 @@ impl Inner {
         if note.pinned {
             head.append(&pin_mark());
         }
+        // The canvas's row: the time in mono at the end of the title's line,
+        // one line of the words under it.
+        head.append(&Self::when_label(note));
         column.append(&head);
         let preview = card_preview(note);
         if !preview.is_empty() {
             let label = gtk::Label::builder()
                 .label(&preview)
                 .xalign(0.0)
-                .wrap(true)
-                .wrap_mode(gtk::pango::WrapMode::WordChar)
-                .lines(3)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .css_classes(["dl-secondary", "dl-note-preview"])
                 .build();
@@ -930,7 +933,7 @@ impl Inner {
         let local = local::read(|l| l.clone());
         let view = self.view.get();
         let grid = self.grid_mode.get();
-        self.title_label.set_label(view.title());
+        self.title_label.set_label(&view.title().to_uppercase());
         let (title, words) = view.empty();
         self.none_title.set_label(title);
         self.none_body.set_label(words);
@@ -1578,8 +1581,7 @@ impl Page {
         let title_label = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["dl-list-title"])
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .label("All notes")
+            .label("ALL NOTES")
             .build();
         let count = gtk::Label::builder()
             .css_classes(["dl-secondary", "dl-when"])
@@ -1603,30 +1605,27 @@ impl Page {
         search_row.append(&search);
 
         // The filters: a slim row of chips, one choice, wrapping when narrow.
-        let chip_row = gtk::FlowBox::builder()
-            .halign(gtk::Align::Start)
-            .selection_mode(gtk::SelectionMode::None)
-            .min_children_per_line(1)
-            .max_children_per_line(8)
-            .column_spacing(6)
-            .row_spacing(6)
-            .margin_start(12)
-            .margin_end(12)
-            .margin_bottom(8)
-            .build();
-        chip_row.set_widget_name("notes-filters");
+        let chip_box = gtk::Box::builder().spacing(6).build();
+        chip_box.set_widget_name("notes-filters");
         let mut filters: Vec<(View, gtk::ToggleButton)> = Vec::new();
         for view in View::ALL {
             let chip = ui_kit::chip(view.title(), None, view == View::All);
             if let Some((_, first)) = filters.first() {
                 chip.set_group(Some(first));
             }
-            chip_row.append(&chip);
-            if let Some(cell) = chip.parent() {
-                cell.set_focusable(false);
-            }
+            chip_box.append(&chip);
             filters.push((view, chip));
         }
+        // One line, sideways when the pane is narrow (seven chips never fit).
+        let chip_row = gtk::ScrolledWindow::builder()
+            .child(&chip_box)
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(4)
+            .build();
 
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)

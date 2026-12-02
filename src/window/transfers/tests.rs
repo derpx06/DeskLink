@@ -441,3 +441,26 @@ fn a_failed_send_says_the_file_the_reason_and_the_fix() {
         assert!(names.contains(&"Dismiss".to_string()), "{names:?}");
     });
 }
+
+#[test]
+fn a_card_with_no_preview_takes_the_tone_of_its_kind() {
+    assert_eq!(tone_class("IMG_2041.jpg"), "dl-ft-image");
+    assert_eq!(tone_class("clip.MP4"), "dl-ft-video");
+    assert_eq!(tone_class("Quarterly report.pdf"), "dl-ft-pdf");
+    assert_eq!(tone_class("notes-export.zip"), "dl-ft-archive");
+    assert_eq!(tone_class("notes.txt"), "dl-ft-other");
+    assert_eq!(tone_class("no-extension"), "dl-ft-other");
+}
+
+/// A card has room for the day, not the day and the clock.
+#[test]
+fn a_cards_caption_says_the_day_without_the_clock() {
+    let now = glib::DateTime::from_local(2026, 12, 2, 16, 0, 0.0).unwrap();
+    let yesterday = glib::DateTime::from_local(2026, 12, 1, 15, 52, 0.0).unwrap();
+    let ten_minutes = glib::DateTime::from_local(2026, 12, 2, 15, 50, 0.0).unwrap();
+    assert_eq!(when_short(&now, &yesterday), "Yesterday");
+    assert_eq!(
+        when_short(&now, &ten_minutes),
+        when_words(&now, &ten_minutes)
+    );
+}

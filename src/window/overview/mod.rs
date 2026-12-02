@@ -33,7 +33,7 @@ use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;
 use crate::link_glyph::{LinkState, Presentation};
 
-mod avatar;
+pub(in crate::window) mod avatar;
 mod away;
 mod balance;
 mod cards;

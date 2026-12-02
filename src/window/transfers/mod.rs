@@ -182,6 +182,8 @@ pub(super) struct Page {
     /// The chips and the sort line above the page (nothing to filter while
     /// there is no history).
     controls: gtk::Box,
+    /// Whether there is any history at all (the chips need some).
+    any: Cell<bool>,
     /// Grid or list for the history (the view switch's choice).
     list: Rc<Cell<bool>>,
     view_switch: gtk::Box,
@@ -255,6 +257,11 @@ pub(super) fn add_card(grid: &gtk::FlowBox, card: &impl IsA<gtk::Widget>) {
 }
 
 impl Page {
+    /// The chips and the sort line belong to the history, not the open Bucket.
+    pub(super) fn show_controls(&self, bucket_open: bool) {
+        self.controls.set_visible(self.any.get() && !bucket_open);
+    }
+
     pub(super) fn new(win: &DesklinkWindow) -> Self {
         crate::thumbnails::set_delivery(deliver);
         WINDOW.with(|window| window.replace(win.downgrade()));
@@ -454,6 +461,7 @@ impl Page {
             empty_title,
             empty_body,
             controls,
+            any: Cell::new(false),
             list,
             view_switch,
             filter,
@@ -575,7 +583,8 @@ impl Page {
         }
         self.empty.set_visible(entries.is_empty());
         // Nothing to filter on a page with no files at all.
-        self.controls.set_visible(any);
+        self.any.set(any);
+        self.controls.set_visible(any && self.sections.is_visible());
         let (title, body) = empty_words(filter, any, &device);
         self.empty_title.set_label(&title);
         self.empty_body.set_label(&body);

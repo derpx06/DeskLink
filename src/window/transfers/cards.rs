@@ -19,6 +19,16 @@ pub(in crate::window) fn size_and_time(entry: &LoggedFile) -> String {
     )
 }
 
+/// "2.4 MB · Yesterday": a card's caption, without a clock time.
+fn size_and_day(entry: &LoggedFile) -> String {
+    let day = glib::DateTime::from_unix_local(entry.ts as i64)
+        .ok()
+        .zip(glib::DateTime::now_local().ok())
+        .map(|(when, now)| when_short(&now, &when))
+        .unwrap_or_default();
+    format!("{} · {day}", crate::bucket_progress::size_words(entry.size))
+}
+
 fn when(entry: &LoggedFile) -> String {
     glib::DateTime::from_unix_local(entry.ts as i64)
         .ok()
@@ -392,6 +402,7 @@ pub(super) fn file_row(
         }
         tile.set_valign(gtk::Align::Center);
     }
+    tile.add_css_class(tone_class(&entry.name));
     fill_preview(&tile, key, &entry.path, &entry.name, kind);
     // The extension, in mono, on the picture's corner.
     let extension = std::path::Path::new(&entry.name)
@@ -399,13 +410,18 @@ pub(super) fn file_row(
         .and_then(|extension| extension.to_str())
         .unwrap_or("file")
         .to_uppercase();
-    if !list {
+    if list {
+        content.append(&tile);
+    } else {
+        // Over the picture, which arrives later and is laid over `tile`'s own
+        // overlays.
         let badge = text(&extension, &["dl-ext-badge"]);
         badge.set_halign(gtk::Align::Start);
         badge.set_valign(gtk::Align::End);
-        tile.add_overlay(&badge);
+        let top = gtk::Overlay::builder().child(&tile).build();
+        top.add_overlay(&badge);
+        content.append(&top);
     }
-    content.append(&tile);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -418,7 +434,12 @@ pub(super) fn file_row(
     words.append(&name);
     // "3.1 MB · 12 MIN AGO", in mono; who it was with is in the tooltip.
     words.append(&ellipsized(
-        &size_and_time(entry).to_uppercase(),
+        &if list {
+            size_and_time(entry)
+        } else {
+            size_and_day(entry)
+        }
+        .to_uppercase(),
         &["dl-micro"],
     ));
     content.append(&words);

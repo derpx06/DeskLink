@@ -87,6 +87,7 @@ pub(super) fn update(win: &DesklinkWindow, device: &DeviceView) {
     // the page to itself.
     if let Some(transfers) = win.imp().transfers.borrow().as_ref() {
         transfers.sections.set_visible(!open);
+        transfers.show_controls(open);
     }
     let photos = crate::device_links::config::app_settings().accepts_gallery_from(&device.id);
     let key = format!(
@@ -163,6 +164,8 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .hexpand(true)
+        // As tall as the dark card beside it, as the canvas has the two.
+        .vexpand(true)
         .css_classes(["files-bucket", "dl-bento"])
         .build();
     let head = gtk::Box::builder().spacing(12).build();
