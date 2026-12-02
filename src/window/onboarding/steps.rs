@@ -10,7 +10,7 @@ use super::*;
 /// The very first screen: what DeskLink does and how to start, at a glance.
 /// The phone's first screen says the same words.
 pub(in crate::window) const GLANCE_KICKER: &str = "Welcome to DeskLink";
-pub(in crate::window) const GLANCE_TITLE: &str = "Your phone and computer, together";
+pub(in crate::window) const GLANCE_TITLE: &str = "Your phone, on your desk.";
 pub(in crate::window) const GLANCE_LINES: [(&str, &str); 3] = [
     (
         "desklink-desktop-windows-symbolic",
@@ -33,7 +33,7 @@ pub(in crate::window) const GLANCE_STEPS: [&str; 3] = [
 ];
 pub(in crate::window) const GLANCE_FOOTER: &str =
     "No account. Only your paired devices can connect.";
-pub(in crate::window) const GLANCE_START: &str = "Get started";
+pub(in crate::window) const GLANCE_START: &str = "Take the tour";
 
 /// One page of the tour: the small line above the title, the title, the body.
 pub(in crate::window) struct TourPage {

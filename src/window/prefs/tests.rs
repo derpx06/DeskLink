@@ -1328,3 +1328,24 @@ fn appearance_choice_rows_are_as_tall_as_their_wrapped_choices() {
         }
     });
 }
+
+/// Settings opens as a searchable dialog: a page per section, each with its
+/// glyph, and the rows are the ones the inline page has.
+#[test]
+fn settings_dialog_has_a_page_per_section_and_search() {
+    crate::test_display::run(|| {
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            "parity-phone".into(),
+            "Pixel 9".into(),
+        );
+        let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
+        let (daemon, _commands) = DaemonHandle::detached();
+        let dialog = build_dialog(&daemon, &device);
+        assert!(dialog.is_search_enabled());
+        let page = dialog.visible_page().expect("a first page");
+        assert!(page.icon_name().is_some(), "{:?}", page.title());
+        let mut titles = Vec::new();
+        all_titles(page.upcast_ref(), &mut titles);
+        assert!(titles.iter().any(|t| t == "Start at login"), "{titles:?}");
+    });
+}

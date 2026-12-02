@@ -470,8 +470,30 @@ pub(super) fn body(
     root.append(&clip);
     if !away {
         let dock = tiles(daemon, device);
-        dock.set_halign(gtk::Align::Center);
-        root.append(&dock);
+        dock.set_halign(gtk::Align::Start);
+        // The Quick panel: a card with its serif heading and a hint (canvas).
+        let panel = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(12)
+            .css_classes(["dl-quick-panel"])
+            .build();
+        let head = gtk::Box::builder().spacing(12).build();
+        let quick = gtk::Label::builder()
+            .label("Quick")
+            .xalign(0.0)
+            .css_classes(["dl-serif", "dl-quick-title"])
+            .build();
+        head.append(&quick);
+        head.append(
+            &gtk::Label::builder()
+                .label("HOVER FOR SHORTCUTS")
+                .valign(gtk::Align::End)
+                .css_classes(["dl-mono", "dl-secondary"])
+                .build(),
+        );
+        panel.append(&head);
+        panel.append(&dock);
+        root.append(&panel);
         // A transfer that is running: one slim line under the dock.
         if let Some(moving) = transfer_progress(daemon, device) {
             moving.add_css_class("home-moving");

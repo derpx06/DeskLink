@@ -1239,11 +1239,10 @@ mod tests;
 /// Settings as a searchable `AdwPreferencesDialog` (libadwaita 1.5, the
 /// build floor): one page per section, the same groups and rows the inline
 /// page is built from ([`groups`]), so every setting is in both.
-pub(in crate::window) fn present_dialog(
-    parent: &impl IsA<gtk::Widget>,
+pub(in crate::window) fn build_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
-) {
+) -> adw::PreferencesDialog {
     let settings = crate::device_links::config::app_settings();
     let glide_status = crate::device_links::glide::status();
     let sections = groups(daemon, &settings, device, &glide_status, false);
@@ -1257,19 +1256,14 @@ pub(in crate::window) fn present_dialog(
         if parts.is_empty() {
             continue;
         }
+        let icon = PAGES
+            .iter()
+            .find(|page| page.0 == index)
+            .map_or("desklink-settings-symbolic", |page| page.1);
         let page = adw::PreferencesPage::builder()
             .title(GROUPS[index])
             .name(tag(index))
-            .icon_name(
-                [
-                    "desklink-device-desktop-symbolic",
-                    "desklink-share-symbolic",
-                    "desklink-mouse-symbolic",
-                    "desklink-lock-symbolic",
-                    "desklink-refresh-symbolic",
-                    "desklink-tune-symbolic",
-                ][index],
-            )
+            .icon_name(icon)
             .build();
         for group in parts {
             group.add_css_class("dl-settings-group");
@@ -1277,5 +1271,13 @@ pub(in crate::window) fn present_dialog(
         }
         dialog.add(&page);
     }
-    dialog.present(Some(parent));
+    dialog
+}
+
+pub(in crate::window) fn present_dialog(
+    parent: &impl IsA<gtk::Widget>,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) {
+    build_dialog(daemon, device).present(Some(parent));
 }

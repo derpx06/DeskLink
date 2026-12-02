@@ -146,6 +146,20 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
                 copy.set_sensitive(false);
                 return;
             };
+            // The canvas's summary line: how many things need a look.
+            let to_look_at = rows.iter().filter(|row| row.level != Level::Ok).count();
+            body.append(
+                &gtk::Label::builder()
+                    .label(if to_look_at == 0 {
+                        "ALL GOOD".to_string()
+                    } else {
+                        format!("{to_look_at} TO LOOK AT")
+                    })
+                    .xalign(0.0)
+                    .margin_bottom(8)
+                    .css_classes(["dl-mono", "dl-secondary"])
+                    .build(),
+            );
             body.append(&list(&rows, compact));
             copy.set_sensitive(true);
         }

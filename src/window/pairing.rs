@@ -201,7 +201,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .valign(gtk::Align::Center)
         .build();
     side.append(&panel);
-    let codes = button(ButtonKind::Text, "Pair with a code instead", None);
+    let codes = button(ButtonKind::Text, "Show pairing code", None);
     codes.set_halign(gtk::Align::Center);
     let window = win.downgrade();
     codes.connect_clicked(move |_| {
@@ -1292,7 +1292,7 @@ mod welcome_tests {
                 "Scan this code",
                 "Waiting for a device…",
                 INSTALL_ADDRESS,
-                "Pair with a code instead",
+                "Show pairing code",
                 "Visible as",
             ] {
                 assert!(

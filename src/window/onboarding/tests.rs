@@ -62,7 +62,7 @@ fn the_steps_go_in_order_and_skip_lands_on_setup() {
     assert_eq!(ORDER[LAST], Step::AllSet);
     assert_eq!(
         next_label(0, true),
-        "Get started",
+        "Take the tour",
         "the glance's one button"
     );
     assert_eq!(next_label(1, true), "Next");
@@ -127,7 +127,7 @@ fn enter_and_arrows_move_and_escape_skips() {
 #[test]
 fn the_glance_and_tour_match_the_phone() {
     assert_eq!(GLANCE_KICKER, "Welcome to DeskLink");
-    assert_eq!(GLANCE_TITLE, "Your phone and computer, together");
+    assert_eq!(GLANCE_TITLE, "Your phone, on your desk.");
     assert_eq!(
         GLANCE_LINES.map(|(_, line)| line),
         [
@@ -149,7 +149,7 @@ fn the_glance_and_tour_match_the_phone() {
         GLANCE_FOOTER,
         "No account. Only your paired devices can connect."
     );
-    assert_eq!(GLANCE_START, "Get started");
+    assert_eq!(GLANCE_START, "Take the tour");
     let tour: Vec<[&str; 3]> = TOUR
         .iter()
         .map(|page| [page.kicker, page.title, page.body])
