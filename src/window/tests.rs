@@ -1354,18 +1354,28 @@ fn shot_main_window() {
                 while context.iteration(false) {}
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            if let Some(renderer) = window.renderer() {
-                let paintable = gtk::WidgetPaintable::new(Some(&window));
-                let snapshot = gtk::Snapshot::new();
-                paintable.snapshot(
-                    &snapshot,
-                    f64::from(window.width()),
-                    f64::from(window.height()),
-                );
-                if let Some(node) = snapshot.to_node() {
-                    let _ = renderer.render_texture(node, None).save_to_png(
-                        dir.join(format!("main-{}.png", if dark { "dark" } else { "light" })),
+            for page in ["home", "files", "notifications"] {
+                window.show_page(page);
+                for _ in 0..80 {
+                    while context.iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                if let Some(renderer) = window.renderer() {
+                    let paintable = gtk::WidgetPaintable::new(Some(&window));
+                    let snapshot = gtk::Snapshot::new();
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(window.width()),
+                        f64::from(window.height()),
                     );
+                    if let Some(node) = snapshot.to_node() {
+                        let _ = renderer
+                            .render_texture(node, None)
+                            .save_to_png(dir.join(format!(
+                                "main-{page}-{}.png",
+                                if dark { "dark" } else { "light" }
+                            )));
+                    }
                 }
             }
         }

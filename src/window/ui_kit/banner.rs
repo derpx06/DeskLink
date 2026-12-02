@@ -295,6 +295,10 @@ pub(crate) fn empty_state_sized(
             .build();
         state.root.prepend(&tile);
         state.title.add_css_class("dl-empty-serif");
+        // A page's empty state is a soft card near the top, not words
+        // floating in the middle of a tall void.
+        state.root.add_css_class("dl-empty-page");
+        state.root.set_valign(gtk::Align::Start);
         return state;
     }
     let (w, h) = size.px();

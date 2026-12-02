@@ -750,7 +750,7 @@ fn empty_line(phone: &str, connected: bool, access: Option<bool>) -> String {
         format!("Turn on notification access in DeskLink on {phone}.")
     } else if connected {
         format!(
-            "{phone}'s notifications land here, and you can reply from this computer. Nothing arriving? Allow notification access in DeskLink on {phone}."
+            "{phone}'s notifications show up here, and you can reply from this computer. Nothing yet? Allow notification access in DeskLink on {phone}."
         )
     } else {
         format!("{phone}'s notifications land here once it is back.")

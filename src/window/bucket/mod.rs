@@ -164,8 +164,9 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .hexpand(true)
-        // As tall as the dark card beside it, as the canvas has the two.
-        .vexpand(true)
+        // As tall as its own words: an empty Bucket is not a page-high card.
+        .vexpand(false)
+        .valign(gtk::Align::Start)
         .css_classes(["files-bucket", "dl-bento"])
         .build();
     let head = gtk::Box::builder().spacing(12).build();
