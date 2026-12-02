@@ -846,6 +846,7 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
             .active(id == current)
             .tooltip_text(swatch.name)
             .build();
+        button.set_halign(gtk::Align::Start);
         button.update_property(&[gtk::accessible::Property::Label(swatch.name)]);
         {
             let button = button.downgrade();

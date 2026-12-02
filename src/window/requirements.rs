@@ -1158,9 +1158,59 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     } else {
         ("desklink-warning-symbolic", super::ui_kit::Tone::Warn)
     };
-    let square = super::ui_kit::icon_square(icon, tone);
-    square.set_valign(gtk::Align::Center);
-    identity.append(&square);
+    // The Setup card's ring: how many steps are left, in the accent.
+    let _ = (icon, tone);
+    let left = needs.len();
+    let ring = gtk::DrawingArea::builder()
+        .content_width(44)
+        .content_height(44)
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-setup-ring"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    ring.set_draw_func(move |area, cr, w, h| {
+        let colour = area.color();
+        let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
+        let radius = cx.min(cy) - 3.0;
+        cr.set_line_width(3.0);
+        cr.set_source_rgba(
+            f64::from(colour.red()),
+            f64::from(colour.green()),
+            f64::from(colour.blue()),
+            0.25,
+        );
+        cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
+        let _ = cr.stroke();
+        cr.set_source_rgba(
+            f64::from(colour.red()),
+            f64::from(colour.green()),
+            f64::from(colour.blue()),
+            1.0,
+        );
+        cr.arc(
+            cx,
+            cy,
+            radius,
+            -std::f64::consts::FRAC_PI_2,
+            std::f64::consts::PI * 0.9,
+        );
+        let _ = cr.stroke();
+        cr.select_font_face(
+            "Geist Mono",
+            gtk::cairo::FontSlant::Normal,
+            gtk::cairo::FontWeight::Normal,
+        );
+        cr.set_font_size(15.0);
+        let text = left.to_string();
+        if let Ok(extents) = cr.text_extents(&text) {
+            cr.move_to(
+                cx - extents.width() / 2.0 - extents.x_bearing(),
+                cy + extents.height() / 2.0,
+            );
+            let _ = cr.show_text(&text);
+        }
+    });
+    identity.append(&ring);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)

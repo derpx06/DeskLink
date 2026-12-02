@@ -857,3 +857,11 @@ row.dl-update-note .subtitle { font-size: 0.87em; }
 /* Home's feature list: one compact line each. */
 .dl-need.dl-need-compact { padding: 8px 12px; }
 
+
+/* The starting screen. */
+.dl-splash { background-color: @dl_bg; opacity: 1; transition: opacity 300ms ease; }
+.dl-splash.gone { opacity: 0; }
+.dl-splash-name { font-size: 4.57em; line-height: 1; letter-spacing: -0.02em; }
+.dl-splash-line { color: @dl_text_dim; letter-spacing: 0.06em; }
+@keyframes splash-pulse { from { opacity: 0.55; } to { opacity: 1; } }
+.dl-splash-mark { animation: splash-pulse 900ms ease-in-out infinite alternate; }

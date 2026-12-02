@@ -465,6 +465,34 @@ impl DesklinkWindow {
             column.append(&imp.page_stack.get());
         }
         imp.page_title.replace(Some(title));
+        // The starting screen: the mark, the name and what is happening, over
+        // the window for a moment while the first scan runs. It never takes
+        // input (`can-target` off) and goes by itself.
+        if let Some(toast) = imp.main_stack.parent().and_downcast::<adw::ToastOverlay>() {
+            let splash = build_splash();
+            let stack = imp.main_stack.get();
+            toast.set_child(gtk::Widget::NONE);
+            let overlay = gtk::Overlay::new();
+            overlay.set_child(Some(&stack));
+            overlay.add_overlay(&splash);
+            toast.set_child(Some(&overlay));
+            let weak = splash.downgrade();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || {
+                if let Some(splash) = weak.upgrade() {
+                    splash.add_css_class("gone");
+                    let weak = splash.downgrade();
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(400),
+                        move || {
+                            if let Some(splash) = weak.upgrade() {
+                                splash.set_visible(false);
+                            }
+                        },
+                    );
+                }
+            });
+        }
+
         self.update_title();
     }
 
@@ -555,4 +583,56 @@ impl DesklinkWindow {
             strip.set_visible(compact || crowded);
         }
     }
+}
+
+/// The splash (`Splash` canvas): a pulsing mark, "Desk<i>Link</i>", the scan
+/// line and the version, on the window's own ground.
+fn build_splash() -> gtk::Box {
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(16)
+        .halign(gtk::Align::Fill)
+        .valign(gtk::Align::Fill)
+        .hexpand(true)
+        .vexpand(true)
+        .can_target(false)
+        .css_classes(["dl-splash"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    column.append(&gtk::Box::builder().vexpand(true).build());
+    let mark = gtk::Image::builder()
+        .icon_name("derx06.desklink.com")
+        .pixel_size(96)
+        .halign(gtk::Align::Center)
+        .css_classes(["dl-splash-mark"])
+        .build();
+    column.append(&mark);
+    let name = gtk::Label::builder()
+        .halign(gtk::Align::Center)
+        .css_classes(["dl-serif", "dl-splash-name"])
+        .build();
+    let manager = adw::StyleManager::default();
+    let accent =
+        ui_kit::tokens::value("dl_accent_text", manager.is_dark(), false).unwrap_or("#3b47d1");
+    name.set_markup(&format!(
+        "Desk<i><span foreground=\"{accent}\">Link</span></i>"
+    ));
+    column.append(&name);
+    column.append(
+        &gtk::Label::builder()
+            .label("Looking for your devices…")
+            .halign(gtk::Align::Center)
+            .css_classes(["dl-mono", "dl-splash-line"])
+            .build(),
+    );
+    column.append(&gtk::Box::builder().vexpand(true).build());
+    column.append(
+        &gtk::Label::builder()
+            .label(format!("Version {}", env!("CARGO_PKG_VERSION")))
+            .halign(gtk::Align::Center)
+            .margin_bottom(24)
+            .css_classes(["dl-mono", "dl-splash-line"])
+            .build(),
+    );
+    column
 }

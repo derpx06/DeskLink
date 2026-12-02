@@ -93,6 +93,7 @@ pub(super) fn battery_line(percent: i64, charging: bool, full_in_min: Option<i64
 /// How much to scale the drawing (1.0 is its own 96 px phone) for a hero
 /// `width` px wide: 1.0 up to 420 px, 1.55 (about 150 px) from 1100 px, in
 /// between continuously.
+#[allow(dead_code)]
 pub(super) fn drawing_scale(width: i32) -> f64 {
     let t = (f64::from(width) - 420.0) / (1100.0 - 420.0);
     1.0 + 0.55 * t.clamp(0.0, 1.0)
@@ -126,6 +127,7 @@ pub(super) fn hero_mode(width: i32, large: bool) -> HeroMode {
 /// app and the first words. The privacy rule: none unless this computer
 /// shows this phone's notifications (the switch is on) and the link is live;
 /// an empty app or text is not drawn.
+#[allow(dead_code)]
 pub(super) fn screen_cards(
     enabled: bool,
     link_up: bool,

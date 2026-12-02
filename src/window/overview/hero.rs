@@ -48,29 +48,15 @@ pub(super) fn hero(daemon: &DaemonHandle, device: &DeviceView, wide: bool, width
     // The drawing follows the hero's width (`dynamic`): bigger as the window
     // grows, and under 340 px a small chip with the charge and the link.
     let mode = super::dynamic::hero_mode(width, crate::window::refresh::large_text());
-    let art = preview::preview(
-        device,
-        panel.is_some() && device.media_status.as_ref().is_some_and(|m| m.is_playing),
-        super::dynamic::drawing_scale(width),
-        super::dynamic::screen_cards(
-            crate::device_links::config::app_settings().shows_notifications(&device.id),
-            device.feature_transport_ready,
-            &device
-                .notifications
-                .iter()
-                .map(|n| {
-                    (
-                        n.app_name.clone(),
-                        if n.title.is_empty() {
-                            n.text.clone()
-                        } else {
-                            n.title.clone()
-                        },
-                    )
-                })
-                .collect::<Vec<_>>(),
-        ),
-    );
+    // The device's art (phone, tablet, laptop, desktop or TV) in a soft glow;
+    // the old drawing of the phone's screen is no longer the hero.
+    let art = gtk::Box::builder().css_classes(["dl-art-glow"]).build();
+    let drawing = crate::window::ui_kit::device_art::device_art(&device.device_type, 150);
+    drawing.set_margin_top(12);
+    drawing.set_margin_bottom(12);
+    drawing.set_margin_start(12);
+    drawing.set_margin_end(12);
+    art.append(&drawing);
     art.set_widget_name("device-preview");
     art.set_halign(if wide {
         gtk::Align::Start

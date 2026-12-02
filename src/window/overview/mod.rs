@@ -42,6 +42,7 @@ mod hero;
 mod links;
 mod media;
 mod player;
+#[allow(dead_code)]
 mod preview;
 mod studio;
 mod tiles;

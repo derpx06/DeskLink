@@ -766,3 +766,6 @@ button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outlin
 .dl-banner.warn .dl-banner-detail { color: @dl_text_dim; }
 .dl-dialog-title { font-size: 2em; line-height: 1.1; }
 .dl-needline .dl-icon-square.warn { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-setup-ring { color: @dl_accent_text; }
+.dl-swatch, .dl-swatch:focus-visible { border-radius: 999px; }
+.dl-art-glow { border-radius: 999px; background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.14), transparent 70%); }
