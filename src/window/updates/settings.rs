@@ -248,12 +248,17 @@ pub(in crate::window) fn updates_rows(
     settings: &AppSettings,
     window_of: impl Fn() -> Option<DesklinkWindow> + Clone + 'static,
 ) -> Vec<gtk::Widget> {
+    let not_set_up = || {
+        let row = plain_row(words::GROUP_TITLE, words::NOT_SET_UP);
+        prefs::with_icon(&row, "desklink-refresh-symbolic");
+        vec![row.upcast()]
+    };
     let Some(update) = crate::update::handle() else {
-        return vec![plain_row(words::GROUP_TITLE, words::NOT_SET_UP).upcast()];
+        return not_set_up();
     };
     let snapshot = update.snapshot();
     if matches!(snapshot.status, Status::NotConfigured) {
-        return vec![plain_row(words::GROUP_TITLE, words::NOT_SET_UP).upcast()];
+        return not_set_up();
     }
     let mut rows: Vec<gtk::Widget> = vec![
         check_row(window_of).upcast(),

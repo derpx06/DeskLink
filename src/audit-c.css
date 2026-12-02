@@ -1,0 +1,59 @@
+/* Audit C: the canvas's Sidebar, Palette and Settings boards, as late
+ * overrides (this sheet loads last). Colours from the theme tokens only. */
+
+/* ── Sidebar ───────────────────────────────────────────────────────────── */
+/* The device card: a raised card (surface, hairline), the glyph in the accent tile. */
+menubutton.device-card > button {
+  border-radius: 18px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-card-glyph {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 13px;
+  background-color: @dl_accent_container;
+  color: @dl_accent_text;
+}
+/* Rows are pills; the open page is the accent container with the accent word. */
+.navigation-sidebar > row { border-radius: 20px; }
+.navigation-sidebar > row:selected {
+  background-color: @dl_accent_container;
+  color: @dl_accent_text;
+  box-shadow: none;
+  font-weight: 600;
+}
+/* "Find anything" with its key as one chip: "Ctrl K". */
+.dl-search-field .dl-palette-keys { background-color: @dl_surface; border-radius: 8px; padding: 2px 4px; border-spacing: 0; }
+.dl-search-field .dl-palette-keys > * { background-color: transparent; padding: 0 3px; }
+/* Send files: the one primary, with the canvas's soft glow. */
+button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22px -6px alpha(@dl_accent, 0.38); }
+
+/* ── Palette ───────────────────────────────────────────────────────────── */
+/* No field box in the head: the typed line, a hairline under it. */
+.dl-palette-head { padding: 14px 16px; border-bottom: 1px solid @dl_hairline; }
+.dl-palette-head entry:focus-within, .dl-palette-head searchentry:focus-within,
+.dl-palette-head entry, .dl-palette-head searchentry { outline: none; box-shadow: none; border-color: transparent; }
+.dl-palette-scope { font-family: "Geist Mono", monospace; font-size: 0.86em; }
+.dl-palette-foot { padding: 12px 22px; }
+
+/* ── Settings ──────────────────────────────────────────────────────────── */
+/* Group cards are 24 px, the rows' icon tiles 13 (Settings board). */
+.dl-settings-group list.boxed-list { border-radius: 24px; }
+.dl-settings-group list.boxed-list > row:first-child { border-top-left-radius: 24px; border-top-right-radius: 24px; }
+.dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 24px; border-bottom-right-radius: 24px; }
+.dl-settings-group list.boxed-list > row { min-height: 56px; }
+.dl-settings-group .dl-icon-square { border-radius: 13px; }
+
+/* ── Now playing window ────────────────────────────────────────────────── */
+.dl-player-head-title { font-size: 0.93em; font-weight: 600; }
+.dl-player-head-source { font-family: "Geist Mono", monospace; font-size: 0.86em; letter-spacing: 1px; color: @dl_hint; }
+
+/* A row's shortcut is plain mono text ("Ctrl L"), not key caps (Palette board). */
+.dl-palette > row .dl-palette-keys > * {
+  background-color: transparent; background-image: none; box-shadow: none; border: none;
+  min-width: 0; min-height: 0; padding: 0 2px; margin: 0;
+  font-family: "Geist Mono", monospace; font-size: 0.86em; color: @dl_hint;
+}
+.dl-palette > row .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; }
+.dl-palette > row:selected .dl-palette-keys > * { color: @dl_on_accent_container; }

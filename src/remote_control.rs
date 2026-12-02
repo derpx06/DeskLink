@@ -202,7 +202,7 @@ pub fn show_remote_control_dialog(
     // owner works in DeskLink (and other apps) beside the phone's screen.
     let window = adw::Window::builder()
         .modal(false)
-        .default_width(420)
+        .default_width(520)
         .default_height(900)
         .title("Device screen")
         .css_classes(["remote-window"])
@@ -254,6 +254,8 @@ pub fn show_remote_control_dialog(
     title
         .root
         .set_tooltip_text(Some("Time on the phone, and its battery level"));
+    // The name at the left, as the board has it; the tools go to the right.
+    title.root.set_halign(gtk::Align::Start);
     header.set_title_widget(Some(&title.root));
     // How the phone is connected: local network, direct, or relayed.
     let route = gtk::Label::builder()
@@ -284,7 +286,6 @@ pub fn show_remote_control_dialog(
         .icon_name("desklink-device-phone-symbolic")
         .valign(gtk::Align::Center)
         .build();
-    header.pack_start(&route_chip_box);
     // Sound and full screen side by side, tight: the title needs the room.
     let header_tools = gtk::Box::builder().spacing(0).build();
     toolbar.add_top_bar(&header);
@@ -380,7 +381,8 @@ pub fn show_remote_control_dialog(
         }
     });
     header_tools.append(&fullscreen_button);
-    header.pack_start(&header_tools);
+    header.pack_end(&header_tools);
+    header.pack_end(&route_chip_box);
     // The phone's keys sit over the picture's bottom edge and fade away when
     // the pointer rests; moving it (or a key's focus) brings them back.
     let keys_revealer = gtk::Revealer::builder()
@@ -1385,10 +1387,12 @@ impl StageTitleWeak {
 impl StageTitle {
     fn new() -> Self {
         let name = gtk::Label::builder()
+            .xalign(0.0)
             .css_classes(["dl-serif", "stage-name"])
             .accessible_role(gtk::AccessibleRole::Heading)
             .build();
         let line = gtk::Label::builder()
+            .xalign(0.0)
             .css_classes(["dl-mono", "stage-line", "subtitle"])
             .visible(false)
             .build();

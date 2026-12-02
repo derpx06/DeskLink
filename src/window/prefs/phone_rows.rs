@@ -385,6 +385,11 @@ pub(super) fn unpair_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::Act
         .activatable(true)
         .css_classes(["error"])
         .build();
+    // Like every other row, an icon tile first (in the error tone).
+    row.add_prefix(&ui_kit::icon_square(
+        "desklink-link-off-symbolic",
+        Tone::Error,
+    ));
     let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
     row.connect_activated(move |row| {
         let (daemon, id) = (daemon.clone(), id.clone());

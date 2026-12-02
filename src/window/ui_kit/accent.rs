@@ -83,6 +83,9 @@ pub(crate) const SWATCHES: &[Swatch] = &[
     },
 ];
 
+/// The default accent (Ultramarine), whose six tokens are the palette's own.
+const DEFAULT_BRAND: &str = "#3b47d1";
+
 /// The tokens a choice replaces, in the order [`tokens`] returns them.
 pub(crate) const NAMES: [&str; 6] = [
     "dl_accent",
@@ -282,6 +285,17 @@ fn derive_dark(brand: &str) -> [String; 6] {
 /// The six tokens of [`NAMES`] for a swatch's brand colour, as `#rrggbb`,
 /// in light or dark.
 pub(crate) fn derive(brand: &str, dark: bool) -> [String; 6] {
+    // The default accent is the palette's own set, exactly (dark: the pale
+    // blue button with dark text, `#A9B4FF` on `#0F1659`), not a derivation.
+    if brand.eq_ignore_ascii_case(DEFAULT_BRAND) {
+        return NAMES.map(|name| {
+            let (_, light, night) = *super::tokens::TOKENS
+                .iter()
+                .find(|(n, _, _)| *n == name)
+                .unwrap_or_else(|| panic!("no token {name}"));
+            to_hex(parse_hex(if dark { night } else { light }))
+        });
+    }
     if dark {
         return derive_dark(brand);
     }
@@ -647,6 +661,18 @@ mod tests {
 
     fn rgb(name: &str, tokens: &[String; 6]) -> Rgb {
         parse_hex(&tokens[NAMES.iter().position(|n| *n == name).unwrap()])
+    }
+
+    /// The default accent is the canvas's own pair: in dark the pale blue
+    /// button with dark text.
+    #[test]
+    fn the_default_accent_is_the_palettes_own_set() {
+        let dark = derive("#3b47d1", true);
+        assert_eq!(rgb("dl_accent", &dark), parse_hex("#a9b4ff"));
+        assert_eq!(rgb("dl_on_accent", &dark), parse_hex("#0f1659"));
+        let light = derive("#3b47d1", false);
+        assert_eq!(rgb("dl_accent", &light), parse_hex("#3b47d1"));
+        assert_eq!(rgb("dl_on_accent", &light), parse_hex("#ffffff"));
     }
 
     /// Every swatch, light and dark: text on the accent 4.5:1, the button

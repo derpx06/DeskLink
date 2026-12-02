@@ -1286,7 +1286,7 @@ pub(in crate::window) fn build_dialog(
     let dialog = adw::PreferencesDialog::builder()
         .title("Settings")
         .search_enabled(true)
-        .content_width(720)
+        .content_width(800)
         .content_height(640)
         .css_classes(["dl-prefs-dialog"])
         .build();
@@ -1312,10 +1312,23 @@ pub(in crate::window) fn build_dialog(
     dialog
 }
 
+/// The stock "No Results Found" says it in the palette's words. The dialog
+/// builds that page when it is presented, so this runs after `present`.
+fn say_nothing_matches(dialog: &adw::PreferencesDialog) {
+    for widget in super::named_widgets(dialog.upcast_ref(), "") {
+        if let Some(empty) = widget.downcast_ref::<adw::StatusPage>() {
+            empty.set_title("Nothing matches");
+            empty.set_description(Some("Try another word, or a part of a setting's name."));
+        }
+    }
+}
+
 pub(in crate::window) fn present_dialog(
     parent: &impl IsA<gtk::Widget>,
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
-    build_dialog(daemon, device).present(Some(parent));
+    let dialog = build_dialog(daemon, device);
+    dialog.present(Some(parent));
+    say_nothing_matches(&dialog);
 }
