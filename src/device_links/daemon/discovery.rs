@@ -114,7 +114,7 @@ fn unpersist_endpoint(device_id: &str) {
 /// What a paired phone last said about itself and the TCP port it listens
 /// on, from its identity (a beacon, or an incoming connection's first line).
 /// The address comes from its `DeviceView`.
-fn known_endpoints() -> &'static Mutex<HashMap<String, (DeviceInfo, u16)>> {
+pub(super) fn known_endpoints() -> &'static Mutex<HashMap<String, (DeviceInfo, u16)>> {
     static KNOWN: std::sync::OnceLock<Mutex<HashMap<String, (DeviceInfo, u16)>>> =
         std::sync::OnceLock::new();
     KNOWN.get_or_init(Default::default)
@@ -204,6 +204,27 @@ fn endpoints_path() -> Option<std::path::PathBuf> {
             .join("desklink")
             .join("endpoints.json"),
     )
+}
+
+/// The address and port remembered for one phone.
+pub(super) fn persisted_ip_port(device_id: &str) -> Option<SocketAddr> {
+    persisted_snapshot().get(device_id).copied()
+}
+
+/// What the trust store and the card say about a paired phone that has not
+/// announced itself this run.
+pub(super) fn paired_info(device: &DeviceView) -> DeviceInfo {
+    DeviceInfo {
+        id: device.id.clone(),
+        name: device.name.clone(),
+        device_type: device.device_type.clone(),
+        protocol_version: device.protocol_version,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    }
 }
 
 /// The remembered addresses, by device id, read from the file.
@@ -349,7 +370,7 @@ impl Address {
     }
 }
 
-fn unusable(ip: std::net::IpAddr) -> bool {
+pub(super) fn unusable(ip: std::net::IpAddr) -> bool {
     // An IPv6 link-local (fe80::/10) needs its interface's scope id, which an
     // `IpAddr` cannot carry: every dial of one failed with EINVAL (seen on
     // the real desk, 17 times in an hour on a phone hotspot).
@@ -723,20 +744,7 @@ fn redial_targets(
         // what the trust store and the remembered address say.
         let (info, port) = match (known.get(&device.id), persisted.get(&device.id)) {
             (Some((info, port)), _) => (info.clone(), *port),
-            (None, Some(address)) => (
-                DeviceInfo {
-                    id: device.id.clone(),
-                    name: device.name.clone(),
-                    device_type: device.device_type.clone(),
-                    protocol_version: device.protocol_version,
-                    incoming_capabilities: Vec::new(),
-                    outgoing_capabilities: Vec::new(),
-                    caps: Vec::new(),
-                    instance_id: None,
-                    app_version: None,
-                },
-                address.port(),
-            ),
+            (None, Some(address)) => (paired_info(device), address.port()),
             (None, None) => continue,
         };
         // Every address it was seen on, newest first. The address on its

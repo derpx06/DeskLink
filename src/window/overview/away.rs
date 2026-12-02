@@ -62,15 +62,36 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     ));
     let retry = button(ButtonKind::Primary, "Try again", None);
     retry.set_widget_name("hero-reconnect");
-    retry.set_halign(gtk::Align::Start);
-    retry.set_margin_top(8);
-    let (daemon, id, phone) = (daemon.clone(), device.id.clone(), device.name.clone());
+    let (daemon_for_retry, id, phone) = (daemon.clone(), device.id.clone(), device.name.clone());
     retry.connect_clicked(move |button| {
-        daemon.send(DaemonCommand::Reconnect(id.clone()));
-        daemon.send(DaemonCommand::Discover);
+        daemon_for_retry.send(DaemonCommand::Reconnect(id.clone()));
+        daemon_for_retry.send(DaemonCommand::Discover);
         toast_from(button, &format!("Looking for {phone}…"));
     });
-    words.append(&retry);
+    let by_address = button(ButtonKind::Tonal, "Add by address", None);
+    by_address.set_widget_name("add-address");
+    let buttons = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::Start)
+        .margin_top(8)
+        .build();
+    buttons.append(&retry);
+    buttons.append(&by_address);
+    words.append(&buttons);
+    let entry = address_row(daemon, &device.id);
+    entry.set_visible(false);
+    let shown = entry.downgrade();
+    by_address.connect_clicked(move |_| {
+        if let Some(row) = shown.upgrade() {
+            row.set_visible(!row.is_visible());
+            if row.is_visible() {
+                if let Some(field) = named_widgets(row.upcast_ref(), "address-entry").first() {
+                    field.grab_focus();
+                }
+            }
+        }
+    });
+    words.append(&entry);
     panel.append(&words);
     root.append(&panel);
 
@@ -90,4 +111,72 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         &["dl-secondary", "dl-caption"],
     ));
     root
+}
+
+/// The typed-address path: one field and Connect, an error line under it
+/// (never a toast) and, once sent, a line saying what is being tried. The
+/// address is only a candidate for the daemon until the phone proves itself.
+pub(super) fn address_row(daemon: &DaemonHandle, device_id: &str) -> gtk::Box {
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .margin_top(8)
+        .build();
+    column.set_widget_name("address-row");
+    let field = gtk::Entry::builder()
+        .placeholder_text("192.168.1.20 or phone.local")
+        .hexpand(true)
+        .build();
+    field.set_widget_name("address-entry");
+    field.update_property(&[gtk::accessible::Property::Label(
+        "The phone's address, with a port if it has one",
+    )]);
+    let connect = button(ButtonKind::Tonal, "Connect", None);
+    connect.set_widget_name("address-connect");
+    let line = gtk::Box::builder().spacing(8).build();
+    line.append(&field);
+    line.append(&connect);
+    let note = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .visible(false)
+        .css_classes(["dl-field-error"])
+        .accessible_role(gtk::AccessibleRole::Alert)
+        .build();
+    note.set_widget_name("address-note");
+    column.append(&line);
+    column.append(&note);
+    let (daemon, id) = (daemon.clone(), device_id.to_string());
+    let submit = {
+        let (field, note) = (field.downgrade(), note.downgrade());
+        move || {
+            let (Some(field), Some(note)) = (field.upgrade(), note.upgrade()) else {
+                return;
+            };
+            let typed = field.text().to_string();
+            match crate::device_links::daemon::typed_address::parse(&typed) {
+                Err(why) => {
+                    note.set_label(why);
+                    note.remove_css_class("dl-secondary");
+                    note.add_css_class("dl-field-error");
+                    note.set_visible(true);
+                    field.grab_focus();
+                }
+                Ok(target) => {
+                    daemon.send(DaemonCommand::DialAddress(id.clone(), target));
+                    note.set_label(&format!(
+                        "Trying {}. This page changes by itself when the phone answers.",
+                        typed.trim()
+                    ));
+                    note.remove_css_class("dl-field-error");
+                    note.add_css_class("dl-secondary");
+                    note.set_visible(true);
+                }
+            }
+        }
+    };
+    let again = submit.clone();
+    connect.connect_clicked(move |_| submit());
+    field.connect_activate(move |_| again());
+    column
 }
