@@ -477,7 +477,7 @@ fn the_sidebar_lists_the_six_pages_then_settings() {
         [
             "Home",
             "Files",
-            "Notes & clipboard",
+            "Notes",
             "Notifications",
             "Terminals",
             "Contacts",
@@ -1251,7 +1251,7 @@ fn the_phone_screen_header_fits_and_its_buttons_answer() {
             let title = all
                 .iter()
                 .filter_map(|w| w.downcast_ref::<gtk::Label>())
-                .find(|l| l.label() == "Pixel 9")
+                .find(|l| l.widget_name() == "Pixel 9")
                 .expect("the name");
             assert!(!title.layout().is_ellipsized(), "name cut at {scale}x");
             if scale == 1.0 {

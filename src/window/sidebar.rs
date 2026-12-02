@@ -7,8 +7,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 
-use super::ui_kit::{button, icon_square, status_dot, status_pill, ButtonKind, Tone};
-use super::{device_type_icon, DesklinkWindow, MAIN_PAGES, PAGES};
+use super::ui_kit::{button, status_dot, status_pill, ButtonKind, Tone};
+use super::{DesklinkWindow, MAIN_PAGES, PAGES};
 use crate::device_links::device::DeviceView;
 use crate::link_glyph::{link_bars, presence_dot, Presentation};
 
@@ -273,6 +273,16 @@ fn card_key(device: &DeviceView) -> String {
 }
 
 /// What the switcher is drawn from: not the round trips.
+/// What the drawn art depends on besides the device: the accent and look.
+pub(in crate::window) fn look_key() -> String {
+    format!(
+        "{}{:?}{:?}",
+        super::ui_kit::accent::choice(),
+        super::ui_kit::accent::custom_hex(),
+        super::ui_kit::tokens::look()
+    )
+}
+
 fn switcher_key(devices: &[DeviceView], selected: &DeviceView) -> String {
     devices
         .iter()
@@ -288,6 +298,7 @@ fn switcher_key(devices: &[DeviceView], selected: &DeviceView) -> String {
         .collect::<Vec<_>>()
         .join("\n")
         + &selected.id
+        + &look_key()
 }
 
 /// What a switcher row says to a screen reader.
@@ -455,52 +466,6 @@ impl Sidebar {
             widget.add_controller(keys);
         }
 
-        // DEVICE above Home, TOOLS above Terminals: 11 px uppercase headings.
-        // Headings are not rows (no focus stop); a screen reader reads them
-        // as headings in the list's order.
-        {
-            let window = win.downgrade();
-            imp.nav_list.set_header_func(move |row, _| {
-                let (shown, spoken) = match row.widget_name().as_str() {
-                    "home" => ("DEVICE", "Device"),
-                    "terminals" => ("TOOLS", "Tools"),
-                    _ => {
-                        row.set_header(gtk::Widget::NONE);
-                        return;
-                    }
-                };
-                if row.header().is_some() {
-                    return;
-                }
-                let heading = gtk::Box::builder()
-                    .css_classes(["dl-side-heading-box"])
-                    .build();
-                if shown == "DEVICE" {
-                    heading.add_css_class("first");
-                }
-                let label = gtk::Label::builder()
-                    .label(shown)
-                    .xalign(0.0)
-                    .hexpand(true)
-                    .css_classes(["dl-side-heading"])
-                    .accessible_role(gtk::AccessibleRole::Heading)
-                    .build();
-                label.update_property(&[
-                    gtk::accessible::Property::Label(spoken),
-                    gtk::accessible::Property::Level(2),
-                ]);
-                // Born into a rail: no words, a hairline.
-                if window
-                    .upgrade()
-                    .is_some_and(|window| window.imp().rail.get())
-                {
-                    heading.add_css_class("rail");
-                    label.set_visible(false);
-                }
-                heading.append(&label);
-                row.set_header(Some(&heading));
-            });
-        }
         // Tonal: a page's one filled button is its own (`DESKTOP-SPEC`).
         let send = button(
             ButtonKind::Tonal,
@@ -736,7 +701,7 @@ impl Sidebar {
         }
         for (_, row, end, glyph) in &self.rows {
             for label in labels_in(row.upcast_ref()) {
-                if label.has_css_class("nav-label") {
+                if label.has_css_class("nav-label") || label.has_css_class("nav-key") {
                     label.set_visible(!rail);
                 }
             }
@@ -850,6 +815,18 @@ impl Sidebar {
         }
         self.update_card(win, device);
         self.update_send(device);
+        // Home's one filled button is this one (canvas); on every other page
+        // the page's own is, and this one is tonal.
+        let home = page == "home";
+        self.send.set_css_classes(if home {
+            ButtonKind::Primary.classes()
+        } else {
+            ButtonKind::Tonal.classes()
+        });
+        self.send.add_css_class("dl-side-send");
+        if win.imp().rail.get() {
+            self.send.add_css_class("rail");
+        }
         // Files moving to or from this phone now, for the Files row's count.
         // A row with no device id (a debug build's fake transfer) counts for
         // every phone, as on Home's Files card.
@@ -938,9 +915,10 @@ impl Sidebar {
         let words = Presentation::of(device);
         let seen = super::last_seen_words(device);
         let key = format!(
-            "{}\n{:?}\n{seen:?}",
+            "{}\n{:?}\n{seen:?}\n{}",
             card_key(device),
-            words::battery(device)
+            words::battery(device),
+            look_key()
         );
         if *self.card_key.borrow() == key {
             return;
@@ -1093,10 +1071,25 @@ impl Sidebar {
         // Link quality, and the round trip in its tooltip (set in place).
         let bars = bars_glyph();
         set_bars(&bars, device);
-        content.append(&bars);
+        let tail = gtk::Box::builder()
+            .spacing(8)
+            .valign(gtk::Align::Center)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        // The link bars stay as the card's tooltip carrier but are not drawn
+        // (canvas: the chevron alone).
+        tail.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-expand-more-symbolic")
+                .pixel_size(16)
+                .css_classes(["dl-card-chevron"])
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        content.append(&tail);
         self.bars.replace(Some(bars.clone()));
         self.card_parts
-            .replace(Some((lines.upcast(), bars.upcast(), ring.upcast())));
+            .replace(Some((lines.upcast(), tail.upcast(), ring.upcast())));
         let card = &win.imp().device_card;
         card.set_child(Some(&content));
         let label = format!("{}, {}. Switch device", device.name, words.spoken());
@@ -1260,7 +1253,16 @@ impl Sidebar {
                             .build(),
                     );
                 }
-                None => {}
+                // Canvas: a mono key hint at the row's end, hidden on the open
+                // page (CSS) and in a rail.
+                None => {
+                    if let Some(accel) = accel.filter(|_| open) {
+                        let key = words::shortcut_label(accel).replace('+', " ");
+                        let key = super::text(&key, &["nav-key", "dl-mono"]);
+                        key.set_accessible_role(gtk::AccessibleRole::Presentation);
+                        end.append(&key);
+                    }
+                }
             }
             let mut label = words::row_name(title, name, badge);
             if name == "terminals" && shared && !sessions.is_empty() {
@@ -1299,7 +1301,21 @@ impl Sidebar {
                 .build();
             let current = device.id == selected.id;
             let tone = if current { Tone::Accent } else { Tone::Neutral };
-            content.append(&icon_square(device_type_icon(&device.device_type), tone));
+            // The device's own art (phone, tablet, laptop, desktop or TV) in
+            // a tinted tile, the current one in the accent's.
+            let tile = gtk::CenterBox::builder()
+                .halign(gtk::Align::Center)
+                .valign(gtk::Align::Center)
+                .css_classes(["dl-switcher-art"])
+                .center_widget(&super::ui_kit::device_art::device_art(
+                    &device.device_type,
+                    32,
+                ))
+                .build();
+            if tone == Tone::Accent {
+                tile.add_css_class("current");
+            }
+            content.append(&tile);
             let lines = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(4)
@@ -1753,7 +1769,7 @@ mod tests {
         (window, commands, id)
     }
 
-    /// The shell: DEVICE and TOOLS headings over the pages, and the primary
+    /// The shell: the pages with no group headings, and the primary
     /// "Send files" above Settings, which does what Home's does (the
     /// `win.send-files` action) and is off, with the reason as its tooltip and
     /// its description, while no phone can take files.
@@ -1761,15 +1777,11 @@ mod tests {
     fn the_sidebar_has_headings_and_a_send_files_button_that_says_why_it_is_off() {
         crate::test_display::run(|| {
             let (window, _commands, _id) = window_with("paired");
-            let mut heads: Vec<String> =
-                super::super::named_widgets(window.imp().nav_list.upcast_ref(), "")
-                    .into_iter()
-                    .filter_map(|w| w.downcast::<gtk::Label>().ok())
-                    .filter(|label| label.has_css_class("dl-side-heading"))
-                    .map(|label| label.label().to_string())
-                    .collect();
-            heads.sort(); // the walk is not in list order
-            assert_eq!(heads, ["DEVICE", "TOOLS"]);
+            let heads = super::super::named_widgets(window.imp().nav_list.upcast_ref(), "")
+                .into_iter()
+                .filter(|w| w.has_css_class("dl-side-heading"))
+                .count();
+            assert_eq!(heads, 0, "the canvas has no DEVICE or TOOLS headings");
             let sidebar = window.imp().sidebar.borrow();
             let sidebar = sidebar.as_ref().expect("the sidebar");
             assert_eq!(

@@ -18,7 +18,7 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Notes &amp; clipboard</property>
+            <property name="title" translatable="yes" context="shortcut window">Notes</property>
             <property name="accelerator">&lt;Control&gt;3</property>
           </object>
         </child>

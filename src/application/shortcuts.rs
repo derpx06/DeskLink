@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(pages.items.len(), 7);
         assert_eq!(pages.items[0].title, "Home");
         assert_eq!(pages.items[0].keys, "Ctrl+1");
-        assert_eq!(pages.items[2].title, "Notes & clipboard");
+        assert_eq!(pages.items[2].title, "Notes");
         assert_eq!(pages.items[6].title, "Settings");
         assert_eq!(pages.items[6].keys, "Ctrl+,");
         // An action's keys come from the bindings, not from the file.

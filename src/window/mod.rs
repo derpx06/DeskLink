@@ -184,7 +184,7 @@ const FILES_WIDTH: i32 = ui_kit::page_frame::GRID_MAX;
 const PAGES: &[(&str, &str, &str)] = &[
     ("home", "Home", "desklink-home-symbolic"),
     ("files", "Files", "desklink-folder-symbolic"),
-    ("notes", "Notes & clipboard", "desklink-edit-note-symbolic"),
+    ("notes", "Notes", "desklink-edit-note-symbolic"),
     (
         "notifications",
         "Notifications",

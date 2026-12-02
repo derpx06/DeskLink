@@ -1071,7 +1071,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
                 Target::Page(tab),
                 Group::Pages,
                 title,
-                "Notes & clipboard",
+                "Notes",
                 icon,
                 "page go open",
             ));
@@ -1498,7 +1498,7 @@ mod tests {
             pages: vec![
                 ("home", "Home", "desklink-home-symbolic"),
                 ("files", "Files", "desklink-folder-symbolic"),
-                ("notes", "Notes & clipboard", "desklink-edit-note-symbolic"),
+                ("notes", "Notes", "desklink-edit-note-symbolic"),
                 (
                     "notifications",
                     "Notifications",
@@ -1706,10 +1706,7 @@ mod tests {
             ]
         );
         // Notes are the user's own; the pages of a phone are not there.
-        assert_eq!(
-            titles_of(&items, Group::Pages),
-            ["Notes & clipboard", "Settings"]
-        );
+        assert_eq!(titles_of(&items, Group::Pages), ["Notes", "Settings"]);
         assert!(scope_line(false, None).starts_with("Pair a device"));
     }
 
