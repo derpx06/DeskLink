@@ -316,6 +316,18 @@ pub(super) fn now_playing_card(daemon: &DaemonHandle, device: &DeviceView) -> Op
         .css_classes(["home-np"])
         .build();
     card.set_widget_name("home-w-media");
+    // The cover's own colour washes the card, and the timeline takes it.
+    if let Some(colour) = media
+        .album_art
+        .as_ref()
+        .and_then(super::media_tint::dominant)
+    {
+        let dark = adw::StyleManager::default().is_dark();
+        super::media_tint::tint(
+            &card,
+            &super::media_tint::css(super::media_tint::for_theme(colour, dark)),
+        );
+    }
     card.append(&art(44, media.album_art.as_ref()));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -345,7 +357,11 @@ pub(super) fn now_playing_card(daemon: &DaemonHandle, device: &DeviceView) -> Op
             }
         });
     }
-    words.append(&open);
+    // The title, and sound bars beside it that move while it plays.
+    let head = gtk::Box::builder().spacing(10).build();
+    head.append(&open);
+    head.append(&super::media_tint::equaliser(media.is_playing));
+    words.append(&head);
     words.append(&ellipsized(
         &track_source(media, &device.name),
         &["dl-secondary", "caption"],

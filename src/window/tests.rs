@@ -1332,7 +1332,7 @@ fn shot_main_window() {
         let window = DesklinkWindow::new(&app);
         let (daemon, _commands) = DaemonHandle::detached();
         window.set_daemon(daemon);
-        let phone = debug_fake_device("paired", "Pixel 9");
+        let phone = debug_fake_device("playing", "Pixel 9");
         let id = phone.id.clone();
         {
             use adw::subclass::prelude::ObjectSubclassIsExt;
@@ -1340,6 +1340,7 @@ fn shot_main_window() {
             window.select_device(&id);
             window.imp().split_view.set_show_content(true);
         }
+        debug_verbs::debug_ui_verb(&window, "fake-art", "", "");
         window.set_default_size(1180, 760);
         window.present();
         for dark in [true, false] {

@@ -41,6 +41,7 @@ mod dynamic;
 mod hero;
 mod links;
 mod media;
+mod media_tint;
 mod player;
 #[allow(dead_code)]
 mod preview;

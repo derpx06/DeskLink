@@ -56,6 +56,31 @@ pub(crate) fn map_to_phone(
     Some((x.clamp(0, phone.0 - 1), y.clamp(0, phone.1 - 1)))
 }
 
+/// The window that fits a shown screen of `video` size without bars: the
+/// picture gets about 860 px on its long side, plus the window's own `chrome`
+/// (header, strips), and never more than `limit` (the monitor, less a margin).
+pub(crate) fn fitted_window(
+    video: (i32, i32),
+    chrome: (i32, i32),
+    limit: (i32, i32),
+) -> Option<(i32, i32)> {
+    if video.0 <= 0 || video.1 <= 0 {
+        return None;
+    }
+    let (vw, vh) = (f64::from(video.0), f64::from(video.1));
+    // A wide screen gets more width than a tall one gets height.
+    let wanted = if vw > vh { 1060.0 } else { 860.0 } / vw.max(vh);
+    let room = (f64::from(limit.0 - chrome.0) / vw).min(f64::from(limit.1 - chrome.1) / vh);
+    let scale = wanted.min(room);
+    if scale <= 0.0 {
+        return None;
+    }
+    Some((
+        (vw * scale).round() as i32 + chrome.0,
+        (vh * scale).round() as i32 + chrome.1,
+    ))
+}
+
 /// What a finished left-button press means: a drag that moved is a swipe
 /// (already streaming), a still one is a tap or, if held, a long-press.
 #[derive(Debug, PartialEq, Eq)]
@@ -607,6 +632,8 @@ pub fn show_remote_control_dialog(
         let device = Rc::clone(&device);
         let daemon = daemon.clone();
         let picture = picture.downgrade();
+        let window_weak = window.downgrade();
+        let fitted_landscape: Cell<Option<bool>> = Cell::new(None);
         let status = status.downgrade();
         let loading = loading.downgrade();
         let loading_label = loading_label.downgrade();
@@ -699,6 +726,39 @@ pub fn show_remote_control_dialog(
             if picture.paintable() != paintable {
                 picture.set_paintable(paintable.as_ref());
                 paint_watch.replace(None);
+            }
+            // The window takes the shape of the screen it shows, and takes
+            // the new one when the screen turns: no bars above and below a
+            // landscape tablet in a window built for a phone.
+            if let (Some(window), Some(paintable)) = (window_weak.upgrade(), paintable.as_ref()) {
+                let video = (paintable.intrinsic_width(), paintable.intrinsic_height());
+                let landscape = video.0 > video.1;
+                let sized = picture.width() > 0 && picture.height() > 0;
+                if video.0 > 0
+                    && video.1 > 0
+                    && sized
+                    && fitted_landscape.get() != Some(landscape)
+                    && !window.is_maximized()
+                    && !window.is_fullscreen()
+                {
+                    fitted_landscape.set(Some(landscape));
+                    let monitor = window
+                        .surface()
+                        .and_then(|surface| gdk::Display::default()?.monitor_at_surface(&surface))
+                        .map_or((1920, 1080), |monitor| {
+                            let area = monitor.geometry();
+                            (area.width(), area.height())
+                        });
+                    let chrome = (
+                        window.width() - picture.width(),
+                        window.height() - picture.height(),
+                    );
+                    // A margin for the panel and the window's own frame.
+                    let limit = (monitor.0 - 80, monitor.1 - 120);
+                    if let Some((width, height)) = fitted_window(video, chrome, limit) {
+                        window.set_default_size(width, height);
+                    }
+                }
             }
             // `DESKLINK_DEBUG`: once the window has a frame clock (realized).
             if crate::debug_logging() && paint_watch.borrow().is_none() {
@@ -1905,6 +1965,26 @@ mod tests {
         ] {
             assert!(production.contains(&format!("\"{text}\"")), "{text}");
         }
+    }
+
+    #[test]
+    fn the_window_takes_the_shape_of_the_screen_it_shows() {
+        let chrome = (0, 100);
+        // A phone: tall. A tablet: wide. A square-ish laptop screen.
+        let phone = fitted_window((864, 1920), chrome, (1840, 960)).unwrap();
+        assert!(phone.1 <= 960 && phone.0 < phone.1, "{phone:?}");
+        let tablet = fitted_window((1920, 1200), chrome, (1840, 960)).unwrap();
+        assert!(tablet.0 > tablet.1, "{tablet:?}");
+        assert_eq!(tablet.0, 1060);
+        // Whatever the shape, the picture's own aspect is kept to a pixel.
+        for (video, limit) in [((864, 1920), (1840, 960)), ((1920, 1200), (1400, 700))] {
+            let (w, h) = fitted_window(video, chrome, limit).unwrap();
+            let (pw, ph) = (f64::from(w - chrome.0), f64::from(h - chrome.1));
+            let aspect = f64::from(video.0) / f64::from(video.1);
+            assert!((pw / ph - aspect).abs() < 0.01, "{w}x{h}");
+            assert!(w <= limit.0 && h <= limit.1, "{w}x{h} over {limit:?}");
+        }
+        assert_eq!(fitted_window((0, 0), chrome, (1000, 800)), None);
     }
 
     #[test]

@@ -157,6 +157,9 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
         )));
         let turn_on = button(ButtonKind::Tonal, "Turn on", None);
         turn_on.set_halign(gtk::Align::Start);
+        // In line with the words above it (`.home-empty` insets them 18 px).
+        turn_on.set_margin_start(18);
+        turn_on.set_margin_bottom(8);
         turn_on.set_action_name(Some("win.show-page"));
         turn_on.set_action_target_value(Some(&"settings".to_variant()));
         list.append(&turn_on);

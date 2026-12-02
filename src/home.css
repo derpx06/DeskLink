@@ -156,3 +156,7 @@ button.dl-fold image { -gtk-icon-size: 14px; }
   border-radius: 28px;
   background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge;
 }
+.home-eq { color: @dl_accent; margin-top: 2px; }
+
+/* The Terminals page's side column is the page, not a separate slab: the pane's glow runs through it. */
+.detail-side { background: none; }
