@@ -232,7 +232,7 @@ internal fun MediaCard(media: HomeMedia, actions: HomeActions, artBounds: Mutabl
                 CustomAccessibilityAction(previousLabel) { actions.onPrevious(); true }.takeIf { media.canPrevious },
             )
         },
-        cover = { Box(Modifier.matchParentSize().onGloballyPositioned { artBounds.value = it.boundsInRoot() }) { Artwork(media, 12.dp, reduced) } },
+        cover = { Box(Modifier.matchParentSize().onGloballyPositioned { artBounds.value = it.boundsInRoot() }) { Artwork(media, 16.dp, reduced, inset = 6.dp) } },
         toggleIcon = {
             Box(Modifier.graphicsLayer { alpha = pendingAlpha }.semantics { contentDescription = toggleLabel }) { PlayPauseIcon(media.playing, t.onInverse, 20.dp, reduced) }
         },
@@ -262,7 +262,7 @@ private fun Modifier.fadeEdges(start: Boolean, mask: Color, width: Dp = 20.dp) =
 
 /** The cover, crossfading and settling in from a slight scale when the track changes. */
 @Composable
-private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean) {
+private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean, inset: Dp = 0.dp) {
     AnimatedContent(
         targetState = Triple(media.artKey, media.art, media.title),
         contentKey = { it.first },
@@ -275,11 +275,16 @@ private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean) {
     ) { (_, art, title) ->
         val shape = RoundedCornerShape(corner)
         if (art != null) {
-            val squareish = art.width.toFloat() / art.height.coerceAtLeast(1) in 0.85f..1.18f
-            Image(
-                art, contentDescription = null, contentScale = if (squareish) ContentScale.Crop else ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().clip(shape).background(tokens.surface),
-            )
+            val ratio = art.width.toFloat() / art.height.coerceAtLeast(1)
+            val squareish = ratio in 0.85f..1.18f
+            // A margin around the cover, and the picture itself rounded: a wide cover is drawn at its own shape, not in a
+            // dark box with bars above and below it.
+            Box(Modifier.fillMaxSize().padding(inset), contentAlignment = Alignment.Center) {
+                Image(
+                    art, contentDescription = null, contentScale = if (squareish) ContentScale.Crop else ContentScale.Fit,
+                    modifier = (if (squareish) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio)).clip(shape),
+                )
+            }
         } else {
             // No cover: a quiet tile in the theme's own tones, the note in the card's accent.
             val t = tokens
