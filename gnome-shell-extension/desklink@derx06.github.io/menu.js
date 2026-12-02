@@ -161,7 +161,7 @@ class BatteryRing extends St.Widget {
 
 /// One large tile of the action row: an icon over a short label that is cut
 /// short rather than widening the menu.
-function tile(icon, text, {name = text, enabled = true, variant = '', on = null, onClick}) {
+function tile(icon, text, {name = text, enabled = true, variant = '', on = null, accent = false, onClick}) {
     const content = verticalBox({x_expand: true, x_align: Clutter.ActorAlign.CENTER, style_class: 'desklink-tile-content'});
     content.add_child(new St.Icon({icon_name: icon, style_class: 'desklink-tile-icon', x_align: Clutter.ActorAlign.CENTER}));
     content.add_child(label(text, 'desklink-tile-label', {x_align: Clutter.ActorAlign.CENTER}));
@@ -176,6 +176,8 @@ function tile(icon, text, {name = text, enabled = true, variant = '', on = null,
     });
     if (on)
         button.add_style_class_name('on');
+    if (accent)
+        button.add_style_class_name('accent');
     if (!enabled)
         button.add_style_pseudo_class('insensitive');
     button.connect('clicked', onClick);
@@ -598,7 +600,7 @@ function seekRow(selected, media, reason, ctx) {
 /// and it stays open across rebuilds while the menu is.
 function mediaCard(selected, media, ctx, variant) {
     const can = action => has(selected, action);
-    const card = column({style_class: 'desklink-media-card'}); // joined to the header above it
+    const card = column({style_class: `desklink-media-card ${variant}`});
     const line = box({style_class: 'desklink-media'});
     card.add_child(line);
     line.add_child(new St.Icon({icon_name: 'audio-x-generic-symbolic', style_class: `desklink-art ${variant}`, y_align: Clutter.ActorAlign.CENTER}));
@@ -798,7 +800,7 @@ export function fillMenu(menu, ctx) {
             // The quick actions: three tiles a row, all the same width.
             const grid = column({style_class: 'desklink-grid'});
             const tiles = quickTiles(selected, desk).map(entry => tile(entry.icon, entry.label, {
-                variant, name: entry.name, enabled: entry.enabled,
+                variant, name: entry.name, enabled: entry.enabled, accent: entry.accent,
                 on: entry.kind === 'switch' ? entry.on : null,
                 onClick: () => entry.kind === 'switch'
                     ? ctx.setSwitch(selected.id, entry.key, !entry.on)
@@ -923,14 +925,16 @@ export function fillMenu(menu, ctx) {
             const bar = box({style_class: 'desklink-footer'});
             for (const button of footer(selected, desk)) {
                 const view = new St.Button({
-                    style_class: `button desklink-footer-button ${variant}`,
+                    style_class: `button desklink-footer-button ${variant} ${button.id === 'open' ? 'primary' : 'secondary'}`,
                     child: box({style_class: 'desklink-footer-content', x_align: Clutter.ActorAlign.CENTER}),
                     can_focus: true,
-                    x_expand: true,
+                    x_expand: button.id === 'open',
                     accessible_name: button.label,
                 });
                 view.child.add_child(new St.Icon({icon_name: button.icon, style_class: 'desklink-row-icon', y_align: Clutter.ActorAlign.CENTER}));
-                view.child.add_child(label(button.short, 'desklink-footer-label'));
+                // Open DeskLink keeps its words; Settings and Pause are round icon buttons.
+                if (button.id === 'open')
+                    view.child.add_child(label(button.short, 'desklink-footer-label'));
                 view.connect('clicked', () => button.key
                     ? ctx.setSwitch(selected.id, button.key, button.on)
                     : invoke(selected.id, button.action));

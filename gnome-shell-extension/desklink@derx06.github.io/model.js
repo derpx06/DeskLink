@@ -135,22 +135,16 @@ export const has = (device, action) => !!device?.actions?.includes(action);
 export function quickTiles(device, desk) {
     const ready = !!device?.ready && !checking(device);
     const name = device?.name ?? 'the phone';
-    const tiles = [
+    // The canvas's six chips, in its order; the first (the screen) is the accent one.
+    // Sound is a switch in More, not a tile.
+    return [
+        {id: 'show-screen', icon: 'video-display-symbolic', label: 'Phone screen', name: `Show the screen of ${name}`},
         {id: 'send-files', icon: 'document-send-symbolic', label: 'Send files', name: `Send files to ${name}`},
         {id: 'send-clipboard', icon: 'edit-paste-symbolic', label: 'Clipboard', name: `Send the clipboard to ${name}`},
-        {id: 'show-screen', icon: 'video-display-symbolic', label: 'Phone screen', name: `Show the screen of ${name}`},
-        {id: 'ring', icon: 'audio-volume-high-symbolic', label: 'Ring phone', name: `Ring ${name}`},
+        {id: 'ring', icon: 'audio-volume-high-symbolic', label: 'Ring', name: `Ring ${name}`},
+        {id: 'lock', icon: 'system-lock-screen-symbolic', label: 'Lock', name: `Lock ${name}`},
         {id: 'insert-photo', icon: 'camera-photo-symbolic', label: 'Photo', name: `Take a photo with ${name}`},
-    ].map(tile => ({...tile, kind: 'action', action: tile.id, enabled: ready && has(device, tile.id)}));
-    if (device?.sound) {
-        const on = !!device.sound.phoneSound;
-        tiles.push({
-            id: 'sound', kind: 'switch', key: 'phoneSound', on, icon: 'audio-speakers-symbolic', label: 'Sound',
-            name: `Play the sound of ${name} here`,
-            enabled: (ready && desk?.soundAvailable !== false) || on,
-        });
-    }
-    return tiles;
+    ].map((tile, index) => ({...tile, kind: 'action', action: tile.id, accent: index === 0, enabled: ready && has(device, tile.id)}));
 }
 
 /// One dim line under the tiles when the phone is connected but takes none of

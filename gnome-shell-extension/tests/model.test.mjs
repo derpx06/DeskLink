@@ -61,21 +61,18 @@ test('the header line: the link, the route with its round trip, charging', () =>
 
 test('the six tiles follow what the phone takes and whether it is connected', () => {
     const tiles = quickTiles(phone(), desk());
-    assert.deepEqual(ids(tiles), ['send-files', 'send-clipboard', 'show-screen', 'ring', 'insert-photo', 'sound']);
-    assert.deepEqual(tiles.map(t => t.label), ['Send files', 'Clipboard', 'Phone screen', 'Ring phone', 'Photo', 'Sound']);
+    assert.deepEqual(ids(tiles), ['show-screen', 'send-files', 'send-clipboard', 'ring', 'lock', 'insert-photo']);
+    assert.deepEqual(tiles.map(t => t.label), ['Phone screen', 'Send files', 'Clipboard', 'Ring', 'Lock', 'Photo']);
+    assert.deepEqual(tiles.filter(t => t.accent).map(t => t.id), ['show-screen']); // only the screen is the accent chip
     assert.ok(tiles.every(tile => tile.enabled));
     const without = quickTiles(phone({actions: ['open', 'ring']}), desk());
-    assert.deepEqual(without.filter(t => t.enabled).map(t => t.id), ['ring', 'sound']);
+    assert.deepEqual(without.filter(t => t.enabled).map(t => t.id), ['ring']);
     assert.ok(quickTiles(phone({ready: false}), desk()).every(tile => !tile.enabled));
 });
 
-test('the Sound tile is the existing phone-sound switch, with its gating', () => {
-    const sound = list => list.find(t => t.id === 'sound');
-    assert.equal(sound(quickTiles(phone(), desk())).key, 'phoneSound');
-    assert.equal(sound(quickTiles(phone({sound: undefined}), desk())), undefined);        // an old app: no tile
-    assert.equal(sound(quickTiles(phone(), desk({soundAvailable: false}))).enabled, false); // no sound system here
-    const on = phone({sound: {deskSound: false, phoneMic: false, phoneSound: true}, ready: false});
-    assert.equal(sound(quickTiles(on, desk())).enabled, true);                             // a running one can always be turned off
+test('Sound is a switch in More, no longer a tile', () => {
+    assert.ok(!quickTiles(phone(), desk()).some(t => t.id === 'sound'));
+    assert.ok(section(sections(phone(), desk(), {}), 'sound').rows.some(r => r.kind === 'switch'));
 });
 
 test('a connected phone gets every section, in a fixed order', () => {

@@ -262,3 +262,57 @@
 .button.desklink-footer-button { padding: 6px; min-height: 0; border-radius: 999px; }
 .desklink-footer-content { spacing: 6px; }
 .desklink-footer-label { font-size: 0.86em; }
+
+/* ── Canvas "20 Top-bar menu": soft cards, big radii, one indigo accent ── */
+/* Palette: warm greys; accent #A9B4FF on #262A52 (dark) and #3B47D1 on #E6E8FB
+   (light). Geist when installed, else the shell's own font. */
+.desklink-menu { font-family: "Geist", "Cantarell", sans-serif; }
+.desklink-menu .desklink-card { border-radius: 20px; }
+.desklink-menu .desklink-dark.desklink-card, .desklink-menu .desklink-dark.desklink-media-card,
+.desklink-menu .desklink-dark.desklink-tile { background-color: #262422; }
+.desklink-menu .desklink-light.desklink-card, .desklink-menu .desklink-light.desklink-media-card,
+.desklink-menu .desklink-light.desklink-tile { background-color: #efece7; }
+.desklink-menu .desklink-dark.desklink-tile:hover { background-color: #302e2b; }
+.desklink-menu .desklink-light.desklink-tile:hover { background-color: #e6e2db; }
+
+/* Chips: 3 x 2, icon over a short label. */
+.desklink-menu .desklink-grid, .desklink-menu .desklink-grid-row { spacing: 8px; }
+.desklink-menu .button.desklink-tile { border-radius: 20px; min-height: 44px; padding: 12px 4px; }
+.desklink-menu .desklink-tile-content { spacing: 6px; }
+.desklink-menu .desklink-tile-icon { icon-size: 20px; }
+.desklink-menu .desklink-tile-label { font-size: 0.86em; font-weight: 600; }
+.desklink-menu .desklink-dark.desklink-tile.accent { background-color: #262a52; color: #a9b4ff; }
+.desklink-menu .desklink-light.desklink-tile.accent { background-color: #e6e8fb; color: #3b47d1; }
+.desklink-menu .desklink-dark.desklink-tile.accent:hover { background-color: #30366a; }
+.desklink-menu .desklink-light.desklink-tile.accent:hover { background-color: #d9dcf6; }
+.desklink-menu .desklink-tile:focus { box-shadow: inset 0 0 0 2px #a9b4ff; }
+.desklink-menu .desklink-light.desklink-tile:focus { box-shadow: inset 0 0 0 2px #3b47d1; }
+
+/* Now playing: one rounded card, title cut with an ellipsis. */
+.desklink-menu .desklink-media-card { margin-top: 0; padding: 8px 10px; border-radius: 20px; spacing: 4px; }
+.desklink-menu .desklink-art {
+  width: 38px; height: 38px; border-radius: 12px; color: #ffffff;
+  background-gradient-direction: diagonal;
+  background-gradient-start: #2b1b4d;
+  background-gradient-end: #8b3fd0;
+}
+.desklink-menu .desklink-media-words { min-width: 0; }
+.desklink-menu .desklink-media-words StLabel { max-width: 12em; }
+
+/* Footer: the app as the one filled pill, the rest round and quiet. */
+.desklink-menu .desklink-footer { spacing: 8px; }
+.desklink-menu .button.desklink-footer-button { border-radius: 22px; min-height: 32px; padding: 6px 10px; }
+.desklink-menu .button.desklink-footer-button.secondary { width: 32px; padding: 6px; }
+.desklink-menu .desklink-footer-button.primary { font-weight: 600; }
+.desklink-menu .desklink-dark.desklink-footer-button.primary { background-color: #a9b4ff; color: #10122e; }
+.desklink-menu .desklink-light.desklink-footer-button.primary { background-color: #3b47d1; color: #ffffff; }
+.desklink-menu .desklink-dark.desklink-footer-button.primary:hover { background-color: #bcc4ff; }
+.desklink-menu .desklink-light.desklink-footer-button.primary:hover { background-color: #4b57e0; }
+.desklink-menu .desklink-footer-button.primary .desklink-row-icon { color: inherit; }
+
+/* The header: the phone's name large, the state in small type. */
+.desklink-menu .desklink-head-title { font-size: 1.25em; font-weight: 600; }
+.desklink-menu .desklink-glyph { border-radius: 15px; width: 44px; height: 44px; color: #a9b4ff; background-color: #262a52; }
+.desklink-menu .desklink-chip { border-radius: 16px; }
+.desklink-menu .desklink-dark.desklink-chip:checked { background-color: #a9b4ff; color: #10122e; }
+.desklink-menu .desklink-light.desklink-chip:checked { background-color: #3b47d1; color: #ffffff; }
