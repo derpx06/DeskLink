@@ -543,10 +543,14 @@ pub(in crate::window) fn show_dialog(daemon: &DaemonHandle, parent: &impl IsA<gt
         .content_width(900)
         .content_height(640)
         .build();
+    // Weak: the view outlives the dialog's closed handler below, and a strong
+    // reference here would make dialog and view keep each other alive.
     let view = SetupView::new(daemon, "Close", {
-        let dialog = dialog.clone();
+        let dialog = dialog.downgrade();
         move || {
-            dialog.close();
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
         }
     });
     dialog.set_child(Some(&dialog_content(&view)));

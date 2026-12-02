@@ -793,12 +793,12 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
     // The same flood damper as locking: one operation per settle window. A
     // damped approval is answered (it used to vanish, leaving the phone
     // waiting); its nonce is not spent, so trying again works.
-    if !super::daemon::admit_lock_operation() {
+    if !super::daemon::lock_slot_is_free() {
         refuse(device_id, Refusal::NotReady);
         return;
     }
     match unlock::approve(device_id, nonce, conditions(device_id)) {
-        Ok(()) => match crate::desktop_env::unlock() {
+        Ok(()) => match unlock_taking_the_slot() {
             Ok(route) => {
                 record_detail(device_id, ConnectionEvent::UnlockedByPhone, "nearby");
                 confirm_unlocked(device_id, route);
@@ -814,6 +814,13 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
         },
         Err(refusal) => refuse(device_id, refusal),
     }
+}
+
+/// Only an applied unlock takes the settle window; a refused approval must
+/// not shut out the next lock or unlock.
+fn unlock_taking_the_slot() -> Result<crate::desktop_env::Route, crate::desktop_env::UnlockError> {
+    super::daemon::claim_lock_slot();
+    crate::desktop_env::unlock()
 }
 
 /// How long a lock screen gets to go away before the phone is told it did not.
@@ -1386,7 +1393,7 @@ mod tests {
     fn an_approval_inside_the_settle_window_is_answered_not_dropped() {
         let device = format!("{TEST_OUTBOX_PREFIX}damped-unlock");
         // A lock operation just happened: the approval is damped.
-        super::super::daemon::admit_lock_operation();
+        super::super::daemon::claim_lock_slot();
         handle_unlock_approval(&device, Some("nonce"));
         let sent = test_sent(&device);
         assert_eq!(sent.len(), 1, "one answer: {sent:?}");

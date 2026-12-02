@@ -709,11 +709,19 @@ pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
         set_serif_title(label, &text);
     });
     let weak = label.downgrade();
-    adw::StyleManager::default().connect_dark_notify(move |_| {
+    let manager = adw::StyleManager::default();
+    let id = manager.connect_dark_notify(move |_| {
         if let Some(label) = weak.upgrade() {
             // The text is kept in the name so a restyle can redraw it.
             let text = label.widget_name().to_string();
             set_serif_title(&label, &text);
+        }
+    });
+    // The manager is global: the handler goes with the label.
+    let id = std::cell::Cell::new(Some(id));
+    label.connect_destroy(move |_| {
+        if let Some(id) = id.take() {
+            manager.disconnect(id);
         }
     });
     label

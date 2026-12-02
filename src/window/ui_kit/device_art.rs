@@ -100,9 +100,17 @@ pub(crate) fn device_art(kind: &str, px: i32) -> gtk::Image {
     draw(&image);
     image.connect_map(draw.clone());
     let weak = image.downgrade();
-    adw::StyleManager::default().connect_dark_notify(move |_| {
+    let manager = adw::StyleManager::default();
+    let id = manager.connect_dark_notify(move |_| {
         if let Some(image) = weak.upgrade() {
             draw(&image);
+        }
+    });
+    // The manager is global: the handler goes with the image.
+    let id = std::cell::Cell::new(Some(id));
+    image.connect_destroy(move |_| {
+        if let Some(id) = id.take() {
+            manager.disconnect(id);
         }
     });
     image

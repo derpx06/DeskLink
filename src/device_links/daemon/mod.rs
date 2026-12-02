@@ -21,6 +21,8 @@ fn unix_secs() -> i64 {
 /// Only silence is probed, so an active link never sends one of these.
 /// How long a link that is not paired, and not pairing, may stay open.
 pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a stranger's session lingers once its link is gone.
+const STALE_SESSION_MAX: std::time::Duration = std::time::Duration::from_secs(300);
 pub(crate) const HEARTBEAT_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The LAN probe cadence once a phone that is not dozing has gone suspiciously
@@ -285,6 +287,11 @@ fn run_liveness_tick(
         handshake::handle_disconnect(&binding, devices, sessions, "Not paired".to_string());
     }
 
+    // A stranger's id leaves no session behind for ever.
+    sessions.reap_stale_sessions(std::time::Instant::now(), STALE_SESSION_MAX, |id| {
+        config.lock().is_ok_and(|config| config.is_trusted(id))
+    });
+
     for binding in tick.dead {
         eprintln!(
             "[Daemon] {} No traffic from {} in {}s; treating the link as dead",
@@ -304,8 +311,8 @@ fn run_liveness_tick(
 pub use commands::DaemonCommand;
 pub use handle::{DaemonEvent, DaemonHandle};
 pub(crate) use packet_handler::{
-    admit_lock_operation, held_links, is_desktop_locked as desktop_locked, lock_desktop,
-    open_link_now, take_held_link,
+    claim_lock_slot, held_links, is_desktop_locked as desktop_locked, lock_desktop,
+    lock_slot_is_free, open_link_now, take_held_link,
 };
 pub(crate) use state::{push_error as push_user_error, push_event};
 

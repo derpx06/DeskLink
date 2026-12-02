@@ -170,6 +170,32 @@ impl DeviceManager {
             .collect()
     }
 
+    /// Forgets sessions of strangers: no link, disconnected, not paired in
+    /// the session or the trust store, and silent (and unlinked) for `max`.
+    /// Without this every device id ever seen leaves a session behind. A
+    /// pairing negotiation (`Requested*`) or a paired phone is never reaped.
+    /// Returns how many went.
+    pub fn reap_stale_sessions(
+        &self,
+        now: Instant,
+        max: std::time::Duration,
+        is_trusted: impl Fn(&str) -> bool,
+    ) -> usize {
+        use crate::device_links::pairing::PairState;
+        let mut sessions = self.reconciler_sessions();
+        let before = sessions.len();
+        sessions.retain(|id, session| {
+            let stale = session.state == SessionState::Disconnected
+                && session.active_link.is_none()
+                && session.pairing.state == PairState::NotPaired
+                && now.saturating_duration_since(session.last_inbound_at) >= max
+                && now.saturating_duration_since(session.linked_at) >= max
+                && !is_trusted(id);
+            !stale
+        });
+        before - sessions.len()
+    }
+
     /// Adopt a replacement bootstrap socket into the existing session.
     ///
     /// Returns the *unchanged* binding when adopted, so the caller starts a

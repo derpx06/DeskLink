@@ -80,10 +80,11 @@ pub(super) fn battery_line(percent: i64, charging: bool, full_in_min: Option<i64
     }
     if charging {
         return match full_in_min {
-            Some(m) if m >= 60 => {
+            // A peer's number: beyond a day it is not an estimate worth showing.
+            Some(m) if (60..=24 * 60).contains(&m) => {
                 format!("{percent}% · charging, full in {} h {} min", m / 60, m % 60)
             }
-            Some(m) if m > 0 => format!("{percent}% · charging, full in {m} min"),
+            Some(m) if m > 0 && m < 60 => format!("{percent}% · charging, full in {m} min"),
             _ => format!("{percent}% · charging"),
         };
     }
@@ -199,6 +200,11 @@ mod tests {
             "48% · charging, full in 1 h 35 min"
         );
         assert_eq!(battery_line(48, true, None), "48% · charging");
+        assert_eq!(
+            battery_line(48, true, Some(i64::MAX / 60_000)),
+            "48% · charging",
+            "an absurd estimate is not shown"
+        );
         assert_eq!(battery_line(48, false, Some(40)), "48% · on battery");
         assert_eq!(battery_line(100, true, None), "100% · fully charged");
     }

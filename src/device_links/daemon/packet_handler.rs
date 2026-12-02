@@ -156,32 +156,52 @@ fn open_link_from_phone(
     phone: &str,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<(), String> {
+    let now = std::time::Instant::now();
     if !openable_link(url) {
-        crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
-            message: "DeskLink does not open that kind of link".into(),
-        });
+        if LINKS
+            .lock()
+            .is_ok_and(|mut gate| gate.notice_due(device_id, now))
+        {
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: "DeskLink does not open that kind of link".into(),
+            });
+        }
         return Err("DeskLink refused a link it does not open from a device".to_string());
     }
     if opens_silently(url) {
         let held = LINKS
             .lock()
             .ok()
-            .and_then(|mut gate| gate.admit(device_id, phone, url, std::time::Instant::now()));
+            .and_then(|mut gate| gate.admit(device_id, phone, url, now));
         if held.is_some() {
-            if let Ok(mut events) = events.lock() {
-                events.push(DaemonEvent::LinksHeld {
+            super::state::push_event(
+                events,
+                DaemonEvent::LinksHeld {
                     device_id: device_id.to_string(),
-                });
-            }
+                },
+            );
             return Ok(());
         }
-    }
-    if !opens_silently(url) {
-        if let Ok(mut events) = events.lock() {
-            events.push(DaemonEvent::LinkRequest {
-                phone: phone.to_string(),
-                url: url.to_string(),
+    } else {
+        // Every kind shares one window per phone: a mail, call or map link is
+        // a question to the person, and a phone must not be able to stack them.
+        let (allowed, say) = LINKS.lock().map_or((false, false), |mut gate| {
+            let allowed = gate.allow(device_id, now);
+            (allowed, !allowed && gate.notice_due(device_id, now))
+        });
+        if say {
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: format!("{phone} is sending links too quickly; extra ones were ignored"),
             });
+        }
+        if allowed {
+            super::state::push_event(
+                events,
+                DaemonEvent::LinkRequest {
+                    phone: phone.to_string(),
+                    url: url.to_string(),
+                },
+            );
         }
         return Ok(());
     }
@@ -201,11 +221,42 @@ const HELD_LINKS_MAX: usize = 20;
 pub(crate) struct LinkGate {
     opened: HashMap<String, std::collections::VecDeque<std::time::Instant>>,
     held: HashMap<String, (String, Vec<String>)>,
+    /// When each phone last raised a refusal or "too quick" notice.
+    noticed: HashMap<String, std::time::Instant>,
 }
 
 static LINKS: std::sync::LazyLock<Mutex<LinkGate>> = std::sync::LazyLock::new(Default::default);
 
 impl LinkGate {
+    /// Whether `device_id` may act on another link now (counted if so).
+    fn allow(&mut self, device_id: &str, now: std::time::Instant) -> bool {
+        let opened = self.opened.entry(device_id.to_string()).or_default();
+        while opened
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= LINK_WINDOW)
+        {
+            opened.pop_front();
+        }
+        let allowed = opened.len() < LINKS_PER_WINDOW;
+        if allowed {
+            opened.push_back(now);
+        }
+        allowed
+    }
+
+    /// At most one notice per window per phone, so refusals cannot raise
+    /// unlimited toasts.
+    fn notice_due(&mut self, device_id: &str, now: std::time::Instant) -> bool {
+        let due = self
+            .noticed
+            .get(device_id)
+            .is_none_or(|at| now.saturating_duration_since(*at) >= LINK_WINDOW);
+        if due {
+            self.noticed.insert(device_id.to_string(), now);
+        }
+        due
+    }
+
     /// `None`: `url` opens now. `Some(n)`: it is held, `n` held in all.
     fn admit(
         &mut self,
@@ -214,15 +265,7 @@ impl LinkGate {
         url: &str,
         now: std::time::Instant,
     ) -> Option<usize> {
-        let opened = self.opened.entry(device_id.to_string()).or_default();
-        while opened
-            .front()
-            .is_some_and(|at| now.saturating_duration_since(*at) >= LINK_WINDOW)
-        {
-            opened.pop_front();
-        }
-        if opened.len() < LINKS_PER_WINDOW {
-            opened.push_back(now);
+        if self.allow(device_id, now) {
             return None;
         }
         let (name, held) = self.held.entry(device_id.to_string()).or_default();
@@ -254,6 +297,7 @@ pub(crate) fn forget_links(device_id: &str) {
     if let Ok(mut gate) = LINKS.lock() {
         gate.opened.remove(device_id);
         gate.held.remove(device_id);
+        gate.noticed.remove(device_id);
     }
 }
 
@@ -1215,7 +1259,10 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 });
                 return Ok(());
             }
-            let wants_state = packet.body.contains_key("requestLocked");
+            // A lock command damped by the settle window (`apply_lock_request`
+            // gives None) is answered with the current state, not dropped.
+            let wants_state = packet.body.contains_key("requestLocked")
+                || packet.get_bool("setLocked") == Some(true);
             let requested_lock = apply_lock_request(&packet);
             let first = (wants_state || requested_lock.is_some())
                 && LOCK_ANSWERS.lock().is_ok_and(|mut answers| {
@@ -1424,19 +1471,37 @@ pub(crate) fn apply_lock_request(packet: &NetworkPacket) -> Option<bool> {
 /// One lock or unlock operation per settle window, process-wide: whether
 /// this one may go ahead.
 pub(crate) fn admit_lock_operation() -> bool {
+    lock_slot(true)
+}
+
+/// Whether the settle window is free, without taking it: for an operation
+/// that takes the slot only once it is actually applied (an unlock approval
+/// that is refused must not block the next lock or unlock).
+pub(crate) fn lock_slot_is_free() -> bool {
+    lock_slot(false)
+}
+
+/// Takes the settle window (after an operation was applied).
+pub(crate) fn claim_lock_slot() {
+    if let Ok(mut last) = LAST_LOCK_ACTION.lock() {
+        *last = Some(std::time::Instant::now());
+    }
+}
+
+fn lock_slot(claim: bool) -> bool {
     // A peer repeating lock or unlock packets would otherwise flap the
     // screensaver and hammer logind. A timestamp rather than an in-flight
     // flag: a flag has to be released by hand, and a wedged logind would leak
     // it and disable locking for good. An elapsed-time check cannot leak.
-    {
-        let now = std::time::Instant::now();
-        let Ok(mut last) = LAST_LOCK_ACTION.lock() else {
-            return false;
-        };
-        if last.is_some_and(|last| now.duration_since(last) < LOCK_MIN_INTERVAL) {
-            debug_log!("[Daemon] Ignoring a lock request received too soon after the last one");
-            return false;
-        }
+    let now = std::time::Instant::now();
+    let Ok(mut last) = LAST_LOCK_ACTION.lock() else {
+        return false;
+    };
+    if last.is_some_and(|last| now.duration_since(last) < LOCK_MIN_INTERVAL) {
+        debug_log!("[Daemon] Ignoring a lock request received too soon after the last one");
+        return false;
+    }
+    if claim {
         *last = Some(now);
     }
     true
@@ -1641,6 +1706,23 @@ mod tests {
         let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         assert!(super::open_link_from_phone("p", "file:///etc/passwd", "Pixel", &events).is_err());
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn asked_links_share_the_window_and_refusals_notice_once() {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        for n in 0..10 {
+            assert!(
+                super::open_link_from_phone("flood", &format!("tel:{n}"), "Pixel", &events).is_ok()
+            );
+        }
+        assert_eq!(events.lock().unwrap().len(), super::LINKS_PER_WINDOW);
+        let t0 = std::time::Instant::now();
+        let at = |s: u64| t0 + std::time::Duration::from_secs(s);
+        let mut gate = super::LinkGate::default();
+        assert!(gate.notice_due("p", at(0)));
+        assert!(!gate.notice_due("p", at(1)));
+        assert!(gate.notice_due("p", at(11)));
     }
 
     #[test]

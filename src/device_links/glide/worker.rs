@@ -80,9 +80,9 @@ fn deliver(device: &str, packet: &NetworkPacket) {
     #[cfg(debug_assertions)]
     if test_device(device) {
         debug_log!(
-            "[Glide] → {} {}",
+            "[Glide] → {} ({} fields)",
             packet.packet_type,
-            serde_json::Value::Object(packet.body.clone())
+            packet.body.len()
         );
         return;
     }

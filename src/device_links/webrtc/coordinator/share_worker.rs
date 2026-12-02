@@ -1054,9 +1054,14 @@ pub(super) fn apply_input_batch(
         {
             continue;
         }
-        let described = format!("{action:?}");
+        // Never log the action itself: a Key carries what the phone typed.
+        let kind = match &action {
+            PortalInputAction::Button { .. } => "button",
+            PortalInputAction::Key { .. } => "key",
+            _ => "pointer",
+        };
         if let Err(error) = portal.apply(action) {
-            eprintln!("[DeskLink] Portal input dispatch failed for {described}: {error}");
+            eprintln!("[DeskLink] Portal input dispatch failed ({kind}): {error}");
             if portal.is_session_closed() {
                 return true;
             }

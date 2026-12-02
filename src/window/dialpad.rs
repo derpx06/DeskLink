@@ -198,8 +198,11 @@ pub(crate) fn pad(
     root.append(&call);
 
     let fire = {
-        let (entry, on_call) = (entry.clone(), on_call.clone());
+        // Weak: the entry's own `activate` handler holds this, and a strong
+        // reference would keep the entry (and the dialog's widgets) alive.
+        let (entry, on_call) = (entry.downgrade(), on_call.clone());
         move || {
+            let Some(entry) = entry.upgrade() else { return };
             let text = entry.text().to_string();
             if !text.trim().is_empty() {
                 on_call(text)
@@ -214,7 +217,7 @@ pub(crate) fn pad(
 
     // Suggestions follow what is typed; the Call button waits for text.
     {
-        let (call, suggested, entry2) = (call.clone(), suggested.clone(), entry.clone());
+        let (call, suggested, entry2) = (call.clone(), suggested.clone(), entry.downgrade());
         entry.connect_changed(move |entry| {
             let text = entry.text();
             call.set_sensitive(!text.trim().is_empty());
@@ -231,8 +234,10 @@ pub(crate) fn pad(
                 );
                 let entry = entry2.clone();
                 row.connect_clicked(move |_| {
-                    entry.set_text(&number);
-                    entry.set_position(-1);
+                    if let Some(entry) = entry.upgrade() {
+                        entry.set_text(&number);
+                        entry.set_position(-1);
+                    }
                 });
                 suggested.append(&row);
             }

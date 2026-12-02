@@ -2347,6 +2347,10 @@ mod tests {
             "Not allowed on realme 14 5G"
         );
         assert_eq!(
+            ended(false, Some("notifications_off")),
+            "Notifications are off on realme 14 5G: open DeskLink there to allow"
+        );
+        assert_eq!(
             ended(false, None),
             "realme 14 5G stopped sharing its screen"
         );
