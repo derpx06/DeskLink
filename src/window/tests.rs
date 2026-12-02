@@ -1332,7 +1332,8 @@ fn shot_main_window() {
         let window = DesklinkWindow::new(&app);
         let (daemon, _commands) = DaemonHandle::detached();
         window.set_daemon(daemon);
-        let phone = debug_fake_device("playing", "Pixel 9");
+        let mut phone = debug_fake_device("playing", "Xiaomi Pad 7");
+        phone.device_type = "tablet".into();
         let id = phone.id.clone();
         {
             use adw::subclass::prelude::ObjectSubclassIsExt;

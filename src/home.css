@@ -60,6 +60,13 @@ button.home-hero:hover { filter: brightness(1.04); }
   box-shadow: 0 14px 28px alpha(black, 0.4);
   transform: rotate(6deg);
 }
+/* A tablet: wide, a little thinner at the edge, the tilt the other way. */
+.home-mock.tablet { min-width: 92px; min-height: 58px; padding: 4px; margin: 4px 14px 0 0; border-radius: 11px; transform: rotate(-5deg); }
+.home-mock.tablet .home-mock-screen { border-radius: 8px; padding: 6px 7px; }
+.home-mock.tablet .home-mock-bar { min-width: 28px; }
+.home-mock.tablet .home-mock-block { min-height: 12px; margin-top: 5px; }
+.home-mock.tablet .home-mock-cell { min-height: 9px; }
+.home-mock.tablet .home-mock-row { margin-top: 4px; }
 .home-mock-screen {
   border-radius: 12px; padding: 8px 6px;
   background-image: linear-gradient(170deg, @dl_hero_screen_1, @dl_hero_screen_2 70%);

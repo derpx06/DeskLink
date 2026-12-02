@@ -234,9 +234,14 @@ fn piece(class: &str) -> gtk::Box {
     gtk::Box::builder().css_classes([class]).build()
 }
 
-/// The little tilted phone on the hero (decoration).
-fn phone_mock() -> gtk::Box {
+/// The little tilted phone on the hero (decoration), or a tablet lying
+/// wide, with a third cell on its row, when the device is one.
+fn phone_mock(tablet: bool) -> gtk::Box {
     let body = piece("home-mock");
+    if tablet {
+        // Small, at the top right: the words sit below it.
+        body.add_css_class("tablet");
+    }
     body.set_halign(gtk::Align::End);
     body.set_valign(gtk::Align::Start);
     body.set_accessible_role(gtk::AccessibleRole::Presentation);
@@ -255,6 +260,9 @@ fn phone_mock() -> gtk::Box {
         .build();
     row.append(&piece("home-mock-cell"));
     row.append(&piece("home-mock-cell"));
+    if tablet {
+        row.append(&piece("home-mock-cell"));
+    }
     screen.append(&row);
     body.append(&screen);
     body
@@ -297,7 +305,9 @@ pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Butt
     ));
     words.append(&open);
     overlay.set_child(Some(&words));
-    overlay.add_overlay(&phone_mock());
+    overlay.add_overlay(&phone_mock(
+        device.device_type.eq_ignore_ascii_case("tablet"),
+    ));
     let button = gtk::Button::builder()
         .css_classes(["home-hero"])
         .child(&overlay)
