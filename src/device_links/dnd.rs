@@ -260,6 +260,14 @@ pub(crate) fn desk_state() -> Option<bool> {
     DESK.lock().ok().and_then(|state| *state)
 }
 
+/// Debug builds, for screenshots: the desk's Do Not Disturb as said.
+#[cfg(debug_assertions)]
+pub(crate) fn debug_set_desk_state(state: Option<bool>) {
+    if let Ok(mut desk) = DESK.lock() {
+        *desk = state;
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn set_desk_state_for_tests(state: Option<bool>) {
     if let Ok(mut desk) = DESK.lock() {
