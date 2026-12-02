@@ -30,7 +30,7 @@ mod steps;
 use scenes::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
-pub(super) use draw::{picture, Kind};
+pub(super) use draw::picture;
 pub(super) use steps::{
     go, key_nav, next_label, segment_count, setup_rows, show_on_start, step_title, DeskPage, Fix,
     Nav, SetupFacts, SetupRow, Step, ALL_SET_AROUND, ALL_SET_BODY, ALL_SET_KICKER, ALL_SET_PAIR,

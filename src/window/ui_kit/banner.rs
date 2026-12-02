@@ -279,6 +279,24 @@ pub(crate) fn empty_state_sized(
     if let Some(circle) = state.root.first_child() {
         state.root.remove(&circle);
     }
+    // The board's card: a tile in the accent's tint and a serif title.
+    if let Some(icon) = kind.tile_icon() {
+        let tile = gtk::CenterBox::builder()
+            .halign(gtk::Align::Center)
+            .css_classes(["dl-empty-tile"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .center_widget(
+                &gtk::Image::builder()
+                    .icon_name(icon)
+                    .pixel_size(40)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            )
+            .build();
+        state.root.prepend(&tile);
+        state.title.add_css_class("dl-empty-serif");
+        return state;
+    }
     let (w, h) = size.px();
     let art =
         super::illustration::illustration(super::empty_scenes::CANVAS, kind.scene(), false, 0.0);

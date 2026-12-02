@@ -682,10 +682,6 @@ impl DesklinkWindow {
                         });
                     }
                 }
-                // The welcome page: the code first, the sentence for the steps.
-                "welcome-steps" | "welcome-help" | "welcome-art" | "welcome-layout" => {
-                    pairing::arrange_welcome(&widget, compact || large)
-                }
                 // Notes list rows: the time under the title when the text is large.
                 "note-line" => {
                     if let Some(line) = widget.downcast_ref::<gtk::Box>() {

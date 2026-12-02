@@ -91,6 +91,21 @@ impl EmptyKind {
         }
     }
 
+    /// The glyph of the page empty states that are a tile, not a picture
+    /// (the board's six cards): the accent's own tint, so the theme and the
+    /// chosen accent colour it.
+    pub(crate) fn tile_icon(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Files | Self::Bucket => "desklink-description-symbolic",
+            Self::Notes => "desklink-edit-note-symbolic",
+            Self::NotificationsQuiet | Self::NotificationsOff => "desklink-notifications-symbolic",
+            Self::Terminals => "desklink-terminal-symbolic",
+            Self::Contacts => "desklink-person-symbolic",
+            Self::Clipboard => "desklink-content-paste-symbolic",
+            _ => return None,
+        })
+    }
+
     /// Search results go in lists; the rest are whole pages.
     pub(crate) fn default_compact(self) -> bool {
         matches!(self, Self::NoResults | Self::NotificationsQuiet)

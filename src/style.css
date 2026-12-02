@@ -624,7 +624,15 @@ progressbar.thin > trough { background-color: @surface_2; }
   background-color: @dl_surface;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.pair-title { font-size: 3.14em; line-height: 1.05; }
+.pair-title { font-size: 3.14em; line-height: 1.05; letter-spacing: -0.02em; }
+/* The pairing dialog (the board's "4 Pair a device"): the code on a tinted
+   panel, the words and the address beside it. */
+.pair-left { padding: 28px 24px; min-width: 260px; background-image: linear-gradient(160deg, @dl_bg, @dl_accent_container); }
+.pair-right { padding: 30px 30px 26px 30px; }
+.pair-address-box { padding: 14px 16px; border-radius: 20px; background-color: @dl_bg; box-shadow: inset 0 0 0 1px @dl_edge; }
+.pair-address { font-size: 1.21em; font-weight: 500; }
+/* Mono micro-labels: 11 px, capitals, spaced. */
+.dl-micro { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.79em; letter-spacing: 0.1em; color: @dl_text_dim; }
 .pair-subtitle { font-size: 1.07em; color: @dl_text_dim; }
 .pair-step-num {
   min-width: 24px;
