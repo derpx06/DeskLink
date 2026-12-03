@@ -1,6 +1,0 @@
-/home/manas/Documents/phone_connect/DeskLink/target-lean/debug/deps/glib_sys-f4a425f3b0b30521.d: /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-sys-0.20.10/src/lib.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-sys-0.20.10/src/manual.rs
-
-/home/manas/Documents/phone_connect/DeskLink/target-lean/debug/deps/libglib_sys-f4a425f3b0b30521.rmeta: /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-sys-0.20.10/src/lib.rs /home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-sys-0.20.10/src/manual.rs
-
-/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-sys-0.20.10/src/lib.rs:
-/home/manas/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/glib-sys-0.20.10/src/manual.rs:

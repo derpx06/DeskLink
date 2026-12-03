@@ -5,3 +5,4 @@
 /.flatpak-builder/
 /core/target/
 /.worktrees/
+/target-lean/
