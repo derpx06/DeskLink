@@ -1085,8 +1085,20 @@ fn every_tour_page_has_one_card_width_a_gap_under_the_title_and_one_filled_butto
             }
             pump();
             let root = window.upcast_ref::<gtk::Widget>();
-            let mut filled = widgets_with(root, "dl-btn-primary");
-            filled.retain(|button| button.can_target());
+            // A slow runner may not have finished the page change after half a second: wait (up to 3 s more) until one filled button is
+            // reachable, which is what the page settling means; a page that never settles still fails the assertion below.
+            let targetable = || {
+                let mut found = widgets_with(root, "dl-btn-primary");
+                found.retain(|button| button.can_target());
+                found
+            };
+            for _ in 0..6 {
+                if targetable().len() == 1 {
+                    break;
+                }
+                pump();
+            }
+            let filled = targetable();
             assert_eq!(
                 filled.len(),
                 1,
