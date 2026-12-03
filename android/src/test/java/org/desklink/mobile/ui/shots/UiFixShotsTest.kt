@@ -82,6 +82,8 @@ abstract class UiFixShots : ShotTest() {
             }
         }
         compose.waitForIdle()
+        // The notes may not be listed yet on a slow machine: with no rows every list "is at its end" and there would be nothing to measure.
+        compose.waitUntil(10_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Body of", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         // Scroll every list to its real last item (its own row count: a fixed index is not the end once
         // other rows sit above the notes or the text is larger). Row heights are only known once rows are
         // measured, so one jump can land short, more so on a slow machine: repeat until the list itself

@@ -54,7 +54,8 @@ class ControlAfterAccessibilityTest {
         val binding = sessions.register("viewer-1", mockk<SessionTransport>(relaxed = true), PairingState.PAIRED).binding
         val coordinator = WebRtcSessionCoordinator(app, device, sessions, terminal = mockk<TerminalClient>(relaxed = true), onStateChanged = { _, _ -> })
 
-        val sent = mutableListOf<JSONObject>()
+        // Appended by the coordinator's thread while this one reads: a plain list threw ConcurrentModificationException on CI.
+        val sent = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
         val transport = mockk<WebRtcTransport>(relaxed = true)
         every { transport.isReadyForPackets() } returns true
         every { transport.isCapturingScreen() } returns true
@@ -87,7 +88,8 @@ class ControlAfterAccessibilityTest {
         MouseReceiverService.instance = mockk<MouseReceiverService>(relaxed = true)
         coordinator.onAccessibilityConnected()
         val deadline = System.currentTimeMillis() + 3_000
-        while (remote.snapshot().state != WebRtcRemoteSessionState.CONTROLLING && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        // The state flips just before the granted envelope is sent, so wait for both.
+        while ((remote.snapshot().state != WebRtcRemoteSessionState.CONTROLLING || sent.size < 2) && System.currentTimeMillis() < deadline) Thread.sleep(20)
 
         assertEquals(WebRtcRemoteSessionState.CONTROLLING, remote.snapshot().state)
         assertEquals(listOf("control-denied", "control-granted"), sent.map { it.getString("kind") })

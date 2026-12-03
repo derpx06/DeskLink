@@ -59,6 +59,8 @@ class NotesListBehaviourTest {
         compose.onNodeWithText("Trashed one").assertDoesNotExistCompat()
         compose.onNodeWithText("#work 1").performClick()
         see("Work thing")
+        // "Work thing" is in the unfiltered list too, so seeing it proves nothing: wait for the filter to take "Plain" away.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Plain").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Plain").assertDoesNotExistCompat()
         compose.onNodeWithText("Trash").performClick()
         see("Trashed one")
