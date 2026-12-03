@@ -296,7 +296,11 @@ pub(super) fn desk_words(page: &DeskPage) -> gtk::Box {
         mark.set_valign(gtk::Align::Start);
         mark.add_css_class("ob-note-mark");
         line.append(&mark);
-        line.append(&label(note, &["dl-secondary", "ob-note-line"]));
+        // Capped like the body: uncapped, a wrapping label's natural width is its whole sentence, which on a wider font made this page's
+        // column (and so the picture's card) wider than every other page's.
+        let text = label(note, &["dl-secondary", "ob-note-line"]);
+        text.set_max_width_chars(46);
+        line.append(&text);
         words.append(&line);
     }
     words
