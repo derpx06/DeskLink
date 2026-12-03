@@ -64,7 +64,11 @@ fn the_source_is_read_in_place_with_no_copy_in_the_state_directory() {
             .then_some(())
     });
     for name in names(&rig.state("a")) {
-        let size = fs::metadata(rig.state("a").join(&name)).unwrap().len();
+        // A checkpoint's temporary file may be renamed away between the listing and here: it is gone, not a copy of the file.
+        let Ok(meta) = fs::metadata(rig.state("a").join(&name)) else {
+            continue;
+        };
+        let size = meta.len();
         assert!(size < 4096, "{name} is {size} bytes: a copy of the file?");
     }
     rig.ab.thaw();
