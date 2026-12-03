@@ -245,10 +245,12 @@ fun TabsShell(
                         LocalFloatingBarInset provides (if (behind) barInset else 0.dp),
                     ) { content(tab) }
                 }
-                // What scrolls up under the clock and icons fades into the page colour instead of colliding with them.
+                // What scrolls up under the clock and icons fades into the page colour instead of colliding with them. At the top of a page there is
+                // nothing under the clock, so the wash is clear (it showed as a flat dark bar over the glow) and comes in over the first 40 px of scroll.
                 val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 if (top > 0.dp) Box(
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 6.dp)
+                        .graphicsLayer { alpha = (scroll.px / 40f).coerceIn(0f, 1f) }
                         .background(Brush.verticalGradient(listOf(tokens.bg.copy(alpha = 0.94f), tokens.bg.copy(alpha = 0.94f), Color.Transparent), startY = 0f)),
                 )
             }

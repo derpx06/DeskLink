@@ -61,7 +61,8 @@ object Thumbnails {
                 val uri = Uri.parse(record.uri)
                 when (access(context, uri)) {
                     Access.GONE -> return@withContext FilePreview(loading = false, missing = true)
-                    Access.NOT_ALLOWED -> return@withContext FilePreview(loading = false, notAllowed = true)
+                    // A file that was SENT went out fine: only its source's passing grant ended, so its row says "To <desk>", not a red error.
+                    Access.NOT_ALLOWED -> return@withContext FilePreview(loading = false, notAllowed = !record.sent)
                     Access.OPEN -> {}
                 }
                 val kind = previewKind(record.mime, record.name)
