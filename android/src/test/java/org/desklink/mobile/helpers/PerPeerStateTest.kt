@@ -47,15 +47,23 @@ class PerPeerStateTest {
         val constants = Regex("""(?:const val|static final String) (\w+)(?::\s*String)?\s*=\s*"([^"]+)"""")
         val viaConstant = Regex("""getSharedPreferences\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,""")
         val known = PerPeerState.stores.map { it.prefsName }.toSet() + PerPeerState.NOT_PER_PEER.keys
-        val sources = File("src/main/java").walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") }.map { it.readText() }.toList()
-        // `const val NAME = "file"` / `static final String NAME = "file"`: a bare name is looked up in its own file, a qualified one anywhere.
-        val everywhere = sources.flatMap { constants.findAll(it).map { m -> m.groupValues[1] to m.groupValues[2] } }.toMap()
-        val found = sources.flatMap { text ->
+        val files = File("src/main/java").walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") }.toList()
+        val sources = files.map { it.readText() }
+        // `const val NAME = "file"` / `static final String NAME = "file"`: a bare name is looked up in its own file; a qualified `Owner.NAME`
+        // in the file that declares the class `Owner` (several classes call their constant FILE, so the name alone is ambiguous and
+        // resolving it by the order the files are walked made this test pass on one machine and fail on another).
+        val byOwner = files.flatMap { f -> constants.findAll(f.readText()).map { m -> (f.nameWithoutExtension to m.groupValues[1]) to m.groupValues[2] } }.toMap()
+        val anywhere = byOwner.entries.groupBy({ it.key.second }, { it.value })
+        val found = files.flatMap { f ->
+            val text = f.readText()
             val local = constants.findAll(text).associate { it.groupValues[1] to it.groupValues[2] }
             named.findAll(text).map { it.groupValues[1] } +
                 viaConstant.findAll(text).mapNotNull { m ->
                     val ref = m.groupValues[1]
-                    if ('.' in ref) everywhere[ref.substringAfterLast('.')] else local[ref]
+                    if ('.' in ref) {
+                        val name = ref.substringAfterLast('.')
+                        byOwner[ref.substringBeforeLast('.').substringAfterLast('.') to name] ?: anywhere[name]?.singleOrNull()
+                    } else local[ref]
                 }
         }.toSet()
         // A name that is not a preferences-file constant (a variable holding a per-device name such as "<id>_<plugin>_preferences") is
