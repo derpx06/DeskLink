@@ -65,6 +65,8 @@ jobs:
             lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^(error|Diff in)|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
             tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
             echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
+            why=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -A4 'panicked at' | head -14 | cut -c1-300 | tr '\n' '|')
+            [ -n "$why" ] && echo "::error title=panic::$why"
             priv=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -A7 'panicked at src/test_privileges' | head -16 | cut -c1-400 | tr '\n' '|')
             [ -n "$priv" ] && echo "::error title=privileges::$priv"
           done
@@ -192,6 +194,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5 (cargo-deny 0.22.2; the old pin, 0.20.2, failed with no readable cause)
-        with:
-          command: check
+      # Run cargo-deny directly (not through the action) so a failure can say why: the log is not readable without a login.
+      - name: cargo-deny
+        shell: bash
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny --all-features check 2>&1 | tee /tmp/ci-deny.log
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          set +e +o pipefail
+          lines=$(sed 's/\x1b\[[0-9;]*m//g' /tmp/ci-deny.log 2>/dev/null | grep -E '^(error|warning\[(vulnerability|yanked|unsound|notice|license|banned|source))|failed|FAILED' | head -12 | cut -c1-160 | tr '\n' '|')
+          tailtxt=$(tail -n 8 /tmp/ci-deny.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-160 | tr '\n' '|')
+          echo "::error title=cargo-deny::${lines:-no-matching-lines}  TAIL: $tailtxt"
+          true
