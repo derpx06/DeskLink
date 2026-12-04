@@ -245,3 +245,19 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 /* The headline arrives word by word from behind a mask. */
 .mask { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: 0.08em; margin-bottom: -0.08em; }
 .word { display: inline-block; will-change: transform; }
+
+/* The 3D desk: full-bleed behind the copy once WebGL is up; the CSS devices are the fallback. */
+.stage__gl { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+.stage.gl { top: 0; left: 0; width: 100vw; height: 100svh; perspective: none; }
+.stage.gl .stage__gl { display: block; }
+.stage.gl .device, .stage.gl .stage__light, .stage.gl .pointer, .stage.gl .traveller { display: none; }
+.hero, .chapter { position: relative; z-index: 2; }
+@media (max-width: 900px) { .stage.gl { top: var(--bar-h); height: 46svh; } }
+
+.loader { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.6rem; background: var(--ink); transition: opacity 0.7s, visibility 0.7s; }
+.loader[data-done] { opacity: 0; visibility: hidden; }
+.loader__bar { width: min(14rem, 50vw); height: 2px; border-radius: 2px; background: rgb(255 255 255 / 0.1); overflow: hidden; }
+.loader__bar i { display: block; height: 100%; width: 100%; background: var(--accent, #a9b4ff); transform: scaleX(0); transform-origin: left; transition: transform 0.3s ease-out; }
+.no-js .loader, .reduced .loader { display: none; }
+.stage.gl::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--ink) 0%, rgb(7 8 11 / 0.7) 22%, rgb(7 8 11 / 0) 46%), radial-gradient(120% 90% at 60% 50%, transparent 55%, rgb(7 8 11 / 0.7) 100%); }
+@media (max-width: 900px) { .stage.gl::after { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgb(7 8 11 / 0.7) 100%); } }

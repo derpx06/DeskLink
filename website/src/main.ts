@@ -7,6 +7,7 @@ import { Stage, type DeviceName, type Crop } from "./stage";
 import { Light } from "./light";
 import { Fx, type Chip } from "./fx";
 import { installPicker } from "./install";
+import type { Desk } from "./desk3d";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -81,11 +82,42 @@ light.ends = () => {
   return [stage.anchor(a, aLeft ? 0.92 : 0.08, 0.42), stage.anchor(b, aLeft ? 0.08 : 0.92, 0.42)];
 };
 
+/* ---------------- The 3D desk (falls back to the CSS devices without WebGL) ---------------- */
+
+let desk: Desk | null = null;
+const loaderEl = document.querySelector<HTMLElement>("[data-loader]");
+const loaderBar = document.querySelector<HTMLElement>("[data-loader-bar]");
+const hasWebGL = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
+
+const ready: Promise<void> = (async () => {
+  if (reduced || !hasWebGL()) return;
+  try {
+    const { Desk } = await import("./desk3d");
+    const d = new Desk(stageEl.querySelector<HTMLCanvasElement>("[data-gl]")!);
+    const urls = Object.values(BEATS).flatMap((b) => Object.values(b.screens ?? {}));
+    await d.preload([...urls, shot("tab-home")], (p) => { if (loaderBar) loaderBar.style.transform = `scaleX(${p})`; }, import.meta.env.BASE_URL);
+    d.show("laptop", shot("desk-home")); d.show("phone", shot("phone-home")); d.show("tablet", shot("tab-home"));
+    desk = d;
+    stageEl.classList.add("gl");
+    d.resize();
+  } catch { desk = null; stageEl.classList.remove("gl"); }
+})();
+// Never hold the page hostage: show it after 9 s whatever has loaded.
+const loaded = Promise.race([ready, new Promise<void>((r) => setTimeout(r, 9000))]).then(() => {
+  loaderEl?.setAttribute("data-done", "");
+  setTimeout(() => loaderEl?.remove(), 900);
+});
+
 let active = "";
 function enter(name: string) {
   if (name === active) return;
   active = name;
   const b = BEATS[name];
+  if (desk) {
+    desk.go(name, b.screens);
+    document.querySelectorAll<HTMLElement>("[data-beat]").forEach((el) => el.toggleAttribute("data-active", el.dataset.beat === name));
+    return;
+  }
   stage.go(b.layout);
   for (const [d, src] of Object.entries(b.screens ?? {})) stage.show(d as DeviceName, src, b.crop?.[d as DeviceName]);
   lightPair = b.light === undefined ? lightPair : b.light;
@@ -125,7 +157,8 @@ if (reduced) {
   light.start();
   const title = document.querySelector<HTMLElement>("[data-split]")!;
   const words = splitWords(title);
-  const intro = gsap.timeline({ defaults: { ease: "expo.out" } });
+  const intro = gsap.timeline({ defaults: { ease: "expo.out" }, paused: true });
+  loaded.then(() => { desk?.wake(); intro.play(); });
   intro
     .set([".hero .lede", ".hero .actions", ".hero .facts"], { autoAlpha: 0, y: 18 })
     .set(words, { yPercent: 110, autoAlpha: 0 })
@@ -156,7 +189,7 @@ if (reduced) {
   const rx = gsap.quickTo(stageEl, "rotationX", { duration: 0.9, ease: "power3.out" });
   const ry = gsap.quickTo(stageEl, "rotationY", { duration: 0.9, ease: "power3.out" });
   gsap.set(stageEl, { transformPerspective: 1400 });
-  const lean = (x: number, y: number) => { ry(Math.max(-1, Math.min(1, x)) * 5); rx(Math.max(-1, Math.min(1, y)) * -4); };
+  const lean = (x: number, y: number) => { desk?.setLean(x, y); if (desk) return; ry(Math.max(-1, Math.min(1, x)) * 5); rx(Math.max(-1, Math.min(1, y)) * -4); };
   if (matchMedia("(hover: hover)").matches) {
     addEventListener("pointermove", (e) => lean((e.clientX / innerWidth - 0.5) * 2, (e.clientY / innerHeight - 0.5) * 2), { passive: true });
   }
