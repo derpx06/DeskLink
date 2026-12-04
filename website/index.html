@@ -1,125 +1,276 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="no-js">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DeskLink: your phone and computer, working as one</title>
-<meta name="description" content="DeskLink connects your Android devices and your Linux computer directly: screen sharing with sound, remote control, files, clipboard, notifications, notes and terminals. No account, no cloud.">
-<meta name="theme-color" content="#8f4a06">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<meta property="og:title" content="DeskLink">
-<meta property="og:description" content="Your phone, tablet and computer, working as one. No account. No cloud.">
-<meta property="og:type" content="website">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>DeskLink: your Linux computer and your Android phone, one desk</title>
+  <meta name="description" content="DeskLink joins your Linux computer and your Android phone or tablet. Files, clipboard, notifications, notes, terminals and screens move between them over your own network. Free and open source, no account.">
+  <meta name="theme-color" content="#07080B">
+  <meta property="og:title" content="DeskLink: one desk, every screen">
+  <meta property="og:description" content="Your Linux computer and your Android phone or tablet, working together over your own network. Free and open source.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>document.documentElement.classList.replace('no-js', 'js')</script>
 </head>
 <body>
-<a class="skip" href="#features">Skip to content</a>
-<header class="top"><div class="wrap">
-  <a class="brand" href="#top"><img src="icon.svg" alt="" width="30" height="30">DeskLink</a>
-  <nav aria-label="Main">
-    <a href="#features">Features</a><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a>
-    <a class="btn" href="#download">Download</a>
-  </nav>
-</div></header>
+  <a class="skip" href="#main">Skip to content</a>
 
-<main id="top">
-<section class="hero"><div class="wrap">
-  <div>
-    <h1>Your phone and your computer, working as one.</h1>
-    <p class="lead">See and control each other's screens, move files, share the clipboard, answer notifications, and open a terminal, directly between your own devices. Nothing goes through a cloud.</p>
-    <div class="cta"><a class="btn" href="#download">Get DeskLink</a><a class="btn ghost" href="#features">See what it does</a></div>
-    <p class="fine">Linux desktop (GNOME, KDE Plasma and more) and Android 7.0 or newer. Version 0.3.0 beta. Free and open source, no account.</p>
-  </div>
-  <div class="scene" role="img" aria-label="Illustration of a computer window and a phone linked together">
-    <div class="laptop"><div class="bar"><i></i><i></i><i></i></div>
-      <div class="body"><div class="side"><b></b><b></b><b></b><b></b></div>
-      <div class="main"><div class="tile">Screen</div><div class="tile">Files</div><div class="tile">Clipboard</div><div class="tile">Terminal</div></div></div></div>
-    <div class="link"></div>
-    <div class="phone"><div class="pill on"></div><div class="pill"></div><div class="pill"></div><div class="pill"></div></div>
-  </div>
-</div></section>
+  <header class="bar" data-bar>
+    <a class="brand" href="#top" aria-label="DeskLink, back to top">
+      <img src="/favicon.svg" alt="" width="28" height="28">
+      <span>DeskLink</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#move">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="#linux">Linux</a>
+      <a href="#private">Privacy</a>
+    </nav>
+    <a class="gh" href="https://github.com/derpx06/DeskLink" aria-label="DeskLink on GitHub">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      <span>GitHub</span>
+    </a>
+    <a class="btn btn--small" href="#get">Download</a>
+  </header>
 
-<section id="features"><div class="wrap">
-  <h2>Everything between your devices, in one place.</h2>
-  <p class="sub">Each feature is on only when both devices can do it. When one cannot, it is greyed out and says why, never hidden and never half-working.</p>
-  <div class="grid">
-    <div class="card"><h3>Screen sharing, with sound</h3><p>Watch a device's screen with low latency, in either direction. The sound comes along, once, never doubled.</p></div>
-    <div class="card"><h3>Remote control</h3><p>Control the other device's pointer and keyboard once its owner approves it. Permission is asked once and is easy to take back.</p></div>
-    <div class="card"><h3>Files and Bucket</h3><p>Send files either way, large ones included, with resume. Bucket is a folder kept in step across your devices.</p></div>
-    <div class="card"><h3>Clipboard and sharing</h3><p>Copy on one device, paste on another. Share text and links with one tap.</p></div>
-    <div class="card"><h3>Notifications</h3><p>Phone notifications appear on the desktop, with replies and actions.</p></div>
-    <div class="card"><h3>Shared terminals</h3><p>Open a terminal on your computer from your phone, or start Claude Code or Codex there with one tap.</p></div>
-    <div class="card"><h3>Notes and snippets</h3><p>Notes with checklists and images stay in step on all your devices.</p></div>
-    <div class="card"><h3>Contacts and calls</h3><p>See who is calling and read your contacts on the computer.</p></div>
-    <div class="card"><h3>Media, battery, find my phone</h3><p>Control playback both ways, see battery status, ring a lost phone, lock and unlock from your phone.</p></div>
-  </div>
-</div></section>
+  <main id="main">
+    <div class="stage" data-stage aria-hidden="true">
+      <canvas class="stage__light" data-light></canvas>
+      <div class="device laptop" data-device="laptop">
+        <div class="laptop__lid"><div class="screen" data-screen="laptop"><img src="/shots/desk-home.webp" alt="" loading="eager" decoding="async"></div></div>
+        <div class="laptop__base"></div>
+      </div>
+      <div class="device tablet" data-device="tablet">
+        <div class="screen" data-screen="tablet"><img src="/shots/tab-home.webp" alt="" decoding="async"></div>
+      </div>
+      <div class="device phone" data-device="phone">
+        <div class="screen" data-screen="phone"><img src="/shots/phone-home.webp" alt="" decoding="async"></div>
+      </div>
+      <div class="pointer" data-pointer></div>
+      <div class="traveller" data-traveller></div>
+      </div>
 
-<section class="alt" id="how"><div class="wrap">
-  <h2>Pair once. Then it just works.</h2>
-  <p class="sub">Devices find each other on your Wi-Fi and connect directly.</p>
-  <ol class="steps">
-    <li><h3>Install</h3><p>Put DeskLink on your computer and on your phone.</p></li>
-    <li><h3>Scan a code</h3><p>Choose Pair another device on one, scan the code with the other. That is the whole pairing.</p></li>
-    <li><h3>Use it</h3><p>Everything you paired appears in one list, with what each device may do.</p></li>
-  </ol>
-</div></section>
+    <!-- Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__copy">
+        <h1 id="hero-title" class="display" data-split>
+          One desk.<br><span class="wide">Every screen.</span>
+        </h1>
+        <p class="lede">DeskLink joins your Linux computer and your Android phone or tablet. Files, clipboard, notifications, notes, terminals and whole screens move between them, over your own network.</p>
+        <div class="actions">
+          <a class="btn" href="#get" data-get="linux">Download for Linux</a>
+          <a class="btn btn--ghost" href="#get-android">Get the Android app</a>
+        </div>
+        <p class="facts">Free and open source &middot; No account &middot; Never leaves your network</p>
+      </div>
 
-<section id="privacy"><div class="wrap two">
-  <div>
-    <h2>Private by design.</h2>
-    <p class="sub">Your screen, files and clipboard are yours. DeskLink keeps them between your own devices.</p>
-  </div>
-  <ul class="checks">
-    <li><strong>No account, no sign-in, no analytics.</strong></li>
-    <li>Pairing pins each device's certificate. Features travel only over authenticated, encrypted connections between your devices.</li>
-    <li>Works on your own network. Version 0.3 is LAN-only, so nothing leaves your home.</li>
-    <li>The update check is one anonymous request a day for a signed file. No name, device ID or pairing data is sent, and you can turn it off.</li>
-    <li>Open source under GPL-3.0-or-later, so you can read exactly what it does.</li>
-  </ul>
-</div></section>
+    </section>
 
-<section class="alt" id="download"><div class="wrap">
-  <h2>Download</h2>
-  <p class="sub">DeskLink 0.3.0 beta. You need it on both devices you want to connect.</p>
-  <div class="dl">
-    <div class="card"><h3>Linux desktop</h3>
-      <p>The Flatpak bundle from the release page works on any distribution. Arch and Manjaro users can use the AUR. The tarball is built on Arch and only runs on Arch and its derivatives.</p>
-      <pre>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./desklink-0.3.0-x86_64.flatpak
-yay -S desklink
-nix run github:derpx06/DeskLink</pre>
-      <p class="push"><a class="btn" href="https://github.com/derpx06/DeskLink/releases">Releases on GitHub</a></p></div>
-    <div class="card"><h3>Android</h3>
-      <p>Android 7.0 or newer. Install the app from the same release page, then:</p>
-      <ol><li>Open DeskLink on the phone.</li><li>Tap Pair with a computer.</li><li>Scan the code shown on your computer.</li></ol>
-      <p class="push"><a class="btn ghost" href="https://github.com/derpx06/DeskLink/releases">Releases on GitHub</a></p></div>
-  </div>
-  <h3 style="margin:34px 0 12px">Linux support</h3>
-  <div class="scroll"><table>
-    <thead><tr><th>Desktop</th><th>Sees the phone's screen</th><th>Phone controls it</th></tr></thead>
-    <tbody>
-    <tr><td>GNOME, KDE Plasma</td><td>Yes</td><td>Yes</td></tr>
-    <tr><td>Cinnamon, MATE, Xfce and other X11 desktops</td><td>Yes</td><td>Yes, after approving the phone at the desk</td></tr>
-    <tr><td>COSMIC, Sway, Hyprland</td><td>Yes (view only)</td><td>No (no remote desktop portal)</td></tr>
-    </tbody></table></div>
-  <p class="fine">Builds and runs on Debian 13, Ubuntu 24.04 and newer, Fedora, openSUSE Tumbleweed and Arch. Packaging files for Debian, RPM, the AUR and Nix are in the source repository; the release carries the Flatpak bundle. Run <code>desklink --check</code> to see what works on your computer.</p>
-</div></section>
+    <!-- Pair -->
+    <section class="chapter pair" id="pair" aria-labelledby="pair-title">
+      <div class="chapter__copy">
+        <h2 id="pair-title">Pair once. <span class="dim">Then it just links.</span></h2>
+        <p>Scan the code your computer shows, or type six digits. No account and no cloud: your devices find each other on your Wi-Fi and remember each other from then on.</p>
+        <ul class="ticks">
+          <li>QR code or six-digit code, from either side</li>
+          <li>Pair a phone and a tablet with one computer, or several computers with one phone</li>
+          <li>Reconnects on its own when you come back</li>
+        </ul>
+      </div>
+      <div class="pair__visual" aria-hidden="true">
+        <div class="qr" data-qr></div>
+        <div class="code" data-code><span>4</span><span>8</span><span>1</span><span>2</span><span>0</span><span>6</span></div>
+      </div>
+    </section>
 
-<section id="faq"><div class="wrap">
-  <h2>Questions</h2>
-  <details><summary>Does it work away from home?</summary><p>Not in 0.3: it connects over your Wi-Fi network. A relay for use away from home is built but switched off in this release.</p></details>
-  <details><summary>Is it related to KDE Connect?</summary><p>It grew out of it, but it is a separate product that does not talk to KDE Connect devices.</p></details>
-  <details><summary>What does it cost?</summary><p>Nothing. It is free software under the GPL.</p></details>
-  <details><summary>Why is a feature greyed out?</summary><p>The other device cannot do it, for example a tablet has no terminal to share. It says so on the button and never hides it.</p></details>
-  <details><summary>Does it install anything by itself?</summary><p>No. It tells you when a newer version exists and shows the right way to update for how you installed it.</p></details>
-  <details><summary>Where do I report a problem?</summary><p>On the <a href="https://github.com/derpx06/DeskLink/issues">issue tracker</a>. This is a beta and feedback shapes it.</p></details>
-</div></section>
-</main>
+    <!-- Things that move -->
+    <section class="chapter story" id="move" aria-labelledby="move-title" data-story="move">
+      <div class="story__head">
+        <h2 id="move-title">Whatever you copy, send or snap <span class="dim">lands on the other screen.</span></h2>
+      </div>
+      <ol class="beats">
+        <li class="beat" data-beat="files">
+          <h3>Files, both ways</h3>
+          <p>Drop a file on your phone from the computer, or share one from any app on the phone. Big files take the fast lane straight across your network, and a dropped connection resumes where it stopped.</p>
+        </li>
+        <li class="beat" data-beat="clipboard">
+          <h3>One clipboard</h3>
+          <p>Copy on the phone, paste on the computer. Copy a link at your desk, it is already on your phone.</p>
+        </li>
+        <li class="beat" data-beat="bucket">
+          <h3>The Bucket</h3>
+          <p>A shared folder that stays in step on every device you pair, with a size limit you set.</p>
+        </li>
+        <li class="beat" data-beat="insert">
+          <h3>Insert from your phone</h3>
+          <p>Take a photo, scan a page or read a QR code with the phone, and it lands where your cursor is on the computer.</p>
+        </li>
+      </ol>
+    </section>
 
-<footer><div class="wrap">
-  <span>© DeskLink contributors · GPL-3.0-or-later</span>
-  <span role="navigation" aria-label="Project links"><a href="https://github.com/derpx06/DeskLink">Source</a> · <a href="https://github.com/derpx06/DeskLink/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/derpx06/DeskLink/issues">Issues</a></span>
-</div></footer>
+    <!-- Notifications, calls, media -->
+    <section class="chapter story" id="alerts" aria-labelledby="alerts-title" data-story="alerts">
+      <div class="story__head">
+        <h2 id="alerts-title">Leave the phone in your bag. <span class="dim">Its notifications come to you.</span></h2>
+      </div>
+      <ol class="beats">
+        <li class="beat" data-beat="notifications">
+          <h3>Notifications, grouped by app</h3>
+          <p>Read them on the computer, reply and use their actions without picking up the phone. Notifications Android marks as private never leave it.</p>
+        </li>
+        <li class="beat" data-beat="calls">
+          <h3>Calls and contacts</h3>
+          <p>See who is calling, dial from your contacts on the computer.</p>
+        </li>
+        <li class="beat" data-beat="media">
+          <h3>Now playing, everywhere</h3>
+          <p>Pause the song on the computer from the phone, or the phone's podcast from the computer. Send the phone's sound to the computer's speakers, or the other way.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Screens -->
+    <section class="chapter story story--screens" id="screens" aria-labelledby="screens-title" data-story="screens">
+      <div class="story__head">
+        <h2 id="screens-title">Every screen, <span class="dim">both ways.</span></h2>
+      </div>
+      <ol class="beats">
+        <li class="beat" data-beat="view">
+          <h3>Your computer in your hand</h3>
+          <p>See the computer's screen on the phone or tablet and control it: touch it directly, use the phone as a touchpad, or just watch. You allow it once, at the computer.</p>
+        </li>
+        <li class="beat" data-beat="mirror">
+          <h3>Your phone on your desk</h3>
+          <p>Show the phone's screen in a window on the computer and use it with your mouse and keyboard.</p>
+        </li>
+        <li class="beat" data-beat="glide">
+          <h3>Glide</h3>
+          <p>Push the pointer past the edge of your screen and it carries on onto the phone, with your keyboard following it.</p>
+        </li>
+        <li class="beat" data-beat="extend">
+          <h3>Extend <span class="tag">beta</span></h3>
+          <p>Make the tablet a second display for your computer. Needs GNOME on Wayland.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Continue -->
+    <section class="chapter story" id="continue" aria-labelledby="continue-title" data-story="continue">
+      <div class="story__head">
+        <h2 id="continue-title">Walk away from the desk. <span class="dim">The work comes with you.</span></h2>
+      </div>
+      <ol class="beats">
+        <li class="beat" data-beat="terminals">
+          <h3>Terminals that follow you</h3>
+          <p>Shared terminals keep running on the computer. Lock it and the phone offers to continue right there, with a keyboard row for the keys phones lack.</p>
+        </li>
+        <li class="beat" data-beat="notes">
+          <h3>Notes and snippets</h3>
+          <p>Markdown notes with checklists, pictures and reminders, the same on every device. Keep the text you paste often as snippets.</p>
+        </li>
+        <li class="beat" data-beat="find">
+          <h3>Find anything</h3>
+          <p>Press Ctrl+K on the computer to reach any note, file, device or action in a few keystrokes.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- The small things -->
+    <section class="chapter small" id="more" aria-labelledby="more-title">
+      <h2 id="more-title">And the small things <span class="dim">you reach for every day.</span></h2>
+      <ul class="small__list">
+        <li><strong>Unlock</strong> the computer from the phone, only on your own network</li>
+        <li><strong>Lock</strong> it when you walk away</li>
+        <li><strong>Ring</strong> the phone when it is lost in the sofa</li>
+        <li><strong>Battery</strong> of every device, at a glance</li>
+        <li><strong>Top-bar menu</strong> on GNOME and a tray icon everywhere else</li>
+        <li><strong>A session password</strong> for screens and terminals, if you want one</li>
+      </ul>
+    </section>
+
+    <!-- Linux -->
+    <section class="chapter linux" id="linux" aria-labelledby="linux-title">
+      <div class="linux__head">
+        <h2 id="linux-title">Made for Linux. <span class="dim">Your Linux.</span></h2>
+        <p>One app on whichever distribution and desktop you run. Pick yours to see how to install it and what it can do there.</p>
+      </div>
+
+      <div class="distros" role="tablist" aria-label="Your distribution" data-distros>
+        <button role="tab" aria-selected="true" aria-controls="install" data-distro="flatpak">Any distro</button>
+        <button role="tab" aria-selected="false" aria-controls="install" data-distro="arch">Arch, Manjaro</button>
+        <button role="tab" aria-selected="false" aria-controls="install" data-distro="nix">NixOS</button>
+        <button role="tab" aria-selected="false" aria-controls="install" data-distro="debian">Debian, Ubuntu</button>
+        <button role="tab" aria-selected="false" aria-controls="install" data-distro="fedora">Fedora, openSUSE</button>
+      </div>
+      <div class="install" id="install" role="tabpanel" aria-live="polite" data-install></div>
+
+      <div class="desktops">
+        <h3>What works on your desktop</h3>
+        <table>
+          <thead><tr><th scope="col">Desktop</th><th scope="col">See it from the phone</th><th scope="col">Control it from the phone</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">GNOME, KDE Plasma</th><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+            <tr><th scope="row">Cinnamon, MATE, Xfce</th><td class="yes">Yes, with a native package</td><td class="yes">Yes, after you approve the phone at the computer</td></tr>
+            <tr><th scope="row">COSMIC, Sway, Hyprland</th><td class="yes">Yes</td><td class="no">View only</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Everything else (files, clipboard, notifications, notes, terminals) works on every desktop.</p>
+      </div>
+    </section>
+
+    <!-- Private -->
+    <section class="chapter private" id="private" aria-labelledby="private-title">
+      <h2 id="private-title">Yours. <span class="dim">On your network.</span></h2>
+      <ul class="private__list">
+        <li><strong>Local network only.</strong> Nothing goes through a server of ours or anyone's.</li>
+        <li><strong>No account.</strong> No sign-in, no analytics, no ads.</li>
+        <li><strong>Pinned pairing.</strong> Paired devices check each other's certificate every time they connect.</li>
+        <li><strong>Off until you say so.</strong> Screens, control, unlocking and terminals each ask before they start.</li>
+        <li><strong>Open source.</strong> GPL-3.0. Read every line on GitHub.</li>
+      </ul>
+    </section>
+
+    <!-- Get -->
+    <section class="chapter get" id="get" aria-labelledby="get-title">
+      <h2 id="get-title">Get DeskLink.</h2>
+      <div class="get__grid">
+        <div class="get__card">
+          <h3>On your computer</h3>
+          <p>Choose your distribution above, or download the Flatpak bundle that runs on any of them.</p>
+          <a class="btn" href="https://github.com/derpx06/DeskLink/releases/latest">Download for Linux</a>
+        </div>
+        <div class="get__card" id="get-android">
+          <h3>On your phone or tablet</h3>
+          <p>Android 7.0 or newer. Scan the code with your phone, or open the release page on it.</p>
+          <div class="get__qr" data-android-qr aria-hidden="true"></div>
+          <a class="btn btn--ghost" href="https://github.com/derpx06/DeskLink/releases/latest">Get the Android app</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="chapter faq" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Questions</h2>
+      <details><summary>Does it work without the internet?</summary><p>Yes. DeskLink only needs your computer and phone on the same network; it never needs the internet.</p></details>
+      <details><summary>Is it free?</summary><p>Yes, free and open source under the GPL-3.0. No paid tier, no account.</p></details>
+      <details><summary>Does it work with iPhone?</summary><p>Not today. DeskLink is for Android 7.0 and newer.</p></details>
+      <details><summary>Is it KDE Connect?</summary><p>DeskLink grew out of KDE Connect, but it is its own app and protocol and does not connect to KDE Connect.</p></details>
+      <details><summary>Why does it ask for accessibility on the phone?</summary><p>Android only lets an app control the phone's screen, for the computer to use it, through its accessibility service. DeskLink asks once and explains why.</p></details>
+      <details><summary>Something does not work on my desktop.</summary><p>Open Settings, Advanced, System check on the computer, or run <code>desklink --check</code>: it lists what works and the packages to install for the rest.</p></details>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>DeskLink 0.3 &middot; GPL-3.0</p>
+    <nav aria-label="Project">
+      <a href="https://github.com/derpx06/DeskLink">Source</a>
+      <a href="https://github.com/derpx06/DeskLink/blob/master/SECURITY.md">Security</a>
+      <a href="https://github.com/derpx06/DeskLink/issues">Issues</a>
+    </nav>
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
