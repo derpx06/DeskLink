@@ -1,9 +1,12 @@
-name: CI
+name: Android CI
 
+# The Android app lives in android/; the desktop's own CI (ci.yml) ignores that folder.
 on:
   push:
     branches: [master, webrtc-stabilisation]
+    paths: ['android/**', '.github/workflows/android-ci.yml']
   pull_request:
+    paths: ['android/**', '.github/workflows/android-ci.yml']
 
 permissions:
   contents: read
@@ -12,6 +15,10 @@ permissions:
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: android
 
 jobs:
   build:
@@ -50,6 +57,6 @@ jobs:
         with:
           name: reports
           path: |
-            build/reports/
-            build/test-results/
+            android/build/reports/
+            android/build/test-results/
           if-no-files-found: ignore

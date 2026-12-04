@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [master, webrtc-stabilisation]
+    # The Android app has its own workflow (android-ci.yml).
+    paths-ignore: ['android/**', '.github/workflows/android-*.yml']
   pull_request:
+    paths-ignore: ['android/**', '.github/workflows/android-*.yml']
   # The release workflow runs this first and publishes only if it passes.
   workflow_call:
 

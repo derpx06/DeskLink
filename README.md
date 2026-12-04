@@ -228,11 +228,26 @@ Browsing the phone's files, the presentation remote, system volume, run
 commands, the drawing pad, the webcam and Bluetooth were removed in 0.3. SMS and
 a mounted phone filesystem are out of scope.
 
+## Repository layout
+
+This repository holds both apps:
+
+- The desktop app is at the root (`Cargo.toml`, `src/`, `core/`, `relay/`,
+  `data/`, `docs/`). Its CI is `.github/workflows/ci.yml`; releases are tagged
+  `v<version>`.
+- The Android app is in [`android/`](android/) (Gradle; run `./gradlew` inside
+  `android/`). Its CI is `.github/workflows/android-ci.yml`; releases are tagged
+  `android-v<versionName>`. It was imported with its full history from the
+  former `desklink-mobile` repository.
+
+A change to the wire protocol touches both trees, in one commit.
+
 ## Development
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Feature capabilities are defined in
 `src/device_links/features/registry.rs`; the WebRTC feature profile there must
-match the Android app's `WebRtcFeatureProfile` exactly.
+match the Android app's `WebRtcFeatureProfile` exactly
+(`android/src/main/java/org/desklink/mobile/`).
 
 ## License
 
