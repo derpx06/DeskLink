@@ -151,6 +151,22 @@ if (reduced) {
   });
 
   addEventListener("resize", () => { stage.go(stage.current, true); ScrollTrigger.refresh(); });
+
+  /* ---------------- Tilt: the desk leans with the pointer, and with the phone in your hand ---------------- */
+  const rx = gsap.quickTo(stageEl, "rotationX", { duration: 0.9, ease: "power3.out" });
+  const ry = gsap.quickTo(stageEl, "rotationY", { duration: 0.9, ease: "power3.out" });
+  gsap.set(stageEl, { transformPerspective: 1400 });
+  const lean = (x: number, y: number) => { ry(Math.max(-1, Math.min(1, x)) * 5); rx(Math.max(-1, Math.min(1, y)) * -4); };
+  if (matchMedia("(hover: hover)").matches) {
+    addEventListener("pointermove", (e) => lean((e.clientX / innerWidth - 0.5) * 2, (e.clientY / innerHeight - 0.5) * 2), { passive: true });
+  }
+  // Phones with a motion sensor: tilt follows the horizon. iOS asks permission for this, so it is simply skipped there.
+  let base: [number, number] | null = null;
+  addEventListener("deviceorientation", (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    base ??= [e.beta, e.gamma];
+    lean((e.gamma - base[1]) / 25, (e.beta - base[0]) / 25);
+  }, { passive: true });
 }
 
 function splitWords(el: HTMLElement) {
