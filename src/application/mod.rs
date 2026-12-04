@@ -190,6 +190,13 @@ mod imp {
     impl ApplicationImpl for DesklinkApplication {
         fn startup(&self) {
             self.parent_startup();
+            // The click harness registers the app (so GTK wires `app.*` into
+            // its windows) with a detached daemon already in place: no threads,
+            // no signal handlers, no files written.
+            #[cfg(test)]
+            if self.daemon.borrow().is_some() {
+                return;
+            }
             self.start_primary();
             if let Some(connection) = self.obj().dbus_connection() {
                 super::follow_activation_tokens(&connection);
@@ -423,6 +430,22 @@ impl DesklinkApplication {
             .property("flags", flags)
             .property("resource-base-path", "/derx06/desklink/com")
             .build()
+    }
+
+    /// Test-only: the real application object and its actions (`app.*`),
+    /// never registered and with no daemon thread: `daemon` is a detached
+    /// handle. The click-everything harness builds the window on it.
+    #[cfg(test)]
+    pub(crate) fn for_tap_tests(daemon: DaemonHandle) -> Self {
+        let app = Self::new(
+            "derx06.desklink.com.taptest",
+            &gio::ApplicationFlags::NON_UNIQUE,
+        );
+        app.setup_gactions();
+        app.imp().daemon.replace(Some(daemon));
+        app.register(gio::Cancellable::NONE)
+            .expect("the test application registers without a bus");
+        app
     }
 
     /// The one notification for the web links held from `device_id`: "N

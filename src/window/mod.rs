@@ -749,4 +749,8 @@ mod files_tests;
 #[cfg(test)]
 mod jargon_tests;
 #[cfg(test)]
+mod tap_everything;
+#[cfg(test)]
+mod tap_scenarios;
+#[cfg(test)]
 mod tests;
