@@ -3,7 +3,7 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import QRCode from "qrcode";
-import { Stage, type DeviceName } from "./stage";
+import { Stage, type DeviceName, type Crop } from "./stage";
 import { Light } from "./light";
 import { Fx, type Chip } from "./fx";
 import { installPicker } from "./install";
@@ -37,6 +37,7 @@ const shot = (name: string) => `${import.meta.env.BASE_URL}shots/${name}.webp`;
 interface Beat {
   layout: string;
   screens?: Partial<Record<DeviceName, string>>;
+  crop?: Partial<Record<DeviceName, Crop>>;
   light?: [DeviceName, DeviceName] | null;
   fx?: (fx: Fx) => void;
 }
@@ -54,22 +55,15 @@ const chips = {
 
 const BEATS: Record<string, Beat> = {
   hero: { layout: "hero", screens: { laptop: shot("desk-home") }, light: null },
-  pair: { layout: "pair", screens: { laptop: shot("desk-pair"), phone: shot("phone-pair") }, light: ["laptop", "phone"] },
-  files: { layout: "side", screens: { laptop: shot("desk-files"), phone: shot("phone-files") }, light: ["laptop", "phone"], fx: (f) => f.travel(chips.files, "laptop", "phone") },
-  clipboard: { layout: "side", screens: { laptop: shot("desk-home"), phone: shot("phone-clipboard") }, light: ["phone", "laptop"], fx: (f) => f.travel(chips.clip, "phone", "laptop") },
-  bucket: { layout: "side", screens: { laptop: shot("desk-bucket"), phone: shot("phone-bucket") }, light: ["laptop", "phone"], fx: (f) => f.travel(chips.bucket, "laptop", "phone") },
-  insert: { layout: "phoneHero", screens: { laptop: shot("desk-files"), phone: shot("phone-insert") }, light: ["phone", "laptop"], fx: (f) => f.travel(chips.insert, "phone", "laptop") },
-  notifications: { layout: "side", screens: { laptop: shot("desk-notifications"), phone: shot("phone-home") }, light: ["phone", "laptop"], fx: (f) => f.travel(chips.notes, "phone", "laptop") },
-  calls: { layout: "side", screens: { laptop: shot("desk-contacts"), phone: shot("phone-home") }, light: ["phone", "laptop"], fx: (f) => f.travel(chips.calls, "phone", "laptop") },
-  media: { layout: "side", screens: { laptop: shot("desk-media"), phone: shot("phone-home") }, light: ["laptop", "phone"], fx: (f) => f.travel(chips.media, "phone", "laptop") },
-  view: { layout: "tablet", screens: { tablet: shot("tab-view"), laptop: shot("desk-home") }, light: ["laptop", "tablet"] },
-  mirror: { layout: "mirror", screens: { laptop: shot("desk-phone-screen"), phone: shot("phone-home") }, light: ["phone", "laptop"] },
+  pair: { layout: "phone", screens: { phone: shot("phone-pair") }, light: null },
+  files: { layout: "laptop", screens: { laptop: shot("desk-files") }, crop: { laptop: { s: 1.45, x: 55, y: 40 } }, light: null },
+  clipboard: { layout: "phone", screens: { phone: shot("phone-insert") }, light: null },
+  notifications: { layout: "laptop", screens: { laptop: shot("desk-notifications") }, crop: { laptop: { s: 1.5, x: 70, y: 35 } }, light: null },
+  view: { layout: "tablet", screens: { tablet: shot("tab-view") }, light: null },
+  mirror: { layout: "laptop", screens: { laptop: shot("desk-home") }, crop: { laptop: { s: 1.8, x: 22, y: 35 } }, light: null },
   glide: { layout: "glide", screens: { laptop: shot("desk-home"), phone: shot("phone-home") }, light: ["laptop", "phone"], fx: (f) => f.glide() },
-  extend: { layout: "extend", screens: { laptop: shot("desk-home"), tablet: shot("tab-extend") }, light: ["laptop", "tablet"] },
-  terminals: { layout: "work", screens: { laptop: shot("desk-terminals"), phone: shot("phone-terminals") }, light: ["laptop", "phone"], fx: (f) => f.travel(chips.term, "laptop", "phone") },
-  notes: { layout: "work", screens: { laptop: shot("desk-notes"), phone: shot("phone-notes") }, light: ["phone", "laptop"] },
-  find: { layout: "work", screens: { laptop: shot("desk-find"), phone: shot("phone-notes") }, light: null },
-  more: { layout: "gone", light: null },
+  terminals: { layout: "laptop", screens: { laptop: shot("desk-terminals") }, crop: { laptop: { s: 1.35, x: 40, y: 40 } }, light: null },
+  notes: { layout: "laptop", screens: { laptop: shot("desk-notes") }, crop: { laptop: { s: 1.4, x: 50, y: 40 } }, light: null },
   end: { layout: "gone", light: null },
 };
 
@@ -93,7 +87,7 @@ function enter(name: string) {
   active = name;
   const b = BEATS[name];
   stage.go(b.layout);
-  for (const [d, src] of Object.entries(b.screens ?? {})) stage.show(d as DeviceName, src);
+  for (const [d, src] of Object.entries(b.screens ?? {})) stage.show(d as DeviceName, src, b.crop?.[d as DeviceName]);
   lightPair = b.light === undefined ? lightPair : b.light;
   gsap.to(light, { strength: b.light ? 1 : 0, duration: 0.8 });
   fx.stop();
@@ -149,8 +143,7 @@ if (reduced) {
   at(document.querySelector("#top"), "hero", "top top");
   at(document.querySelector("#pair"), "pair");
   document.querySelectorAll<HTMLElement>("[data-beat]").forEach((el) => at(el, el.dataset.beat!, "top 55%"));
-  at(document.querySelector("#more"), "more");
-  ScrollTrigger.create({ trigger: "#linux", start: "top 80%", onEnter: () => enter("end"), onLeaveBack: () => enter("more") });
+  ScrollTrigger.create({ trigger: "#linux", start: "top 80%", onEnter: () => enter("end"), onLeaveBack: () => enter("notes") });
 
   // Headings rise into place once, the first time they are reached.
   gsap.utils.toArray<HTMLElement>(".chapter h2").forEach((h) => {

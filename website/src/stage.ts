@@ -2,6 +2,7 @@ import { gsap } from "gsap";
 
 /** One device's pose on the stage, in fractions of the stage box (x, y = centre), plus scale, tilt and opacity. */
 export interface Pose { x: number; y: number; s: number; ry?: number; rx?: number; rz?: number; o?: number; z?: number }
+export interface Crop { s: number; x: number; y: number }
 export type DeviceName = "laptop" | "tablet" | "phone";
 export interface Layout { laptop: Pose; tablet: Pose; phone: Pose }
 
@@ -9,18 +10,15 @@ const off = (x: number, y: number): Pose => ({ x, y, s: 0.85, o: 0 });
 
 /** Every arrangement the story uses. The desk is one object; chapters only move it. */
 export const LAYOUTS: Record<string, Layout> = {
-  dark:      { laptop: { x: 0.5, y: 0.55, s: 0.86, o: 0, rx: 14 }, tablet: off(0.2, 0.6), phone: off(0.82, 0.62) },
-  hero:      { laptop: { x: 0.52, y: 0.48, s: 1.0, ry: -8, rx: 3 }, tablet: off(0.9, 0.7), phone: off(1.0, 0.7) },
-  pair:      { laptop: { x: 0.4, y: 0.46, s: 0.86, ry: -4 }, tablet: off(0.1, 0.7), phone: { x: 0.86, y: 0.54, s: 1.12, ry: -10 } },
-  side:      { laptop: { x: 0.36, y: 0.47, s: 0.88, ry: -6 }, tablet: off(0.1, 0.72), phone: { x: 0.85, y: 0.58, s: 1.05, ry: -12 } },
-  phoneHero: { laptop: { x: 0.36, y: 0.44, s: 0.84, ry: -10, o: 0.9 }, tablet: off(0.1, 0.72), phone: { x: 0.8, y: 0.54, s: 1.45, ry: -8 } },
-  tablet:    { laptop: { x: 0.3, y: 0.4, s: 0.7, ry: 10, o: 0.55, z: -120 }, tablet: { x: 0.6, y: 0.56, s: 1.35, ry: -10, rx: 6 }, phone: off(0.9, 0.7) },
-  mirror:    { laptop: { x: 0.48, y: 0.47, s: 1.02, ry: -4 }, tablet: off(0.1, 0.72), phone: { x: 0.88, y: 0.6, s: 1.05, ry: -16 } },
-  glide:     { laptop: { x: 0.36, y: 0.47, s: 0.96, ry: 6 }, tablet: off(0.1, 0.72), phone: { x: 0.8, y: 0.5, s: 1.2, ry: -6 } },
-  extend:    { laptop: { x: 0.3, y: 0.46, s: 0.78, ry: 8 }, tablet: { x: 0.72, y: 0.5, s: 0.9, ry: -14 }, phone: off(0.95, 0.7) },
-  work:      { laptop: { x: 0.38, y: 0.45, s: 0.9, ry: -6 }, tablet: off(0.1, 0.7), phone: { x: 0.85, y: 0.6, s: 1.02, ry: -12 } },
-  rest:      { laptop: { x: 0.5, y: 0.5, s: 0.7, ry: -4, o: 0.25 }, tablet: { x: 0.2, y: 0.6, s: 0.6, ry: 14, o: 0.2 }, phone: { x: 0.8, y: 0.6, s: 0.7, ry: -14, o: 0.25 } },
-  gone:      { laptop: { x: 0.5, y: 0.6, s: 0.7, o: 0 }, tablet: { x: 0.2, y: 0.7, s: 0.6, o: 0 }, phone: { x: 0.8, y: 0.7, s: 0.7, o: 0 } },
+  dark:    { laptop: { x: 0.5, y: 0.55, s: 0.86, o: 0, rx: 14 }, tablet: off(0.5, 0.6), phone: off(0.5, 0.62) },
+  hero:    { laptop: { x: 0.52, y: 0.48, s: 1.0, ry: -6, rx: 3 }, tablet: off(0.5, 0.6), phone: off(0.5, 0.62) },
+  // One object at a time: each chapter owns the stage.
+  laptop:  { laptop: { x: 0.5, y: 0.5, s: 1.14, ry: -3 }, tablet: off(0.5, 0.6), phone: off(0.5, 0.62) },
+  phone:   { laptop: off(0.5, 0.5), tablet: off(0.5, 0.6), phone: { x: 0.5, y: 0.5, s: 1.55, ry: -4 } },
+  tablet:  { laptop: off(0.5, 0.5), tablet: { x: 0.5, y: 0.5, s: 1.3, ry: -4 }, phone: off(0.5, 0.62) },
+  // The one frame with two devices: the payoff.
+  glide:   { laptop: { x: 0.3, y: 0.5, s: 0.92, ry: 4 }, tablet: off(0.5, 0.6), phone: { x: 0.8, y: 0.5, s: 1.2, ry: -4 } },
+  gone:    { laptop: { x: 0.5, y: 0.6, s: 0.7, o: 0 }, tablet: { x: 0.5, y: 0.7, s: 0.6, o: 0 }, phone: { x: 0.5, y: 0.7, s: 0.7, o: 0 } },
 };
 
 /** Base widths are set in CSS; scale multiplies them. Phones on narrow screens get a tighter composition. */
@@ -68,18 +66,25 @@ export class Stage {
     return { x: s.left - r.left + s.width * fx, y: s.top - r.top + s.height * fy, visible: Number(gsap.getProperty(this.devices[n], "autoAlpha")) > 0.4 };
   }
 
+  /** Zooms into a region of the shot so the real interface is legible at the size it is shown. */
+  private zoom(img: HTMLElement, crop?: Crop, instant = false) {
+    const c = crop ?? { s: 1, x: 50, y: 0 };
+    gsap.to(img, { scale: c.s, transformOrigin: `${c.x}% ${c.y}%`, duration: instant ? 0 : 1.2, ease: "power2.inOut", overwrite: "auto" });
+  }
+
   /** Cross-fades a device's screen to another real screenshot. */
-  show(n: DeviceName, src: string | undefined) {
+  show(n: DeviceName, src: string | undefined, crop?: Crop) {
     if (!src) return;
     const screen = this.devices[n].querySelector<HTMLElement>(".screen")!;
     const top = screen.lastElementChild as HTMLImageElement | null;
-    if (top && top.getAttribute("src") === src) return;
+    if (top && top.getAttribute("src") === src) { this.zoom(top, crop); return; }
     const img = new Image();
     img.alt = "";
     img.decoding = "async";
     img.src = src;
     img.style.opacity = "0";
     screen.appendChild(img);
+    this.zoom(img, crop, true);
     const reveal = () => {
       gsap.to(img, { opacity: 1, duration: 0.6, ease: "power2.out", onComplete: () => {
         while (screen.children.length > 1) screen.firstElementChild!.remove();
