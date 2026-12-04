@@ -100,6 +100,14 @@ pub(crate) fn classify_press(moved: bool, held: std::time::Duration) -> Press {
     }
 }
 
+/// A long press on the phone at `point`, told once the press has ended:
+/// `rightclick`, which the phone performs as a press held for its own
+/// long-press time. A `singlehold` with its `singlerelease` right behind it
+/// was a stroke of a few milliseconds there: every long press was a tap.
+fn long_press(point: (i32, i32)) -> Map<String, Value> {
+    at(action("rightclick"), point)
+}
+
 fn action(name: &str) -> Map<String, Value> {
     let mut payload = Map::new();
     payload.insert(name.to_string(), Value::Bool(true));
@@ -1090,8 +1098,7 @@ pub fn show_remote_control_dialog(
                     }
                     Press::Hold => {
                         if let Some(point) = to_phone(sx, sy) {
-                            send(at(action("singlehold"), point));
-                            send(action("singlerelease"));
+                            send(long_press(point));
                         }
                     }
                     Press::Tap => {
@@ -2678,6 +2685,19 @@ mod tests {
             classify_press(true, Duration::from_millis(120)),
             Press::SwipeEnded
         );
+    }
+
+    /// A long press reaches the phone as one press held for its long-press
+    /// time, at the point, never as a hold released at once (a tap there).
+    #[test]
+    fn a_long_press_is_held_on_the_phone() {
+        let press = long_press((10, 20));
+        assert_eq!(press.get("rightclick"), Some(&Value::Bool(true)));
+        assert_eq!(
+            (press.get("x"), press.get("y")),
+            (Some(&Value::from(10)), Some(&Value::from(20)))
+        );
+        assert!(!press.contains_key("singlehold") && !press.contains_key("singlerelease"));
     }
 
     #[test]
