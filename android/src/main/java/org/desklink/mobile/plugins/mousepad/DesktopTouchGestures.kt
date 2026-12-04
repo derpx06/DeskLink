@@ -24,9 +24,10 @@ import kotlin.math.abs
 interface DesktopGestureSink {
     fun tap(at: Offset)
     fun rightClick(at: Offset)
-    fun dragStart(at: Offset)
+    /** [held]: after a long press (a touchpad then drags with the button down); a quick drag is [held] = false. */
+    fun dragStart(at: Offset, held: Boolean = false)
     fun dragMove(to: Offset)
-    fun dragEnd()
+    fun dragEnd(held: Boolean = false)
     /** A two-finger scroll begins at [at]. */
     fun scrollStart(at: Offset)
     fun scroll(by: Offset)
@@ -79,13 +80,13 @@ suspend fun PointerInputScope.detectDesktopGestures(sink: DesktopGestureSink) {
                         val finger = event.changes.firstOrNull { it.id == down.id && it.pressed } ?: break
                         if (!dragging && (finger.position - start).getDistance() > slop) {
                             dragging = true
-                            sink.dragStart(start)
+                            sink.dragStart(start, held = true)
                         }
                         if (dragging) sink.dragMove(finger.position)
                         event.changes.forEach(PointerInputChange::consume)
                     }
                 } finally {
-                    if (dragging) sink.dragEnd()
+                    if (dragging) sink.dragEnd(held = true)
                 }
                 if (!dragging) sink.rightClick(start)
                 drainUntilAllUp()

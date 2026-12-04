@@ -371,6 +371,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="remote_screen_interrupted">The connection to the computer was interrupted</string>
   <string name="remote_screen_not_ready">Not connected to the computer yet. Wait for the connection, then retry.</string>
   <string name="remote_mode_trackpad">Touchpad</string>
+  <string name="remote_touchpad_hint">Drag one finger to move the pointer. Tap to click. Tap with two fingers to right-click. Drag with two fingers to scroll. Press and hold, then move, to drag. The buttons below click and type.</string>
   <string name="remote_control_requesting">Requesting remote-control permission</string>
   <string name="remote_control_enabled">Remote control enabled</string>
   <string name="remote_control_denied">The computer did not allow control</string>

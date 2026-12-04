@@ -468,12 +468,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             override fun tap(at: Offset) {
                 // The dark bars beside the picture are not the desktop: a tap
                 // there shows or hides the controls, like a video player.
-                if (point(at) == null || controlMode == ControlMode.View) {
-                    onBarsTapped()
-                    return
-                }
+                // The touchpad has no picture under the finger: a tap is a click, wherever it lands.
                 if (trackpad) {
                     pad()?.sendLeftClick()
+                    return
+                }
+                if (point(at) == null || controlMode == ControlMode.View) {
+                    onBarsTapped()
                     return
                 }
                 feedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -498,9 +499,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             }
             private var lastDrag = Offset.Zero
 
-            override fun dragStart(at: Offset) {
+            override fun dragStart(at: Offset, held: Boolean) {
                 lastDrag = at
-                if (trackpad) return
+                // Touchpad: a quick drag moves the pointer; press-and-hold, then move, drags with the button down.
+                if (trackpad) {
+                    if (held) pad()?.sendSingleHold()
+                    return
+                }
                 val p = point(at) ?: return
                 pad()?.sendScreenHold(p.x.toInt(), p.y.toInt())
             }
@@ -514,8 +519,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 val p = point(to) ?: return
                 pad()?.sendMousePosition(p.x.toInt(), p.y.toInt())
             }
-            override fun dragEnd() {
-                if (trackpad) return
+            override fun dragEnd(held: Boolean) {
+                if (trackpad && !held) return
                 val plugin = if (controlEnabled) mousePadPlugin() else null
                 if (plugin != null) plugin.sendSingleRelease() else releaseOwed = true
             }
@@ -606,7 +611,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             val fittedH = aspectH * fit
             val left = (size.width - fittedW) / 2f
             val top = (size.height - fittedH) / 2f
-            if (fit > 0f) {
+            // Touchpad: no picture at all, the whole area is the pad (the pointer is seen on the computer).
+            val padOnly = controlEnabled && controlMode == ControlMode.Trackpad
+            if (padOnly) TouchpadSurface()
+            if (fit > 0f && !padOnly) {
                 RemoteDesktopView(
                     modifier = Modifier
                         .offset { IntOffset(left.toInt(), top.toInt()) }
@@ -636,6 +644,36 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             if (plugin?.remoteLive != true) {
                 StatusOverlay(live = plugin?.remoteLive == true, modifier = Modifier.align(if (plugin?.remoteLive == true) Alignment.TopCenter else Alignment.Center))
             }
+        }
+    }
+
+    /**
+     * The touchpad: the whole area is the pad. What it does is written on it and read out to a screen reader, since
+     * there is no picture to look at.
+     */
+    @Composable
+    private fun TouchpadSurface() {
+        val hint = stringResource(R.string.remote_touchpad_hint)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0xFF14181A))
+                .semantics(mergeDescendants = true) { contentDescription = hint },
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(painterResource(R.drawable.sym_touchpad_mouse), contentDescription = null, tint = Color(0xFF9AA5A8), modifier = Modifier.size(56.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.remote_mode_trackpad), color = Color(0xFFE6ECEE), fontSize = 20.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                hint,
+                color = Color(0xFF9AA5A8),
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp).widthIn(max = 420.dp),
+            )
         }
     }
 
@@ -806,8 +844,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val touch = { lastUse = SystemClock.uptimeMillis() }
         // Never hidden while a screen reader is on: a control that vanishes cannot be found by touch exploring.
         val screenReader = remember { getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
-        LaunchedEffect(controlsVisible, lastUse, autoHideControls, more) {
-            if (controlsVisible && autoHideControls && !more && !screenReader) {
+        // A tap on the touchpad is a click, so nothing could bring a hidden bar back: it stays up in that mode.
+        LaunchedEffect(controlMode) { if (controlMode == ControlMode.Trackpad) controlsVisible = true }
+        LaunchedEffect(controlsVisible, lastUse, autoHideControls, more, controlMode) {
+            if (controlsVisible && autoHideControls && !more && !screenReader && controlMode != ControlMode.Trackpad) {
                 kotlinx.coroutines.delay(CONTROLS_HIDE_MS)
                 controlsVisible = false
             }
