@@ -49,10 +49,11 @@ pub(super) fn with_h264_receive_level(sdp: &str) -> String {
         if in_video && line.starts_with("a=fmtp:") {
             if let Some(at) = line.find("profile-level-id=42e0") {
                 let start = at + "profile-level-id=".len();
-                if line.len() >= start + 6 {
+                // `get`, not an index: a byte offset inside a multibyte character is `None`, not a panic.
+                if let Some(tail) = line.get(start + 6..) {
                     out.push_str(&line[..start]);
                     out.push_str(H264_RECEIVE_LEVEL);
-                    out.push_str(&line[start + 6..]);
+                    out.push_str(tail);
                     continue;
                 }
             }
