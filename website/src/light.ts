@@ -51,7 +51,7 @@ export class Light {
 
   private curve(a: Point, b: Point) {
     // A gentle arc that rises between the devices, like a cable lifted off the desk.
-    const mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - Math.abs(b.x - a.x) * 0.22;
+    const mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - Math.abs(b.x - a.x) * 0.34;
     return { a, c: { x: mx, y: my }, b };
   }
 
