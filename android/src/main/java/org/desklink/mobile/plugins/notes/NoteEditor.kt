@@ -395,7 +395,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.serif), color = t.textDim)
                     BasicTextField(
                         value = title,
-                        onValueChange = { title = it.replace("\n", "").take(Shelf.MAX_NOTE_TITLE_CHARS); dirty = true },
+                        onValueChange = { title = it.replace("\n", "").takeCodePoints(Shelf.MAX_NOTE_TITLE_CHARS); dirty = true },
                         readOnly = readOnly,
                         textStyle = look.style(DeskLinkType.editorTitle.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.serif)).copy(color = t.text),
                         cursorBrush = SolidColor(t.accent),

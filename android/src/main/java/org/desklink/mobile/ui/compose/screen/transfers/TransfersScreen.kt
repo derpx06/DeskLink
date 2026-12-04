@@ -297,7 +297,7 @@ fun ImageViewer(images: List<TransferRecord>, startId: String, onBack: () -> Uni
     val pager = rememberPagerState(initialPage = images.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { images.size }
     var zoomed by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(ViewerBg)) {
-        HorizontalPager(pager, userScrollEnabled = !zoomed, modifier = Modifier.fillMaxSize()) { page ->
+        HorizontalPager(pager, userScrollEnabled = !zoomed, modifier = Modifier.fillMaxSize(), key = { images[it].id }) { page ->
             ZoomableImage(images[page], onZoom = { if (page == pager.currentPage) zoomed = it })
         }
         ViewerHeader(images.getOrNull(pager.currentPage)?.name.orEmpty(), onBack)

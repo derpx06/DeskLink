@@ -161,9 +161,10 @@ fun FilesSkeleton(rows: Int = 4, modifier: Modifier = Modifier) {
 
 /** "Removed from the list" with Undo: a glass pill that waits [DeskUndo.HOLD_MS] and then makes it final. */
 @Composable
-fun UndoBar(text: String, undo: String, onUndo: () -> Unit, onExpire: () -> Unit, modifier: Modifier = Modifier) {
+fun UndoBar(text: String, undo: String, onUndo: () -> Unit, onExpire: () -> Unit, modifier: Modifier = Modifier, key: Any = text) {
     val t = tokens
-    LaunchedEffect(text) {
+    // Keyed by what was removed, not by its words: two files with one name restart the wait.
+    LaunchedEffect(key) {
         kotlinx.coroutines.delay(DeskUndo.HOLD_MS)
         onExpire()
     }

@@ -456,7 +456,9 @@ class TerminalActivity : AppCompatActivity() {
             StartingScreen(connected, onBack = ::toTerminalsTab)
         } else {
             BackHandler { leave(client, current, null) }
-            TerminalScreenUi(client, state, current, snackbar)
+            // Keyed: another session chip changes `current`, and the AndroidView's factory (the TerminalView bound to a
+            // screen and a host) runs only once, so without a key the old session stayed on screen and got the typing.
+            androidx.compose.runtime.key(current) { TerminalScreenUi(client, state, current, snackbar) }
         }
 
         val needed = state.passwordNeeded

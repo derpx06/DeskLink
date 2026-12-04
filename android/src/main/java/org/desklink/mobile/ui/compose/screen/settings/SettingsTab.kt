@@ -644,7 +644,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
             DeskSwitch(desk, actions, DeskSettingsPlugin.NOTIFICATIONS, stringResource(R.string.settings_desk_shows_notifications, desk.name), R.drawable.sym_notifications_active, stringResource(R.string.settings_desk_shows_notifications_summary, desk.name), desk.remote?.notifications == true)
             val defaultPrefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
             val privateKey = org.desklink.mobile.plugins.notifications.NotificationPrivacy.key(desk.id)
-            var showPrivate by remember { mutableStateOf(defaultPrefs.getBoolean(privateKey, false)) }
+            var showPrivate by remember(privateKey) { mutableStateOf(defaultPrefs.getBoolean(privateKey, false)) }
             GroupRow(
                 stringResource(R.string.settings_private_notifications, desk.name),
                 icon = R.drawable.sym_lock,

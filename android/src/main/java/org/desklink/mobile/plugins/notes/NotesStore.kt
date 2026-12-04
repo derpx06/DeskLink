@@ -302,7 +302,7 @@ object NotesStore {
             if (s.notes.values.count { !it.deleted } >= Shelf.MAX_NOTES) return@with null to false
             val now = System.currentTimeMillis()
             val id = UUID.randomUUID().toString()
-            s.notes[id] = Note(id, title.trim().take(Shelf.MAX_NOTE_TITLE_CHARS), clampBody(body), created = now, modified = now)
+            s.notes[id] = Note(id, title.trim().takeCodePoints(Shelf.MAX_NOTE_TITLE_CHARS), clampBody(body), created = now, modified = now)
             id to true
         } ?: return null
         pushNoteSoon(context, id)

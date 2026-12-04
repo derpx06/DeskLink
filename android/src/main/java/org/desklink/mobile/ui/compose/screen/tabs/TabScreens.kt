@@ -250,6 +250,7 @@ fun FilesTab(
                 stringResource(R.string.files_removed, r.name), stringResource(R.string.undo),
                 onUndo = { pending = null }, onExpire = { commit() },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+                key = r.id,
             )
         }
     }

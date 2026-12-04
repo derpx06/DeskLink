@@ -878,6 +878,8 @@ class WebRtcFileTransferManager(
     }
 
     private fun forgetStored(id: String) {
+        // A source held for a suspended send (a share's open file descriptor) is released with its record.
+        liveSources.remove(id)?.let { runCatching { it.close() } }
         store.remove(id)
         TransferHistory.forgetResumable(appContext, id)
         // Nothing left to resume for this computer: no "Waiting for <computer>" either.
