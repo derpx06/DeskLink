@@ -144,9 +144,11 @@ class PeerStateTest {
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
-        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+        // The Bucket engine's one worker may be busy with an earlier test's tick on a slow runner (CI took 70 min), so wait long.
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(60)
         while (!condition() && System.nanoTime() < deadline) Thread.sleep(20)
-        assertTrue(what, condition())
+        val engine = org.desklink.mobile.plugins.folders.BucketEngine
+        assertTrue("$what (engine started=${engine.isStarted}, buckets=${engine.views.value.keys})", condition())
     }
 
     @Test
