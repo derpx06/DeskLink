@@ -15,6 +15,12 @@
   <script>document.documentElement.classList.replace('no-js', 'js')</script>
 </head>
 <body>
+  <div class="loader" data-loader aria-hidden="true">
+    <svg class="loader__art" viewBox="0 0 320 200" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4">
+      <rect x="40" y="40" width="150" height="94" rx="6"/><path d="M26 134h178"/><rect x="215" y="70" width="42" height="84" rx="8"/><rect x="262" y="96" width="40" height="58" rx="5"/>
+      <path class="link" d="M190 94 C 200 94 205 110 215 112 M257 112 C 259 118 260 122 262 124" stroke-dasharray="none"/>
+    </svg>
+    <div class="loader__bar"><i data-loader-bar></i></div></div>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="bar" data-bar>
@@ -35,6 +41,7 @@
 
   <main id="main">
     <div class="stage" data-stage aria-hidden="true">
+      <canvas class="stage__gl" data-gl></canvas>
       <canvas class="stage__light" data-light></canvas>
       <div class="device laptop" data-device="laptop">
         <div class="laptop__lid"><div class="screen" data-screen="laptop"><img src="/shots/desk-home.webp" alt="" loading="eager" decoding="async"></div></div>
@@ -51,97 +58,70 @@
       </div>
 
     <!-- Hero -->
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero__copy">
-        <h1 id="hero-title" class="display" data-split>
-          One desk.<br><span class="wide">Every screen.</span>
-        </h1>
-        <p class="lede">Your Linux computer and your Android phone, one desk.</p>
-        <div class="actions">
-          <a class="btn" href="#get" data-get="linux">Download for Linux</a>
-        </div>
-      </div>
-
-    </section>
-
-    <!-- Pair -->
-    <section class="chapter pair" id="pair" aria-labelledby="pair-title">
-      <div class="chapter__copy">
-        <h2 id="pair-title">Pair once. <span class="dim">Then it just links.</span></h2>
-        <p>Scan a code or type six digits. No account: your devices find each other on your Wi-Fi and remember each other.</p>
-      </div>
-      <div class="pair__visual" aria-hidden="true">
-        <div class="qr" data-qr></div>
-        <div class="code" data-code><span>4</span><span>8</span><span>1</span><span>2</span><span>0</span><span>6</span></div>
+    <section class="scene scene--hero" id="top" data-scene="hero" aria-labelledby="hero-title">
+      <div class="scene__pin">
+        <h1 id="hero-title" class="wordmark" data-wordmark>DeskLink</h1>
+        <p class="hero__line" data-blur>One desk. Every screen.</p>
+        <p class="scene__p hero__body" data-blur>Your Linux computer and your Android phone, working as one, over your own network.</p>
+        <div class="hero__actions"><a class="btn" href="#get" data-get="linux">Download</a></div>
+        <p class="hint" aria-hidden="true">Scroll to continue</p>
       </div>
     </section>
-
-    <!-- Things that move -->
-    <section class="chapter story" id="move" aria-labelledby="move-title" data-story="move">
-      <div class="story__head">
-        <h2 id="move-title">Whatever you copy, send or snap <span class="dim">lands on the other screen.</span></h2>
+    <section class="scene scene--void" id="phone" data-scene="phone" aria-labelledby="phone-t">
+      <div class="scene__pin">
+        <h2 id="phone-t" class="scene__h" data-blur>Your phone works with your computer.</h2>
+        <p class="scene__p" data-blur>Files, clipboard, notifications, whole screens and terminals move between it and your computer. No cloud in between.</p>
+        
       </div>
-            <ol class="beats">
-        <li class="beat" data-beat="files">
-          <h3>Files, both ways</h3>
-          <p>Drop a file on the phone from the computer, or share one from any app. Big files take the fast lane, and a dropped connection resumes where it stopped. A shared Bucket folder stays in step on every device.</p>
-        </li>
-        <li class="beat" data-beat="clipboard">
-          <h3>One clipboard, and Insert</h3>
-          <p>Copy on the phone, paste on the computer. Snap a photo or scan a page on the phone and it lands where your cursor is.</p>
-        </li>
-      </ol>
     </section>
-
-    <!-- Notifications, calls, media -->
-    <section class="chapter story" id="alerts" aria-labelledby="alerts-title" data-story="alerts">
-      <div class="story__head">
-        <h2 id="alerts-title">Leave the phone in your bag. <span class="dim">Its notifications come to you.</span></h2>
+    <section class="scene " id="pair" data-scene="pair" aria-labelledby="pair-t">
+      <div class="scene__pin">
+        <h2 id="pair-t" class="scene__h" data-blur>Pair with a code.</h2>
+        <p class="scene__p" data-blur>Scan a code or type six digits. No account. Your devices find each other on your Wi-Fi and remember each other.</p>
+        <p class="stat" data-blur>6 digits</p>
       </div>
-            <ol class="beats">
-        <li class="beat" data-beat="notifications">
-          <h3>Notifications, calls, music</h3>
-          <p>Read and reply on the computer. See who is calling. Pause the song from the phone. Notifications Android marks as private never leave it.</p>
-        </li>
-      </ol>
     </section>
-
-    <!-- Screens -->
-    <section class="chapter story story--screens" id="screens" aria-labelledby="screens-title" data-story="screens">
-      <div class="story__head">
-        <h2 id="screens-title">Every screen, <span class="dim">both ways.</span></h2>
+    <section class="scene " id="files" data-scene="files" aria-labelledby="files-t">
+      <div class="scene__pin">
+        <h2 id="files-t" class="scene__h" data-blur>Files and clipboard, both ways.</h2>
+        <p class="scene__p" data-blur>Drop a file on the phone, or share one from any app. Big files take the fast lane and resume where they stopped. Copy on one, paste on the other. Snap a photo and it lands at your cursor.</p>
+        <p class="stat" data-blur>Fast lane</p>
       </div>
-            <ol class="beats">
-        <li class="beat" data-beat="view">
-          <h3>Your computer in your hand</h3>
-          <p>See the computer on the phone or tablet and control it: touch, touchpad or just watch. You allow it once, at the computer.</p>
-        </li>
-        <li class="beat" data-beat="mirror">
-          <h3>Your phone on your desk</h3>
-          <p>Show the phone in a window on the computer and use it with the mouse and keyboard. Extend (beta) makes the tablet a second display on GNOME with Wayland.</p>
-        </li>
-        <li class="beat" data-beat="glide">
-          <h3>Glide</h3>
-          <p>Push the pointer past the edge of your screen and it carries on onto the phone, keyboard following.</p>
-        </li>
-      </ol>
     </section>
-
-    <!-- Continue -->
-    <section class="chapter story" id="continue" aria-labelledby="continue-title" data-story="continue">
-      <div class="story__head">
-        <h2 id="continue-title">Walk away from the desk. <span class="dim">The work comes with you.</span></h2>
+    <section class="scene " id="alerts" data-scene="alerts" aria-labelledby="alerts-t">
+      <div class="scene__pin">
+        <h2 id="alerts-t" class="scene__h" data-blur>Notifications on your computer.</h2>
+        <p class="scene__p" data-blur>Notifications, replies, calls and the song that is playing, on the computer. Private ones never leave the phone.</p>
+        
       </div>
-            <ol class="beats">
-        <li class="beat" data-beat="terminals">
-          <h3>Terminals that follow you</h3>
-          <p>Shared terminals keep running. Lock the computer and the phone offers to continue right there.</p>
-        </li>
-        <li class="beat" data-beat="notes">
-          <h3>Notes, and Find anything</h3>
-          <p>Markdown notes the same on every device. Press Ctrl+K on the computer to reach any note, file or action.</p>
-        </li>
-      </ol>
+    </section>
+    <section class="scene scene--void" id="view" data-scene="view" aria-labelledby="view-t">
+      <div class="scene__pin">
+        <h2 id="view-t" class="scene__h" data-blur>Control your computer from your phone.</h2>
+        <p class="scene__p" data-blur>See it on the phone or tablet and control it: touch, touchpad or just watch. You allow it once, at the computer. Or the other way round: your phone, in a window on your desk.</p>
+        
+      </div>
+    </section>
+    <section class="scene scene--mega" id="glide" data-scene="glide" aria-labelledby="glide-t">
+      <div class="scene__pin">
+        <h2 id="glide-t" class="scene__h" data-blur>One pointer across both screens.</h2>
+        <p class="scene__p" data-blur>Push the cursor past the edge of your screen and it carries on onto the phone, keyboard following.</p>
+        
+      </div>
+    </section>
+    <section class="scene " id="terminals" data-scene="terminals" aria-labelledby="terminals-t">
+      <div class="scene__pin">
+        <h2 id="terminals-t" class="scene__h" data-blur>Continue a terminal on your phone.</h2>
+        <p class="scene__p" data-blur>Shared terminals keep running. Lock the computer and the phone offers to continue right there. Notes and search follow you too.</p>
+        
+      </div>
+    </section>
+    <section class="scene scene--void" id="private" data-scene="private" aria-labelledby="private-t">
+      <div class="scene__pin">
+        <h2 id="private-t" class="scene__h" data-blur>Local network, no account.</h2>
+        <p class="scene__p" data-blur>No account, no analytics. Paired devices pin each other&rsquo;s certificate. Sensitive features stay off until you turn them on. Open source, GPL-3.0.</p>
+        <p class="stat" data-blur>0 accounts</p>
+      </div>
     </section>
 
     <!-- Linux -->

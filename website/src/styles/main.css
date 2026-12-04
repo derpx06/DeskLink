@@ -261,3 +261,36 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 .no-js .loader, .reduced .loader { display: none; }
 .stage.gl::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--ink) 0%, rgb(7 8 11 / 0.7) 22%, rgb(7 8 11 / 0) 46%), radial-gradient(120% 90% at 60% 50%, transparent 55%, rgb(7 8 11 / 0.7) 100%); }
 @media (max-width: 900px) { .stage.gl::after { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgb(7 8 11 / 0.7) 100%); } }
+
+/* ---------- Scenes: one idea per screen, huge type against tiny labels ---------- */
+.scene { position: relative; z-index: 2; height: 230vh; }
+.scene--hero { height: 190vh; }
+.scene__pin { position: sticky; top: 0; height: 100svh; padding: 0 var(--gutter); pointer-events: none; }
+.scene__pin a, .scene__pin button { pointer-events: auto; }
+.wordmark { position: absolute; left: var(--gutter); top: calc(var(--bar-h) + 1rem); margin: 0; font-size: clamp(4rem, 17vw, 17rem); font-weight: 700; letter-spacing: -0.05em; line-height: 0.85; text-transform: uppercase; font-stretch: 112%; color: var(--text); transform-origin: left top; }
+.hero__line { position: absolute; left: var(--gutter); top: 44%; margin: 0; font-size: clamp(0.8rem, 1vw, 0.95rem); text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+.scene__p { position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); margin: 0; max-width: 24ch; font-size: clamp(1rem, 1.5vw, 1.45rem); line-height: 1.3; color: var(--text); }
+.hero__body { top: 38%; }
+.hero__actions { position: absolute; right: var(--gutter); bottom: 14svh; }
+.hint { position: absolute; left: 50%; bottom: 3svh; transform: translateX(-50%); margin: 0; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); }
+.scene__h { position: absolute; left: var(--gutter); top: 50%; transform: translateY(-50%); margin: 0; max-width: 12ch; font-size: clamp(1.6rem, 2.9vw, 2.9rem); font-weight: 560; font-stretch: 100%; letter-spacing: -0.02em; line-height: 1.04; text-transform: uppercase; color: var(--text); }
+.scene--mega .scene__h { max-width: 11ch; font-size: clamp(2.6rem, 8.4vw, 8.6rem); letter-spacing: -0.045em; line-height: 0.88; font-weight: 700; }
+.scene--mega .scene__p { top: auto; bottom: 12svh; transform: none; }
+.stat { position: absolute; left: var(--gutter); bottom: 9svh; margin: 0; font-size: clamp(2.4rem, 7vw, 7.5rem); font-weight: 600; letter-spacing: -0.04em; line-height: 0.9; text-transform: uppercase; color: var(--accent, #a9b4ff); }
+.rail { position: fixed; right: 0; top: 18svh; width: 6px; height: 64svh; z-index: 6; pointer-events: none; }
+.rail i { display: block; width: 100%; height: 100%; background: var(--text); border-radius: 3px 0 0 3px; transform: scaleY(0); transform-origin: top; opacity: 0.85; }
+.loader__art { width: min(22rem, 70vw); color: var(--accent, #a9b4ff); opacity: 0.8; }
+.loader__art .link { stroke: var(--accent, #a9b4ff); }
+.stage.gl::after { background: radial-gradient(130% 100% at 50% 50%, transparent 55%, rgb(7 8 11 / 0.55) 100%); }
+.bar nav { display: none; }
+@media (max-width: 900px) {
+  .scene { height: 200vh; }
+  .scene__h { top: 54%; max-width: 16ch; }
+  .scene__p { right: auto; left: var(--gutter); top: auto; bottom: 8svh; transform: none; max-width: 30ch; }
+  .hero__body { bottom: 22svh; top: auto; }
+  .hero__actions { right: var(--gutter); bottom: 8svh; }
+  .stat { bottom: auto; top: 38%; }
+}
+.reduced .scene, .no-js .scene { height: auto; padding: 5rem 0; }
+.reduced .scene__pin, .no-js .scene__pin { position: static; height: auto; display: grid; gap: 1.2rem; max-width: 40rem; }
+.reduced .scene__h, .no-js .scene__h, .reduced .scene__p, .no-js .scene__p, .reduced .stat, .no-js .stat, .reduced .wordmark, .no-js .wordmark, .reduced .hero__line, .no-js .hero__line, .reduced .hero__actions, .no-js .hero__actions { position: static; transform: none; }

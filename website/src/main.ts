@@ -55,16 +55,15 @@ const chips = {
 };
 
 const BEATS: Record<string, Beat> = {
-  hero: { layout: "hero", screens: { laptop: shot("desk-home") }, light: null },
-  pair: { layout: "phone", screens: { phone: shot("phone-pair") }, light: null },
-  files: { layout: "laptop", screens: { laptop: shot("desk-files") }, crop: { laptop: { s: 1.45, x: 55, y: 40 } }, light: null },
-  clipboard: { layout: "phone", screens: { phone: shot("phone-insert") }, light: null },
-  notifications: { layout: "laptop", screens: { laptop: shot("desk-notifications") }, crop: { laptop: { s: 1.5, x: 70, y: 35 } }, light: null },
+  hero: { layout: "hero", screens: { laptop: shot("desk-home"), phone: shot("phone-home"), tablet: shot("tab-home") }, light: null },
+  phone: { layout: "phone", screens: { phone: shot("phone-home") }, light: null },
+  pair: { layout: "laptop", screens: { laptop: shot("desk-pair"), phone: shot("phone-pair") }, light: null },
+  files: { layout: "laptop", screens: { laptop: shot("desk-files") }, light: null },
+  alerts: { layout: "laptop", screens: { laptop: shot("desk-notifications") }, light: null },
   view: { layout: "tablet", screens: { tablet: shot("tab-view") }, light: null },
-  mirror: { layout: "laptop", screens: { laptop: shot("desk-home") }, crop: { laptop: { s: 1.8, x: 22, y: 35 } }, light: null },
   glide: { layout: "glide", screens: { laptop: shot("desk-home"), phone: shot("phone-home") }, light: ["laptop", "phone"], fx: (f) => f.glide() },
-  terminals: { layout: "laptop", screens: { laptop: shot("desk-terminals") }, crop: { laptop: { s: 1.35, x: 40, y: 40 } }, light: null },
-  notes: { layout: "laptop", screens: { laptop: shot("desk-notes") }, crop: { laptop: { s: 1.4, x: 50, y: 40 } }, light: null },
+  terminals: { layout: "laptop", screens: { laptop: shot("desk-terminals") }, light: null },
+  private: { layout: "laptop", screens: { laptop: shot("desk-home") }, light: null },
   end: { layout: "gone", light: null },
 };
 
@@ -152,36 +151,45 @@ if (reduced) {
 
   /* ---------------- The opening: darkness, a point of light, the desk ---------------- */
   stage.go("dark", true);
-  light.strength = 0;
-  light.reach = 0;
-  light.start();
-  const title = document.querySelector<HTMLElement>("[data-split]")!;
-  const words = splitWords(title);
-  const intro = gsap.timeline({ defaults: { ease: "expo.out" }, paused: true });
-  loaded.then(() => { desk?.wake(); intro.play(); });
-  intro
-    .set([".hero .lede", ".hero .actions", ".hero .facts"], { autoAlpha: 0, y: 18 })
-    .set(words, { yPercent: 110, autoAlpha: 0 })
-    .to(light, { strength: 1, duration: 0.6, ease: "power2.out" }, 0.25)
-    .to(light, { reach: 1, duration: 1.3, ease: "power3.inOut" }, 0.35)
-    .add(() => enter("hero"), 0.9)
-    .to(words, { yPercent: 0, autoAlpha: 1, duration: 1.1, stagger: 0.08 }, 1.15)
-    .to([".hero .lede", ".hero .actions", ".hero .facts"], { autoAlpha: 1, y: 0, duration: 1, stagger: 0.1 }, 1.6);
-
-  /* ---------------- Chapters drive the desk ---------------- */
-  const at = (el: Element | null, name: string, start = "top 60%") => el && ScrollTrigger.create({
-    trigger: el, start, end: "bottom 40%",
-    onEnter: () => enter(name), onEnterBack: () => enter(name),
+  light.strength = 0; light.reach = 0; light.start();
+  // The opening: darkness, the desk comes up, the laptop opens, the wordmark arrives.
+  const first = document.querySelectorAll<HTMLElement>(".scene--hero [data-blur], .scene--hero .hero__actions, .hint");
+  gsap.set(first, { autoAlpha: 0 });
+  const wmEl = document.querySelector<HTMLElement>("[data-wordmark]");
+  if (wmEl) gsap.set(wmEl, { autoAlpha: 0, filter: "blur(18px)" });
+  loaded.then(() => {
+    desk?.wake();
+    enter("hero");
+    const intro = gsap.timeline({ delay: 0.5, defaults: { ease: "power3.out" } });
+    if (wmEl) intro.to(wmEl, { autoAlpha: 1, filter: "blur(0px)", duration: 1.4 }, 0.6);
+    intro.to(first, { autoAlpha: 1, duration: 1, stagger: 0.12 }, 1.6);
   });
-  at(document.querySelector("#top"), "hero", "top top");
-  at(document.querySelector("#pair"), "pair");
-  document.querySelectorAll<HTMLElement>("[data-beat]").forEach((el) => at(el, el.dataset.beat!, "top 55%"));
-  ScrollTrigger.create({ trigger: "#linux", start: "top 80%", onEnter: () => enter("end"), onLeaveBack: () => enter("notes") });
 
-  // Headings rise into place once, the first time they are reached.
-  gsap.utils.toArray<HTMLElement>(".chapter h2").forEach((h) => {
-    gsap.from(h, { y: 40, autoAlpha: 0, duration: 1.1, ease: "expo.out", scrollTrigger: { trigger: h, start: "top 85%", once: true } });
+  /* ---------------- Scenes drive the desk ---------------- */
+  const rail = document.createElement("div");
+  rail.className = "rail"; rail.setAttribute("aria-hidden", "true"); rail.innerHTML = "<i></i>";
+  document.body.append(rail);
+  gsap.to(rail.firstElementChild, { scaleY: 1, ease: "none", scrollTrigger: { trigger: document.body, start: "top top", end: "bottom bottom", scrub: 0.3 } });
+
+  document.querySelectorAll<HTMLElement>("[data-scene]").forEach((el) => {
+    const name = el.dataset.scene!;
+    ScrollTrigger.create({
+      trigger: el, start: "top 55%", end: "bottom 45%",
+      onEnter: () => enter(name), onEnterBack: () => enter(name),
+      onUpdate: (st) => desk?.setScrub(name, st.progress),
+    });
+    // Text blurs in, holds, blurs out: never a hard cut, with an empty beat between scenes.
+    const items = el.querySelectorAll<HTMLElement>("[data-blur], .hero__actions");
+    if (items.length) {
+      const tl = gsap.timeline({ scrollTrigger: { trigger: el, start: "top top", end: "bottom bottom", scrub: 0.4 } });
+      if (name !== "hero") tl.fromTo(items, { autoAlpha: 0, filter: "blur(14px)", y: 24 }, { autoAlpha: 1, filter: "blur(0px)", y: 0, stagger: 0.04, duration: 0.14, ease: "power2.out" }, 0.04);
+      tl.to(items, { autoAlpha: 0, filter: "blur(14px)", y: -24, duration: 0.12, ease: "power2.in" }, 0.84);
+    }
   });
+  // The wordmark shrinks and travels to the logo slot: the hero becomes the nav.
+  const wm = document.querySelector<HTMLElement>("[data-wordmark]");
+  if (wm) gsap.to(wm, { scale: 0.07, y: () => -(wm.offsetTop - 18), ease: "power2.inOut", scrollTrigger: { trigger: ".scene--hero", start: "top top", end: "60% top", scrub: 0.4 } });
+  ScrollTrigger.create({ trigger: "#linux", start: "top 80%", onEnter: () => enter("end"), onLeaveBack: () => enter("private") });
 
   addEventListener("resize", () => { stage.go(stage.current, true); ScrollTrigger.refresh(); });
 

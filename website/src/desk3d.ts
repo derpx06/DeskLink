@@ -9,31 +9,31 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
  */
 export type DeviceName = "laptop" | "tablet" | "phone";
 
-interface Shot { env?: "night" | "day"; pos: [number, number, number]; look: [number, number, number]; fov: number; light?: [number, number] }
+interface Pose { p: [number, number, number]; rx: number }
+interface Shot {
+  env?: "night" | "day"; pos: [number, number, number]; look: [number, number, number]; fov: number;
+  light?: [number, number]; void?: boolean; lz?: number; lid?: number;
+  here: DeviceName[]; poses?: Partial<Record<DeviceName, Pose>>;
+}
 
 const V = (a: [number, number, number]) => new THREE.Vector3(...a);
+const UP = Math.PI / 2; // a flat device stood up to face the camera
 
-// Where the camera stands for each chapter. Tuned by eye against the layout (copy left, stage right).
+// One shot per scene. Desk scenes show the table; void scenes float one device in the dark.
 const SHOTS: Record<string, Shot> = {
-  dark:      { pos: [0.1, 0.12, 0.55], look: [-0.1, 0.1, -0.1], fov: 30, light: [6,0.1] },
-  hero:      { pos: [0.28, 0.33, 0.95], look: [-0.02, 0.07, 0.0], fov: 30, light: [20,0.6] },
-  pair:      { pos: [0.4, 0.3, 0.3], look: [0.3, 0.0, 0.1], fov: 26, light: [12,2.2] },
-  files:     { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 30, light: [26,0.4] },
-  clipboard: { pos: [0.31, 0.26, 0.2], look: [0.3, 0.0, 0.1], fov: 24, light: [14,1.4] },
-  notifications: { env: "day", pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 30, light: [24,0.5] },
-  view:      { pos: [0.62, 0.3, 0.2], look: [0.62, 0.0, 0.0], fov: 28, light: [16,1.2] },
-  mirror:    { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 30, light: [24,0.5] },
-  glide:     { pos: [0.1, 0.3, 0.62], look: [0.08, 0.02, 0.02], fov: 32, light: [10,2.6] },
-  terminals: { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 30, light: [20,0.3] },
-  notes:     { env: "day", pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 30, light: [26,0.6] },
-  end:       { env: "day", pos: [0.1, 0.5, 1.2], look: [0.05, 0.0, 0.0], fov: 30, light: [12,1.0] },
-};
-
-// Which devices are on the desk in each chapter; the others have slid out of frame.
-const PRESENT: Record<string, DeviceName[]> = {
-  dark: ["laptop"], hero: ["laptop"], pair: ["laptop", "phone"], files: ["laptop"], clipboard: ["laptop", "phone"],
-  notifications: ["laptop"], view: ["laptop", "tablet"], mirror: ["laptop"], glide: ["laptop", "phone"],
-  terminals: ["laptop"], notes: ["laptop"], end: ["laptop", "phone", "tablet"],
+  dark:     { pos: [0, 0.7, 0.35], look: [0, 0, 0.05], fov: 30, light: [4, 0.1], here: ["laptop"], lz: 0.14, lid: 1.5 },
+  // Top-down on the mat: the laptop sits near us, closed, then opens.
+  hero:     { env: "day", pos: [0, 0.62, 0.42], look: [0, 0, 0.06], fov: 30, light: [26, 0.5], here: ["laptop"], lz: 0.14 },
+  // The laptop moves up the table, the camera drops, its screen is in view.
+  pair:     { pos: [0.02, 0.2, 0.74], look: [0.02, 0.07, -0.04], fov: 40, light: [22, 1.8], here: ["laptop", "phone"], poses: { phone: { p: [0.28, 0, 0.1], rx: 0 } } },
+  phone:    { pos: [0, 0.11, 0.55], look: [0, 0.1, 0.1], fov: 26, light: [10, 0.4], void: true, here: ["phone"], poses: { phone: { p: [0, 0.1, 0.1], rx: UP } } },
+  files:    { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [26, 0.4], here: ["laptop"] },
+  alerts:   { env: "day", pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [24, 0.5], here: ["laptop"] },
+  view:     { pos: [0, 0.11, 0.62], look: [0, 0.1, 0.1], fov: 26, light: [10, 0.9], void: true, here: ["tablet"], poses: { tablet: { p: [0, 0.1, 0.1], rx: UP } } },
+  glide:    { pos: [0.1, 0.3, 0.7], look: [0.08, 0.02, 0.02], fov: 32, light: [10, 2.6], here: ["laptop", "phone"], poses: { phone: { p: [0.27, 0, 0.1], rx: 0 } } },
+  terminals:{ pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [20, 0.3], here: ["laptop"] },
+  private:  { pos: [0, 0.16, 0.6], look: [0, 0.08, 0.0], fov: 38, light: [8, 1.2], void: true, here: ["laptop"], lid: 1.5, poses: { laptop: { p: [0, 0.07, 0.02], rx: 0.0 } } },
+  end:      { env: "day", pos: [0.1, 0.5, 1.2], look: [0.05, 0.0, 0.0], fov: 30, light: [22, 1.0], here: ["laptop", "phone", "tablet"], poses: { phone: { p: [0.3, 0, 0.1], rx: 0 }, tablet: { p: [0.62, 0, 0], rx: 0 } } },
 };
 
 const INK = 0x07080b;
@@ -56,7 +56,11 @@ export class Desk {
   private home = {} as Record<DeviceName, THREE.Vector3>;
   private hinge!: THREE.Group;
   private lid = 1.5;
-  private present = new Set<DeviceName>(['laptop']);
+  private spin = 0;
+  private spinNow = 0;
+  private deskTop!: THREE.Mesh;
+  private mat!: THREE.Mesh;
+  private shot: Shot = SHOTS.dark;
   private loader = new THREE.TextureLoader();
   private cache = new Map<string, THREE.Texture>();
   private glide = new THREE.Group();
@@ -130,6 +134,25 @@ export class Desk {
     top.position.set(0, -0.025, 0);
     top.receiveShadow = true;
     this.scene.add(top);
+    this.deskTop = top;
+
+    // A deep-blue desk mat with a fine grid, under the devices: our colour on the table.
+    const c = document.createElement("canvas");
+    c.width = 1024; c.height = 640;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#0f1838"; g.fillRect(0, 0, 1024, 640);
+    g.strokeStyle = "rgba(169,180,255,0.09)"; g.lineWidth = 1;
+    for (let x = 0; x <= 1024; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 640); g.stroke(); }
+    for (let y = 0; y <= 640; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
+    g.strokeStyle = "rgba(169,180,255,0.2)";
+    for (let x = 0; x <= 1024; x += 160) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 640); g.stroke(); }
+    for (let y = 0; y <= 640; y += 160) { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
+    const mt = new THREE.CanvasTexture(c);
+    mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
+    this.mat = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.003, 0.75, 2, 0.001), new THREE.MeshStandardMaterial({ map: mt, roughness: 0.85, metalness: 0 }));
+    this.mat.position.set(0.05, 0.0015, 0.02);
+    this.mat.receiveShadow = true;
+    this.scene.add(this.mat);
   }
 
   /** Wood maps and both lighting environments; resolved before the reveal. */
@@ -248,11 +271,16 @@ export class Desk {
 
   /** Moves the camera to a chapter's shot and swaps the screens. */
   go(name: string, screens: Partial<Record<DeviceName, string>> = {}) {
-    this.target = SHOTS[name] ?? SHOTS.hero;
-    this.present = new Set(PRESENT[name] ?? ['laptop']);
+    this.shot = SHOTS[name] ?? SHOTS.hero;
+    this.target = this.shot;
     this.glideOn = name === "glide";
     this.glide.visible = this.glideOn;
     (Object.keys(screens) as DeviceName[]).forEach((d) => this.show(d, screens[d]!));
+  }
+
+  /** 0..1 progress through a scene: devices turn with the wheel. */
+  setScrub(name: string, p: number) {
+    this.spin = name === "phone" ? p * Math.PI * 2 : name === "view" ? (p - 0.5) * 1.1 : 0;
   }
 
   show(d: DeviceName, url: string) {
@@ -279,8 +307,7 @@ export class Desk {
     this.renderer.setSize(r.width, r.height, false);
     this.camera.aspect = r.width / Math.max(1, r.height);
     // Wide stage: push the desk to the right so the copy on the left stays clear.
-    if (r.width > 900) this.camera.setViewOffset(r.width, r.height, -r.width * 0.3, 0, r.width, r.height);
-    else this.camera.clearViewOffset();
+    this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -338,18 +365,32 @@ export class Desk {
     }
     this.lights.key.intensity = this.mood.key;
     this.lights.strip.intensity = this.mood.strip;
+    const sh = this.shot;
+    this.deskTop.visible = !sh.void; this.mat.visible = !sh.void;
+    this.spinNow += (this.spin - this.spinNow) * (1 - Math.exp(-6 * dt));
     (Object.keys(this.groups) as DeviceName[]).forEach((n) => {
       const g = this.groups[n], h = this.home[n];
-      const away = !this.present.has(n);
-      const tx = away ? h.x + (n === "laptop" ? 0 : 1.1) : h.x;
+      g.rotation.order = "YXZ";
+      const here = sh.here.includes(n);
+      const pose = sh.poses?.[n];
+      const tx = !here ? h.x + (n === "laptop" ? -1.1 : 1.1) : pose ? pose.p[0] : h.x;
+      const ty = here && pose ? pose.p[1] : 0;
+      const tz = here && pose ? pose.p[2] : h.z + (n === "laptop" ? sh.lz ?? 0 : 0);
       g.position.x += (tx - g.position.x) * k;
-      g.position.y += ((away && n !== "laptop" ? 0.02 : 0) - g.position.y) * k;
+      g.position.y += (ty - g.position.y) * k;
+      g.position.z += (tz - g.position.z) * k;
+      const rx = here && pose ? pose.rx : 0;
+      g.rotation.x += (rx - g.rotation.x) * k;
+      const upright = rx > 0.5;
+      const baseY = n === "phone" ? -0.35 : n === "tablet" ? 0.25 : 0;
+      const ry = upright ? this.spinNow : baseY;
+      g.rotation.y += (ry - g.rotation.y) * (upright ? 1 : k);
     });
-    // The laptop opens once, when the light comes up.
-    const lidTarget = this.waking || this.brightness >= 1 ? -0.28 : 1.5;
+    // The laptop opens when the light comes up, and closes again for the private scene.
+    const open = this.waking || this.brightness >= 1;
+    const lidTarget = !open ? 1.5 : sh.lid ?? -0.28;
     this.lid += (lidTarget - this.lid) * (1 - Math.exp(-2.2 * dt));
     this.hinge.rotation.x = this.lid;
-    // The laptop opens once, when the light comes up.
     Object.values(this.screens).forEach((s) => s.tick(dt));
 
     if (this.glideOn) {
