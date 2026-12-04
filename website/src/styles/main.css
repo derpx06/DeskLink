@@ -65,7 +65,7 @@ h2 { font-size: clamp(2rem, 1.3rem + 3vw, 3.6rem); font-stretch: 112%; max-width
 h3 { font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.6rem); letter-spacing: -0.015em; line-height: 1.15; }
 .dim { color: var(--dim); }
 p { margin: 0; max-width: 60ch; text-wrap: pretty; }
-.lede { font-size: clamp(1.06rem, 0.98rem + 0.4vw, 1.3rem); color: var(--dim); max-width: 34ch; }
+.lede { font-size: clamp(1.06rem, 0.98rem + 0.4vw, 1.3rem); color: var(--dim); max-width: 30ch; }
 
 /* Bar */
 .bar {
@@ -218,7 +218,7 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 
 .foot { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; padding: 2.4rem var(--gutter) calc(2.4rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--faint); font-size: 0.9rem; }
 .foot nav { display: flex; gap: 1.4rem; }
-.foot a { color: var(--dim); text-decoration: none; }
+.foot a { color: var(--dim); text-decoration: none; display: inline-flex; align-items: center; min-height: 2.75rem; }
 .foot a:hover { color: var(--text); }
 
 /* Small screens: the desk becomes a band above the words */
