@@ -1042,3 +1042,14 @@ fn a_falling_target_scales_the_picture_down_and_a_rising_one_waits_before_growin
         (63, 50)
     );
 }
+
+#[test]
+fn a_healthy_link_keeps_the_full_picture_at_the_start_rate() {
+    // The share starts at 2.5 Mbps (8 Mbps once the first report is clean) and must be sharp from the first frame.
+    for (w, h) in [(1920, 1080), (1920, 1200), (2560, 1440)] {
+        let mut governor = Governor::new();
+        let mut up = 0;
+        let size = governor.step(START_BITRATE, w.min(1920), h.min(1200), 60, &mut up);
+        assert_eq!(size, None, "{w}x{h} at the start rate");
+    }
+}

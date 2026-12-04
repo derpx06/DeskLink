@@ -159,7 +159,9 @@ impl Governor {
 
     /// The best rung the bitrate pays for at `full` size and fps.
     fn wanted(bitrate: u32, width: i32, height: i32, full_fps: i32) -> usize {
-        let fps = f64::from(fps_cap_for(bitrate, full_fps));
+        // Desktop content seldom changes more than 30 times a second whatever the cap: counting 60 halved
+        // the picture of a healthy 2.5 Mbps link from the first second (text went soft).
+        let fps = f64::from(fps_cap_for(bitrate, full_fps).min(30));
         (0..SCALE_LEVELS.len())
             .find(|level| {
                 let (w, h) = scaled_size(width, height, *level);
