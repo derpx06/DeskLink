@@ -750,3 +750,5 @@ mod files_tests;
 mod jargon_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod website_shots;
