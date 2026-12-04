@@ -551,7 +551,11 @@ fn the_encoder_chain_is_tuned_for_screens() {
     assert_eq!(encoder.property::<i32>("max-quantizer"), 50);
     assert_eq!(encoder.property::<i32>("noise-sensitivity"), 0);
     assert_eq!(encoder.property::<i32>("static-threshold"), 0);
-    assert_eq!(encoder.property::<i32>("cpu-used"), -6, "real-time speed chosen per frame");
+    assert_eq!(
+        encoder.property::<i32>("cpu-used"),
+        -6,
+        "real-time speed chosen per frame"
+    );
     // A phone that fits in 1920 gets its 60 fps.
     assert_eq!(
         ScreenRequest::from_parts(Some(1920), Some(60))
@@ -757,6 +761,24 @@ fn replacing_an_inbound_stream_stops_the_previous_decode_chain() {
     clear_stream("phone-replace");
     assert_eq!(pipeline.children().len(), 4);
     forget_parked("phone-replace");
+}
+
+/// A stream that cannot be shown (no display sink installed) still leaves
+/// its pad a consumer: unlinked, the next RTP packet stopped webrtcbin's
+/// shared receive path and every data channel with it.
+#[test]
+fn an_inbound_track_that_cannot_be_shown_is_parked() {
+    gst::init().unwrap();
+    let pipeline = gst::Pipeline::new();
+    let source = gst::ElementFactory::make("identity").build().unwrap();
+    pipeline.add(&source).unwrap();
+    let source_pad = source.static_pad("src").unwrap();
+    SINK_FACTORY.with(|sink| sink.set("desklink-no-such-sink"));
+    let attached = attach_incoming_video(&pipeline, &source_pad);
+    SINK_FACTORY.with(|sink| sink.set("fakesink"));
+    assert!(attached.is_err());
+    assert!(is_parked(&source_pad));
+    assert_eq!(pipeline.children().len(), 2, "identity + parking fakesink");
 }
 
 #[test]

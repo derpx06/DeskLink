@@ -269,11 +269,7 @@ pub(crate) fn resume_parked(device_id: &str) -> bool {
                 let _ = pipeline.remove(&fake);
             }
         }
-        let attached = attach_incoming_video(&pipeline, &pad);
-        if attached.is_err() {
-            park_pad(&pipeline, &pad);
-        }
-        attached
+        attach_incoming_video(&pipeline, &pad)
     });
     match attached {
         Ok(stream) => {
@@ -418,10 +414,29 @@ pub fn stream_for(device_id: &str) -> Option<ScreenStream> {
 /// to whatever the sink accepts. Linking happens in `decodebin`'s own
 /// `pad-added`, because it cannot know the stream's format until it has parsed
 /// some of it.
+///
+/// A pad it cannot attach is parked: left unlinked, the phone's next RTP
+/// packet is a fatal `not-linked` for webrtcbin's shared receive path, and
+/// every data channel (max-bundle) died with the picture.
 pub(crate) fn attach_incoming_video(
     pipeline: &gst::Pipeline,
     pad: &gst::Pad,
 ) -> Result<ScreenStream, String> {
+    let attached = build_incoming_video(pipeline, pad);
+    if attached.is_err() {
+        park_pad(pipeline, pad);
+    }
+    attached
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: the display sink's factory (GTK's needs a display).
+    pub(super) static SINK_FACTORY: std::cell::Cell<&'static str> =
+        const { std::cell::Cell::new("fakesink") };
+}
+
+fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<ScreenStream, String> {
     let decode = gst::ElementFactory::make("decodebin")
         .build()
         .map_err(|error| format!("DeskLink screen decoding is unavailable: {error}"))?;
@@ -436,11 +451,10 @@ pub(crate) fn attach_incoming_video(
     // behind the phone, taps landing long before the picture showed them.
     // Pacing smoothness is the jitter buffer's job, not the sink's.
     // Tests have no display for GTK's sink; everything before it is real.
-    let sink_factory = if cfg!(test) {
-        "fakesink"
-    } else {
-        "gtk4paintablesink"
-    };
+    #[cfg(test)]
+    let sink_factory = SINK_FACTORY.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let sink_factory = "gtk4paintablesink";
     let sink = gst::ElementFactory::make(sink_factory)
         .property("sync", false)
         .build()
