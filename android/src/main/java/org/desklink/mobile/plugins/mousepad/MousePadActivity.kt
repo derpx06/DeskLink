@@ -611,10 +611,11 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             val fittedH = aspectH * fit
             val left = (size.width - fittedW) / 2f
             val top = (size.height - fittedH) / 2f
-            // Touchpad: no picture at all, the whole area is the pad (the pointer is seen on the computer).
+            // Touchpad: the pad covers the picture (the pointer is seen on the computer). The picture stays composed
+            // underneath, so going back to View shows it at once: removed, its new surface stayed blank until the
+            // computer next changed (a still desktop sends nothing).
             val padOnly = controlEnabled && controlMode == ControlMode.Trackpad
-            if (padOnly) TouchpadSurface()
-            if (fit > 0f && !padOnly) {
+            if (fit > 0f) {
                 RemoteDesktopView(
                     modifier = Modifier
                         .offset { IntOffset(left.toInt(), top.toInt()) }
@@ -630,6 +631,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                         },
                 )
             }
+            if (padOnly) TouchpadSurface()
             if (controlEnabled && controlMode != ControlMode.Trackpad) {
                 Spacer(
                     Modifier.matchParentSize().drawWithContent {
@@ -654,21 +656,22 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     @Composable
     private fun TouchpadSurface() {
         val hint = stringResource(R.string.remote_touchpad_hint)
+        val t = org.desklink.mobile.ui.compose.tokens
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color(0xFF14181A))
+                .background(t.surface)
                 .semantics(mergeDescendants = true) { contentDescription = hint },
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painterResource(R.drawable.sym_touchpad_mouse), contentDescription = null, tint = Color(0xFF9AA5A8), modifier = Modifier.size(56.dp))
+            Icon(painterResource(R.drawable.sym_touchpad_mouse), contentDescription = null, tint = t.textDim, modifier = Modifier.size(56.dp))
             Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.remote_mode_trackpad), color = Color(0xFFE6ECEE), fontSize = 20.sp)
+            Text(stringResource(R.string.remote_mode_trackpad), color = t.text, fontSize = 20.sp)
             Spacer(Modifier.height(8.dp))
             Text(
                 hint,
-                color = Color(0xFF9AA5A8),
+                color = t.textDim,
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
