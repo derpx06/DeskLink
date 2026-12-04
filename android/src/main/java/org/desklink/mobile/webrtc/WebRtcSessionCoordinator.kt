@@ -418,28 +418,41 @@ class WebRtcSessionCoordinator(
                         ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 60f,
                 ),
             )
-            val remoteSessionId = remoteSession.markScreenReady(WebRtcScreenDirection.PHONE_TO_DESKTOP)
-            val rotation = geometry.third
-            sharedGeometry = geometry
             answerHeldSystemAudioLocked()
-            watchDisplayWhileShared()
-            sendRemoteSessionControlLocked(
-                binding,
-                attemptId,
-                remoteSession.makeMessage(
-                    WebRtcRemoteSessionControlKind.SCREEN_READY,
-                    attemptId,
-                    wire,
-                    remoteSessionId = remoteSessionId,
-                    screenWidth = display.widthPixels,
-                    screenHeight = display.heightPixels,
-                    screenRotation = rotation,
-                ),
-            )
-            runCatching { pushControlAnswerLocked(binding, attemptId, wire, remoteSessionId) }
-                .onFailure { Log.w(TAG, "Could not answer the control wanted with the view (${it.javaClass.simpleName})") }
-            publish("ScreenCaptureReady", "VP8")
+            announcePhoneScreenLocked(binding, attemptId, wire, geometry)
         }
+    }
+
+    /**
+     * The capture runs: the session asked for it is ready, with the screen's size and rotation, and the control wanted with
+     * the view is answered. Also for a new ask while the capture already runs (the desk's Try again): without it the desk
+     * got `view-granted` and then nothing for the new id.
+     */
+    private fun announcePhoneScreenLocked(
+        binding: SessionBinding,
+        attemptId: String,
+        wire: WebRtcWireBinding,
+        geometry: Triple<Int, Int, Int> = sharedGeometry ?: screenGeometry(),
+    ) {
+        val remoteSessionId = remoteSession.markScreenReady(WebRtcScreenDirection.PHONE_TO_DESKTOP)
+        sharedGeometry = geometry
+        watchDisplayWhileShared()
+        sendRemoteSessionControlLocked(
+            binding,
+            attemptId,
+            remoteSession.makeMessage(
+                WebRtcRemoteSessionControlKind.SCREEN_READY,
+                attemptId,
+                wire,
+                remoteSessionId = remoteSessionId,
+                screenWidth = geometry.first,
+                screenHeight = geometry.second,
+                screenRotation = geometry.third,
+            ),
+        )
+        runCatching { pushControlAnswerLocked(binding, attemptId, wire, remoteSessionId) }
+            .onFailure { Log.w(TAG, "Could not answer the control wanted with the view (${it.javaClass.simpleName})") }
+        publish("ScreenCaptureReady", "VP8")
     }
 
     private fun phoneIsLocked(): Boolean = runCatching {
@@ -2193,15 +2206,20 @@ class WebRtcSessionCoordinator(
                     // this app's prompt, never Android's consent sheet (single use on API 34+).
                     val wantControl = message.wantControl == true
                     wantControlSession = message.remoteSessionId.takeIf { wantControl }
-                    val plan = holderPlanFor(message.neutral, offeredHere)
-                    // One prompt for view and control when the viewer wanted both and the control grant asks (ScreenExchange.holderPrompt).
-                    val combined = wantControl && holderPromptFor(plan) == ScreenExchange.HolderPrompt.VIEW_AND_CONTROL
-                    device.getPlugin(ScreenControlPlugin::class.java)
-                        ?.askForCapture(
-                            plan == ScreenExchange.HolderPlan.SYSTEM_DIALOG && !combined,
-                            capturing = transport?.isCapturingScreen() == true,
-                            withControl = combined,
-                        )
+                    // Asked again while the capture runs: no prompt is needed, and the new session is ready now.
+                    if (transport?.isCapturingScreen() == true) {
+                        announcePhoneScreenLocked(binding, attemptId, wire)
+                    } else {
+                        val plan = holderPlanFor(message.neutral, offeredHere)
+                        // One prompt for view and control when the viewer wanted both and the control grant asks (ScreenExchange.holderPrompt).
+                        val combined = wantControl && holderPromptFor(plan) == ScreenExchange.HolderPrompt.VIEW_AND_CONTROL
+                        device.getPlugin(ScreenControlPlugin::class.java)
+                            ?.askForCapture(
+                                plan == ScreenExchange.HolderPlan.SYSTEM_DIALOG && !combined,
+                                capturing = false,
+                                withControl = combined,
+                            )
+                    }
                 }
             }
             WebRtcRemoteSessionControlKind.REQUEST_CONTROL,
