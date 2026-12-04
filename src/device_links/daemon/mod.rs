@@ -589,7 +589,12 @@ impl DaemonWorker {
     }
 
     pub(super) fn run(self) -> Result<(), String> {
-        self.start_udp_listener()?;
+        // Not `?`: with the port held by a program that does not share it, discovery by broadcast is
+        // lost, but the TCP listener, mDNS, the redialer and every UI command still work. Giving up
+        // here left a window that looked alive and answered nothing.
+        if let Err(error) = self.start_udp_listener() {
+            state::push_error(&self.errors, error);
+        }
         self.start_broadcaster();
         self.start_redialer();
         self.start_mdns_advertiser();

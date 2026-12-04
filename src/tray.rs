@@ -654,16 +654,49 @@ fn flatten(items: &[Numbered]) -> Vec<&Numbered> {
         .collect()
 }
 
-fn node(item: &Numbered) -> Variant {
-    let children: Vec<Variant> = item.children.iter().map(node).collect();
+/// `item` and its children down `depth` levels (`-1`: all of them; `0`: none). An item cut off here
+/// still says `children-display: submenu`, which is how a host knows to ask for them.
+fn node(item: &Numbered, depth: i32) -> Variant {
+    let children: Vec<Variant> = if depth == 0 {
+        Vec::new()
+    } else {
+        item.children
+            .iter()
+            .map(|child| node(child, if depth < 0 { depth } else { depth - 1 }))
+            .collect()
+    };
     (item.id, item.props.clone(), children).to_variant()
 }
 
-fn layout(state: &State) -> Variant {
-    let children: Vec<Variant> = numbered(state).iter().map(node).collect();
-    let mut root = HashMap::new();
-    root.insert("children-display".to_string(), "submenu".to_variant());
-    (0i32, root, children).to_variant()
+/// `GetLayout(parent, depth)`: the tree under `parent` (`0` is the root), `depth` levels deep, as the
+/// dbusmenu spec says. Plasma asks for one level at a time (`GetLayout(0, 1)`, then `GetLayout(submenu, 1)`
+/// when a submenu opens); GNOME's AppIndicator asks for everything at once (`GetLayout(0, -1)`). Answering
+/// the whole root tree to every question gave a Plasma submenu the top-level entries again.
+fn layout(state: &State, parent: i32, depth: i32) -> Variant {
+    let items = numbered(state);
+    if parent == 0 {
+        let children: Vec<Variant> = if depth == 0 {
+            Vec::new()
+        } else {
+            items
+                .iter()
+                .map(|item| node(item, if depth < 0 { depth } else { depth - 1 }))
+                .collect()
+        };
+        let mut root = HashMap::new();
+        root.insert("children-display".to_string(), "submenu".to_variant());
+        return (0i32, root, children).to_variant();
+    }
+    match flatten(&items).into_iter().find(|item| item.id == parent) {
+        Some(item) => node(item, depth),
+        // An id that is gone (the menu changed under the host): an empty item, not an error.
+        None => (
+            parent,
+            HashMap::<String, Variant>::new(),
+            Vec::<Variant>::new(),
+        )
+            .to_variant(),
+    }
 }
 
 fn menu_call(
@@ -673,10 +706,20 @@ fn menu_call(
     actions: &TrayActions,
 ) -> Option<Variant> {
     match method {
-        "GetLayout" => Some(Variant::tuple_from_iter([
-            state.revision.to_variant(),
-            layout(state),
-        ])),
+        "GetLayout" => {
+            let parent: i32 = params
+                .try_child_value(0)
+                .and_then(|value| value.get())
+                .unwrap_or(0);
+            let depth: i32 = params
+                .try_child_value(1)
+                .and_then(|value| value.get())
+                .unwrap_or(-1);
+            Some(Variant::tuple_from_iter([
+                state.revision.to_variant(),
+                layout(state, parent, depth),
+            ]))
+        }
         "GetGroupProperties" => {
             let wanted: Vec<i32> = params
                 .try_child_value(0)
@@ -764,9 +807,34 @@ mod tests {
             theme_path: "/tmp/icons".into(),
             passive: false,
         };
-        assert_eq!(layout(&state).type_().as_str(), "(ia{sv}av)");
+        assert_eq!(layout(&state, 0, -1).type_().as_str(), "(ia{sv}av)");
         let reply = menu_call("GetLayout", &().to_variant(), &state, &actions).unwrap();
         assert_eq!(reply.type_().as_str(), "(u(ia{sv}av))");
+
+        // Plasma's way: one level at a time. The root at depth 1 has its 6 entries and none of their
+        // children; asking for the "Recent Files" submenu gives that submenu's own file, not the root's.
+        let one = layout(&state, 0, 1);
+        assert_eq!(one.child_value(2).n_children(), 6);
+        let root_items = numbered(&state);
+        let recent = root_items
+            .iter()
+            .find(|item| !item.children.is_empty())
+            .unwrap();
+        let cut = (0..one.child_value(2).n_children())
+            .map(|index| one.child_value(2).child_value(index))
+            .map(|entry| entry.as_variant().unwrap_or(entry))
+            .find(|entry| entry.child_value(0).get::<i32>() == Some(recent.id))
+            .unwrap();
+        assert_eq!(cut.child_value(2).n_children(), 0, "cut at the depth asked");
+        let sub = layout(&state, recent.id, 1);
+        assert_eq!(sub.child_value(0).get::<i32>(), Some(recent.id));
+        assert_eq!(sub.child_value(2).n_children(), 1, "the submenu's own file");
+        assert_eq!(layout(&state, 0, 0).child_value(2).n_children(), 0);
+        assert_eq!(
+            layout(&state, 123_456_789, 1).child_value(2).n_children(),
+            0,
+            "an id that is gone is an empty item"
+        );
         let ids = (Vec::<i32>::new(), Vec::<String>::new()).to_variant();
         let reply = menu_call("GetGroupProperties", &ids, &state, &actions).unwrap();
         assert_eq!(reply.type_().as_str(), "(a(ia{sv}))");
