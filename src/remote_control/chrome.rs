@@ -57,6 +57,11 @@ pub(crate) fn screen_state_of(
     if seen.has_picture {
         return ScreenState::Live;
     }
+    // The window stopped a view the phone never answered: the session then
+    // reads `Stopped` (this side's own release), but what happened is no answer.
+    if seen.gave_up && seen.timed_out {
+        return ScreenState::TimedOut;
+    }
     match view.map(|view| view.state.as_str()) {
         Some("Requesting") => ScreenState::Requesting,
         Some("WaitingForApproval") => ScreenState::WaitingForApproval,
@@ -89,7 +94,8 @@ pub(crate) fn screen_state(seen: &Seen) -> ScreenState {
         Some(
             SessionState::Viewing | SessionState::RequestingControl | SessionState::Controlling,
         ) => ScreenState::WaitingForApproval,
-        Some(SessionState::Stopped) => ScreenState::Stopped,
+        // Stopped with no word from the phone and not given up: the link took
+        // it and the window is asking again ("reconnecting"), nothing final.
         _ => ScreenState::Requesting,
     }
 }
@@ -207,6 +213,30 @@ mod tests {
         assert_eq!(
             screen_state_of(None, &waiting),
             ScreenState::WaitingForApproval
+        );
+    }
+
+    /// The strip says "reconnecting" and "did not answer": the heading over
+    /// it says the same, never a final "Sharing stopped" with a stop icon.
+    #[test]
+    fn the_heading_agrees_with_a_reconnect_and_with_no_answer() {
+        use crate::device_links::device::ScreenViewStatus;
+        let mut reconnecting = seen();
+        reconnecting.state = Some(SessionState::Stopped);
+        let named = screen_state_of(None, &reconnecting);
+        assert!(!named.is_final(), "{named:?}");
+        // The window's own stop after no answer leaves the session `Stopped`.
+        let mut no_answer = seen();
+        no_answer.state = Some(SessionState::Stopped);
+        no_answer.gave_up = true;
+        no_answer.timed_out = true;
+        let released = ScreenViewStatus {
+            state: "Stopped".into(),
+            reason: None,
+        };
+        assert_eq!(
+            screen_state_of(Some(&released), &no_answer),
+            ScreenState::TimedOut
         );
     }
 

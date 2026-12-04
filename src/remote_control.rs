@@ -733,7 +733,12 @@ pub fn show_remote_control_dialog(
             // button), only after a dropped link comes back.
             if restarter
                 .borrow_mut()
-                .step(state, link_ready.get(), std::time::Instant::now())
+                .step(
+                    state,
+                    session_said_why(device.as_str()),
+                    link_ready.get(),
+                    std::time::Instant::now(),
+                )
             {
                 daemon.send(DaemonCommand::StartPhoneRemoteControl(device.to_string()));
             }
@@ -1541,6 +1546,16 @@ fn session_state(device_id: &str) -> Option<SessionState> {
         .map(|session| session.state())
 }
 
+/// Whether the session ended with a word on how (declined, stopped, no
+/// answer), rather than with the link under it.
+fn session_said_why(device_id: &str) -> bool {
+    crate::device_links::webrtc::remote_session::sessions()
+        .lock()
+        .ok()
+        .and_then(|open| open.get(device_id)?.viewer_state())
+        .is_some()
+}
+
 fn session_control_denial(device_id: &str) -> Option<String> {
     crate::device_links::webrtc::remote_session::sessions()
         .lock()
@@ -1686,8 +1701,6 @@ struct Restarter {
     answered: bool,
     /// The phone said `view-granted` for this ask at least once.
     acknowledged: bool,
-    /// The session ended while the link was down: ask again when it is back.
-    stopped_while_down: bool,
 }
 
 /// A fresh ask is left alone this long before the answer is judged.
@@ -1758,10 +1771,19 @@ impl Restarter {
         *self = Self::default();
     }
 
-    /// Whether to send a start request now.
+    /// Whether to send a start request now. `said_why`: the session ended
+    /// with a word on how (the phone declined or stopped, or no answer came:
+    /// its `ViewerState`), not because the link under it went.
+    ///
+    /// A session the link took is asked for again once the link is ready; it
+    /// is never read as a refusal. Telling the two apart by the link's state
+    /// alone did not work: a rebuilt peer resets the session and is ready
+    /// again within a second, before the window ever saw the link down, and
+    /// the window said "stopped sharing its screen" for good.
     fn step(
         &mut self,
         state: Option<SessionState>,
+        said_why: bool,
         link_ready: bool,
         now: std::time::Instant,
     ) -> bool {
@@ -1774,19 +1796,13 @@ impl Restarter {
         let start = match state {
             None | Some(SessionState::Idle) => link_ready && !self.gave_up,
             Some(SessionState::Stopped) if self.gave_up => false,
-            Some(SessionState::Stopped) if !link_ready => {
-                self.stopped_while_down = true;
-                false
-            }
-            Some(SessionState::Stopped) if self.stopped_while_down => {
-                self.stopped_while_down = false;
-                true
-            }
-            // Stopped with the link up: the phone said no, or stopped.
-            Some(SessionState::Stopped) => {
+            // The phone said no, or stopped: the person asks again.
+            Some(SessionState::Stopped) if said_why => {
                 self.gave_up = true;
                 false
             }
+            // The link took it: asked again once the link is back.
+            Some(SessionState::Stopped) => link_ready,
             _ => false,
         };
         if start {
@@ -2664,7 +2680,7 @@ mod tests {
         let mut asked = 0;
         for second in 4..600 {
             let now = start + Duration::from_secs(second);
-            if restarter.step(Some(SessionState::Stopped), true, now) {
+            if restarter.step(Some(SessionState::Stopped), true, true, now) {
                 asked += 1;
             }
         }
@@ -2678,6 +2694,7 @@ mod tests {
         assert!(!restarter.step(
             Some(SessionState::Stopped),
             true,
+            true,
             start + Duration::from_secs(701)
         ));
         assert!(!restarter.gave_up());
@@ -2689,9 +2706,10 @@ mod tests {
         let start = Instant::now();
         let mut restarter = Restarter::default();
         restarter.sent(start);
-        // The link drops: the session reads Stopped while down.
+        // The link drops: the session reads Stopped, with no word on why.
         assert!(!restarter.step(
             Some(SessionState::Stopped),
+            false,
             false,
             start + Duration::from_secs(5)
         ));
@@ -2699,27 +2717,61 @@ mod tests {
         // It is back: one ask.
         assert!(restarter.step(
             Some(SessionState::Stopped),
+            false,
             true,
             start + Duration::from_secs(10)
         ));
         // Not again until it settles; then (declined) it gives up.
         assert!(!restarter.step(
             Some(SessionState::Stopped),
+            false,
             true,
             start + Duration::from_secs(11)
         ));
         assert!(!restarter.step(
             Some(SessionState::Stopped),
             true,
+            true,
             start + Duration::from_secs(14)
         ));
         assert!(restarter.gave_up());
         // A session that never started asks while the link is up.
         let mut fresh = Restarter::default();
-        assert!(fresh.step(None, true, start));
-        assert!(!fresh.step(None, true, start + Duration::from_secs(1)));
-        assert!(fresh.step(None, true, start + Duration::from_secs(4)));
-        assert!(!Restarter::default().step(None, false, start));
+        assert!(fresh.step(None, false, true, start));
+        assert!(!fresh.step(None, false, true, start + Duration::from_secs(1)));
+        assert!(fresh.step(None, false, true, start + Duration::from_secs(4)));
+        assert!(!Restarter::default().step(None, false, false, start));
+    }
+
+    /// A peer rebuilt mid-share (the phone restarted its offer, a dead data
+    /// channel rebuilt) resets the session and is ready again before the
+    /// window's once-a-second look at the link ever reads it down. That is
+    /// not the phone stopping: the window asks again, it does not give up.
+    #[test]
+    fn a_share_the_link_took_is_asked_again_even_when_the_link_never_read_down() {
+        use crate::device_links::webrtc::remote_session::{RemoteSession, ScreenDirection};
+        use std::time::{Duration, Instant};
+        let mut session = RemoteSession::new();
+        session.begin_view(ScreenDirection::PhoneToDesktop);
+        // What `reset_device_webrtc_state` does to it.
+        session.stop();
+        let said_why = session.viewer_state().is_some();
+        assert!(!said_why, "a reset says nothing about the phone");
+        let start = Instant::now();
+        let mut restarter = Restarter::default();
+        restarter.sent(start);
+        assert!(restarter.step(
+            Some(session.state()),
+            said_why,
+            true,
+            start + Duration::from_secs(4)
+        ));
+        assert!(!restarter.gave_up());
+        // The phone stopping says so: that is final.
+        let mut stopped = RemoteSession::new();
+        stopped.begin_view(ScreenDirection::PhoneToDesktop);
+        stopped.stop_viewing();
+        assert!(stopped.viewer_state().is_some());
     }
 
     /// A drag cut off (a cancelled gesture, a closing window) lets go on the
