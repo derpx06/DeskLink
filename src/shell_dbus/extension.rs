@@ -172,6 +172,13 @@ pub fn log_out() {
     );
 }
 
+/// What `GetExtensionInfo` says about our own extension.
+fn note_ours(info: &glib::VariantDict) {
+    EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
+    EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
+    EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
+}
+
 pub(super) fn track_extension(connection: &gio::DBusConnection) {
     if !is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
         return;
@@ -206,13 +213,31 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
         EXTENSION_UUID,
         move |reply| {
             if let Ok(reply) = reply {
-                let info = extension_info(&reply);
-                EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(&info)));
-                EXTENSION_ERRORED.with(|cell| cell.set(is_errored(&info)));
-                EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
+                note_ours(&extension_info(&reply));
             }
         },
     );
+    // The Shell may not be up yet at log-in, which loses the first answer, and a
+    // signal can be missed: with the answer lost the app took its own extension for
+    // off and showed a second icon (the tray's) beside it. So ask again, cheaply.
+    let again = connection.clone();
+    glib::timeout_add_seconds_local(10, move || {
+        for uuid in std::iter::once(EXTENSION_UUID).chain(APPINDICATOR_UUIDS) {
+            call_extensions(&again, "GetExtensionInfo", uuid, move |reply| {
+                if let Ok(reply) = reply {
+                    let info = extension_info(&reply);
+                    if uuid == EXTENSION_UUID {
+                        note_ours(&info);
+                    } else if info.lookup_value("uuid", None).is_some() {
+                        APPINDICATOR.with(|found| {
+                            found.replace(Some((uuid.to_string(), is_active(&info))));
+                        });
+                    }
+                }
+            });
+        }
+        glib::ControlFlow::Continue
+    });
     // The tray hosts: which one is installed, and whether it is on.
     for uuid in APPINDICATOR_UUIDS {
         let note = move |info: &glib::VariantDict| {
