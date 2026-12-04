@@ -61,6 +61,61 @@ pub(super) fn first_report_bitrate(current: u32, report: &LinkReport) -> u32 {
     }
 }
 
+/// What the last real loss taught about the link: the rate it delivered then.
+/// Severe loss (over 25 %) jumps the target to 85 % of what got through (not 0.75x a second
+/// for ten seconds down from a 12 Mbps target on a 1 Mbps link: measured, six
+/// freezes and 50 % loss), and the climb back creeps near that ceiling (3 % a
+/// second, not 15 %) instead of overshooting it again and again. The ceiling
+/// is forgotten after 20 clean seconds and relaxes after that. Real traffic (400 kbps or more) must
+/// have been flowing: a nearly silent stream says the *screen* was still, not that the link was
+/// full, so then the plain step stands.
+#[derive(Debug, Default)]
+pub(super) struct LossMemory {
+    pub(super) ceiling: Option<u32>,
+    clean: u32,
+}
+
+pub(super) const CEILING_FORGET_SECONDS: u32 = 20;
+
+impl LossMemory {
+    pub(super) fn apply(
+        &mut self,
+        current: u32,
+        proposed: u32,
+        report: &LinkReport,
+        sent_bps: u64,
+    ) -> u32 {
+        if report.loss > 0.02 {
+            self.clean = 0;
+            let delivered = (sent_bps as f64 * (1.0 - report.loss)) as u32;
+            if sent_bps >= u64::from(MIN_BITRATE) && delivered >= MIN_BITRATE / 2 {
+                let ceiling = delivered.clamp(MIN_BITRATE, MAX_BITRATE);
+                self.ceiling = Some(ceiling);
+                if report.loss > 0.10 {
+                    return proposed
+                        .min((f64::from(ceiling) * 0.85) as u32)
+                        .max(MIN_BITRATE);
+                }
+            }
+            return proposed;
+        }
+        self.clean += 1;
+        let Some(ceiling) = self.ceiling else {
+            return proposed;
+        };
+        if self.clean >= CEILING_FORGET_SECONDS {
+            self.ceiling = None;
+            return proposed;
+        }
+        if proposed > current && proposed > ceiling {
+            return ((f64::from(current) * 1.03) as u32)
+                .max(current)
+                .min(proposed);
+        }
+        proposed
+    }
+}
+
 /// Seconds of a condition before the frame rate changes, so it never flaps.
 pub(super) const FPS_HOLD_SECONDS: u32 = 5;
 
@@ -130,6 +185,8 @@ pub(super) fn spawn_bitrate_controller(
             let mut last_bytes = None;
             let mut silent_logged = false;
             let mut first_report = true;
+            let mut memory = LossMemory::default();
+            let mut bytes_before: Option<u64> = None;
             while !flag.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 tick += 1;
@@ -158,6 +215,10 @@ pub(super) fn spawn_bitrate_controller(
                 } else {
                     next_bitrate(bitrate, &report, baseline_ms)
                 };
+                let sent_bps = bytes_before
+                    .map_or(0, |before| bytes_sent.saturating_sub(before) * 8);
+                bytes_before = Some(bytes_sent);
+                let next = memory.apply(bitrate, next, &report, sent_bps);
                 if next != bitrate {
                     bitrate = next;
                     set_encoder_bitrate(&encoder, bitrate);
@@ -177,7 +238,7 @@ pub(super) fn spawn_bitrate_controller(
                         "[DeskLink] screen-stats: sent {kbps} kbps, target {} kbps, fps cap {fps}, loss {:.1}%, rtt {} ms, jitter {} ms, {}",
                         bitrate / 1000,
                         report.loss * 100.0,
-                        report.rtt_ms.map_or("?".to_string(), |rtt| format!("{rtt:.0}")),
+                        report.rtt_ms.map_or("?".to_string(), |rtt| format!("{rtt:.1}")),
                         report.jitter_ms.map_or("?".to_string(), |jitter| format!("{jitter:.0}")),
                         chain_stats.line()
                     );

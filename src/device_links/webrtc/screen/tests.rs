@@ -387,6 +387,53 @@ fn a_clean_first_report_a_lan_away_starts_the_share_at_the_lan_rate() {
 }
 
 #[test]
+fn heavy_loss_jumps_to_what_got_through_and_the_climb_creeps_near_it() {
+    let heavy = LinkReport {
+        loss: 0.5,
+        rtt_ms: Some(5.0),
+        jitter_ms: Some(5.0),
+    };
+    let clean = LinkReport { loss: 0.0, ..heavy };
+    let mut memory = LossMemory::default();
+    // 12 Mbps target, the link carried 0.4 Mbps of the 0.8 Mbps sent.
+    let proposed = next_bitrate(12_000_000, &heavy, 5.0);
+    let jumped = memory.apply(12_000_000, proposed, &heavy, 800_000);
+    assert!(jumped <= 400_000 * 85 / 100 + MIN_BITRATE, "{jumped}");
+    assert!(jumped < proposed / 10, "not 0.75x a second");
+    // Clean again: the plain step would climb 15 % a second; near the ceiling it creeps 3 %.
+    let mut rate = jumped;
+    for _ in 0..5 {
+        let up = next_bitrate(rate, &clean, 5.0);
+        rate = memory.apply(rate, up, &clean, u64::from(rate));
+    }
+    assert!(
+        rate <= (f64::from(jumped) * 1.03f64.powi(5)) as u32 + 2,
+        "{rate}"
+    );
+    // Forgotten after 20 clean seconds: the normal climb returns.
+    for _ in 0..CEILING_FORGET_SECONDS {
+        let up = next_bitrate(rate, &clean, 5.0);
+        rate = memory.apply(rate, up, &clean, u64::from(rate));
+    }
+    let up = next_bitrate(rate, &clean, 5.0);
+    assert_eq!(memory.apply(rate, up, &clean, u64::from(rate)), up);
+}
+
+#[test]
+fn loss_on_a_still_screen_does_not_set_a_ceiling() {
+    let heavy = LinkReport {
+        loss: 0.2,
+        rtt_ms: Some(5.0),
+        jitter_ms: Some(5.0),
+    };
+    let mut memory = LossMemory::default();
+    // Only 60 kbps sent: the screen was still, the link was not full.
+    let proposed = next_bitrate(8_000_000, &heavy, 5.0);
+    assert_eq!(memory.apply(8_000_000, proposed, &heavy, 60_000), proposed);
+    assert!(memory.ceiling.is_none());
+}
+
+#[test]
 fn the_rate_follows_loss_and_queueing_in_small_steps() {
     let clean = LinkReport {
         loss: 0.0,
