@@ -475,9 +475,11 @@ fn website_shots() {
             // It probes this machine again on opening: the demo report is
             // stored over that answer until the dialog has shown it.
             {
-                e("system-check");
-                // Kept as the last report stored while its poll reads one.
-                for _ in 0..200 {
+                // Straight in, not `e` (its pump lets the dialog read the real
+                // probe first); the demo report is the last one stored while
+                // its poll reads one.
+                debug_ui_verb(&window, "system-check", "", "");
+                for _ in 0..400 {
                     demo_report();
                     pump(10);
                 }
