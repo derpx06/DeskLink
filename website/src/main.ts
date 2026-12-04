@@ -32,7 +32,7 @@ solid();
 
 /* ---------------- The desk ---------------- */
 
-const shot = (name: string) => `/shots/${name}.webp`;
+const shot = (name: string) => `${import.meta.env.BASE_URL}shots/${name}.webp`;
 
 interface Beat {
   layout: string;
